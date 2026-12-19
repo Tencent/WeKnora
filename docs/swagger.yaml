@@ -593,6 +593,34 @@ definitions:
       type:
         type: string
     type: object
+  github_com_Tencent_WeKnora_internal_datasource_connector_sharepoint.Authorization:
+    properties:
+      state:
+        type: string
+      ticket:
+        type: string
+      url:
+        type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_types.ResourcePreview:
+    properties:
+      filtered:
+        type: integer
+      invalid:
+        type: integer
+      matched:
+        type: integer
+      samples:
+        items:
+          type: string
+        type: array
+      scanned:
+        type: integer
+      truncated:
+        type: boolean
+      unsupported:
+        type: integer
+    type: object
   github_com_Tencent_WeKnora_internal_errors.AppError:
     properties:
       code:
@@ -669,6 +697,8 @@ definitions:
     type: object
   github_com_Tencent_WeKnora_internal_handler_dto.DataSourceConfigDTO:
     properties:
+      auth_mode:
+        type: string
       resource_ids:
         items:
           type: string
@@ -14891,6 +14921,43 @@ definitions:
       updated_at:
         type: string
     type: object
+  internal_handler.sharePointAuthorizationRequest:
+    properties:
+      code:
+        type: string
+      data_source_id:
+        type: string
+      knowledge_base_id:
+        type: string
+      name:
+        type: string
+      origin:
+        type: string
+      scope_mode:
+        type: string
+      site_url:
+        type: string
+      state:
+        type: string
+      ticket:
+        type: string
+    required:
+    - knowledge_base_id
+    type: object
+  internal_handler.sharePointPreviewRequest:
+    properties:
+      resource_ids:
+        items:
+          type: string
+        maxItems: 1000
+        minItems: 1
+        type: array
+      settings:
+        additionalProperties: {}
+        type: object
+    required:
+    - resource_ids
+    type: object
   internal_handler.skillAccepted:
     properties:
       skill_id:
@@ -18291,6 +18358,43 @@ paths:
         target: data_source.get
       x-agent-hint: Pause scheduled syncs. Does not cancel a sync that is already
         running.
+  /datasource/{id}/preview:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Data source ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Selection and extension filters
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.sharePointPreviewRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ResourcePreview'
+              success:
+                type: boolean
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Preview SharePoint filters without downloading files
+      tags:
+      - DataSource
   /datasource/{id}/resource-ancestors:
     post:
       consumes:
@@ -18576,6 +18680,72 @@ paths:
         data_source.sync or data_source.list_sync_logs. A started job is not a completed
         sync. Raw upstream errors are omitted; detailed failures remain on the data
         source settings page.
+  /datasource/sharepoint-oauth/begin:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Site, scope mode, origin and knowledge base
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.sharePointAuthorizationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_datasource_connector_sharepoint.Authorization'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Start SharePoint OAuth
+      tags:
+      - DataSource
+  /datasource/sharepoint-oauth/callback:
+    get:
+      produces:
+      - text/html
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: string
+      summary: Complete the Microsoft authorization popup
+      tags:
+      - DataSource
+  /datasource/sharepoint-oauth/finish:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Bound state, ticket and authorization code
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.sharePointAuthorizationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_handler_dto.DataSourceResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Finish SharePoint OAuth
+      tags:
+      - DataSource
   /datasource/types:
     get:
       description: Get list of available data source connectors

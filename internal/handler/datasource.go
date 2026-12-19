@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/Tencent/WeKnora/internal/datasource"
+	"github.com/Tencent/WeKnora/internal/datasource/connector/sharepoint"
 	"github.com/Tencent/WeKnora/internal/handler/dto"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -498,6 +499,10 @@ func (h *DataSourceHandler) ManualSync(c *gin.Context) {
 	}
 
 	syncLog, err := h.service.ManualSync(ctx, id)
+	if errors.Is(err, datasource.ErrSyncRunning) {
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -675,5 +680,22 @@ func (h *DataSourceHandler) GetSyncLog(c *gin.Context) {
 // @Router /datasource/types [get]
 func (h *DataSourceHandler) GetAvailableConnectors(c *gin.Context) {
 	connectors := datasource.ListAvailableConnectors()
+	if !datasource.SharePointEnabled(c.GetUint64(types.TenantIDContextKey.String())) {
+		visible := connectors[:0]
+		for _, meta := range connectors {
+			if meta.Type != types.ConnectorTypeSharePoint {
+				visible = append(visible, meta)
+			}
+		}
+		connectors = visible
+	}
+	if sharepoint.DelegatedAvailable() {
+		for i := range connectors {
+			if connectors[i].Type == types.ConnectorTypeSharePoint {
+				capabilities := append([]string(nil), connectors[i].Capabilities...)
+				connectors[i].Capabilities = append(capabilities, "delegated_oauth")
+			}
+		}
+	}
 	c.JSON(http.StatusOK, connectors)
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // DataSourceRepository provides data access for data sources
@@ -199,6 +200,43 @@ func (r *SyncLogRepository) Create(ctx context.Context, log *types.SyncLog) erro
 		return err
 	}
 	return nil
+}
+
+// TryStartSync serializes the check and insert across manual and scheduled callers.
+func (r *SyncLogRepository) TryStartSync(ctx context.Context, log *types.SyncLog) error {
+	if log == nil || log.Status != types.SyncLogStatusRunning || log.DataSourceID == "" || log.TenantID == 0 {
+		return datasource.ErrDataSourceInvalid
+	}
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		source := tx.Model(&types.DataSource{}).Where("id = ? AND tenant_id = ?", log.DataSourceID, log.TenantID)
+		if tx.Name() == "sqlite" {
+			// SQLite needs a write lock before the first read to avoid lock upgrades.
+			result := source.UpdateColumn("status", gorm.Expr("status"))
+			if result.Error != nil {
+				return result.Error
+			}
+			if result.RowsAffected == 0 {
+				return datasource.ErrDataSourceNotFound
+			}
+		} else {
+			var row types.DataSource
+			if err := source.Select("id").Clauses(clause.Locking{Strength: "UPDATE"}).Take(&row).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return datasource.ErrDataSourceNotFound
+				}
+				return err
+			}
+		}
+		locked := &SyncLogRepository{db: tx}
+		running, err := locked.HasRunningSync(ctx, log.DataSourceID)
+		if err != nil {
+			return err
+		}
+		if running {
+			return datasource.ErrSyncRunning
+		}
+		return locked.Create(ctx, log)
+	})
 }
 
 // FindByID retrieves a sync log by ID
@@ -470,6 +508,24 @@ func (r *DataSourceRepository) PatchSyncSettings(
 			values[field] = ds.ConflictStrategy
 		case "sync_deletions":
 			values[field] = ds.SyncDeletions
+		case "name", "status", "sync_log_retention_days", "error_message":
+			// SharePoint settings and credential writes must not replace a
+			// worker's cursor. Guard lifecycle transitions against concurrent pauses.
+			if ds.Type != types.ConnectorTypeSharePoint {
+				return errors.New("unsupported sync setting")
+			}
+			query = query.Where("type = ?", types.ConnectorTypeSharePoint)
+			switch field {
+			case "name":
+				values[field] = ds.Name
+			case "sync_log_retention_days":
+				values[field] = ds.SyncLogRetentionDays
+			case "status":
+				values[field] = ds.Status
+			case "error_message":
+				query = query.Where("status = ?", types.DataSourceStatusError)
+				values[field] = ds.ErrorMessage
+			}
 		case "config":
 			values[field] = ds.Config
 			// Config includes credentials and connector settings. Refuse to replace
@@ -487,4 +543,15 @@ func (r *DataSourceRepository) PatchSyncSettings(
 		return types.ErrDataSourceSettingsConflict
 	}
 	return nil
+}
+
+// FindSyncConfig excludes the potentially large cursor and last sync result.
+func (r *DataSourceRepository) FindSyncConfig(ctx context.Context, id string) (*types.DataSource, error) {
+	var ds types.DataSource
+	err := r.db.WithContext(ctx).Select("tenant_id", "config", "conflict_strategy", "sync_mode", "sync_deletions").
+		Where("id = ?", id).Take(&ds).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, datasource.ErrDataSourceNotFound
+	}
+	return &ds, err
 }

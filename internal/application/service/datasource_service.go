@@ -22,6 +22,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
+	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 )
 
@@ -90,8 +91,23 @@ func (s *DataSourceService) CreateDataSource(ctx context.Context, ds *types.Data
 		return nil, err
 	}
 
-	// Validate configuration
-	if cfg, err := ds.ParseConfig(); err == nil && cfg != nil {
+	if ds.Type == types.ConnectorTypeSharePoint {
+		var cfg types.DataSourceConfig
+		if json.Unmarshal(ds.Config, &cfg) != nil {
+			return nil, datasource.ErrInvalidConfig
+		}
+		cfg.Type = ds.Type
+		if ds.SyncMode == "" {
+			ds.SyncMode = types.SyncModeIncremental
+		}
+		setSharePointDeletionPolicy(ds, &cfg, nil)
+		ds.Config, err = cfg.ToJSON()
+		if err != nil {
+			return nil, err
+		}
+		ds.LastSyncCursor = nil
+		ds.LastSyncResult = nil
+	} else if cfg, err := ds.ParseConfig(); err == nil && cfg != nil {
 		cfg.StripNonSecretCredentials(ds.Type)
 		if blob, err := cfg.ToJSON(); err == nil {
 			ds.Config = blob
@@ -194,30 +210,68 @@ func (s *DataSourceService) updateDataSource(
 		return nil, err
 	}
 
+	if existing.Type == types.ConnectorTypeSharePoint || ds.Type == types.ConnectorTypeSharePoint {
+		if ds.Type != "" && existing.Type != ds.Type {
+			return nil, datasource.ErrInvalidConfig
+		}
+		ds.Type = existing.Type
+		if ds.SyncMode == "" {
+			ds.SyncMode = existing.SyncMode
+		}
+		ds.LastSyncCursor = nil
+		ds.LastSyncResult = nil
+	}
 	// Credentials NEVER flow through this endpoint — they live behind the
 	// /credentials subresource. Force-preserve the stored credentials map
 	// regardless of what the body says. Log a warning if a stale caller
 	// passes one so we can spot them and migrate later. Non-credential
 	// fields of Config (Type / ResourceIDs / Settings) flow through.
 	var mergedCfg, existingParsedCfg *types.DataSourceConfig
+	reuseConfig := ds.Type == types.ConnectorTypeSharePoint && len(ds.Config) == 0
+	if reuseConfig {
+		ds.Config = existing.Config
+	}
 	if len(ds.Config) > 0 {
 		incomingCfg, parseIncErr := ds.ParseConfig()
 		existingCfg, parseExErr := existing.ParseConfig()
+		if ds.Type == types.ConnectorTypeSharePoint && (parseIncErr != nil || parseExErr != nil || incomingCfg == nil) {
+			return nil, datasource.ErrInvalidConfig
+		}
 		if parseIncErr == nil && parseExErr == nil && incomingCfg != nil {
-			if incomingCfg.HasCredentials() {
+			if !reuseConfig && incomingCfg.HasCredentials() {
 				logger.Warnf(ctx,
 					"deprecated: credentials in PUT /datasource/%s body are ignored; use PUT /credentials instead",
 					secutils.SanitizeForLog(ds.ID))
 			}
 			merged := *incomingCfg
+			if ds.Type == types.ConnectorTypeSharePoint {
+				merged.Type = ds.Type
+				setSharePointDeletionPolicy(ds, &merged, existingCfg)
+				if before != nil && !ds.SyncDeletions && before.SyncDeletions && !slices.Contains(fields, "sync_deletions") {
+					fields = append(fields, "sync_deletions")
+				}
+				if existingCfg != nil && merged.SharePointDeletionEpoch != existingCfg.SharePointDeletionEpoch {
+					if before != nil && !slices.Contains(fields, "config") {
+						fields = append(fields, "config")
+					}
+					// The switch is local. Turning it off must not require a
+					// successful Graph request when access has been revoked.
+					existingCfg.SharePointDeletionEpoch = merged.SharePointDeletionEpoch
+				}
+			}
 			if existingCfg != nil {
 				merged.Credentials = existingCfg.Credentials
 			} else {
 				merged.Credentials = nil
 			}
 			merged.StripNonSecretCredentials(ds.Type)
-			if blob, err := merged.ToJSON(); err == nil {
-				ds.Config = blob
+			if ds.Type == types.ConnectorTypeSharePoint {
+				ds.Config, err = sharePointSettingsJSON(&merged, existing.Config)
+			} else {
+				ds.Config, err = merged.ToJSON()
+			}
+			if err != nil {
+				return nil, err
 			}
 			mergedCfg = &merged
 			existingParsedCfg = existingCfg
@@ -233,26 +287,41 @@ func (s *DataSourceService) updateDataSource(
 		configActuallyChanged = !reflect.DeepEqual(*mergedCfg, *existingParsedCfg)
 	}
 	hasCreds := mergedCfg != nil && mergedCfg.HasConfiguredCredentials(ds.Type)
+	// Callers that omit status (e.g. flushing a paused draft while the picker is
+	// still open) keep the existing lifecycle status; only an explicit "active"
+	// activates a draft.
+	effectiveStatus := ds.Status
+	if effectiveStatus == "" {
+		effectiveStatus = existing.Status
+	}
 	// Paused drafts can pass credentials-only validation before a sync scope is selected.
 	connectorType := ds.Type
 	if connectorType == "" {
 		connectorType = existing.Type
 	}
-	activatingDraft := existing.Status == types.DataSourceStatusPaused && ds.Status == types.DataSourceStatusActive &&
-		(connectorType == types.ConnectorTypeDingTalk || connectorType == types.ConnectorTypeWecomDrive)
-	if activatingDraft || hasCreds && (ds.Type != existing.Type || configActuallyChanged) {
+	activatingDraft := existing.Status == types.DataSourceStatusPaused &&
+		effectiveStatus == types.DataSourceStatusActive &&
+		(supportsPausedDraft(connectorType) || connectorType == types.ConnectorTypeDingTalk)
+	validateSharePoint := connectorType == types.ConnectorTypeSharePoint && configActuallyChanged
+	if activatingDraft || validateSharePoint || hasCreds && (ds.Type != existing.Type || configActuallyChanged) {
 		candidate := *ds
 		candidate.Type = connectorType
 		if len(candidate.Config) == 0 {
 			candidate.Config = existing.Config
 		}
-		if err := s.validateDataSourceConfig(ctx, &candidate, false); err != nil {
+		draft := connectorType == types.ConnectorTypeSharePoint && effectiveStatus == types.DataSourceStatusPaused
+		if err := s.validateDataSourceConfig(ctx, &candidate, draft); err != nil {
 			return nil, err
+		}
+		if connectorType == types.ConnectorTypeSharePoint {
+			ds.Config = candidate.Config
 		}
 	}
 
 	if before != nil {
 		err = s.dsRepo.PatchSyncSettings(ctx, ds, before.Config, fields)
+	} else if ds.Type == types.ConnectorTypeSharePoint {
+		err = s.dsRepo.PatchSyncSettings(ctx, ds, existing.Config, sharePointUpdateFields(ds, existing))
 	} else {
 		err = s.dsRepo.Update(ctx, ds)
 	}
@@ -261,7 +330,7 @@ func (s *DataSourceService) updateDataSource(
 		return nil, err
 	}
 
-	if before != nil {
+	if before != nil || ds.Type == types.ConnectorTypeSharePoint {
 		// Schedule from current persisted status, never the handler's stale snapshot.
 		ds, err = s.dsRepo.FindByID(ctx, ds.ID)
 		if err != nil {
@@ -316,6 +385,22 @@ func (s *DataSourceService) UpdateDataSourceCredentials(
 			delete(parsed.Settings, "wecom_names")
 		}
 	}
+	if existing.Type == types.ConnectorTypeSharePoint {
+		parsed.Type = existing.Type
+		if updated.SyncDeletions {
+			parsed.SharePointDeletionEpoch = uuid.NewString()
+		}
+		oldMode, _ := parsed.Credentials["auth_mode"].(string)
+		newMode, _ := credentials["auth_mode"].(string)
+		if oldMode != newMode {
+			return nil, datasource.ErrInvalidConfig
+		}
+		for _, k := range []string{"site_url", "tenant_id", "client_id"} {
+			if old, ok := parsed.Credentials[k].(string); ok && old != "" && credentials[k] != old {
+				return nil, datasource.ErrInvalidConfig
+			}
+		}
+	}
 	parsed.Credentials = credentials
 	parsed.StripNonSecretCredentials(existing.Type)
 	blob, err := parsed.ToJSON()
@@ -323,11 +408,15 @@ func (s *DataSourceService) UpdateDataSourceCredentials(
 		return nil, err
 	}
 	updated.Config = blob
-	draft := updated.Type == types.ConnectorTypeWecomDrive && updated.Status == types.DataSourceStatusPaused
+	draft := supportsPausedDraft(updated.Type) && updated.Status == types.DataSourceStatusPaused
 	if err := s.validateDataSourceConfig(ctx, &updated, draft); err != nil {
 		return nil, err
 	}
-	if err := s.dsRepo.Update(ctx, &updated); err != nil {
+	if existing.Type == types.ConnectorTypeSharePoint {
+		if err := s.commitSharePointCredentials(ctx, existing, &updated); err != nil {
+			return nil, err
+		}
+	} else if err := s.dsRepo.Update(ctx, &updated); err != nil {
 		return nil, err
 	}
 	changedFields := []string{"credentials"}
@@ -362,21 +451,39 @@ func (s *DataSourceService) ClearDataSourceCredentials(ctx context.Context, id s
 		return nil
 	}
 	parsed.StripNonSecretCredentials(existing.Type)
-	if !parsed.HasConfiguredCredentials(existing.Type) {
+	if existing.Type == types.ConnectorTypeSharePoint {
+		// Decryption failures are represented by blank fields. Erasing a broken
+		// connection must still be possible without the previous encryption key.
+		if parsed.Credentials["auth_mode"] == datasource.SharePointDelegatedMode {
+			delete(parsed.Credentials, "refresh_token")
+		} else {
+			parsed.Credentials = nil
+		}
+		existing.Status = types.DataSourceStatusPaused
+	} else if !parsed.HasConfiguredCredentials(existing.Type) {
 		blob, err := parsed.ToJSON()
 		if err != nil {
 			return err
 		}
 		existing.Config = blob
 		return s.dsRepo.Update(ctx, existing)
+	} else {
+		parsed.Credentials = nil
 	}
-	parsed.Credentials = nil
 	blob, err := parsed.ToJSON()
 	if err != nil {
 		return err
 	}
+	previous := existing.Config
 	existing.Config = blob
-	if err := s.dsRepo.Update(ctx, existing); err != nil {
+	if existing.Type == types.ConnectorTypeSharePoint {
+		if err := s.dsRepo.PatchSyncSettings(ctx, existing, previous, []string{"config", "status"}); err != nil {
+			return err
+		}
+		if s.scheduler != nil {
+			s.scheduler.Remove(existing.ID)
+		}
+	} else if err := s.dsRepo.Update(ctx, existing); err != nil {
 		return err
 	}
 	logger.Infof(ctx, "DataSource credentials cleared by user: id=%s", secutils.SanitizeForLog(id))
@@ -420,7 +527,16 @@ func (s *DataSourceService) ValidateConnection(ctx context.Context, dsID string)
 	if err != nil {
 		return err
 	}
-	if ds.Type == types.ConnectorTypeWecomDrive && ds.Status == types.DataSourceStatusPaused {
+	if ds.Type == types.ConnectorTypeSharePoint {
+		if err := s.validateSharePoint(ctx, ds, ds.Status == types.DataSourceStatusPaused, true); err != nil {
+			return err
+		}
+		if ds.Status == types.DataSourceStatusError {
+			return s.commitSharePointCredentials(ctx, ds, ds)
+		}
+		return nil
+	}
+	if supportsPausedDraft(ds.Type) && ds.Status == types.DataSourceStatusPaused {
 		// A failed check and subsequent recovery must not resume a paused source.
 		return s.validateDataSourceConfig(ctx, ds, true)
 	}
@@ -480,6 +596,7 @@ func (s *DataSourceService) resourceConnector(
 	if err != nil {
 		return nil, nil, datasource.ErrInvalidConfig
 	}
+	s.bindSharePointRefresh(ds, config, true)
 	return connector, config, nil
 }
 
@@ -554,6 +671,13 @@ func (s *DataSourceService) ManualSync(ctx context.Context, dsID string) (*types
 		return nil, datasource.ErrDataSourceNotActive
 	}
 
+	if ds.Type == types.ConnectorTypeSharePoint {
+		cfg, e := ds.ParseConfig()
+		if e != nil || cfg == nil || !cfg.HasConfiguredCredentials(ds.Type) ||
+			len(cfg.ResourceIDs) == 0 || !datasource.SharePointEnabled(ds.TenantID) {
+			return nil, datasource.ErrInvalidConfig
+		}
+	}
 	// Create sync log
 	syncLog := &types.SyncLog{
 		DataSourceID: dsID,
@@ -562,7 +686,11 @@ func (s *DataSourceService) ManualSync(ctx context.Context, dsID string) (*types
 		StartedAt:    time.Now().UTC(),
 	}
 
-	if err := s.syncLogRepo.Create(ctx, syncLog); err != nil {
+	start := s.syncLogRepo.Create
+	if ds.Type == types.ConnectorTypeSharePoint {
+		start = s.syncLogRepo.TryStartSync
+	}
+	if err := start(ctx, syncLog); err != nil {
 		logger.Errorf(ctx, "failed to create sync log: %v", err)
 		return nil, err
 	}
@@ -641,7 +769,11 @@ func (s *DataSourceService) ResumeDataSource(ctx context.Context, id string) err
 	if err := datasource.ValidateSyncSchedule(ds.SyncSchedule); err != nil {
 		return err
 	}
-	if ds.Type == types.ConnectorTypeWecomDrive && ds.Status == types.DataSourceStatusPaused {
+	if ds.Type == types.ConnectorTypeSharePoint && ds.Status == types.DataSourceStatusPaused {
+		if err := s.validateSharePoint(ctx, ds, false, true); err != nil {
+			return err
+		}
+	} else if supportsPausedDraft(ds.Type) && ds.Status == types.DataSourceStatusPaused {
 		if err := s.validateDataSourceConfig(ctx, ds, false); err != nil {
 			return err
 		}
@@ -818,6 +950,7 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 		_ = s.dsRepo.UpdateSyncState(ctx, ds)
 		return err
 	}
+	s.bindSharePointRefresh(ds, config, true)
 	// Streaming path: connectors that support it interleave fetch→ingest→
 	// checkpoint so a large sync bounds memory and resumes after a timeout
 	// instead of restarting (Tencent/WeKnora#2136). Others fall back below.
@@ -1233,7 +1366,9 @@ func (s *DataSourceService) applyFetchedItem(
 			result.Failed++
 			recordSyncError(result, fetchFailureSyncError(item, errMsg))
 			code := item.Metadata["error_reason_code"]
-			return code == "dingtalk_document_too_large" || code == "wecom_drive_file_too_large", nil
+			return code == "dingtalk_document_too_large" || code == "wecom_drive_file_too_large" ||
+				(ds.Type == types.ConnectorTypeSharePoint && (code == "sharepoint_file_too_large" ||
+					code == "sharepoint_invalid_file" || code == "sharepoint_download_failed")), nil
 		} else {
 			logger.Infof(ctx, "skipping item %q (external_id=%s): no content or URL", item.Title, item.ExternalID)
 			result.Skipped++
@@ -1252,6 +1387,10 @@ func (s *DataSourceService) applyFetchedItem(
 			// Duplicate file/URL is not a failure — count as skipped.
 			logger.Infof(ctx, "item %q (external_id=%s) already exists, skipping", item.Title, item.ExternalID)
 			result.Skipped++
+			if ds.Type == types.ConnectorTypeSharePoint && dupIsSameNode(dupErr, item) &&
+				dupErr.Knowledge.GetMetadata()["datasource_id"] == ds.ID {
+				return false, datasource.ErrSharePointItemOwned
+			}
 		case errors.Is(err, ErrInvalidFileType):
 			result.Failed++
 			recordSyncError(result, types.SyncItemError{
@@ -1444,11 +1583,27 @@ func (h *streamSyncHandler) Emit(ctx context.Context, item types.FetchedItem) er
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	// Do not ingest a downloaded file after a selection or credential change.
+	if h.ds.Type == types.ConnectorTypeSharePoint {
+		current, err := h.svc.dsRepo.FindSyncConfig(ctx, h.ds.ID)
+		if err != nil {
+			return err
+		}
+		if current == nil || current.TenantID != h.ds.TenantID ||
+			(item.IsDeleted && (!current.SyncDeletions || current.SyncMode != types.SyncModeIncremental)) ||
+			!sameSharePointConfig(current.Config, h.ds.Config) || current.ConflictStrategy != h.ds.ConflictStrategy {
+			return datasource.ErrSyncCanceled
+		}
+	}
 	h.result.Total++
 	failedBefore := h.result.Failed
+	skippedBefore := h.result.Skipped
 	createdBefore := h.result.Created
 	updatedBefore := h.result.Updated
 	nonBlocking, err := h.svc.applyFetchedItem(withKBActivitySuppressed(ctx), h.ds, &item, h.tagIDs, h.result)
+	if errors.Is(err, datasource.ErrSharePointItemOwned) {
+		return err
+	}
 	if item.RetryOnFailure && h.result.Failed > failedBefore {
 		h.ingestErr = fmt.Errorf("streamed item %q was not accepted; retry synchronization", item.ExternalID)
 		return h.ingestErr
@@ -1458,9 +1613,13 @@ func (h *streamSyncHandler) Emit(ctx context.Context, item types.FetchedItem) er
 		err = nil
 	}
 	if err == nil {
-		// WeCom Drive fingerprints accepted documents. Report even non-blocking
+		if h.ds.Type == types.ConnectorTypeSharePoint && h.result.Skipped > skippedBefore {
+			return datasource.ErrItemSkipped
+		}
+		// WeCom Drive and SharePoint fingerprint accepted documents. Report even non-blocking
 		// rejections so a failed import stays eligible for the next sync.
-		if h.isolateItemFailures && h.ds.Type == types.ConnectorTypeWecomDrive && h.result.Failed > failedBefore {
+		if h.isolateItemFailures && h.result.Failed > failedBefore &&
+			(h.ds.Type == types.ConnectorTypeWecomDrive || h.ds.Type == types.ConnectorTypeSharePoint) {
 			return datasource.ErrItemIngestFailed
 		}
 		if h.result.Created > createdBefore || h.result.Updated > updatedBefore {
@@ -1581,12 +1740,17 @@ func (s *DataSourceService) processSyncStreaming(
 		isolateItemFailures = true
 	}
 	result := &types.SyncResult{}
-	if ds.Type == types.ConnectorTypeWecomDrive && attempt > 0 && syncLog.Status == types.SyncLogStatusRunning {
+	if (ds.Type == types.ConnectorTypeWecomDrive || ds.Type == types.ConnectorTypeSharePoint) &&
+		attempt > 0 && syncLog.Status == types.SyncLogStatusRunning {
 		// The resumed scan skips accepted fingerprints. Retain their counts,
 		// while letting this attempt re-evaluate failures.
 		result.Created, result.Updated = syncLog.ItemsCreated, syncLog.ItemsUpdated
 		result.Skipped = syncLog.ItemsSkipped
 		result.Total = result.Created + result.Updated + result.Skipped
+		if ds.Type == types.ConnectorTypeSharePoint {
+			result.Deleted = syncLog.ItemsDeleted
+			result.Total += result.Deleted
+		}
 	}
 	handler := &streamSyncHandler{
 		svc:                 s,
@@ -1597,6 +1761,15 @@ func (s *DataSourceService) processSyncStreaming(
 		isolateItemFailures: isolateItemFailures,
 	}
 
+	if ds.Type == types.ConnectorTypeSharePoint {
+		config.ConflictStrategy = ds.ConflictStrategy
+		if !ds.SyncDeletions || !sharePointDeletionAllowed(ds.SyncMode, config.ResourceIDs) {
+			config.SharePointDeletionEpoch = ""
+		}
+		if forceFull {
+			config.SyncRunID = syncLog.ID
+		}
+	}
 	fullBaseline := startCursor
 	if forceFull {
 		if _, ok := sc.(datasource.FullStreamingConnector); ok {
@@ -1620,18 +1793,42 @@ func (s *DataSourceService) processSyncStreaming(
 	} else if fetchErr != nil {
 		abortErrMsg = fmt.Sprintf("Fetch failed: %v", fetchErr)
 	}
+	if ds.Type == types.ConnectorTypeSharePoint && (errors.Is(fetchErr, datasource.ErrSyncCanceled) ||
+		errors.Is(fetchErr, types.ErrDataSourceSettingsConflict) || errors.Is(fetchErr, datasource.ErrDataSourceNotFound)) {
+		return s.cancelSyncLog(ctx, syncLog, "SharePoint configuration changed during sync")
+	}
+	if errors.Is(fetchErr, datasource.ErrReauthorize) {
+		resultJSON, _ := result.ToJSON()
+		if err := s.updateSyncRunResult(ctx, ds, syncLog, result, resultJSON,
+			types.SyncLogStatusFailed, datasource.ErrReauthorize.Error(), wasPaused); err != nil {
+			return err
+		}
+		if s.scheduler != nil {
+			s.scheduler.Remove(ds.ID)
+		}
+		return fmt.Errorf("%w: %w", asynq.SkipRetry, datasource.ErrReauthorize)
+	}
 	if fetchErr != nil {
 		// Keep the checkpoint and the running log while the queue retries.
 		// The scheduler uses that log to avoid starting an overlapping sync.
 		limited := errors.Is(fetchErr, datasource.ErrRateLimited)
-		if limited && attempt < maxRetry {
-			logger.Warnf(ctx, "data source rate limited, awaiting retry: ds=%s", ds.ID)
+		if ds.Type == types.ConnectorTypeSharePoint && permanentSharePointError(fetchErr) {
+			resultJSON, _ := result.ToJSON()
+			if err := s.updateSyncRunResult(ctx, ds, syncLog, result, resultJSON,
+				types.SyncLogStatusFailed, abortErrMsg, wasPaused); err != nil {
+				return err
+			}
+			return fmt.Errorf("%w: %w", asynq.SkipRetry, fetchErr)
+		}
+		if (limited || ds.Type == types.ConnectorTypeSharePoint) && attempt < maxRetry {
+			logger.Warnf(ctx, "data source awaiting retry: ds=%s: %v", ds.ID, fetchErr)
 			return fetchErr
 		}
 		logger.Errorf(ctx, "streaming sync failed: %v", fetchErr)
 		resultJSON, _ := result.ToJSON()
-		// A temporary quota error must not take an active source off its schedule.
-		preserveStatus := wasPaused || limited
+		// A temporary quota error or worker cancellation must not take an active source off its schedule.
+		preserveStatus := wasPaused || limited ||
+			(ds.Type == types.ConnectorTypeSharePoint && errors.Is(fetchErr, context.Canceled))
 		s.updateSyncRunResult(ctx, ds, syncLog, result, resultJSON,
 			types.SyncLogStatusFailed, abortErrMsg, preserveStatus)
 		return fetchErr
@@ -1643,8 +1840,13 @@ func (s *DataSourceService) processSyncStreaming(
 	// per-item failure is a partial sync rather than a total outage. Keeping
 	// ds.Status active preserves scheduled incremental syncs so new/edited
 	// documents keep syncing and the failed item retries on future ticks.
-	if handler.unchangedItems == 0 {
+	incrementalBaseline := ds.Type == types.ConnectorTypeSharePoint &&
+		!forceFull && startCursor != nil && len(startCursor.ConnectorCursor) > 0 && nextCursor != nil
+	if handler.unchangedItems == 0 && !incrementalBaseline {
 		if err := allFetchedItemsFailedError(result, handler.nonBlockingFailures); err != nil {
+			if ds.Type == types.ConnectorTypeSharePoint && attempt < maxRetry {
+				return err
+			}
 			logger.Errorf(ctx, "streaming sync failed while processing fetched items: %v", err)
 			_ = s.updateSyncRunResult(
 				ctx, ds, syncLog, result, resultJSON, types.SyncLogStatusFailed, err.Error(), wasPaused,
@@ -1867,9 +2069,14 @@ func (s *DataSourceService) ValidateCredentials(ctx context.Context, connectorTy
 	return datasource.ValidateCredentials(ctx, connector, config)
 }
 
-// Helper functions
+func supportsPausedDraft(kind string) bool {
+	return kind == types.ConnectorTypeSharePoint || kind == types.ConnectorTypeWecomDrive
+}
 
 func (s *DataSourceService) validateDataSourceConfig(ctx context.Context, ds *types.DataSource, draft bool) error {
+	if ds.Type == types.ConnectorTypeSharePoint {
+		return s.validateSharePoint(ctx, ds, draft, false)
+	}
 	connector, err := s.connectorRegistry.Get(ds.Type)
 	if err != nil {
 		return err

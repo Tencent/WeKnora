@@ -320,6 +320,7 @@ func RegisterDataSourceRoutes(
 	credHandler *handler.DataSourceCredentialsHandler,
 	g *rbacGuards,
 ) {
+	r.GET("/datasource/sharepoint-oauth/callback", handler.SharePointAuthorizationCallback)
 	// Data source routes
 	ds := g.apiKeyGroup(r.Group("/datasource"), apiKeyManageDataSources(apiKeyFullAccess()))
 	{
@@ -327,6 +328,8 @@ func RegisterDataSourceRoutes(
 		ds.GET("/types", g.Viewer(), handler.GetAvailableConnectors)
 
 		// Validate credentials without persistence (for "Test Connection" button) — Admin+
+		ds.POST("/sharepoint-oauth/begin", g.Admin(), handler.BeginSharePointAuthorization)
+		ds.POST("/sharepoint-oauth/finish", g.Admin(), handler.FinishSharePointAuthorization)
 		ds.POST("/validate-credentials", g.Admin(), handler.ValidateCredentials)
 
 		// CRUD operations
@@ -347,6 +350,7 @@ func RegisterDataSourceRoutes(
 		ds.POST("/:id/validate", g.Admin(), handler.ValidateConnection)
 		ds.GET("/:id/resources", g.Admin(), handler.ListAvailableResources)
 		ds.POST("/:id/resource-ancestors", g.Admin(), handler.ResolveResourceAncestors)
+		ds.POST("/:id/preview", g.Admin(), handler.PreviewSharePoint)
 
 		// Sync management — Admin+
 		ds.POST("/:id/sync", g.Admin(), handler.ManualSync)

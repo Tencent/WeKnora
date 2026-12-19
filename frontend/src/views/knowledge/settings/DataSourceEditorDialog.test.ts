@@ -35,6 +35,12 @@ async function fixture({
   detailDataSource = null,
   updateFails = false,
   syncGate,
+  updateGate,
+  typesGate,
+  oauthWindow,
+  connectorTypes = [{ type: "sharepoint", capabilities: ['delegated_oauth'] }],
+  prefill = null,
+  previewResults = [],
 }: {
   configured?: boolean
   create?: boolean
@@ -47,14 +53,29 @@ async function fixture({
   detailDataSource?: any
   updateFails?: boolean
   syncGate?: Promise<void>
+  updateGate?: Promise<void>
+  typesGate?: Promise<void>
+  oauthWindow?: unknown
+  connectorTypes?: any[]
+  prefill?: { type: string; siteUrl?: string } | null
+  previewResults?: any[]
 } = {}) {
   const calls: Array<{ method: string; args: any[] }> = []
   const warnings: string[] = []
   let storedToken = configured ? 'expired-token' : ''
   const api = {
+    async getConnectorTypes() { if (typesGate) await typesGate; return connectorTypes },
+    async beginSharePointAuthorization(payload: any) {
+      calls.push({ method: 'oauthBegin', args: [payload] })
+      return { url: 'https://login.microsoftonline.com/authorize', ticket: 'ticket', state: 'fixture-state' }
+    },
+    async finishSharePointAuthorization(payload: any) {
+      calls.push({ method: 'oauthFinish', args: [payload] })
+      return { id: 'delegated-draft' }
+    },
     async validateCredentials(type: string, credentials: Record<string, string>) {
       calls.push({ method: 'validateCredentials', args: [type, { ...credentials }] })
-      if (type === 'wecom_drive') return
+      if (type === 'wecom_drive' || type === 'sharepoint') return
       if (type !== 'confluence' && credentials.access_token !== 'rotated-token') throw new Error('gitlab API /user: status 401')
     },
     async validateConnection(id: string, type: string) {
@@ -64,6 +85,7 @@ async function fixture({
     },
     async updateDataSource(id: string, data: any) {
       calls.push({ method: 'updateDataSource', args: [id, JSON.parse(JSON.stringify(data))] })
+      if (updateGate) await updateGate
       if (updateFails) throw new Error('update failed')
       // The main update endpoint deliberately preserves stored credentials.
     },
@@ -92,6 +114,12 @@ async function fixture({
       if (loadPage) return loadPage(parentId, cursor, signal)
       return { resources: resources.filter(r => r.parent_id === parentId) }
     },
+    async previewSharePoint(id: string, resourceIds: string[], settings: Record<string, unknown>) {
+      calls.push({ method: 'previewSharePoint', args: [id, resourceIds, JSON.parse(JSON.stringify(settings))] })
+      const next = previewResults.shift()
+      if (next instanceof Error) throw next
+      return next || { scanned: 3, matched: 2, filtered: 0, unsupported: 1, invalid: 0, truncated: false, samples: ['a.md'] }
+    },
     async resolveResourceAncestors(id: string, ids: string[]) {
       calls.push({ method: 'resolveResourceAncestors', args: [id, ids] })
       const byId = new Map(resources.map((r: any) => [r.external_id, r]))
@@ -115,7 +143,7 @@ async function fixture({
     } : {}),
   }
   const props = reactive({
-    visible: false, kbId: 'kb-one',
+    visible: false, kbId: 'kb-one', prefill,
     onRefresh: () => calls.push({ method: 'refresh', args: [] }),
     dataSource: create ? null : dataSource || {
       id: 'source-one', name: 'GitLab', type,
@@ -133,9 +161,10 @@ async function fixture({
       if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
       if (name === 'tdesign-vue-next') return { MessagePlugin: { warning(msg: string) { warnings.push(msg) }, success() {}, error() {} } }
       if (name === '@/api/datasource') return api
+      if (name === './sharePointOAuth') return require('./sharePointOAuth.ts')
       return { default: {} }
     },
-    URL, AbortController, console,
+    URL, AbortController, console, window: oauthWindow,
   })
   const component = exports.default
   component.render = () => null
@@ -155,7 +184,7 @@ async function fixture({
     vm.form.config.credentials = { base_url: 'https://gitlab.example.com', access_token: token }
     await nextTick()
   }
-  return { vm, calls, warnings, replace, storedToken: () => storedToken, close: () => app.unmount() }
+  return { props, vm, calls, warnings, replace, storedToken: () => storedToken, close: () => app.unmount() }
 }
 
 test('rotated GitLab credentials are tested without updating the saved data source', async () => {
@@ -687,7 +716,38 @@ test('Nextcloud declares an app password and requires an explicit root selection
     assert.equal(f.vm.step, 3)
     assert.deepEqual([...f.vm.selectedResourceIds], ['/docs'])
     assert.equal(f.vm.form.config.settings.include_extensions, '.pdf, .md')
+    assert.equal(f.vm.form.config.settings.exclude_extensions, '.html')
     assert.equal(f.vm.form.config.credentials.include_extensions, undefined)
+  } finally { f.close() }
+})
+
+test('SharePoint restores the deletion switch and clears it outside whole-library incremental sync', async () => {
+  const f = await fixture({
+    type: 'sharepoint',
+    dataSource: {
+      id: 'ds-sp', name: 'Archive', type: 'sharepoint',
+      credentials: { credentials: { configured: true } },
+      config: { resource_ids: ['drive'], settings: {} },
+      sync_schedule: '', sync_mode: 'incremental', conflict_strategy: 'overwrite', sync_deletions: true,
+    },
+  })
+  try {
+    await flush()
+    assert.equal(f.vm.form.sync_deletions, true)
+    f.vm.form.sync_mode = 'full'
+    await nextTick()
+    assert.equal(f.vm.canSyncSharePointDeletions, false)
+    assert.equal(f.vm.form.sync_deletions, false)
+    f.vm.form.sync_mode = 'incremental'
+    await nextTick()
+    assert.equal(f.vm.form.sync_deletions, false)
+    f.vm.form.sync_deletions = true
+    f.vm.selectedResourceIds = ['drive', 'other:folder']
+    await nextTick()
+    assert.equal(f.vm.canSyncSharePointDeletions, false)
+    assert.equal(f.vm.form.sync_deletions, false)
+    await f.vm.handleSubmit()
+    assert.equal(f.calls.find(c => c.method === 'updateDataSource')?.args[1].sync_deletions, false)
   } finally { f.close() }
 })
 
@@ -1221,5 +1281,578 @@ test('unavailable Feishu selection refreshes deleted item title when list snapsh
       { external_id: deletedId, label: '文档 A.md' },
     ])
     assert.ok(f.calls.some(c => c.method === 'getDataSource' && c.args[0] === 'ds-feishu-stale'))
+  } finally { f.close() }
+})
+
+test('SharePoint uses a secret and keeps extension filters separate from credentials', async () => {
+  const f = await fixture({ create: true, resources: [
+    { external_id: 'drive', name: 'Documents', type: 'directory', has_children: true },
+  ] })
+  try {
+    await Promise.resolve()
+    const def = f.vm.connectorDefs.find((d: any) => d.type === 'sharepoint')
+    assert.ok(def?.available)
+    assert.equal(def.fields.find((field: any) => field.key === 'client_secret')?.secret, true)
+    assert.equal(def.fields.find((field: any) => field.key === 'site_url')?.hintKey, 'datasource.sharepoint.siteHint')
+    f.vm.selectType(def)
+    assert.equal(f.vm.form.sync_deletions, false)
+    assert.equal(f.vm.sharePointExtensionMode, 'include_extensions')
+    f.vm.form.config.settings.include_extensions = 'pdf'
+    f.vm.selectSharePointExtensionMode('exclude_extensions')
+    assert.deepEqual(JSON.parse(JSON.stringify(f.vm.form.config.settings)), { exclude_extensions: 'pdf' })
+    f.vm.selectSharePointExtensionMode('include_extensions')
+    assert.equal(f.vm.form.config.settings.exclude_extensions, undefined)
+    f.vm.step = 2
+    await f.vm.loadResources()
+    await f.vm.nextStep()
+    assert.equal(f.vm.step, 2)
+    f.vm.toggleResource('drive')
+    await f.vm.nextStep()
+    assert.equal(f.vm.step, 3)
+    assert.equal(f.vm.form.config.settings.include_extensions, 'pdf')
+    assert.equal(f.vm.form.config.credentials.include_extensions, undefined)
+    assert.equal(f.vm.canSyncSharePointDeletions, true)
+    f.vm.form.sync_deletions = true
+    await f.vm.handleSubmit()
+    const saved = f.calls.find(c => c.method === 'updateDataSource')!.args[1]
+    assert.equal(saved.sync_deletions, true)
+    assert.deepEqual(saved.config.settings, { include_extensions: 'pdf' })
+  } finally { f.close() }
+})
+
+
+test('Microsoft authorization accepts the opener callback and reuses the authorized draft', async () => {
+  const listeners = new Set<(message: object) => void>()
+  const origin = 'https://kb.example.com'
+  const popup = { location: { href: '' }, closed: false, close() { this.closed = true } }
+  const f = await fixture({
+    create: true,
+    resources: [{ external_id: 'drive', name: 'Documents', type: 'directory' }],
+    oauthWindow: {
+      location: { origin }, open: () => popup, setInterval, clearInterval, setTimeout, clearTimeout,
+      addEventListener: (_: string, fn: (message: object) => void) => listeners.add(fn),
+      removeEventListener: (_: string, fn: (message: object) => void) => listeners.delete(fn),
+    },
+  })
+  try {
+    await flush()
+    f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'sharepoint'))
+    f.vm.sharePointAuthMode = 'delegated'
+    f.vm.form.config.credentials.site_url = 'https://example.sharepoint.com/sites/project'
+    const authorization = f.vm.authorizeSharePoint()
+    await flush()
+    assert.equal(popup.location.href, 'https://login.microsoftonline.com/authorize')
+    const message = { source: popup, data: { type: 'weknora-sharepoint-oauth', state: 'fixture-state', code: 'fixture-code' } }
+    for (const receive of listeners) receive({ ...message, origin: 'https://elsewhere.example' })
+    assert.equal(f.calls.filter(call => call.method === 'oauthFinish').length, 0)
+    for (const receive of listeners) receive({ ...message, origin })
+    await authorization
+    assert.equal(f.vm.tempDsId, 'delegated-draft')
+    assert.equal(f.vm.testResult, 'success')
+    await f.vm.nextStep()
+    await flush()
+    assert.equal(f.vm.step, 2)
+    await checkSharePointExtensionBacktrack(f, 'delegated-draft')
+    assert.ok(!f.calls.some(call => call.method === 'createDataSource' || call.method === 'validateCredentials'))
+  } finally { f.close() }
+})
+
+async function checkSharePointExtensionBacktrack(f: Awaited<ReturnType<typeof fixture>>, id: string) {
+  // The visible third step is the resource picker (steps are zero-based).
+  f.vm.prevStep()
+  await flush()
+  f.vm.form.config.settings.include_extensions = 'pdf'
+  await f.vm.nextStep()
+  await flush()
+  assert.equal(f.vm.step, 2)
+  assert.equal(f.vm.tempDsId, id)
+  assert.equal(f.vm.formError, '')
+
+  f.vm.toggleResource('drive')
+  await f.vm.nextStep()
+  assert.equal(f.vm.step, 3)
+  f.vm.prevStep()
+  await flush()
+  f.vm.prevStep()
+  await flush()
+  assert.equal(f.vm.step, 1)
+  f.vm.form.config.settings.include_extensions = 'pdf, docx'
+  await f.vm.nextStep()
+  await flush()
+  assert.equal(f.vm.step, 2)
+  assert.equal(f.vm.tempDsId, id)
+  assert.equal(f.vm.formError, '')
+  assert.ok(!f.calls.some(c => c.method === 'deleteDataSource'))
+  const listings = f.calls.filter(c => c.method === 'listResources')
+  assert.ok(listings.length > 0 && listings.every(c => c.args[0] === id))
+  assert.deepEqual([...f.vm.selectedResourceIds], ['drive'])
+  await f.vm.previewSelection()
+  const preview = f.calls.find(c => c.method === 'previewSharePoint')!
+  assert.equal(preview.args[0], id)
+  assert.equal(preview.args[2].include_extensions, 'pdf, docx')
+}
+
+test('SharePoint keeps the application draft when returning to edit extensions', async () => {
+  const f = await fixture({
+    create: true,
+    resources: [{ external_id: 'drive', name: 'Documents', type: 'directory' }],
+  })
+  try {
+    await flush()
+    f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'sharepoint'))
+    f.vm.form.config.credentials = {
+      site_url: 'https://contoso.sharepoint.com/sites/project',
+      tenant_id: 'tenant', client_id: 'client', client_secret: 'secret',
+    }
+    await f.vm.nextStep()
+    await flush()
+    assert.equal(f.vm.step, 2)
+    await checkSharePointExtensionBacktrack(f, 'source-temp')
+    assert.equal(f.calls.filter(c => c.method === 'createDataSource').length, 1)
+  } finally { f.close() }
+})
+
+test('SharePoint keeps a lazy selection on backtrack and protects the draft during the save request', async () => {
+  let release!: () => void
+  const f = await fixture({
+    create: true, updateGate: new Promise<void>(r => { release = r }),
+    resources: [
+      { external_id: 'drive', name: 'Documents', type: 'directory', has_children: true },
+      { external_id: 'drive:file', parent_id: 'drive', name: 'file.pdf', type: 'file' },
+    ],
+  })
+  try {
+    await flush()
+    const vm = f.vm
+    vm.selectType(vm.connectorDefs.find((def: any) => def.type === 'sharepoint'))
+    vm.showFormError('old error')
+    vm.form.config.credentials = {
+      site_url: 'https://contoso.sharepoint.com/sites/project',
+      tenant_id: 'tenant', client_id: 'client', client_secret: 'secret',
+    }
+    assert.equal(vm.formError, '')
+    await vm.nextStep()
+    await flush()
+    vm.toggleExpand('drive')
+    await flush()
+    vm.toggleResource('drive:file')
+    vm.prevStep()
+    await flush()
+    vm.form.config.settings.include_extensions = 'pdf'
+    await vm.nextStep()
+    await flush()
+    assert.equal(vm.resources.length, 2)
+    assert.ok(vm.expandedResourceIds.has('drive'))
+    assert.deepEqual([...vm.selectedResourceIds], ['drive:file'])
+    assert.equal(f.calls.filter(c => c.method === 'listResources').length, 2)
+    await vm.nextStep()
+    const save = vm.handleSubmit()
+    await flush()
+    assert.equal(f.calls.at(-1)?.method, 'updateDataSource')
+    vm.handleClose()
+    await flush()
+    assert.equal(vm.visible, true)
+    release()
+    await save
+    assert.ok(!f.calls.some(c => c.method === 'deleteDataSource'))
+  } finally { release(); f.close() }
+})
+
+test('SharePoint tests replacement credentials in a separate draft and saves only to the original source', async () => {
+  const f = await fixture({
+    type: 'sharepoint', settings: {}, resources: [{ external_id: 'd', name: 'Documents', type: 'directory' }],
+  })
+  try {
+    const vm = f.vm
+    vm.enterReplaceCredentials()
+    vm.form.config.credentials = {
+      site_url: 'https://contoso.sharepoint.com/sites/project',
+      tenant_id: 'tenant', client_id: 'client', client_secret: 'new',
+    }
+    await vm.nextStep()
+    await flush()
+    assert.equal(f.calls.find(c => c.method === 'listResources')?.args[0], 'source-temp')
+    assert.ok(!f.calls.some(c => c.method === 'putDataSourceCredentials'))
+    vm.toggleResource('d')
+    await vm.nextStep()
+    await vm.previewSelection()
+    assert.equal(f.calls.find(c => c.method === 'previewSharePoint')?.args[0], 'source-temp')
+    await vm.handleSubmit()
+    assert.equal(f.calls.find(c => c.method === 'putDataSourceCredentials')?.args[0], 'source-one')
+    assert.equal(f.calls.find(c => c.method === 'updateDataSource')?.args[0], 'source-one')
+    assert.deepEqual(f.calls.filter(c => c.method === 'deleteDataSource').map(c => c.args[0]), ['source-temp'])
+  } finally { f.close() }
+})
+
+test('SharePoint ignores late change-site prefill after a manual selection', async () => {
+  let release!: () => void
+  const f = await fixture({
+    create: true, prefill: { type: 'sharepoint', siteUrl: 'https://contoso.sharepoint.com' },
+    typesGate: new Promise<void>(r => { release = r }),
+  })
+  try {
+    f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'gitlab'))
+    release()
+    await flush()
+    assert.equal(f.vm.form.type, 'gitlab')
+  } finally { release(); f.close() }
+})
+
+test('SharePoint keeps the existing files_all scope and waits for reauthorization', async () => {
+  const f = await fixture({ dataSource: {
+    id: 'saved', type: 'sharepoint', credentials: { credentials: { configured: true } },
+    config: { auth_mode: 'delegated', settings: { scope_mode: 'files_all' } },
+  } })
+  try {
+    assert.equal(f.vm.sharePointScopeMode, 'files_all')
+    f.vm.authorizingSharePoint = true
+    await f.vm.nextStep()
+    assert.equal(f.vm.step, 1)
+    assert.ok(!f.calls.some(c => c.method === 'listResources'))
+  } finally { f.close() }
+})
+
+test('SharePoint auth mode selector is hidden when delegated authorization is not configured', async () => {
+  // Backend omits the delegated_oauth capability when SHAREPOINT_OAUTH_* is unset,
+  // so the selector must not be offered at all (no dead option, no hint text).
+  const f = await fixture({ create: true, connectorTypes: [{ type: 'sharepoint', capabilities: [] }] })
+  try {
+    await flush()
+    assert.equal(f.vm.sharePointEnabled, true)
+    assert.equal(f.vm.delegatedAvailable, false)
+    f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'sharepoint'))
+    assert.equal(f.vm.sharePointAuthMode, 'application')
+    assert.equal(f.vm.delegatedSharePoint, false)
+
+    const template = descriptor.template!.content
+    const start = template.indexOf("t('datasource.sharepoint.oauthMethod')")
+    assert.ok(start > 0, 'auth mode selector missing from template')
+    const block = template.slice(start - 400, start + 500)
+    assert.match(block, /v-if="form\.type === 'sharepoint' && delegatedAvailable && !isEdit && !tempDsId"/)
+    assert.doesNotMatch(block, /:disabled="!delegatedAvailable"/)
+  } finally { f.close() }
+})
+
+test('SharePoint auth mode selector offers both modes when delegated authorization is configured', async () => {
+  const f = await fixture({ create: true })
+  try {
+    await flush()
+    assert.equal(f.vm.delegatedAvailable, true)
+    f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'sharepoint'))
+    assert.equal(f.vm.sharePointAuthMode, 'application')
+    f.vm.sharePointAuthMode = 'delegated'
+    assert.equal(f.vm.delegatedSharePoint, true)
+  } finally { f.close() }
+})
+
+test('SharePoint preview and save use only the selected extension rule', async () => {
+  const f = await fixture({ dataSource: {
+    id: 'saved', type: 'sharepoint', credentials: { credentials: { configured: true } },
+    config: { resource_ids: ['d'], settings: { include_extensions: '', exclude_extensions: ['pdf', 'xlsx'] } },
+  } })
+  try {
+    assert.equal(f.vm.sharePointExtensionMode, 'exclude_extensions')
+    assert.equal(f.vm.form.config.settings.exclude_extensions, 'pdf, xlsx')
+    await f.vm.previewSelection()
+    assert.deepEqual(f.calls.find(c => c.method === 'previewSharePoint')!.args[2], { exclude_extensions: 'pdf, xlsx' })
+    await f.vm.handleSubmit()
+    const saved = f.calls.find(c => c.method === 'updateDataSource')!.args[1]
+    assert.deepEqual(saved.config.settings, { exclude_extensions: 'pdf, xlsx' })
+  } finally { f.close() }
+})
+
+test('SharePoint requires an explicit choice when an old source has both extension rules', async () => {
+  const f = await fixture({ dataSource: {
+    id: 'saved', type: 'sharepoint', status: 'paused', credentials: { credentials: { configured: true } },
+    config: { resource_ids: ['d'], settings: { include_extensions: ['pdf', 'xlsx'], exclude_extensions: 'xlsx' } },
+  } })
+  try {
+    assert.equal(f.vm.sharePointExtensionMode, '')
+    assert.equal(f.vm.validateStep1Fields(), false)
+    await f.vm.handleSubmit()
+    assert.ok(!f.calls.some(c => c.method === 'updateDataSource'))
+    f.vm.selectSharePointExtensionMode('exclude_extensions')
+    assert.equal(f.vm.validateStep1Fields(), true)
+    await f.vm.handleSubmit()
+    const saved = f.calls.find(c => c.method === 'updateDataSource')!.args[1]
+    assert.equal(saved.status, 'paused')
+    assert.deepEqual(saved.config.settings, { exclude_extensions: 'xlsx' })
+  } finally { f.close() }
+})
+
+test('Change site never deletes an existing source during parent prop changes', async () => {
+  const f = await fixture({ dataSource: {
+    id: 'saved', type: 'sharepoint', config: { auth_mode: 'delegated', settings: { site_url: 'https://contoso.sharepoint.com' } },
+  } })
+  try {
+    assert.equal(f.vm.tempDsId, 'saved')
+    f.props.dataSource = null
+    f.props.prefill = { type: 'sharepoint', siteUrl: f.vm.savedSharePointSite }
+    f.props.visible = false
+    await nextTick()
+    f.props.visible = true
+    await flush()
+    assert.equal(f.vm.tempDsId, '')
+    assert.ok(!f.calls.some(c => c.method === 'deleteDataSource'))
+  } finally { f.close() }
+})
+
+test('SharePoint changing application credentials invalidates the draft and selection', async () => {
+  const f = await fixture({ create: true })
+  try {
+    await flush()
+    f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'sharepoint'))
+    for (const site of ['a', 'b']) {
+      f.vm.form.config.credentials.site_url = 'https://contoso.sharepoint.com/sites/' + site
+      assert.deepEqual([...f.vm.selectedResourceIds], [])
+      await f.vm.loadResources()
+      f.vm.selectedResourceIds = ['d']
+    }
+    assert.equal(f.calls.filter(c => c.method === 'deleteDataSource').length, 1)
+    assert.equal(f.calls.filter(c => c.method === 'createDataSource').length, 2)
+  } finally { f.close() }
+})
+
+test('SharePoint auth mode switch drops the other mode credential fields', async () => {
+  const f = await fixture({ create: true })
+  try {
+    await flush()
+    f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'sharepoint'))
+    f.vm.form.config.credentials = {
+      site_url: 'https://contoso-my.sharepoint.com/personal/alex_contoso_com',
+      tenant_id: 'tenant-guid', client_id: 'alex@contoso.com', client_secret: 'stale-secret',
+    }
+    f.vm.onSharePointAuthModeChange('delegated')
+    assert.deepEqual(JSON.parse(JSON.stringify(f.vm.form.config.credentials)), {
+      site_url: 'https://contoso-my.sharepoint.com/personal/alex_contoso_com',
+    })
+    f.vm.onSharePointAuthModeChange('application')
+    assert.deepEqual(JSON.parse(JSON.stringify(f.vm.form.config.credentials)), {
+      site_url: 'https://contoso-my.sharepoint.com/personal/alex_contoso_com',
+      tenant_id: '', client_id: '', client_secret: '',
+    })
+  } finally { f.close() }
+})
+
+test('Delegated SharePoint draft can clear the authorization', async () => {
+  const f = await fixture({ create: true })
+  try {
+    await flush()
+    f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'sharepoint'))
+    f.vm.sharePointAuthMode = 'delegated'
+    // Simulate a finished delegated authorization (draft row already created).
+    f.vm.draftId = 'delegated-draft'
+    f.vm.credentialsConfigured = true
+    f.vm.selectedResourceIds = ['old:folder']
+    f.vm.form.config.resource_ids = ['old:folder']
+    f.vm.resources = [{ external_id: 'old:folder', name: 'Folder', type: 'directory' }]
+    assert.equal(f.vm.validateStep1Fields(), true)
+
+    f.vm.requestRemoveCredentials()
+    assert.equal(f.vm.pendingRemoveCredentials, true)
+    await f.vm.confirmRemoveCredentials()
+
+    assert.equal(f.vm.tempDsId, '')
+    assert.equal(f.vm.resources.length, 0)
+    assert.equal(f.vm.selectedResourceIds.length, 0)
+    assert.equal(f.vm.form.config.resource_ids.length, 0)
+    assert.equal(f.vm.credentialsConfigured, false)
+    assert.equal(f.vm.pendingRemoveCredentials, false)
+    assert.ok(f.calls.some((c: any) => c.method === 'deleteDataSource' && c.args[0] === 'delegated-draft'))
+    // Without credentials the step cannot advance until authorization runs again.
+    assert.equal(f.vm.validateStep1Fields(), false)
+  } finally { f.close() }
+})
+
+test('Change site opens a fresh SharePoint create flow prefilled with the current site', async () => {
+  const site = 'https://contoso-my.sharepoint.com/personal/alex_contoso_com'
+  const f = await fixture({ create: true, prefill: { type: 'sharepoint', siteUrl: site } })
+  try {
+    await flush()
+    await flush()
+    assert.equal(f.vm.form.type, 'sharepoint')
+    assert.equal(f.vm.step, 1)
+    assert.equal(f.vm.sharePointAuthMode, 'delegated')
+    assert.equal(f.vm.form.config.credentials.site_url, site)
+  } finally { f.close() }
+})
+
+test('Delegated SharePoint edit shows the stored site read-only with a change-site entry', async () => {
+  const site = 'https://contoso-my.sharepoint.com/personal/alex_contoso_com'
+  const f = await fixture({
+    type: 'sharepoint',
+    dataSource: {
+      id: 'ds-sp', name: 'SharePoint', type: 'sharepoint',
+      credentials: { credentials: { configured: true } },
+      config: { auth_mode: 'delegated', resource_ids: [], settings: { site_url: site } },
+      sync_schedule: '0 0 */6 * * *', sync_mode: 'incremental', conflict_strategy: 'overwrite', sync_deletions: false,
+    },
+  })
+  try {
+    await flush()
+    assert.equal(f.vm.savedSharePointSite, site)
+    assert.equal(f.vm.delegatedSharePoint, true)
+    const template = descriptor.template!.content
+    assert.match(template, /:value="savedSharePointSite" disabled/)
+    assert.match(template, /requestReplaceSite/)
+    assert.match(template, /datasource\.sharepoint\.oauthDisconnected/)
+  } finally { f.close() }
+})
+
+test('SharePoint delegated scope mode defaults to SharePoint sites and switches hints', async () => {
+  const f = await fixture({ create: true })
+  try {
+    await flush()
+    f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'sharepoint'))
+    assert.equal(f.vm.sharePointScopeMode, 'sites_all')
+    assert.equal(f.vm.sharePointSiteHint, 'datasource.sharepoint.siteHint')
+    f.vm.sharePointScopeMode = 'files'
+    assert.equal(f.vm.sharePointSiteHint, 'datasource.sharepoint.oneDriveSiteHint')
+    assert.equal(f.vm.sharePointScopeHintKey, 'datasource.sharepoint.scopeHintFiles')
+    f.vm.sharePointScopeMode = 'sites_all'
+    assert.equal(f.vm.sharePointScopeHintKey, 'datasource.sharepoint.scopeHintSitesAll')
+    f.vm.sharePointScopeMode = 'sites_selected'
+    assert.equal(f.vm.sharePointSiteHint, 'datasource.sharepoint.siteHint')
+    assert.equal(f.vm.sharePointScopeHintKey, 'datasource.sharepoint.scopeHintSitesSelected')
+    const template = descriptor.template!.content
+    assert.match(template, /v-model="sharePointScopeMode"/)
+    assert.match(template, /datasource\.sharepoint\.scopeFiles/)
+    assert.match(template, /datasource\.sharepoint\.scopeSitesAll/)
+    assert.match(template, /datasource\.sharepoint\.scopeSitesSelected/)
+    assert.match(template, /sharePointScopeHintKey/)
+  } finally { f.close() }
+})
+
+test('Editing a delegated SharePoint source hydrates its stored scope mode', async () => {
+  const f = await fixture({
+    type: 'sharepoint',
+    dataSource: {
+      id: 'ds-sp', name: 'SharePoint', type: 'sharepoint',
+      credentials: { credentials: { configured: true } },
+      config: { auth_mode: 'delegated', resource_ids: [], settings: { site_url: 'https://contoso.sharepoint.com/sites/x', scope_mode: 'sites_all' } },
+      sync_schedule: '0 0 */6 * * *', sync_mode: 'incremental', conflict_strategy: 'overwrite', sync_deletions: false,
+    },
+  })
+  try {
+    await flush()
+    assert.equal(f.vm.sharePointScopeMode, 'sites_all')
+  } finally { f.close() }
+
+  // A source without a recorded scope_mode: leave it empty so a re-auth
+  // request omits scope_mode and the backend default applies.
+  const unscoped = await fixture({
+    type: 'sharepoint',
+    dataSource: {
+      id: 'ds-sp-unscoped', name: 'SharePoint', type: 'sharepoint',
+      credentials: { credentials: { configured: true } },
+      config: { auth_mode: 'delegated', resource_ids: [], settings: { site_url: 'https://contoso.sharepoint.com/sites/x' } },
+      sync_schedule: '0 0 */6 * * *', sync_mode: 'incremental', conflict_strategy: 'overwrite', sync_deletions: false,
+    },
+  })
+  try {
+    await flush()
+    assert.equal(unscoped.vm.sharePointScopeMode, '')
+  } finally { unscoped.close() }
+})
+
+test('Closing the SharePoint popup cancels the pending authorization without locking the form', async () => {
+  const popup = { location: { href: '' }, closed: false, close() { this.closed = true } }
+  let tick: (() => void) | undefined
+  const f = await fixture({
+    create: true,
+    oauthWindow: {
+      location: { origin: 'http://localhost:5173' }, open: () => popup,
+      setInterval: (fn: () => void) => { tick = fn; return 1 },
+      clearInterval: () => { tick = undefined },
+      setTimeout: () => 1, clearTimeout: () => {},
+      addEventListener: () => {}, removeEventListener: () => {},
+    },
+  })
+  try {
+    await flush()
+    f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'sharepoint'))
+    f.vm.sharePointAuthMode = 'delegated'
+    f.vm.form.config.credentials.site_url = 'https://contoso-my.sharepoint.com/personal/alex_contoso_com'
+    const authorization = f.vm.authorizeSharePoint()
+    await flush()
+    assert.equal(f.vm.authorizingSharePoint, true)
+    assert.ok(tick, 'popup close polling must be installed even when BroadcastChannel exists')
+    popup.closed = true
+    tick!()
+    await authorization
+    assert.equal(f.vm.authorizingSharePoint, false)
+    assert.equal(f.vm.tempDsId, '')
+  } finally { f.close() }
+})
+
+test('SharePoint preview clears a stale error on retry and surfaces the backend failure', async () => {
+  const f = await fixture({
+    type: 'sharepoint',
+    dataSource: {
+      id: 'ds-sp-preview', name: 'SharePoint', type: 'sharepoint',
+      credentials: { credentials: { configured: true } },
+      config: { auth_mode: 'delegated', resource_ids: ['drive'], settings: {} },
+      sync_schedule: '', sync_mode: 'incremental', conflict_strategy: 'overwrite', sync_deletions: false,
+    },
+    previewResults: [
+      new Error('SharePoint preview failed'),
+      { scanned: 3, matched: 2, filtered: 0, unsupported: 1, invalid: 0, truncated: false, samples: ['a.md'] },
+    ],
+  })
+  try {
+    await flush()
+    await f.vm.previewSelection()
+    await flush()
+    assert.equal(f.vm.formError, 'SharePoint preview failed')
+    assert.equal(f.vm.sharePointPreview, null)
+
+    await f.vm.previewSelection()
+    await flush()
+    assert.equal(f.vm.formError, '')
+    assert.equal(f.vm.sharePointPreview.matched, 2)
+  } finally { f.close() }
+})
+
+test('SharePoint preview shows excluded categories and errors scroll into view', async () => {
+  const f = await fixture()
+  try {
+    await flush()
+    const template = descriptor.template!.content
+    assert.match(template, /sharepoint\.breakdown/)
+    assert.match(template, /sharePointPreview\.filtered/)
+    assert.match(template, /sharePointPreview\.unsupported/)
+    assert.match(template, /sharePointPreview\.invalid/)
+    assert.match(template, /ref="errorBlock"/)
+    assert.match(template, /class="sync-row/)
+    assert.match(template, /<details v-if="sharePointPreview\.samples/)
+    assert.match(template, /sharepoint\.previewTitle/)
+    assert.match(template, /scheduleSectionTitle/)
+
+    const scrolls: any[] = []
+    f.vm.errorBlock = { scrollIntoView: (options: any) => scrolls.push(options) }
+    f.vm.showFormError('preview failed')
+    await flush()
+    assert.equal(scrolls.length, 1)
+    assert.equal(scrolls[0].block, 'nearest')
+    assert.equal(scrolls[0].behavior, 'smooth')
+
+    f.vm.testResult = 'error'
+    f.vm.testErrorMsg = 'connection failed'
+    await flush()
+    assert.equal(scrolls.length, 2)
+  } finally { f.close() }
+})
+
+test('Connection test and authorization failures render in the shared red error block', async () => {
+  const f = await fixture()
+  try {
+    await flush()
+    f.vm.testResult = 'error'
+    f.vm.testErrorMsg = 'SharePoint access denied (401): the app has no permission for this site'
+    const template = descriptor.template!.content
+    assert.match(template, /v-if="inlineErrorText"[^>]*class="ds-test-error"/)
+    assert.match(template, /ds-test-error__text/)
+    // Footer keeps only the success hint; failure details render in the drawer body.
+    assert.match(template, /v-if="testResult === 'success'"[\s\S]{0,120}footer-test-message success/)
   } finally { f.close() }
 })

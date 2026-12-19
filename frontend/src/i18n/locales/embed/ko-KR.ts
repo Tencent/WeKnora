@@ -950,6 +950,7 @@ export default {
     "channelIm": "IM 채널",
     "channelIma": "Tencent IMA",
     "channelLabel": "출처 채널",
+    "channelSharePoint": "SharePoint",
     "channelNextcloud": "Nextcloud",
     "channelSeafile": "Seafile",
     "channelSlack": "Slack",

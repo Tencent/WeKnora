@@ -198,3 +198,42 @@ export async function putDataSourceCredentials(
 export async function deleteDataSourceCredentials(id: string): Promise<void> {
   await del(`/api/v1/datasource/${id}/credentials/credentials`)
 }
+
+export interface SharePointPreview {
+  scanned: number
+  matched: number
+  filtered: number
+  unsupported: number
+  invalid: number
+  truncated: boolean
+  samples: string[] | null
+}
+
+export async function previewSharePoint(id: string, resourceIds: string[], settings: Record<string, unknown>) {
+  const result: any = await post(`/api/v1/datasource/${encodeURIComponent(id)}/preview`, {
+    resource_ids: resourceIds,
+    settings,
+  })
+  return (result.data ?? result) as SharePointPreview
+}
+
+interface SharePointAuthorizationRequest {
+  knowledge_base_id: string
+  data_source_id?: string
+  site_url: string
+  name: string
+  origin?: string
+  scope_mode?: string
+}
+
+export function beginSharePointAuthorization(payload: SharePointAuthorizationRequest) {
+  return post('/api/v1/datasource/sharepoint-oauth/begin', payload)
+}
+
+export function finishSharePointAuthorization(payload: SharePointAuthorizationRequest & {
+  state: string
+  ticket: string
+  code: string
+}) {
+  return post('/api/v1/datasource/sharepoint-oauth/finish', payload)
+}
