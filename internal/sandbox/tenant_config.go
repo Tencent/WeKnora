@@ -400,6 +400,39 @@ func resolveNetworkPolicy(stored *types.SandboxNetworkPolicy) RemoteNetworkPolic
 	return policy
 }
 
+// ResolvedDenyOutRemoved reports whether changing the stored network policy
+// from before to next drops any entry from the resolved DenyOut list
+// (including the 0.0.0.0/0 entry materialised by DenyEgressByDefault).
+//
+// CubeSandbox snapshots preserve the source instance's creation parameters
+// and merge denyOut append-only on create, so clearing or omitting entries
+// in a later request cannot remove rules already baked into the snapshot.
+// Tightening the policy (adding DenyOut entries or enabling
+// DenyEgressByDefault) or updating AllowOut remains allowed.
+func ResolvedDenyOutRemoved(before, next *types.SandboxNetworkPolicy) bool {
+	prev := resolveNetworkPolicy(before).DenyOut
+	if len(prev) == 0 {
+		return false
+	}
+	curr := resolveNetworkPolicy(next).DenyOut
+	currSet := make(map[string]struct{}, len(curr))
+	for _, entry := range curr {
+		if norm := strings.ToLower(strings.TrimSpace(entry)); norm != "" {
+			currSet[norm] = struct{}{}
+		}
+	}
+	for _, entry := range prev {
+		norm := strings.ToLower(strings.TrimSpace(entry))
+		if norm == "" {
+			continue
+		}
+		if _, ok := currSet[norm]; !ok {
+			return true
+		}
+	}
+	return false
+}
+
 // applyDockerNetworkPolicy maps docker.network_mode=none onto the resolved
 // egress switch so DeniesEgressByDefault (and the deep connectivity check)
 // agree with the network the adapter will actually create. The stored
