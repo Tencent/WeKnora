@@ -396,6 +396,33 @@ func TestFinalizeStreamSendsTheRestOfALongAnswer(t *testing.T) {
 	}
 }
 
+func TestFinalizeStreamReportsAFailedPlaceholderEdit(t *testing.T) {
+	// If the placeholder is gone, both edits fail. The IM service resends the
+	// complete answer as a plain reply when FinalizeStream fails, so this must
+	// not be reported as success.
+	replyWith(t, `{"ok":false,"error_code":400,"description":"Bad Request: message to edit not found"}`)
+	streamID := startTestStream(t)
+
+	err := NewWebhookAdapter("token", "").FinalizeStream(context.Background(),
+		&im.IncomingMessage{ChatID: "-100"}, streamID, "short answer")
+	if err == nil {
+		t.Fatal("FinalizeStream reported success when the placeholder could not be edited")
+	}
+}
+
+func TestFinalizeStreamTreatsAnUnchangedPlaceholderAsDelivered(t *testing.T) {
+	// Telegram rejects an edit when the text is already what is displayed. The
+	// answer is delivered in that case, so it is not a failure.
+	replyWith(t, `{"ok":false,"error_code":400,"description":"Bad Request: message is not modified"}`)
+	streamID := startTestStream(t)
+
+	err := NewWebhookAdapter("token", "").FinalizeStream(context.Background(),
+		&im.IncomingMessage{ChatID: "-100"}, streamID, "short answer")
+	if err != nil {
+		t.Fatalf("FinalizeStream treated an unchanged placeholder as a failure: %v", err)
+	}
+}
+
 func TestFinalizeStreamReportsAPartItCouldNotSend(t *testing.T) {
 	// The IM service resends the answer as a plain reply when FinalizeStream
 	// fails, so a lost part must not be reported as success
