@@ -4,6 +4,8 @@ import (
 	"context"
 	"sort"
 
+	"github.com/Tencent/WeKnora/internal/retrieval"
+
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -89,6 +91,7 @@ func (p *PluginWikiBoost) OnEvent(
 	}
 
 	if boostedCount > 0 {
+		retrieval.Rows(ctx, "wiki_boost", chatManage.RerankResult)
 		logger.Infof(ctx, "WikiBoost: boosted %d wiki page chunks by %.1fx", boostedCount, wikiBoostFactor)
 		// Re-sort by score after boosting; stable sort preserves ordering for ties.
 		sort.SliceStable(chatManage.RerankResult, func(i, j int) bool {

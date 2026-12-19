@@ -408,3 +408,20 @@ func TestFinalizeStreamReportsAPartItCouldNotSend(t *testing.T) {
 		t.Fatal("FinalizeStream reported success with a part unsent")
 	}
 }
+
+func TestFinalizeStreamReportsRejectedFinalEdit(t *testing.T) {
+	calls := 0
+	stubBotAPI(t, func(call apiCall) bool {
+		if call.method != "editMessageText" {
+			return true
+		}
+		calls++
+		return false
+	})
+	streamID := startTestStream(t)
+	err := NewWebhookAdapter("token", "").FinalizeStream(context.Background(),
+		&im.IncomingMessage{ChatID: "-100"}, streamID, "最终结果")
+	if err == nil || calls != 2 {
+		t.Fatalf("final edit and plain retry: calls=%d err=%v", calls, err)
+	}
+}

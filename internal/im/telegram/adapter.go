@@ -366,6 +366,11 @@ func (a *Adapter) callAPIWithResult(ctx context.Context, method string, body int
 		return fmt.Errorf("decode response: %w", err)
 	}
 	if !apiResp.OK {
+		// The last incremental edit may have delivered exactly the final text.
+		if method == "editMessageText" && apiResp.ErrorCode == 400 &&
+			strings.Contains(apiResp.Description, "message is not modified") {
+			return nil
+		}
 		return fmt.Errorf("telegram API %s failed (%d): %s", method, apiResp.ErrorCode, apiResp.Description)
 	}
 	if result != nil {
@@ -518,7 +523,7 @@ func (a *Adapter) FinalizeStream(ctx context.Context, incoming *im.IncomingMessa
 	if err := a.editMessage(ctx, chatID, msgID, parts[0], "Markdown"); err != nil {
 		logger.Warnf(ctx, "[Telegram] Markdown finalize failed, retrying plain: %v", err)
 		if retryErr := a.editMessage(ctx, chatID, msgID, parts[0], ""); retryErr != nil {
-			logger.Warnf(ctx, "[Telegram] Failed to finalize stream: %v", retryErr)
+			return fmt.Errorf("telegram finalize stream: %w", retryErr)
 		}
 	}
 	for _, part := range parts[1:] {

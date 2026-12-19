@@ -4,6 +4,8 @@ import (
 	"context"
 	"sort"
 
+	"github.com/Tencent/WeKnora/internal/retrieval"
+
 	"github.com/Tencent/WeKnora/internal/searchutil"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -54,6 +56,7 @@ func (p *PluginMerge) OnEvent(ctx context.Context,
 
 	// Step 1: Select input
 	searchResult := p.selectInputResults(ctx, chatManage)
+	input := retrieval.Capture(ctx, searchResult)
 
 	// Step 2: Initial dedup
 	searchResult = p.dedup(ctx, "dedup_summary", searchResult)
@@ -93,6 +96,7 @@ func (p *PluginMerge) OnEvent(ctx context.Context,
 	mergedChunks = removePartialOverlaps(ctx, mergedChunks)
 
 	p.attachCitationSources(ctx, mergedChunks)
+	input.Merge(ctx, mergedChunks)
 	chatManage.MergeResult = mergedChunks
 	return next()
 }
@@ -127,6 +131,7 @@ func (p *PluginMerge) selectInputResults(ctx context.Context, chatManage *types.
 		if len(kept) < len(result) {
 			chatManage.RecordRetrievalCut(types.RetrievalStageMerge, len(result))
 		}
+		retrieval.Cut(ctx, "merge_top_k", "outside_top_k", result, kept, k)
 		result = kept
 	}
 	pipelineWarn(ctx, "Merge", "fallback", map[string]interface{}{

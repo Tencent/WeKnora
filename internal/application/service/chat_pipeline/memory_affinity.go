@@ -5,6 +5,8 @@ import (
 	"math"
 	"sort"
 
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
+
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -62,7 +64,7 @@ func (p *PluginMemoryAffinity) OnEvent(
 	if err := next(); err != nil {
 		return err
 	}
-	if p.memoryService == nil || len(chatManage.RerankResult) == 0 {
+	if !types.MemoryAllowedForAgent(ctx) || p.memoryService == nil || len(chatManage.RerankResult) == 0 {
 		return nil
 	}
 
@@ -104,6 +106,7 @@ func (p *PluginMemoryAffinity) OnEvent(
 		return nil
 	}
 
+	trace.Personal(ctx)
 	sort.SliceStable(chatManage.RerankResult, func(i, j int) bool {
 		return chatManage.RerankResult[i].Score > chatManage.RerankResult[j].Score
 	})

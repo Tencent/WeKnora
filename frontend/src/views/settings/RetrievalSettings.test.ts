@@ -49,6 +49,7 @@ async function editConfig(
     'tdesign-vue-next': { MessagePlugin: { success() {}, error() {} } },
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
     '@/components/ModelSelector.vue': {},
+    '@/views/quality/Entry.vue': {},
     '@/stores/auth': { useAuthStore: () => ({ hasRole: () => canEdit }) },
     '@/api/retrieval': {
       getTenantRetrievalConfig: async () => ({ data: config }),

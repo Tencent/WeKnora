@@ -4,6 +4,9 @@ import (
 	"context"
 	"sort"
 
+	"github.com/Tencent/WeKnora/internal/retrieval"
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
+
 	"github.com/Tencent/WeKnora/internal/searchutil"
 	"github.com/Tencent/WeKnora/internal/types"
 )
@@ -40,6 +43,10 @@ func (p *PluginFilterTopK) OnEvent(ctx context.Context,
 	})
 
 	filterTopK := func(searchResult []*types.SearchResult, topK int) []*types.SearchResult {
+		var input []*types.SearchResult
+		if trace.Enabled(ctx) {
+			input = append(input, searchResult...)
+		}
 		// Collapse before the cut: sibling children of one parent must not
 		// consume several slots and push other pages out of the top-k.
 		if chatManage.ParentSlotAggregation {
@@ -66,6 +73,7 @@ func (p *PluginFilterTopK) OnEvent(ctx context.Context,
 			}
 			searchResult = filtered
 		}
+		retrieval.Cut(ctx, "final", "outside_top_k", input, searchResult, topK)
 		return searchResult
 	}
 

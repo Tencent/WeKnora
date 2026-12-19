@@ -16,6 +16,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/service/quality"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/event"
@@ -30,8 +35,6 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
-	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 )
 
 const (
@@ -758,8 +761,12 @@ func mergeKnowledgeTargets(requestKBIDs []string, requestKnowledgeIDs []string, 
 	return kbIDs, knowledgeIDs
 }
 
-// sseStreamContext holds the context for SSE streaming
+// SetRetrievalCollector attaches the optional online diagnostics sink.
+func (h *Handler) SetRetrievalCollector(c *quality.Collector) { h.collector = c }
+
+// sseStreamContext holds the context for SSE streaming.
 type sseStreamContext struct {
+	capture          *quality.Capture
 	eventBus         *event.EventBus
 	streamHandler    *AgentStreamHandler
 	asyncCtx         context.Context
@@ -893,8 +900,24 @@ func (h *Handler) setupSSEStream(reqCtx *qaRequestContext, generateTitle bool, m
 		h.writeRunResumedEvent(reqCtx.ctx, reqCtx.sessionID, reqCtx.assistantMessage.ID, reqCtx.resume.Prompt.ID)
 	}
 
+	asyncCtx, streamCtx.capture = h.collector.Begin(asyncCtx, reqCtx.ctx, reqCtx.session,
+		reqCtx.assistantMessage.ID, reqCtx.query, mode == qaModeAgent)
+	if reqCtx.resume != nil {
+		streamCtx.capture.Resume(reqCtx.resume.Prompt.ID)
+	}
+	streamCtx.asyncCtx = asyncCtx
+	if streamCtx.capture != nil {
+		eventBus.On(event.EventError, func(context.Context, event.Event) error { streamCtx.capture.Fail(); return nil })
+	}
 	// Setup stop event handler
 	h.setupStopEventHandler(eventBus, reqCtx.sessionID, reqCtx.session.TenantID, reqCtx.assistantMessage, cancel)
+
+	if streamCtx.capture != nil {
+		eventBus.On(event.EventStop, func(context.Context, event.Event) error {
+			streamCtx.capture.Finish("stopped")
+			return nil
+		})
+	}
 
 	// Watch for stop events independently of the client SSE connection so a
 	// user-requested stop reliably cancels generation even when the client
@@ -2296,6 +2319,13 @@ func (h *Handler) completeStreamAssistantMessage(
 			})
 		}
 		return
+	}
+	if streamCtx.assistantMessage.IsCompleted {
+		streamCtx.capture.Finish("completed")
+	} else if streamCtx.streamHandler != nil && streamCtx.streamHandler.Suspension() != nil {
+		streamCtx.capture.Suspend(streamCtx.streamHandler.Suspension().PromptID)
+	} else {
+		streamCtx.capture.Finish("suspended")
 	}
 	if streamCtx.streamHandler != nil {
 		if err := streamCtx.streamHandler.publishCompletion(ctx); err != nil {

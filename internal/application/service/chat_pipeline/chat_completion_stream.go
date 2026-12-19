@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/Tencent/WeKnora/internal/event"
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
-	"github.com/google/uuid"
 )
 
 // EmptyTruncatedAnswerFallback explains an output-budget exhaustion with no answer text.
@@ -114,6 +116,7 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 		return ErrModelCall.WithError(errors.New("chat stream returned nil channel"))
 	}
 
+	trace.Mark(ctx, "model_context_sent", "ok", len(chatManage.MergeResult), len(chatManage.MergeResult))
 	pipelineInfo(ctx, "Stream", "model_started", map[string]interface{}{
 		"session_id": chatManage.SessionID,
 	})

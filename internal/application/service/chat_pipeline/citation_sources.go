@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 	"github.com/Tencent/WeKnora/internal/searchutil"
 	"github.com/Tencent/WeKnora/internal/types"
 )
@@ -37,6 +38,7 @@ func (p *PluginMerge) attachCitationSources(ctx context.Context, results []*type
 	}
 	chunks, err := p.chunkRepo.ListChunksByIDOnly(ctx, keys)
 	if err != nil {
+		trace.Mark(ctx, "citation_sources", "degraded", len(keys), 0)
 		return
 	}
 	byID := map[string]*types.Chunk{}

@@ -20,6 +20,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
+	"gorm.io/gorm"
+
 	agenttools "github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/config"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
@@ -32,9 +36,6 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/Tencent/WeKnora/internal/utils"
-	"github.com/google/uuid"
-	"github.com/redis/go-redis/v9"
-	"gorm.io/gorm"
 )
 
 const (
@@ -303,6 +304,7 @@ type inflightEntry struct {
 // 4. Calls the WeKnora QA pipeline for normal messages
 // 5. Collects the streaming answer and sends it back via the Adapter
 type Service struct {
+	feedback       AnswerFeedback
 	db             *gorm.DB
 	sessionService interfaces.SessionService
 	messageService interfaces.MessageService
@@ -1959,6 +1961,10 @@ func (s *Service) persistIMLastRequestState(ctx context.Context, sessionID, agen
 // It is called by qaQueue workers and must not block indefinitely.
 func (s *Service) executeQARequest(req *qaRequest) {
 	ctx := req.ctx
+	if s.feedback != nil && req.msg.UserID != "" && req.msg.MessageID != "" {
+		ctx = context.WithValue(ctx, feedbackOriginKey{},
+			feedbackOrigin{channel: req.channelID, event: req.msg.MessageID})
+	}
 	defer req.cancel()
 
 	// Track in-flight request so /stop can cancel it.
@@ -2021,7 +2027,9 @@ func (s *Service) executeQARequest(req *qaRequest) {
 	}
 
 	// Non-streaming fallback: collect full answer then send.
-	answer, err := s.runQA(ctx, req.session, req.msg.Content, req.agent, kbIDs, attachments, imageURLs, req.userKey, req.msg.Quote)
+	answer, delivered, err := s.runQA(
+		ctx, req.session, req.msg.Content, req.agent, kbIDs, attachments, imageURLs, req.userKey, req.msg.Quote,
+	)
 	if err != nil {
 		logger.Errorf(ctx, "[IM] QA failed: %v, sending fallback reply", err)
 		answer = imQAFailureReply(err)
@@ -2038,6 +2046,7 @@ func (s *Service) executeQARequest(req *qaRequest) {
 		return
 	}
 
+	s.rememberAnswer(ctx, delivered)
 	logger.Infof(ctx, "[IM] Reply sent: channel=%s platform=%s user=%s answer_len=%d",
 		req.channelID, req.msg.Platform, req.msg.UserID, len(answer))
 }
@@ -2067,7 +2076,7 @@ func (s *Service) handleMessageFullOutput(
 		)
 	}
 
-	answer, qaErr := s.runQA(
+	answer, delivered, qaErr := s.runQA(
 		ctx, session, msg.Content, customAgent, kbIDs, attachments, imageURLs, userKey, msg.Quote,
 	)
 	if qaErr != nil {
@@ -2100,7 +2109,8 @@ func (s *Service) handleMessageFullOutput(
 		}
 	}
 
-	if finalizeErr == nil || fallbackErr == nil {
+	if streamDelivered(finalizeErr, endErr, fallbackErr) {
+		s.rememberAnswer(ctx, delivered)
 		logger.Infof(
 			ctx, "[IM] Full-output reply sent: platform=%s user=%s answer_len=%d",
 			msg.Platform, msg.UserID, len(answer),
@@ -2227,6 +2237,15 @@ func (s *Service) handleCommand(
 }
 
 // sendStreamReply sends a complete content string via the streaming interface.
+// Some adapters buffer the final answer until EndStream. A nil fallback error
+// only represents delivery if the plain-reply fallback was actually attempted.
+func streamDelivered(finalizeErr, endErr, fallbackErr error) bool {
+	if finalizeErr != nil {
+		return fallbackErr == nil
+	}
+	return endErr == nil
+}
+
 func (s *Service) sendStreamReply(ctx context.Context, msg *IncomingMessage, streamer StreamSender, content string) error {
 	streamID, err := streamer.StartStream(ctx, msg)
 	if err != nil {
@@ -2961,6 +2980,8 @@ loop:
 	assistantMsg.IsCompleted = true
 	if err := s.messageService.UpdateMessage(outCtx, assistantMsg); err != nil {
 		logger.Warnf(ctx, "[IM] Failed to update assistant message: %v", err)
+	} else if streamDelivered(finalizeErr, endErr, fallbackErr) {
+		s.rememberAnswer(ctx, assistantMsg)
 	}
 
 	if finalizeErr != nil && fallbackErr != nil {
@@ -2972,22 +2993,31 @@ loop:
 
 // fallbackNonStream is used when streaming initialization fails.
 func (s *Service) fallbackNonStream(ctx context.Context, msg *IncomingMessage, session *types.Session, customAgent *types.CustomAgent, kbIDs []string, attachments types.MessageAttachments, imageURLs []string, adapter Adapter, userKey string, tenant *types.Tenant) error {
-	answer, err := s.runQA(ctx, session, msg.Content, customAgent, kbIDs, attachments, imageURLs, userKey, msg.Quote)
+	answer, delivered, err := s.runQA(
+		ctx, session, msg.Content, customAgent, kbIDs, attachments, imageURLs, userKey, msg.Quote,
+	)
 	if err != nil {
 		logger.Errorf(ctx, "[IM] QA fallback failed: %v", err)
 		answer = imQAFailureReply(err)
 	}
 
 	outCtx := imOutboundContext(ctx)
-	return adapter.SendReply(outCtx, msg, &ReplyMessage{
+	err = adapter.SendReply(outCtx, msg, &ReplyMessage{
 		Content: formatIMOutboundAnswerOrFallback(outCtx, answer,
 			s.newOutboundFileServiceResolver(tenant, customAgent, kbIDs)),
 		IsFinal: true,
 	})
+	if err == nil {
+		s.rememberAnswer(ctx, delivered)
+	}
+	return err
 }
 
 // runQA executes the WeKnora QA pipeline and returns the full answer text.
-func (s *Service) runQA(ctx context.Context, session *types.Session, query string, customAgent *types.CustomAgent, kbIDs []string, attachments types.MessageAttachments, imageURLs []string, userKey string, quote *QuotedMessage) (string, error) {
+func (s *Service) runQA(
+	ctx context.Context, session *types.Session, query string, customAgent *types.CustomAgent,
+	kbIDs []string, attachments types.MessageAttachments, imageURLs []string, userKey string, quote *QuotedMessage,
+) (string, *types.Message, error) {
 	// Cancellable context (no hard deadline): each agent round has its own
 	// LLMCallTimeout. The context can still be cancelled by /stop.
 	ctx, cancel := context.WithCancel(ctx)
@@ -3061,13 +3091,13 @@ func (s *Service) runQA(ctx context.Context, session *types.Session, query strin
 	// Create user message so it appears in conversation history
 	userMsg, err := s.messageService.CreateMessage(ctx, createIMUserMessagePayload(session.ID, query, requestID, attachments))
 	if err != nil {
-		return "", fmt.Errorf("create user message: %w", err)
+		return "", nil, fmt.Errorf("create user message: %w", err)
 	}
 
 	// Create a placeholder assistant message
 	assistantMsg, err := s.messageService.CreateMessage(ctx, createIMAssistantMessagePayload(session.ID, requestID))
 	if err != nil {
-		return "", fmt.Errorf("create assistant message: %w", err)
+		return "", nil, fmt.Errorf("create assistant message: %w", err)
 	}
 
 	eventBus.On(event.EventAgentReferences, func(ctx context.Context, evt event.Event) error {
@@ -3153,7 +3183,7 @@ func (s *Service) runQA(ctx context.Context, session *types.Session, query strin
 		if updateErr := s.messageService.UpdateMessage(context.WithoutCancel(ctx), assistantMsg); updateErr != nil {
 			logger.Warnf(ctx, "[IM] Failed to update cancelled assistant message: %v", updateErr)
 		}
-		return "", fmt.Errorf("QA cancelled: %w", ctx.Err())
+		return "", nil, fmt.Errorf("QA cancelled: %w", ctx.Err())
 	}
 
 	answerMu.Lock()
@@ -3163,7 +3193,7 @@ func (s *Service) runQA(ctx context.Context, session *types.Session, query strin
 	answerMu.Unlock()
 
 	if answer == "" && qaError != nil {
-		return "", qaError
+		return "", nil, qaError
 	}
 	if answer == "" {
 		answer = imNoAnswerFallback
@@ -3177,10 +3207,11 @@ func (s *Service) runQA(ctx context.Context, session *types.Session, query strin
 	assistantMsg.IsCompleted = true
 	if err := s.messageService.UpdateMessage(ctx, assistantMsg); err != nil {
 		logger.Warnf(ctx, "[IM] Failed to update assistant message: %v", err)
+		return answer, nil, nil
 	}
 
 	// Return raw answer — callers apply cleanIMContent with the appropriate FileService.
-	return answer, nil
+	return answer, assistantMsg, nil
 }
 
 // ── CRUD operations for IM channels ──

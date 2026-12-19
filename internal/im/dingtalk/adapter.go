@@ -943,14 +943,17 @@ func (a *Adapter) EndStream(ctx context.Context, incoming *im.IncomingMessage, s
 	if outTrackID != "" {
 		if err := a.streamingUpdateCard(ctx, outTrackID, fullContent, true); err != nil {
 			logger.Warnf(ctx, "[DingTalk] Failed to finalize card stream: %v", err)
+			return err
 		}
 	} else if sessionWebhook != "" {
 		if err := a.replyViaSessionWebhook(ctx, sessionWebhook, fullContent); err != nil {
 			logger.Warnf(ctx, "[DingTalk] Failed to end stream: %v", err)
+			return err
 		}
 	} else {
 		if err := a.replyViaOpenAPI(ctx, incoming, fullContent); err != nil {
 			logger.Warnf(ctx, "[DingTalk] Failed to end stream via OpenAPI: %v", err)
+			return err
 		}
 	}
 

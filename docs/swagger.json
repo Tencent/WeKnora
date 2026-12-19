@@ -4799,6 +4799,123 @@
                 "x-agent-hint": "Test a saved data source using its stored credentials; no credentials are accepted or returned."
             }
         },
+        "/embed/{channel_id}/sessions/{session_id}/feedback-query": {
+            "post": {
+                "tags": [
+                    "Embed"
+                ],
+                "summary": "批量读取已验证嵌入会话的本人评价",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "嵌入渠道",
+                        "name": "channel_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "会话标识",
+                        "name": "session_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "助手消息列表",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.FeedbackQuery"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/embed/{channel_id}/sessions/{session_id}/messages/{message_id}/feedback": {
+            "put": {
+                "tags": [
+                    "Embed"
+                ],
+                "summary": "提交或撤回已验证嵌入会话的本人评价",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "嵌入渠道",
+                        "name": "channel_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "会话标识",
+                        "name": "session_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "助手消息标识",
+                        "name": "message_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Embed"
+                ],
+                "summary": "提交或撤回已验证嵌入会话的本人评价",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "嵌入渠道",
+                        "name": "channel_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "会话标识",
+                        "name": "session_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "助手消息标识",
+                        "name": "message_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/evaluation/": {
             "get": {
                 "description": "根据任务ID获取评估结果",
@@ -17849,6 +17966,1807 @@
                 ]
             }
         },
+        "/quality/cases": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "按库查询分享案例",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "name": "assignee_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "case_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "diagnosis",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "kb_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "repeat_no",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "severity",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "source",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "symptom",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "test_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/cases/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "查看分享案例和时间线",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            },
+            "patch": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "分诊案例",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Triage"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "请求幂等键",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "带双引号的资源版本",
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/cases/{id}/drafts": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "生成基于已选证据的内容差异",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.DraftInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/cases/{id}/evidence": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "查看案例的授权证据投影",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/cases/{id}/repairs": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "查看关联修复和目标版本",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "提交修复建议",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Proposal"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "请求幂等键",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "带双引号的资源版本",
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/cases/{id}/transitions": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "变更案例状态",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Transition"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "请求幂等键",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "带双引号的资源版本",
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/features": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "查看当前空间可用的问答质量能力",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Features"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/probes": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "执行一次只读检索诊断",
+                "parameters": [
+                    {
+                        "description": "已授权的查询与实验参数",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Probe"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.ProbeResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/repairs/{id}/apply": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "按批准版本调用分块或 Wiki 编辑器",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.ApplyRequest"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "请求幂等键",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "带双引号的资源版本",
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/repairs/{id}/transitions": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "审批或核验修复版本",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Approval"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "请求幂等键",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "带双引号的资源版本",
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/runs": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "查询运行列表",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "name": "assignee_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "case_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "diagnosis",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "kb_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "repeat_no",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "severity",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "source",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "symptom",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "test_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "冻结版本并提交评测",
+                "parameters": [
+                    {
+                        "type": "boolean",
+                        "description": "只检查生效配置与执行数量，不创建任务",
+                        "name": "preview",
+                        "in": "query"
+                    },
+                    {
+                        "description": "请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.RunInput"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "请求幂等键",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "预检结果",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    },
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/runs/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "读取运行报告和进度",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/runs/{id}/cancel": {
+            "post": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "停止评测",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "请求幂等键",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "带双引号的资源版本",
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/runs/{id}/items": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "查询逐题结果",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "name": "assignee_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "case_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "diagnosis",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "kb_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "repeat_no",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "severity",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "source",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "symptom",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "test_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/runs/{id}/items/{item_id}/reviews": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "复核评测结果",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "item_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.ReviewInput"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "请求幂等键",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "带双引号的资源版本",
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/runs/{id}/retry": {
+            "post": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "按原快照新建重试运行",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "请求幂等键",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "带双引号的资源版本",
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/sampling": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "查看诊断采样设置",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            },
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "设置当前空间的诊断采样策略",
+                "parameters": [
+                    {
+                        "description": "请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Sampling"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "请求幂等键",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "带双引号的资源版本",
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/sessions/{id}/feedback-query": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "批量获取本人评价",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.FeedbackQuery"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/sessions/{id}/messages/{message_id}/feedback": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "获取本人评价",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "message_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            },
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "提交本人评价和选填分享",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "message_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Vote"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "请求幂等键",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "带双引号的资源版本",
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            },
+            "delete": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "撤回本人评价和分享",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "message_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "请求幂等键",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "带双引号的资源版本",
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/sessions/{id}/messages/{message_id}/share-preview": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "预览可分享的诊断范围",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "message_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/suites": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "查询题集列表",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "name": "assignee_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "case_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "diagnosis",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "kb_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "repeat_no",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "severity",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "source",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "symptom",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "test_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "创建题集",
+                "parameters": [
+                    {
+                        "description": "请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.SuiteInput"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "请求幂等键",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/suites/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "查询题集版本",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "name": "rev",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/suites/{id}/versions": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "追加题集版本",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.SuiteInput"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "请求幂等键",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "带双引号的资源版本",
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/tests": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "查询题目列表",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "name": "assignee_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "case_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "diagnosis",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "kb_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "repeat_no",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "severity",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "source",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "symptom",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "test_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "创建题目",
+                "parameters": [
+                    {
+                        "description": "请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.TestInput"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "请求幂等键",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/tests/{id}": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "查询题目版本",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "name": "rev",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/quality/tests/{id}/versions": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "检索与质量"
+                ],
+                "summary": "追加题目版本",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "资源标识",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.TestInput"
+                        }
+                    },
+                    {
+                        "type": "string",
+                        "description": "请求幂等键",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "带双引号的资源版本",
+                        "name": "If-Match",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
         "/sandbox-configs": {
             "get": {
                 "description": "List workspace sandbox backend configs with credentials masked.",
@@ -26841,6 +28759,744 @@
                 }
             }
         },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.Anchor": {
+            "type": "object",
+            "properties": {
+                "chunk_id": {
+                    "type": "string"
+                },
+                "knowledge_id": {
+                    "type": "string"
+                },
+                "locator": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Locator"
+                },
+                "quote_hash": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.ApplyRequest": {
+            "type": "object",
+            "properties": {
+                "revision": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.Approval": {
+            "type": "object",
+            "properties": {
+                "relabel": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Member"
+                },
+                "revision": {
+                    "type": "string"
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.Arm": {
+            "type": "object",
+            "properties": {
+                "answer_model_id": {
+                    "type": "string"
+                },
+                "index": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.IndexPlan"
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "overrides": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Overrides"
+                },
+                "source": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.Assertion": {
+            "type": "object",
+            "properties": {
+                "k": {
+                    "type": "integer"
+                },
+                "match": {
+                    "type": "string"
+                },
+                "stage": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.Diagnosis": {
+            "type": "object",
+            "properties": {
+                "expected": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Anchor"
+                },
+                "path": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.DraftInput": {
+            "type": "object",
+            "properties": {
+                "evidence": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Anchor"
+                    }
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "model_id": {
+                    "type": "string"
+                },
+                "target_ref": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.EvidenceSet": {
+            "type": "object",
+            "properties": {
+                "all_of": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Group"
+                    }
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.Expectation": {
+            "type": "object",
+            "properties": {
+                "behavior": {
+                    "type": "string"
+                },
+                "evidence": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.EvidenceSet"
+                },
+                "forbidden_claims": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "required_facts": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.Features": {
+            "type": "object",
+            "properties": {
+                "answers": {
+                    "type": "boolean"
+                },
+                "apply": {
+                    "type": "boolean"
+                },
+                "drafts": {
+                    "type": "boolean"
+                },
+                "embed": {
+                    "type": "boolean"
+                },
+                "evaluation": {
+                    "type": "boolean"
+                },
+                "feedback": {
+                    "type": "boolean"
+                },
+                "im": {
+                    "type": "boolean"
+                },
+                "index": {
+                    "type": "boolean"
+                },
+                "studio": {
+                    "type": "boolean"
+                },
+                "withdrawal": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.FeedbackQuery": {
+            "type": "object",
+            "properties": {
+                "message_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.Group": {
+            "type": "object",
+            "properties": {
+                "any_of": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Anchor"
+                    }
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.IndexPlan": {
+            "type": "object",
+            "properties": {
+                "chunk_overlap": {
+                    "type": "integer"
+                },
+                "chunk_size": {
+                    "type": "integer"
+                },
+                "embedding_model_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.Locator": {
+            "type": "object",
+            "properties": {
+                "end": {
+                    "type": "integer"
+                },
+                "section": {
+                    "type": "string"
+                },
+                "start": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.Member": {
+            "type": "object",
+            "properties": {
+                "required": {
+                    "type": "boolean"
+                },
+                "rev": {
+                    "type": "integer"
+                },
+                "test_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.Metrics": {
+            "type": "object",
+            "properties": {
+                "k": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.Overrides": {
+            "type": "object",
+            "properties": {
+                "embedding_top_k": {
+                    "type": "integer"
+                },
+                "keyword_threshold": {
+                    "type": "number"
+                },
+                "rerank_enabled": {
+                    "type": "boolean"
+                },
+                "rerank_model_id": {
+                    "type": "string"
+                },
+                "rerank_threshold": {
+                    "type": "number"
+                },
+                "rerank_top_k": {
+                    "type": "integer"
+                },
+                "rrf_k": {
+                    "type": "integer"
+                },
+                "rrf_keyword_weight": {
+                    "type": "number"
+                },
+                "rrf_vector_weight": {
+                    "type": "number"
+                },
+                "vector_threshold": {
+                    "type": "number"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.Policy": {
+            "type": "object",
+            "properties": {
+                "embedding_top_k": {
+                    "description": "EmbeddingTopK is the maximum number of chunks returned by vector search (default: 50)",
+                    "type": "integer"
+                },
+                "keyword_threshold": {
+                    "description": "KeywordThreshold is the minimum keyword match score (0-1, default: 0.3)",
+                    "type": "number"
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "order_only": {
+                    "type": "boolean"
+                },
+                "rerank_enabled": {
+                    "type": "boolean"
+                },
+                "rerank_model_id": {
+                    "description": "RerankModelID is the ID of the rerank model to use (required for search)",
+                    "type": "string"
+                },
+                "rerank_threshold": {
+                    "description": "RerankThreshold is the minimum rerank score (-10 to 10, default: 0.2)",
+                    "type": "number"
+                },
+                "rerank_top_k": {
+                    "description": "RerankTopK is the maximum number of results after reranking (default: 10)",
+                    "type": "integer"
+                },
+                "resolved_mode": {
+                    "type": "string"
+                },
+                "rrf_k": {
+                    "description": "RRFK is the smoothing constant of Reciprocal Rank Fusion. Larger values\nflatten the curve, reducing the bias towards top-1 results.\nDefault: 60. Sensible range: 30..100 depending on corpus size.",
+                    "type": "integer"
+                },
+                "rrf_keyword_weight": {
+                    "description": "RRFKeywordWeight is the keyword counterpart. Default: 0.3.",
+                    "type": "number"
+                },
+                "rrf_vector_weight": {
+                    "description": "RRFVectorWeight is the weight applied to the vector retriever inside RRF.\nRRFVectorWeight + RRFKeywordWeight should usually sum to 1.0 but the math\nworks for any positive weights. Default: 0.7.",
+                    "type": "number"
+                },
+                "vector_threshold": {
+                    "description": "VectorThreshold is the minimum vector similarity score (0-1, default: 0.15)",
+                    "type": "number"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.Preview": {
+            "type": "object",
+            "properties": {
+                "chunk_id": {
+                    "type": "string"
+                },
+                "excerpt": {
+                    "type": "string"
+                },
+                "kb_id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "knowledge_id": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.Probe": {
+            "type": "object",
+            "properties": {
+                "expected": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Anchor"
+                    }
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "overrides": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Overrides"
+                },
+                "profile": {
+                    "type": "string"
+                },
+                "query": {
+                    "type": "string"
+                },
+                "scope": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Scope"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.ProbeResult": {
+            "type": "object",
+            "properties": {
+                "config_hash": {
+                    "type": "string"
+                },
+                "diagnoses": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Diagnosis"
+                    }
+                },
+                "effective": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Policy"
+                },
+                "executed_profile": {
+                    "type": "string"
+                },
+                "ignored": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "results": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Preview"
+                    }
+                },
+                "tool": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.ToolExecution"
+                },
+                "trace": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_retrieval_trace.Snapshot"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.Proposal": {
+            "type": "object",
+            "properties": {
+                "base_rev": {
+                    "type": "string"
+                },
+                "evidence": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Anchor"
+                    }
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "original": {
+                    "type": "string"
+                },
+                "required_tests": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Member"
+                    }
+                },
+                "target_ref": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.ReviewInput": {
+            "type": "object",
+            "properties": {
+                "behavior": {
+                    "type": "string"
+                },
+                "decision": {
+                    "type": "string"
+                },
+                "forbidden_claims": {
+                    "type": "array",
+                    "items": {
+                        "type": "boolean"
+                    }
+                },
+                "grounded": {
+                    "type": "array",
+                    "items": {
+                        "type": "boolean"
+                    }
+                },
+                "item_version": {
+                    "type": "integer"
+                },
+                "required_facts": {
+                    "type": "array",
+                    "items": {
+                        "type": "boolean"
+                    }
+                },
+                "round": {
+                    "type": "integer"
+                },
+                "supported": {
+                    "type": "array",
+                    "items": {
+                        "type": "boolean"
+                    }
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.RunInput": {
+            "type": "object",
+            "properties": {
+                "baseline": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Arm"
+                },
+                "candidate": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Arm"
+                },
+                "metrics": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Metrics"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "profile": {
+                    "type": "string"
+                },
+                "purpose": {
+                    "type": "string"
+                },
+                "repair_id": {
+                    "type": "string"
+                },
+                "repeat": {
+                    "type": "integer"
+                },
+                "suite_id": {
+                    "type": "string"
+                },
+                "suite_rev": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.Sampling": {
+            "type": "object",
+            "properties": {
+                "mode": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.Scope": {
+            "type": "object",
+            "properties": {
+                "knowledge_base_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "knowledge_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "tag_scopes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.TagScope"
+                    }
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.Share": {
+            "type": "object",
+            "properties": {
+                "answer": {
+                    "type": "string"
+                },
+                "comment": {
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "include_diagnostics": {
+                    "type": "boolean"
+                },
+                "question": {
+                    "type": "string"
+                },
+                "scope_hash": {
+                    "type": "string"
+                },
+                "target_kb_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.SuiteInput": {
+            "type": "object",
+            "properties": {
+                "kb_id": {
+                    "type": "string"
+                },
+                "members": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Member"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.TestInput": {
+            "type": "object",
+            "properties": {
+                "case_id": {
+                    "type": "string"
+                },
+                "cohort": {
+                    "type": "string"
+                },
+                "derived_from": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Member"
+                },
+                "expect": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Expectation"
+                },
+                "group": {
+                    "type": "string"
+                },
+                "independently_rewritten": {
+                    "type": "boolean"
+                },
+                "query_input": {
+                    "type": "string"
+                },
+                "question": {
+                    "type": "string"
+                },
+                "retrieval_assertion": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Assertion"
+                },
+                "scope": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Scope"
+                },
+                "severity": {
+                    "type": "string"
+                },
+                "source_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.ToolExecution": {
+            "type": "object",
+            "properties": {
+                "fallback": {
+                    "type": "string"
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "requested_mode": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.Transition": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "type": "string"
+                },
+                "ref_id": {
+                    "type": "string"
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.Triage": {
+            "type": "object",
+            "properties": {
+                "assignee_id": {
+                    "type": "string"
+                },
+                "diagnosis": {
+                    "type": "string"
+                },
+                "expected": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Anchor"
+                    }
+                },
+                "severity": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_application_service_quality.Vote": {
+            "type": "object",
+            "properties": {
+                "reasons": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "share": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_application_service_quality.Share"
+                },
+                "vote": {
+                    "type": "string"
+                }
+            }
+        },
         "github_com_Tencent_WeKnora_internal_config.PromptTemplate": {
             "type": "object",
             "properties": {
@@ -28498,6 +31154,153 @@
                         "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_models_api.ReasoningEffort"
                     },
                     "x-agent": true
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_retrieval_trace.Invocation": {
+            "type": "object",
+            "properties": {
+                "config_hash": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "profile": {
+                    "type": "string"
+                },
+                "query_fingerprint": {
+                    "type": "string"
+                },
+                "scope_hash": {
+                    "type": "string"
+                },
+                "stages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_retrieval_trace.Stage"
+                    }
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_retrieval_trace.Node": {
+            "type": "object",
+            "properties": {
+                "chunk_id": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "kb_id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "knowledge_id": {
+                    "type": "string"
+                },
+                "model_score": {
+                    "type": "number"
+                },
+                "parent_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "rank_in": {
+                    "type": "integer"
+                },
+                "rank_out": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "score": {
+                    "type": "number"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_retrieval_trace.Snapshot": {
+            "type": "object",
+            "properties": {
+                "coverage": {
+                    "type": "string"
+                },
+                "elapsed_us": {
+                    "type": "integer"
+                },
+                "invocations": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_retrieval_trace.Invocation"
+                    }
+                },
+                "partial": {
+                    "type": "boolean"
+                },
+                "personalized": {
+                    "type": "boolean"
+                },
+                "schema_version": {
+                    "type": "integer"
+                },
+                "single_owned_kb_id": {
+                    "description": "SingleKB is never accepted from the client. Mixed scope cannot be shared.",
+                    "type": "string"
+                },
+                "truncated": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_retrieval_trace.Stage": {
+            "type": "object",
+            "properties": {
+                "branch_id": {
+                    "type": "integer"
+                },
+                "elapsed_us": {
+                    "type": "integer"
+                },
+                "input_count": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "nodes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_retrieval_trace.Node"
+                    }
+                },
+                "output_count": {
+                    "type": "integer"
+                },
+                "reason_counts": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "status": {
+                    "type": "string"
+                },
+                "threshold": {
+                    "type": "number"
+                },
+                "truncated": {
+                    "type": "boolean"
                 }
             }
         },
@@ -38110,6 +40913,20 @@
                 },
                 "temp_region": {
                     "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_types.TagScope": {
+            "type": "object",
+            "properties": {
+                "knowledge_base_id": {
+                    "type": "string"
+                },
+                "tag_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },

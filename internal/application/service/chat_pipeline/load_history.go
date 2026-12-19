@@ -3,6 +3,8 @@ package chatpipeline
 import (
 	"context"
 
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
+
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -60,6 +62,9 @@ func (p *PluginLoadHistory) OnEvent(ctx context.Context,
 		return next()
 	}
 
+	if len(historyList) > 0 {
+		trace.Personal(ctx)
+	}
 	chatManage.History = historyList
 	chatManage.HistoryLoaded = true
 
