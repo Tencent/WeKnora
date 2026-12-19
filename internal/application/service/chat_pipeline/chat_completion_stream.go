@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/event"
@@ -15,6 +16,24 @@ import (
 // EmptyTruncatedAnswerFallback explains an output-budget exhaustion with no answer text.
 const EmptyTruncatedAnswerFallback = "Sorry, this answer hit the model's per-response output limit " +
 	"before any text was produced. Try narrowing the question, or raise max_completion_tokens."
+
+// An assistant can decline in ordinary text with a successful provider finish
+// reason. Match only complete, explicit no-evidence replies (optionally with a
+// next step), so mixed answers and incidental mentions keep their references.
+var noEvidenceReplies = []*regexp.Regexp{
+	regexp.MustCompile(`^(?:抱歉[，,。]\s*)?(?:当前|目前)?(?:提供的)?(?:检索材料|参考资料|检索结果)(?:中)?(?:并)?(?:没有涉及|未涉及|没有提及|未提及|没有提供|未提供)[^，,。！？\n]*(?:[，,]\s*(?:因此|所以)?(?:我)?无法回答[^。！？\n]*)?[。！？…]*\s*(?:(?:建议|请)[^。！？\n]+[。！？]?)?$`),
+	regexp.MustCompile(`(?i)^(?:sorry[, .]\s*)?(?:the )?provided (?:materials?|context|sources?) (?:does not|do not) (?:answer|address) (?:the|this|your) question[.!]?\s*(?:(?:please |try )[^.!?\n]+[.!?]?)?$`),
+}
+
+func isNoEvidenceReply(answer string) bool {
+	answer = strings.TrimSpace(answer)
+	for _, pattern := range noEvidenceReplies {
+		if pattern.MatchString(answer) {
+			return true
+		}
+	}
+	return false
+}
 
 // IsLengthFinishReason reports whether a provider ended a response because its
 // completion-token budget was exhausted.
@@ -141,6 +160,36 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 		// and emitted when the channel closes (or on cancel, where a stashed
 		// answer still means the turn finished).
 		var pendingClose *event.AgentFinalAnswerData
+		var answerText strings.Builder
+		results := chatManage.MergeResult
+
+		finishAnswer := func() {
+			if pendingClose == nil {
+				return
+			}
+			// References must precede Done: completion both persists the
+			// assistant message and closes the client stream. Inline citation
+			// settings do not control this separate retrieval-results event.
+			if len(results) > 0 && (pendingClose.Truncated || !isNoEvidenceReply(answerText.String())) {
+				if err := eventBus.Emit(ctx, types.Event{
+					Type:      types.EventType(event.EventAgentReferences),
+					SessionID: chatManage.SessionID,
+					Data:      event.AgentReferencesData{References: results},
+				}); err != nil {
+					pipelineWarn(ctx, "Stream", "emit_references_failed", map[string]interface{}{"error": err.Error()})
+				}
+			}
+			if turnUsage != nil {
+				pendingClose.Usage = turnUsage
+			}
+			_ = eventBus.Emit(ctx, types.Event{
+				ID:        answerID,
+				Type:      types.EventType(event.EventAgentFinalAnswer),
+				SessionID: chatManage.SessionID,
+				Data:      *pendingClose,
+			})
+			pendingClose = nil
+		}
 
 		closeThinking := func() {
 			if !thinkingOpen {
@@ -188,20 +237,8 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 			case <-ctx.Done():
 				flushDecoders()
 				closeThinking()
-				if pendingClose != nil {
-					// The answer finished before the cancel; close it so the
-					// turn is not mistaken for a stopped one.
-					if turnUsage != nil {
-						pendingClose.Usage = turnUsage
-					}
-					_ = eventBus.Emit(ctx, types.Event{
-						ID:        answerID,
-						Type:      types.EventType(event.EventAgentFinalAnswer),
-						SessionID: chatManage.SessionID,
-						Data:      *pendingClose,
-					})
-					pendingClose = nil
-				}
+				// Close an answer that finished before cancel as usual.
+				finishAnswer()
 				pipelineInfo(ctx, "Stream", "context_cancelled", map[string]interface{}{
 					"session_id": chatManage.SessionID,
 				})
@@ -211,18 +248,7 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 				if !ok {
 					flushDecoders()
 					closeThinking()
-					if pendingClose != nil {
-						if turnUsage != nil {
-							pendingClose.Usage = turnUsage
-						}
-						_ = eventBus.Emit(ctx, types.Event{
-							ID:        answerID,
-							Type:      types.EventType(event.EventAgentFinalAnswer),
-							SessionID: chatManage.SessionID,
-							Data:      *pendingClose,
-						})
-						pendingClose = nil
-					}
+					finishAnswer()
 					pipelineInfo(ctx, "Stream", "channel_close", map[string]interface{}{
 						"session_id": chatManage.SessionID,
 					})
@@ -294,6 +320,9 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 						answerProduced = true
 					}
 					if !response.Done {
+						if len(results) > 0 {
+							answerText.WriteString(response.Content)
+						}
 						closeThinking()
 						_ = eventBus.Emit(ctx, types.Event{
 							ID:        answerID,
@@ -312,6 +341,9 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 					if truncated && !answerProduced {
 						response.Content = EmptyTruncatedAnswerFallback
 						answerProduced = true
+					}
+					if len(results) > 0 {
+						answerText.WriteString(response.Content)
 					}
 					closeThinking()
 					pendingClose = &event.AgentFinalAnswerData{
