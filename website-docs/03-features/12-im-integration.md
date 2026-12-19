@@ -44,6 +44,9 @@ IM 集成将智能体接入企业微信、飞书、钉钉、Slack、Telegram 等
 
 ## 群聊与私聊行为
 
+飞书/Lark 对带有非 `user` 发送方类型的消息默认不触发问答，以避免机器人互相应答。可信编排机器人可用 `FEISHU_AUTOMATION_SENDER_ALLOWLIST=ou_id1,ou_id2` 配置发送方 open_id；单值 `*` 恢复全部自动化发送方的处理。此变量在启动时读取，修改后需重启。真人与未携带发送方类型的旧事件不受影响。
+
+
 - `ChatType` 由适配器判定：`direct`（私聊，`ChatID` 为空）或 `group`。
 - **飞书/Lark**：群聊中通常需要 @机器人（长连接订阅到的群消息文本带 `@_user_N` 前缀，适配器循环剥除后再处理）；回复时群聊优先走 reply-in-thread（话题回复），若群不支持话题（错误码 230071 等）自动回退普通发消息（`adapter.go` 的 fallback 逻辑）。
 - **Slack**：群聊消息来自 `AppMentionEvent`（@机器人）以及 channel/group 的 `MessageEvent`（过滤 `BotID` 非空的机器人消息、非 `file_share` 的 subtype）；回复固定发在 thread 中（`thread_ts` 顶层消息用自身时间戳）。
