@@ -29,6 +29,7 @@ import {
   embedHistoryStorageKey, embedHistoryRevisionKey, readEmbedHistoryRevision, type EmbedHistoryEntry,
 } from '@/utils/embedSessionHistory'
 import { applyEmbedLocale, readEmbedLocaleFromUrl, syncEmbedLocaleFromUrl } from '@/i18n/embed'
+import { createEmbedTokenRefresher } from '@/utils/embedTokenRefresh'
 
 // Persist the chat session id per channel so a page refresh resumes the same
 // conversation (and its history) instead of silently starting a new session.
@@ -219,6 +220,42 @@ export function useEmbedBridge(channelId: Ref<string>) {
   let rotation = 0
   let identityEpoch = 0
   let hostLocalePinned = false
+
+  let tokenRefresher: ReturnType<typeof createEmbedTokenRefresher> | null = null
+  const stopSessionRefresh = () => {
+    tokenRefresher?.stop()
+    tokenRefresher = null
+  }
+
+  const applySessionToken = (
+    channel: string,
+    tokenValue: string,
+    publishToken: string,
+    grant?: { expiresIn: number; receivedAt: number },
+  ) => {
+    stopSessionRefresh()
+    token.value = tokenValue
+    // Host-supplied short-lived tokens are renewed by the host.
+    if (!grant) return
+    tokenRefresher = createEmbedTokenRefresher({
+      initial: { token: tokenValue, ...grant },
+      mint: async () => {
+        const res = await exchangeEmbedSession(channel, publishToken)
+        return {
+          token: res?.data?.session_token || '',
+          expiresIn: Number(res?.data?.expires_in) || 0,
+        }
+      },
+      apply: (next) => { token.value = next },
+    })
+  }
+
+  const getEmbedToken = async (rejectedToken?: string): Promise<string> => {
+    if (tokenRefresher) return tokenRefresher.getToken(rejectedToken)
+    if (rejectedToken !== undefined || !token.value) throw new Error('embed token refresh unavailable')
+    return token.value
+  }
+
   if (typeof window !== 'undefined') {
     hostLocalePinned = Boolean(readEmbedLocaleFromUrl())
     if (hostLocalePinned) {
@@ -264,6 +301,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
 
     try {
       let apiToken = embedToken
+      let grant: { expiresIn: number; receivedAt: number } | undefined
       // Secure mode: the host already handed us a short-lived session token
       // (minted server-side from the publish token). Use it directly — the
       // exchange endpoint only accepts publish tokens and would reject this.
@@ -272,6 +310,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
           const exchangeRes = await exchangeEmbedSession(id, embedToken)
           if (exchangeRes?.data?.session_token) {
             apiToken = exchangeRes.data.session_token
+            grant = { expiresIn: Number(exchangeRes.data.expires_in) || 0, receivedAt: Date.now() }
           } else if (!import.meta.env.DEV) {
             // Fail closed in production: a missing session token must not silently
             // fall back to the long-lived publish token.
@@ -351,7 +390,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
         sessionHistory.value = historyEntries
         sessionId.value = resolved.id
         sessionSig.value = resolved.sig
-        token.value = apiToken
+        applySessionToken(id, apiToken, embedToken, grant)
         const switched = visitorSwitched || pendingVisitorSwitchReady
         pendingVisitorSwitchReady = false
         postEmbedReady(id, readyEpoch, switched ? { visitorSwitched: true } : undefined)
@@ -392,7 +431,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
       sessionId.value = resolved.id
       sessionSig.value = resolved.sig
       writeStoredSession(id, resolved)
-      token.value = apiToken
+      applySessionToken(id, apiToken, embedToken, grant)
       const switched = visitorSwitched || pendingVisitorSwitchReady
       pendingVisitorSwitchReady = false
       postEmbedReady(id, readyEpoch, switched ? { visitorSwitched: true } : undefined)
@@ -418,13 +457,15 @@ export function useEmbedBridge(channelId: Ref<string>) {
   // successful response. Failed or stale requests must leave the current chat intact.
   const startNewSession = async (): Promise<boolean> => {
     const id = channelId.value
-    const apiToken = token.value
-    if (!id || !apiToken || sessionBusy.value) return false
+    if (!id || !token.value || sessionBusy.value) return false
     syncHistoryClear()
     const currentOperation = ++operation
     sessionBusy.value = true
     historyError.value = ''
     try {
+      const apiToken = await getEmbedToken()
+      syncHistoryClear()
+      if (currentOperation !== operation || id !== channelId.value) return false
       const sessionRes = await createEmbedSession(id, apiToken)
       const newId = sessionRes?.data?.id || ''
       if (!newId) throw new Error('missing session')
@@ -455,11 +496,13 @@ export function useEmbedBridge(channelId: Ref<string>) {
     if (!entry) return false
     if (targetId === sessionId.value) return true
     const id = channelId.value
-    const apiToken = token.value
     const currentOperation = ++operation
     sessionBusy.value = true
     historyError.value = ''
     try {
+      const apiToken = await getEmbedToken()
+      syncHistoryClear()
+      if (currentOperation !== operation || id !== channelId.value) return false
       await getEmbedMessageList(id, apiToken, entry.id, 1, undefined, entry.sig)
       syncHistoryClear()
       if (currentOperation !== operation || id !== channelId.value) return false
@@ -550,6 +593,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
       sessionId.value = ''
       sessionSig.value = ''
       token.value = ''
+      stopSessionRefresh()
       visitorId.value = ''
       isVisitorBound.value = false
       hostContext.value = {}
@@ -671,6 +715,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
     operation++
     rotation++
     identityEpoch++
+    stopSessionRefresh()
     window.removeEventListener('storage', onHistoryStorage)
     window.removeEventListener('pagehide', onPageHide)
     removeHostListener?.()
@@ -684,6 +729,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
 
   return {
     token,
+    getEmbedToken,
     config,
     sessionId,
     sessionSig,

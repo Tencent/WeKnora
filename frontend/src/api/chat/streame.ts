@@ -98,6 +98,8 @@ export interface StreamStartParams {
   url: string
   resume_pending_id?: string
   embed_token?: string
+  get_embed_token?: (rejectedToken?: string) => Promise<string>
+  on_embed_accepted?: (token: string) => void
   embed_session_sig?: string
   embed_visitor_id?: string
 }
@@ -175,6 +177,8 @@ export function useStream() {
     // matching on X-Request-ID.
     const sentAt = performance.now();
     const requestID = generateRandomString(12);
+    const isCurrent = () => myGeneration === streamGeneration && !streamAbort.signal.aborted;
+    let embedAccepted = false;
     let firstAnswerLogged = false;
     let receivedAssistantId = '';
     let receivedTerminal = false;
@@ -187,6 +191,10 @@ export function useStream() {
 
 
     try {
+      const initialToken = embedToken && params.get_embed_token
+        ? await params.get_embed_token()
+        : token;
+      if (!isCurrent()) return;
       let url =
         params.method == "POST"
           ? `${apiUrl}${params.url}/${params.session_id}`
@@ -304,7 +312,7 @@ export function useStream() {
         method: streamMethod,
         headers: {
           "Content-Type": "application/json",
-          "Authorization": embedToken ? `Embed ${embedToken}` : `Bearer ${authToken}`,
+          "Authorization": `${embedToken ? "Embed" : "Bearer"} ${authToken}`,
           "Accept-Language": i18n.global.locale?.value || localStorage.getItem('locale') || 'zh-CN',
           "X-Request-ID": requestID,
           ...(!embedToken && tenantIdHeader ? { "X-Tenant-ID": tenantIdHeader } : {}),
@@ -324,6 +332,15 @@ export function useStream() {
           // 401 is recoverable (refresh + replay); everything else is not.
           if (res.status === 401) throw new StreamAuthError(res.status);
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          if (embedToken && params.on_embed_accepted && !embedAccepted && isCurrent()
+            && res.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() === 'text/event-stream') {
+            embedAccepted = true
+            try {
+              params.on_embed_accepted(authToken)
+            } catch {
+              // A webhook failure must not close an accepted chat stream.
+            }
+          }
           // A reopened turn already knows its persisted message ID. Arm
           // recovery before the first replay event can be interrupted.
           if (params.method === 'GET' && params.url === '/api/v1/sessions/continue-stream') {
@@ -384,9 +401,10 @@ export function useStream() {
         try {
           await runStreamWithAuthRetry({
             run: runStream,
-            initialToken: token,
+            initialToken,
             isEmbed: Boolean(embedToken),
-            isCurrent: () => myGeneration === streamGeneration && !streamAbort.signal.aborted,
+            renewEmbedToken: params.get_embed_token,
+            isCurrent,
             refreshAccessToken: () => refreshAccessTokenShared({
               messages: {
                 pleaseRelogin: i18n.global.t('error.pleaseRelogin'),
