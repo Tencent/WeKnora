@@ -94,6 +94,7 @@
               clearable
               creatable
               filterable
+              @create="handleTagCreate"
               @change="handleTagsChange"
               style="flex: 1; min-width: 400px;"
             />
@@ -424,7 +425,33 @@ const handleEnabledChange = () => {
   handleConfigChange()
 }
 
+// 关系类型输入框支持逗号分隔：把 "F,G" 拆成独立的 F 和 G 两个标签。
+// 同时兼容中文逗号及标签前后的空白，并保留已有标签、去除重复项。
+const splitTags = (values: string[]): string[] => {
+  const result: string[] = []
+  const seen = new Set<string>()
+  for (const value of values) {
+    if (typeof value !== 'string') continue
+    for (const part of value.split(/[,，]/)) {
+      const tag = part.trim()
+      if (!tag || seen.has(tag)) continue
+      seen.add(tag)
+      result.push(tag)
+    }
+  }
+  return result
+}
+
+const handleTagCreate = (value: string) => {
+  localGraphExtract.value.tags = splitTags([
+    ...(localGraphExtract.value.tags || []),
+    value
+  ])
+  handleConfigChange()
+}
+
 const handleTagsChange = () => {
+  localGraphExtract.value.tags = splitTags(localGraphExtract.value.tags || [])
   handleConfigChange()
 }
 
