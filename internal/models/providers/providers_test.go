@@ -448,6 +448,81 @@ func TestFamilyExpectations(t *testing.T) {
 	}
 }
 
+// TestAliyunQwen4GradedThinkingBudget reproduces #6957: qwen4-35b-a3b is not
+// in the catalog on base, and the enable-thinking encoder had no level-to-
+// budget map, so low/medium/high all went out as bare enable_thinking true.
+func TestAliyunQwen4GradedThinkingBudget(t *testing.T) {
+	build := func(t *testing.T, effort api.ReasoningEffort, explicitBudget int, stream bool) map[string]any {
+		t.Helper()
+		r := resolve(t, "aliyun", "qwen4-35b-a3b")
+		c := openaicompletions.New(openaicompletions.Config{
+			Endpoint:       api.Endpoint{Model: r.RemoteModel},
+			Settings:       r.OpenAICompletions,
+			ThinkingLevels: r.ThinkingLevels,
+			Reasoning:      r.Spec.Reasoning,
+		})
+		body, err := c.BuildRequestBody(
+			[]api.Message{{Role: "user", Content: "Hi"}},
+			&api.Options{ReasoningEffort: effort, ThinkingBudgetTokens: explicitBudget},
+			stream,
+		)
+		if err != nil {
+			t.Fatalf("build qwen4-35b-a3b: %v", err)
+		}
+		return body
+	}
+
+	for _, tc := range []struct {
+		level  api.ReasoningEffort
+		budget int
+	}{
+		{api.ReasoningMinimal, 512},
+		{api.ReasoningLow, 1024},
+		{api.ReasoningMedium, 2048},
+		{api.ReasoningHigh, 4096},
+	} {
+		t.Run(string(tc.level), func(t *testing.T) {
+			body := build(t, tc.level, 0, true)
+			if body["enable_thinking"] != true {
+				t.Errorf("%s should enable thinking, got %v", tc.level, body["enable_thinking"])
+			}
+			if got := fmt.Sprint(body["thinking_budget"]); got != fmt.Sprint(tc.budget) {
+				t.Errorf("%s thinking_budget = %v, want %d", tc.level, body["thinking_budget"], tc.budget)
+			}
+			if _, ok := body["reasoning_effort"]; ok {
+				t.Errorf("%s must not send reasoning_effort to aliyun", tc.level)
+			}
+		})
+	}
+
+	t.Run("explicit budget wins", func(t *testing.T) {
+		body := build(t, api.ReasoningMedium, 777, true)
+		if got := fmt.Sprint(body["thinking_budget"]); got != "777" {
+			t.Errorf("explicit thinking budget = %v, want 777", body["thinking_budget"])
+		}
+	})
+
+	t.Run("off sends no budget", func(t *testing.T) {
+		body := build(t, api.ReasoningOff, 0, true)
+		if body["enable_thinking"] != false {
+			t.Errorf("off should disable thinking, got %v", body["enable_thinking"])
+		}
+		if _, ok := body["thinking_budget"]; ok {
+			t.Errorf("off must not send thinking_budget, got %v", body["thinking_budget"])
+		}
+	})
+
+	t.Run("auto leaves the vendor default", func(t *testing.T) {
+		body := build(t, api.ReasoningAuto, 0, true)
+		if body["enable_thinking"] != true {
+			t.Errorf("auto should enable thinking, got %v", body["enable_thinking"])
+		}
+		if _, ok := body["thinking_budget"]; ok {
+			t.Errorf("auto must not pin a budget, got %v", body["thinking_budget"])
+		}
+	})
+}
+
 func TestHooks(t *testing.T) {
 	azure, _ := modelruntime.Get("azure_openai")
 	u, q := azure.Endpoint(providers.EndpointRequest{
