@@ -16,6 +16,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/utils"
 )
 
 const (
@@ -311,7 +312,7 @@ func (c *client) doJSON(
 		resp, err := c.http.Do(req)
 		if err != nil {
 			requestErr := redactRequestError(err)
-			if retryAttempt+1 < maxAttempts && !isContextError(requestErr) {
+			if retryAttempt+1 < maxAttempts && !isContextError(requestErr) && !isSSRFBlocked(requestErr) {
 				delay := retryDelay(retryAttempt)
 				retryAttempt++
 				if err := c.wait(ctx, delay); err != nil {
@@ -631,7 +632,10 @@ func (c *client) fetchSigned(ctx context.Context, target downloadTarget) ([]byte
 
 	resp, err := c.transferHTTP().Do(req)
 	if err != nil {
-		return nil, true, fmt.Errorf("download DingTalk document: %w", redactRequestError(err))
+		cause := redactRequestError(err)
+		// A new signature cannot change the outbound policy. Preserve the typed
+		// cause for sync-log classification without leaking the signed URL.
+		return nil, !isSSRFBlocked(cause), fmt.Errorf("download DingTalk document: %w", cause)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -797,6 +801,10 @@ func sleepContext(ctx context.Context, delay time.Duration) error {
 
 func isContextError(err error) bool {
 	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
+
+func isSSRFBlocked(err error) bool {
+	return errors.Is(err, utils.ErrSSRFHostNotWhitelisted) || errors.Is(err, utils.ErrSSRFRedirectBlocked)
 }
 
 func redactRequestError(err error) error {

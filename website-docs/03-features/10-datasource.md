@@ -32,6 +32,7 @@
 | Confluence | `confluence` | Server / Data Center 或 Cloud 空间中的页面 |
 | 语雀 | `yuque` | 知识库文档 |
 | 钉钉文档 | `dingtalk` | 知识库、文件夹与在线文档 |
+| 钉钉云盘 | `dingtalk_drive` | 团队空间、文件夹与上传文件，见[钉钉云盘接入](29-dingtalk-drive.md) |
 | 企业微信微盘 | `wecom_drive` | 授权可见的微盘空间、文件夹、普通文件、在线文档、在线表格与智能表格 |
 | 腾讯 IMA | `ima` | 知识库中的文件与笔记 |
 | GitLab | `gitlab` | 仓库指定分支/标签下的目录 |
@@ -263,6 +264,9 @@ Server/DC PAT 适用于 Confluence 7.9 及以上版本，可在个人设置的 P
 - **失败与恢复**：资源失效不阻断其他范围；失败范围和正文失败文档保留旧版本以便重试。任一范围无法完整扫描时暂缓删除，并保留待核对记录。失效的单独选择需要检查权限或重新选择。
 - **删除开关**：开启同步删除才移除确认在源端删除的本地知识；不可访问的资源不会直接视为已删除。
 
+#### 钉钉云盘（`dingtalk_drive`）
+
+团队空间发现使用 `Drive.Space.Read`，目录与文件详情使用 `Storage.File.Read`，文件下载使用 `Storage.DownloadInfo.Read`。支持团队空间、文件夹和文件选择，保留目录结构，按文件版本增量同步，流式保存进度，完整扫描后对账删除。原生在线文档仍使用钉钉文档数据源。配置步骤和限制见[钉钉云盘团队文件接入](29-dingtalk-drive.md)。
 #### 企业微信微盘（`connector/wecomdrive/`）
 
 连接器使用企业微信智能机器人的 **Bot ID 和 Secret**，按 [企业微信官方 CLI](https://github.com/WecomTeam/wecom-cli) 使用的协议直接请求企微服务。WeKnora 服务端无需安装 CLI。该协议的可用能力由企微动态下发，可能随服务版本变化。
@@ -516,7 +520,7 @@ type StreamingConnector interface {
 }
 ```
 
-任务超时后可从最近的 checkpoint 继续处理。Asynq 同步任务超时为 2 小时，流式路径按条目推进，避免缓存全部文件正文。Feishu/Lark（知识库与云盘）、GitLab、企业微信微盘和 Confluence 连接器实现了 `StreamingConnector`；Feishu/Lark、Seafile、Nextcloud 和 Confluence 另实现 `FullStreamingConnector`，全量同步也能对账删除。钉钉目前走 batch `FetchAll`/`FetchIncremental`/`FetchAllFromCursor`，超大知识库建议使用增量模式以免一次装入全部 Markdown。
+任务超时后可从最近的 checkpoint 继续处理。Asynq 同步任务超时为 2 小时，流式路径按条目推进，避免缓存全部文件正文。Feishu/Lark（知识库与云盘）、GitLab、企业微信微盘 和 Confluence 连接器实现了 `StreamingConnector`；Feishu/Lark、Seafile、Nextcloud、钉钉云盘和 Confluence 另实现 `FullStreamingConnector`，全量同步也能对账删除。钉钉知识库目前走 batch `FetchAll`/`FetchIncremental`/`FetchAllFromCursor`，超大知识库建议使用增量模式以免一次装入全部 Markdown。
 
 #### ConnectorRegistry：注册与查找
 

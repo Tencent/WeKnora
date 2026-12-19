@@ -167,6 +167,7 @@ const channelLabelMap: Record<string, string> = {
   wecom_drive: 'knowledgeBase.channelWecomDrive',
   confluence: 'knowledgeBase.channelConfluence',
   dingtalk: 'knowledgeBase.channelDingtalk',
+  dingtalk_drive: 'knowledgeBase.channelDingtalkDrive',
   slack: 'knowledgeBase.channelSlack',
   im: 'knowledgeBase.channelIm',
   ima: 'knowledgeBase.channelIma',

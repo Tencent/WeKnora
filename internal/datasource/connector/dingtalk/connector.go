@@ -1579,18 +1579,25 @@ func trimSuffixFold(value, suffix string) (string, bool) {
 	return value[:len(value)-len(suffix)], true
 }
 
+func documentFailureReason(err error) (string, string) {
+	switch {
+	case isSSRFBlocked(err):
+		return "dingtalk_ssrf_blocked", "The DingTalk download URL was blocked by the SSRF policy"
+	case errors.Is(err, errDocumentTooLarge):
+		return "dingtalk_document_too_large",
+			"DingTalk file exceeds the 64 MiB download limit; skipped for this sync. Compress or split the file."
+	default:
+		return "dingtalk_document_failed", "DingTalk document could not be read; retry on the next sync"
+	}
+}
+
 func failedDocument(
 	sourceResourceID string,
 	workspaceID string,
 	document node,
 	err error,
 ) types.FetchedItem {
-	reasonCode := "dingtalk_document_failed"
-	reason := "DingTalk document could not be read; retry on the next sync"
-	if errors.Is(err, errDocumentTooLarge) {
-		reasonCode = "dingtalk_document_too_large"
-		reason = "DingTalk file exceeds the 64 MiB download limit; skipped for this sync. Compress or split the file."
-	}
+	reasonCode, reason := documentFailureReason(err)
 	return types.FetchedItem{
 		ExternalID:       document.ID,
 		Title:            document.title(),

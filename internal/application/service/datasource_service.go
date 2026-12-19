@@ -1233,7 +1233,7 @@ func (s *DataSourceService) applyFetchedItem(
 			result.Failed++
 			recordSyncError(result, fetchFailureSyncError(item, errMsg))
 			code := item.Metadata["error_reason_code"]
-			return code == "dingtalk_document_too_large" || code == "wecom_drive_file_too_large", nil
+			return code == "dingtalk_document_too_large" || code == "dingtalk_drive_file_too_large" || code == "wecom_drive_file_too_large", nil
 		} else {
 			logger.Infof(ctx, "skipping item %q (external_id=%s): no content or URL", item.Title, item.ExternalID)
 			result.Skipped++
