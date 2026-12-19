@@ -68,6 +68,7 @@ func (s *inlineCacheShell) SubmitShellJob(
 func TestShellExecAsyncInlineResultInvalidatesReadCache(t *testing.T) {
 	for _, exitCode := range []string{"0", "3"} {
 		t.Run("exit_"+exitCode, func(t *testing.T) {
+			requireBash(t)
 			root := t.TempDir()
 			filePath := filepath.Join(root, "run.py")
 			require.NoError(t, os.WriteFile(filePath, []byte("DEBUG = 1"), 0o600))
