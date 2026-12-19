@@ -288,6 +288,9 @@ is the guard against unintended writes.
   bounded answer-event envelope. Add `--reference` for indexed citations,
   `--verbose` for reasoning/tools/lifecycle events, or `--format ndjson` for
   the unmodified raw stream.
+  When a `session ask` NDJSON stream ends without a `complete` event, the
+  CLI reports `local.sse_stream_aborted` and preserves the events already
+  written to stdout.
 - `--format json` composes with the global `--profile <name>` for
   single-shot profile overrides without disk writes.
 - `weknora mcp serve` exposes a curated read-only tool surface over
