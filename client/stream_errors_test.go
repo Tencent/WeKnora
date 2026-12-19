@@ -33,3 +33,15 @@ func TestSSEStreamError_Unwrap(t *testing.T) {
 		t.Fatal("expected ErrSSEStreamTerminal in chain")
 	}
 }
+
+func TestSSEErrorStateCompletionWithoutDone(t *testing.T) {
+	var state sseErrorState
+	if err := state.onEvent("error", true, "execution failed", nil); err != nil {
+		t.Fatalf("error event ended the stream before completion: %v", err)
+	}
+	var streamErr *SSEStreamError
+	err := state.onEvent("complete", false, "", nil)
+	if !errors.As(err, &streamErr) || streamErr.Content != "execution failed" {
+		t.Errorf("completion lost the pending error: %v", err)
+	}
+}
