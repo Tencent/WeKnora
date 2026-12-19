@@ -457,8 +457,10 @@ scan:
 			}
 			content := enrichChunkContent(c)
 			haystack := content
-			if q := faqStandardQuestion(c); q != "" {
-				haystack += "\n" + q
+			// FAQ answers render from metadata even with question_only indexing;
+			// match against them too or answer-only queries miss the entry.
+			if extra := faqMatchText(c); extra != "" {
+				haystack += "\n" + extra
 			}
 			if matchesAll(matchers, haystack) {
 				snippet := extractChunkMatchSnippet(c, matchers)
