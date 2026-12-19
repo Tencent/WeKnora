@@ -89,7 +89,7 @@ func writeJQ(w io.Writer, raw []byte, expr string) error {
 			}
 			continue
 		}
-		out, err := json.Marshal(v)
+		out, err := gojq.Marshal(v)
 		if err != nil {
 			return err
 		}
