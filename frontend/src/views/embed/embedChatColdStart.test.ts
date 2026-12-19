@@ -7,7 +7,7 @@ import { runInNewContext } from 'node:vm'
 import test from 'node:test'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import ts from 'typescript'
-import { createRenderer, defineComponent, h, nextTick, ref } from 'vue'
+import { createRenderer, defineComponent, h, inject, nextTick, ref } from 'vue'
 import type { PendingHostQuery } from '@/composables/useEmbedBridge'
 
 const require = createRequire(import.meta.url)
@@ -88,11 +88,14 @@ interface StreamCall {
 function createColdStartFixture(opts: {
   initialPending: PendingHostQuery[]
   agentId?: string
+  drainStream?: () => Promise<boolean>
+  resumeError?: string
   historyResolver?: () => Promise<Record<string, any>[]>
 }) {
   const pendingQueue = ref<PendingHostQuery[]>(opts.initialPending.slice())
   const hostContext = ref<Record<string, unknown>>({ step: 99, mutatedLater: true })
   const streamCalls: StreamCall[] = []
+  let resume!: (pendingId: string) => void
   let stopCount = 0
   let chunkListener: ((data: Record<string, any>) => void) | null = null
   const streamError = ref('')
@@ -129,10 +132,13 @@ function createColdStartFixture(opts: {
         chunkListener = fn
       },
       error: streamError,
+      isStreaming: ref(false),
+      drainStream: opts.drainStream ?? (async () => true),
       stopStream: () => {
         stopCount++
       },
       startStream: async (payload: Record<string, any>) => {
+        let end: (() => void) | undefined
         const call: StreamCall = {
           payload,
           emitChunk: (chunk) => chunkListener?.(chunk),
@@ -149,9 +155,14 @@ function createColdStartFixture(opts: {
               content: '',
               done: true,
             })
+            end?.()
           },
         }
         streamCalls.push(call)
+        if (payload.method === 'GET') {
+          if (opts.resumeError) streamError.value = opts.resumeError
+          else await new Promise<void>(resolve => { end = resolve })
+        }
       },
     }),
   }
@@ -183,7 +194,13 @@ function createColdStartFixture(opts: {
     if (spec === '@/views/embed/EmbedBotMessage.vue') return passthroughStub('EmbedBotMessage')
     if (spec === '@/views/embed/EmbedUserMessage.vue') return passthroughStub('EmbedUserMessage')
     if (spec === '@/components/ChatReferencesDrawer.vue') return passthroughStub('ChatReferencesDrawer')
-    if (spec === '@/views/chat/components/PendingPromptDock.vue') return passthroughStub('PendingPromptDock')
+    if (spec === '@/views/chat/components/PendingPromptDock.vue') return defineComponent({
+      setup() {
+        const { resumeSuspendedRunKey } = loadCompiledAbs(join(srcRoot, 'utils/suspendedRun.ts'))
+        resume = inject<typeof resume>(resumeSuspendedRunKey)!
+        return () => null
+      },
+    })
     if (spec === '@/components/chat/FollowUpSuggestions.vue') return passthroughStub('FollowUpSuggestions')
     if (spec === '@/components/chat/MessageTimestamp.vue') return passthroughStub('MessageTimestamp')
     if (spec.startsWith('@/')) {
@@ -264,9 +281,11 @@ function createColdStartFixture(opts: {
 
   return {
     pendingQueue,
+    resume,
     streamCalls,
     getStopCount: () => stopCount,
     getInputField,
+    getAssistant: () => walkNodes().filter(n => n.tag === 'EmbedBotMessage').at(-1)?.props.session,
     getUserMessages,
     dispose: () => app.unmount(),
   }
@@ -295,6 +314,8 @@ test('cold-start EmbedChatCore waits for initial history load, keeps isReplying 
 
     // Returning visitor's existing history finishes loading.
     resolveHistory([
+      // An older interrupted reply must not block the queue behind a later completed turn.
+      { id: 'hist-asst-old', role: 'assistant', content: 'Interrupted', is_completed: false },
       {
         id: 'hist-user-1',
         role: 'user',
@@ -465,4 +486,157 @@ test('new openWithQuery rechecks server state when blocked by awaiting_input and
   } finally {
     f.dispose()
   }
+})
+
+const suspendedReply = (id: string) => ({
+  id: 'asst-1', role: 'assistant', run_state: 'awaiting_input', is_completed: false,
+  pending_prompt: { id, kind: 'ask_user', status: 'suspended' },
+})
+
+async function queueBehindPrompt() {
+  let finishRecheck!: (rows: Record<string, unknown>[]) => void
+  let finishDrain!: (clean: boolean) => void
+  let reads = 0
+  const f = createColdStartFixture({
+    agentId: 'custom-agent',
+    initialPending: [{ query: 'Next question', context: {} }],
+    historyResolver: async () => {
+      if (++reads === 2) return new Promise(resolve => { finishRecheck = resolve })
+      return [suspendedReply(reads === 1 ? 'p1' : 'p2')]
+    },
+    drainStream: () => new Promise(resolve => { finishDrain = resolve }),
+  })
+  await flush()
+  assert.equal(reads, 2)
+  return {
+    ...f,
+    reads: () => reads,
+    drain: () => finishDrain(true),
+    recheck: (completed: boolean) => finishRecheck([{ id: 'asst-1', role: 'assistant', is_completed: completed }]),
+  }
+}
+
+test('a late queue recheck cannot interrupt a local resume while the previous stream drains', async t => {
+  const f = await queueBehindPrompt()
+  t.after(f.dispose)
+  f.resume('p1')
+  f.recheck(true)
+  await flush()
+  assert.equal(f.reads(), 2, 'the stale result must not reload history')
+  assert.equal(f.streamCalls.length, 0)
+  f.drain()
+  await flush()
+  assert.equal(f.streamCalls[0].payload.resume_pending_id, 'p1')
+  assert.equal(f.pendingQueue.value.length, 1)
+  f.streamCalls[0].complete()
+  await flush()
+  assert.match(f.streamCalls[1].payload.query, /Next question/)
+  assert.equal(f.pendingQueue.value.length, 0)
+})
+
+test('a second suspension of the same message invalidates the first queue recheck', async t => {
+  const f = await queueBehindPrompt()
+  t.after(f.dispose)
+  f.resume('p1')
+  f.drain()
+  await flush()
+  const stream = f.streamCalls[0]
+  stream.emitChunk({ id: 'asst-1', response_type: 'agent_prompt_required', data: { pending_id: 'p2', kind: 'ask_user' } })
+  stream.emitChunk({ id: 'asst-1', response_type: 'run_suspended', data: { pending_id: 'p2' } })
+  stream.complete()
+  await flush()
+  assert.equal(f.reads(), 3)
+  f.recheck(true)
+  await flush()
+  assert.equal(f.reads(), 3, 'P1 must not reload P2')
+  assert.equal(f.pendingQueue.value.length, 1)
+  assert.equal(f.streamCalls.length, 1)
+})
+
+test('leaving the session discards a pending queue recheck', async () => {
+  const f = await queueBehindPrompt()
+  f.dispose()
+  f.recheck(true)
+  await flush()
+  assert.equal(f.reads(), 2)
+  assert.equal(f.streamCalls.length, 0)
+})
+
+test('a cross-tab resume in progress keeps the queued host query until the answer completes', async t => {
+  const f = await queueBehindPrompt()
+  t.after(f.dispose)
+  f.recheck(false)
+  await flush()
+  f.drain()
+  await flush()
+  assert.equal(f.pendingQueue.value.length, 1)
+  assert.equal(f.streamCalls[0].payload.resume_pending_id, 'p1')
+  f.streamCalls[0].complete()
+  await flush()
+  assert.match(f.streamCalls[1].payload.query, /Next question/)
+  assert.equal(f.pendingQueue.value.length, 0)
+})
+
+for (const state of ['awaiting_input', 'running']) {
+  test(`the queue waits for a saved reply without a prompt card (${state})`, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    let reads = 0
+    let completed = false
+    const f = createColdStartFixture({
+      agentId: 'custom-agent',
+      initialPending: [{ query: 'Next question', context: {} }],
+      historyResolver: async () => [{
+        id: 'asst-1', role: 'assistant', run_state: ++reads === 1 ? state : '', is_completed: completed,
+      }],
+    })
+    t.after(f.dispose)
+    await flush()
+    assert.equal(f.streamCalls.length, 0)
+    assert.equal(f.pendingQueue.value.length, 1)
+    completed = true
+    t.mock.timers.tick(2000)
+    await flush()
+    assert.equal(f.streamCalls.length, 1)
+    assert.match(f.streamCalls[0].payload.query, /Next question/)
+  })
+}
+
+test('a cross-tab second prompt replaces the first without dispatching the queue or looping', async t => {
+  let reads = 0
+  const f = createColdStartFixture({
+    agentId: 'custom-agent',
+    initialPending: [{ query: 'Next question', context: {} }],
+    historyResolver: async () => {
+      if (++reads > 4) return [] // Bound a regression that reloads the same prompt forever.
+      return [suspendedReply(reads === 1 ? 'p1' : 'p2')]
+    },
+  })
+  t.after(f.dispose)
+  await flush()
+  assert.equal(f.getAssistant().agentEventStream[0].pending_id, 'p2')
+  assert.equal(f.streamCalls.length, 0)
+  assert.equal(f.pendingQueue.value.length, 1)
+  assert.equal(reads, 4, 'load P1, detect P2, reload and confirm P2 once')
+})
+
+test('losing access to a resumed turn does not send the queued question or mark the turn stopped', async t => {
+  let reads = 0
+  const f = createColdStartFixture({
+    agentId: 'custom-agent',
+    initialPending: [{ query: 'Next question', context: {} }],
+    resumeError: 'HTTP 403',
+    historyResolver: async () => {
+      if (++reads > 2) throw { response: { status: 403 } }
+      return [suspendedReply('p1')]
+    },
+  })
+  t.after(f.dispose)
+  await flush()
+  f.resume('p1')
+  await flush()
+  assert.equal(reads, 3)
+  assert.deepEqual(f.streamCalls.map(s => s.payload.method), ['GET'])
+  assert.equal(f.pendingQueue.value.length, 1)
+  assert.equal(f.getAssistant().is_completed, false)
+  assert.equal(f.getInputField()?.props.isReplying, false)
 })

@@ -284,6 +284,18 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
     return undefined
   }
 
+  const findResumablePrompt = (pendingId: string, sessionId: string) => {
+    if (!pendingId || !sessionId) return
+    const target = findLastMessage(m => m.role === 'assistant' && (!m.session_id || m.session_id === sessionId) &&
+      m.agentEventStream?.some(e =>
+        isPromptCard(e) && e.pending_id === pendingId && !e.canceled && !e.abandoned) === true)
+    const id = persistedAssistantId(target)
+    if (!id || (isReplying.value && currentAssistantMessageId.value !== id)) return
+    const stopped = messagesList.some(m => m.role === 'assistant' && persistedAssistantId(m) === id &&
+      m.agentEventStream?.some(e => e.type === 'stop'))
+    return stopped ? undefined : target
+  }
+
   /** Incomplete assistant for the current turn, even if a later user row is the tail. */
   const getTrailingIncompleteAssistant = () => {
     for (let i = messagesList.length - 1; i >= 0; i--) {
@@ -700,13 +712,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
     message.is_completed = false
   }
 
-  const handleMsgList = async (
-    data: ChatMessage[],
-    isScrollType = false,
-    newScrollHeight?: number,
-  ) => {
-    const chatlist = [...data]
-    const existingIds = new Set(messagesList.map((m) => m.id).filter(Boolean))
+  const hydrateHistoryRows = (chatlist: ChatMessage[], existingIds: Set<unknown>) => {
     const processed: ChatMessage[] = []
 
     for (const raw of chatlist) {
@@ -767,7 +773,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
       if (promptCards.length) {
         item.isAgentMode = true
         item.hideContent = true
-        const events = [...(item.agentEventStream as ChatMessage[])]
+        const events = [...item.agentEventStream]
         promptCards.sort((a, b) => Number(a.timestamp || 0) - Number(b.timestamp || 0))
         for (const card of promptCards) {
           const existing = events.findIndex(e => isPromptCard(e) && e.pending_id === card.pending_id)
@@ -781,7 +787,17 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
           }
           // Replace ask_user's tool-result fallback with the authoritative row.
           const fallback = events.findIndex(e => e.pending_id === `history-${card.tool_call_id}` && !card.delegated_task)
-          if (fallback >= 0) events.splice(fallback, 1)
+          if (fallback >= 0) {
+            const sameCall = (e: ChatTimelineEvent) => e.tool_call_id === card.tool_call_id
+            if (card.tool_call_id && events.filter(sameCall).length === 1 &&
+                !promptCards.some(e => sameCall(e) && e.pending_id !== card.pending_id)) {
+              // The stored tool result gives this card an exact position, even
+              // among sibling calls with identical timestamps. Replay starts here.
+              events[fallback] = { ...card, _historyResumeBoundary: true }
+              continue
+            }
+            events.splice(fallback, 1)
+          }
           const at = events.findIndex(e =>
             (!card.delegated_task && e.type === 'tool_call' && e.tool_call_id === card.tool_call_id) ||
             (card.timestamp && e.timestamp && Number(e.timestamp) > Number(card.timestamp)) ||
@@ -808,7 +824,74 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
 
       processed.push(item)
     }
+    return processed
+  }
 
+  // Reconcile just the interrupted turn. Loading a history page also scrolls
+  // and auto-attaches its last row, which would create a second stream here.
+  const restorePromptHistory = (raw: ChatMessage, pendingId: string, replay: boolean) => {
+    const isSegment = (m: ChatMessage) => m.role === 'assistant' && persistedAssistantId(m) === raw.id
+    const first = messagesList.findIndex(isSegment)
+    if (first < 0 || !raw.id || raw.role !== 'assistant') return
+    const requestId = raw.request_id || messagesList[first].request_id
+    const segments = messagesList.filter(isSegment)
+    const active = segments[segments.length - 1]
+    const [row] = hydrateHistoryRows([{ ...raw, request_id: requestId }], new Set())
+    const events = row.agentEventStream || []
+    const card = events.find(e => isPromptCard(e) && e.pending_id === pendingId)
+    if (replay) {
+      const callId = card?.tool_call_id
+      const steps = raw.agent_steps || []
+      const storedCalls = steps.flatMap(step => step.tool_calls || [])
+        .filter(call => call.id === callId)
+      const boundary = events.some(e => e.tool_call_id === callId &&
+        (e.type === 'tool_call' || (e._historyResumeBoundary && e.pending_id === pendingId)))
+      // While the saved row still awaits this prompt its display steps are a
+      // known prefix, even when the blocked call is absent. Once generating,
+      // trust only a unique stored call; arbitrary text cannot locate a cut.
+      const suspendedHere = isAwaitingInput(raw) && raw.pending_prompt?.id === pendingId
+      const reusedCall = events.some(e => isPromptCard(e) && e.tool_call_id === callId && e.pending_id !== pendingId)
+      const knownPrefix = storedCalls.length === 0 ? suspendedHere : storedCalls.length === 1 && boundary
+      if (!callId || reusedCall || !knownPrefix) {
+        prepareResumedMessage(active, pendingId)
+        return active
+      }
+    }
+
+    // A steer may already have a user bubble even if its assistant continuation
+    // was never received. Expand the saved row around the actual user bubbles.
+    const steers = messagesList.slice(first + 1).filter(m => m.role === 'user' && requestId &&
+      m.request_id === requestId && m.isSteer && !m._steerPending)
+    const group = new Set([...segments, ...steers])
+    let segmentIndex = 0
+    const restored = expandSteerForksInHistory([row, ...steers]).map(fresh => {
+      if (fresh.role !== 'assistant') return fresh
+      const segment = segments[segmentIndex++]
+      if (!segment) return fresh
+      for (const key of ['run_state', 'pending_prompt', 'prompt_history', 'delegated_prompts', 'pendingHostApproval',
+        'steerForked', '_steerReplayPending', '_resumeReplayId', '_resumeReplayEvents', 'truncated']) {
+        if (!(key in fresh)) delete segment[key]
+      }
+      return Object.assign(segment, fresh, { id: segment.id })
+    })
+    for (let i = messagesList.length - 1; i >= first; i--) {
+      if (group.has(messagesList[i])) messagesList.splice(i, 1)
+    }
+    messagesList.splice(first, 0, ...restored)
+    const tail = messagesList[first + restored.length - 1]
+    if (!replay) return tail
+    const target = resetSteerTurnForReplay(messagesList, requestId || '', pendingId, card?.tool_call_id || '') || tail
+    prepareResumedMessage(target, pendingId)
+    return target
+  }
+
+  const handleMsgList = async (
+    data: ChatMessage[],
+    isScrollType = false,
+    newScrollHeight?: number,
+  ) => {
+    const existingIds = new Set(messagesList.map(m => m.id).filter(Boolean))
+    const processed = hydrateHistoryRows(data, existingIds)
     if (processed.length > 0) {
       if (isScrollType) {
         for (let i = processed.length - 1; i >= 0; i--) {
@@ -1729,7 +1812,9 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
       } else {
         ensureAgentMessageShell(existingMessage, data.id)
         if (data.assistant_message_id) {
-          existingMessage.id = data.assistant_message_id
+          if (existingMessage.assistant_message_id !== data.assistant_message_id) {
+            existingMessage.id = data.assistant_message_id
+          }
           existingMessage.assistant_message_id = data.assistant_message_id
         }
         log('[Agent Query] Continuing stream for existing message')
@@ -1900,12 +1985,14 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
 
   return {
     findLastMessage,
+    findResumablePrompt,
     shouldRenderAssistantMessage,
     shouldShowGlobalTypingIndicator,
     handleMsgList,
     processStreamChunk,
     prepareForNewOutgoingMessage,
     prepareResumedMessage,
+    restorePromptHistory,
     markInFlightAssistantStopped,
   }
 }

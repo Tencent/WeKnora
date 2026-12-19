@@ -479,3 +479,150 @@ test('approval resume keeps updates that arrived while approval was pending', as
     data: { resume_pending_id: 'p1', resume_tool_call_id: 'call-1' } })
   assert.equal(m.agentEventStream.filter((e: any) => e.content === 'another child finished').length, 1)
 })
+
+const answeredQuestion = {
+  id: 'p1', kind: 'ask_user', tool_call_id: 'ask-1', status: 'done',
+  request: { question: 'Which warehouse?' }, response: { answer: 'Shanghai' },
+}
+const resumedHistoryRow = () => ({
+  id: 'a1', request_id: 'r1', role: 'assistant', content: 'Stock: ', is_completed: false,
+  agent_steps: [
+    { iteration: 0, thought: 'checking', user_messages_before: ['steer'], tool_calls: [
+      { id: 'before', name: 'lookup', result: { success: true, output: 'old result' } },
+      { id: 'ask-1', name: 'ask_user', result: { success: true, data: { display_type: 'ask_user' } } },
+      { id: 'after', name: 'lookup', result: { success: true, output: 'new result' } },
+    ] },
+  ],
+  prompt_history: [answeredQuestion],
+})
+
+test('resume cuts at the stored ask_user call, preserving earlier results and replaying the suffix once', async () => {
+  const { handler, messagesList } = setup()
+  await handler.handleMsgList([resumedHistoryRow(), { id: 'steer', role: 'user', request_id: 'r1', content: 'check stock' }])
+  const active = messagesList[2]
+  const segmentId = active.id
+  for (let i = 0; i < 2; i++) {
+    handler.processStreamChunk({ response_type: 'agent_query', id: 'r1', assistant_message_id: 'a1',
+      data: { resume_pending_id: 'p1', resume_tool_call_id: 'ask-1' } })
+    handler.processStreamChunk({ response_type: 'answer', id: 'r1', data: { event_id: 'stock' }, content: 'Stock: 120' })
+  }
+  const stream = active.agentEventStream
+  assert.deepEqual(Array.from(stream, (e: any) => e.tool_call_id || e.content), ['checking', 'before', 'ask-1', 'Stock: 120'])
+  assert.equal(stream[2].pending_id, 'p1')
+  assert.equal(stream[2].answered, true)
+  assert.equal(active.id, segmentId)
+})
+
+test('targeted canonical history settles only this turn, including a later pending question', async () => {
+  const { handler, messagesList } = setup()
+  await handler.handleMsgList([awaitingRow(), { id: 'other', role: 'assistant', request_id: 'r2', content: 'other' }])
+  const [target, other] = messagesList
+  target.debugRequest = { requestId: 'r1' }
+  target.suggestionSet = { questions: ['next?'] }
+  const next = { ...answeredQuestion, id: 'p2', tool_call_id: 'ask-2', status: 'pending', response: undefined }
+  const row = { ...resumedHistoryRow(), run_state: 'awaiting_input', pending_prompt: next }
+  assert.equal(handler.restorePromptHistory(row, 'p1', false), target)
+  assert.equal(target.is_completed, true)
+  assert.equal(target.agentEventStream.find((e: any) => e.pending_id === 'p2').resolved, false)
+  assert.equal(target.agentEventStream.find((e: any) => e.tool_call_id === 'after').output, 'new result')
+  assert.equal(messagesList[1], other)
+  handler.restorePromptHistory({ ...resumedHistoryRow(), content: 'Stock: 120', is_completed: true }, 'p1', false)
+  assert.equal(target.run_state || '', '')
+  assert.equal(target.pending_prompt, undefined)
+  assert.equal(target.content, 'Stock: 120')
+  assert.equal(target.debugRequest.requestId, 'r1')
+  assert.equal(target.suggestionSet.questions[0], 'next?')
+})
+
+test('an interrupted stream restores the suspension snapshot when its blocked call was not checkpointed', async () => {
+  const { handler, messagesList } = setup()
+  await handler.handleMsgList([awaitingRow()])
+  const [active] = messagesList
+  const saved = resumedHistoryRow()
+  const checkpoint = { ...saved, run_state: 'awaiting_input', pending_prompt: answeredQuestion, content: '', agent_steps: [
+    { ...saved.agent_steps[0], tool_calls: saved.agent_steps[0].tool_calls.slice(0, 1) },
+  ] }
+  assert.equal(handler.restorePromptHistory(checkpoint, 'p1', true), active)
+  assert.equal(active.is_completed, false)
+  assert.equal(active.agentEventStream.find((e: any) => e.tool_call_id === 'before').output, 'old result')
+  assert.equal(active.agentEventStream.find((e: any) => e.pending_id === 'p1').answered, true)
+})
+
+test('an unanchored aggregate answer leaves the live prefix in place for the resumed stream', async () => {
+  const { handler, messagesList } = setup()
+  await handler.handleMsgList([awaitingRow()])
+  const [active] = messagesList
+  assert.equal(handler.restorePromptHistory({ ...resumedHistoryRow(), agent_steps: [] }, 'p1', true), active)
+  assert.equal(active.agentEventStream.find((e: any) => e.content === 'checking').content, 'checking')
+  assert.equal(active.agentEventStream.some((e: any) => e.content === 'Stock: '), false)
+  assert.equal(active.is_completed, false)
+})
+
+test('a checkpoint without its resumed call does not treat later structured results as a prefix', async () => {
+  const { handler, messagesList } = setup()
+  await handler.handleMsgList([awaitingRow()])
+  const [active] = messagesList
+  const saved = resumedHistoryRow()
+  handler.restorePromptHistory({ ...saved, content: '', agent_steps: [
+    { ...saved.agent_steps[0], tool_calls: saved.agent_steps[0].tool_calls.slice(2) },
+  ] }, 'p1', true)
+  assert.equal(active.agentEventStream.some((e: any) => e.tool_call_id === 'after'), false)
+  assert.equal(active.agentEventStream.some((e: any) => e.content === 'checking'), true)
+})
+
+test('a final snapshot rebuilds a sealed turn whose trailing steer segment was never received', async () => {
+  const { handler, messagesList } = setup()
+  await handler.handleMsgList([awaitingRow()])
+  const [prefix] = messagesList
+  prefix.steerForked = true
+  messagesList.push({ id: 'steer', request_id: 'r1', role: 'user', content: 'check stock', isSteer: true })
+  const restored = handler.restorePromptHistory({ ...resumedHistoryRow(), content: 'Stock: 120', is_completed: true }, 'p1', false)
+  assert.equal(messagesList.length, 3)
+  assert.equal(messagesList[0], prefix)
+  assert.equal(messagesList[1].role, 'user')
+  assert.equal(restored, messagesList[2])
+  assert.equal(restored?.content, 'Stock: 120')
+})
+
+test('a prompt response follows only its session and live turn and cannot revive a stopped segment', async () => {
+  const { handler, messagesList, currentAssistantMessageId, isReplying } = setup()
+  await handler.handleMsgList([{ ...awaitingRow(), session_id: 's1' }])
+  const [target] = messagesList
+  assert.equal(handler.findResumablePrompt('p1', 's1'), target)
+  assert.equal(handler.findResumablePrompt('p1', 's2'), undefined)
+  isReplying.value = true
+  for (const current of ['', 'a2']) {
+    currentAssistantMessageId.value = current
+    assert.equal(handler.findResumablePrompt('p1', 's1'), undefined)
+  }
+  currentAssistantMessageId.value = 'a1'
+  assert.equal(handler.findResumablePrompt('p1', 's1'), target)
+  for (const key of ['canceled', 'abandoned']) {
+    cards(target)[0][key] = true
+    assert.equal(handler.findResumablePrompt('p1', 's1'), undefined)
+    delete cards(target)[0][key]
+  }
+  messagesList.push({ role: 'assistant', id: 'a1:steer:1', assistant_message_id: 'a1',
+    agentEventStream: [{ type: 'stop' }] })
+  assert.equal(handler.findResumablePrompt('p1', 's1'), undefined)
+})
+
+test('two durable prompts sharing a provider call ID cannot identify a replay boundary', async () => {
+  const { handler, messagesList } = setup()
+  await handler.handleMsgList([awaitingRow()])
+  const [active] = messagesList
+  const row = resumedHistoryRow()
+  handler.restorePromptHistory({ ...row, prompt_history: [answeredQuestion, { ...answeredQuestion, id: 'p2' }] }, 'p1', true)
+  assert.equal(active.agentEventStream.some((e: any) => e.tool_call_id === 'before'), false)
+  assert.equal(cards(active)[0].pending_id, 'p1')
+})
+
+test('a tool result and a later question with the same raw ID cannot cut the live prefix', async () => {
+  const { handler, messagesList } = setup()
+  await handler.handleMsgList([awaitingRow()])
+  const [active] = messagesList
+  const row = resumedHistoryRow()
+  row.agent_steps[0].tool_calls[0].id = 'ask-1'
+  handler.restorePromptHistory(row, 'p1', true)
+  assert.equal(cards(active)[0]?.pending_id, 'p1')
+})

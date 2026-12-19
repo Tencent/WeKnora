@@ -591,6 +591,14 @@ func (h *EmbedChannelHandler) EmbedAgentChat(c *gin.Context) {
 	h.delegateEmbedChat(c, true)
 }
 
+// EmbedContinueStream replays and follows the assistant message of a signed visitor session.
+func (h *EmbedChannelHandler) EmbedContinueStream(c *gin.Context) {
+	if err := h.ensureEmbedSession(c); err != nil {
+		return
+	}
+	h.sessionHandler.ContinueStream(c)
+}
+
 func (h *EmbedChannelHandler) EmbedLoadMessages(c *gin.Context) {
 	if err := h.ensureEmbedSession(c); err != nil {
 		return
