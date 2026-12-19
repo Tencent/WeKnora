@@ -198,6 +198,25 @@ curl -X PATCH $BASE/api/v1/knowledge-bases/kb-1 -H "Authorization: Bearer $TOKEN
   -H 'Content-Type: application/json' -d '{"name":"产品文档 v2"}'
 ```
 
+### POST /api/v1/knowledge-bases/:id/rebuild-index
+
+用途：为整个知识库提交异步索引重建任务。**如果只需要重建索引，不要省略 `mode`**：
+
+| 请求体 | 行为 |
+| --- | --- |
+| `{"mode":"reembed"}` | 用知识库当前的嵌入模型，从已存储的分块和问题重建索引，不重新解析原文。此模式不切换嵌入模型。 |
+| `{"mode":"reparse"}`、`{}` 或无请求体 | 重新解析文档，而不是仅重算向量。 |
+
+例如，保留解析成果、只重建索引：
+
+```bash
+curl -X POST "$BASE/api/v1/knowledge-bases/$KB_ID/rebuild-index" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"mode":"reembed"}'
+```
+
+响应：200 表示任务已提交，不表示重建完成。`data.mode` 是本次模式，`data.document_count` 是提交的文档数，`data.task_ids` 是任务 ID 列表。空知识库或未知模式返回 400；库中有正在迁移的文档时返回 409。
+
 ### DELETE /api/v1/knowledge-bases/:id
 
 用途：删除知识库（锁定为属主空间 + Admin；共享 editor 不可删）。权限：创建者 OR Admin+，KB write；API key `manage_kbs`/full。
