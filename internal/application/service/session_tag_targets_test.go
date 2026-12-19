@@ -293,6 +293,93 @@ func TestMergeResolvedTagKnowledgeIDs_OnlyIncludesTagScopedTargets(t *testing.T)
 	assert.ElementsMatch(t, []string{"existing-doc", "tag-doc-1", "tag-doc-2"}, got)
 }
 
+func TestBuildSearchTargets_DocumentTagScopeResolvingEmptyKeepsMarkerTarget(t *testing.T) {
+	svc := newTagTargetSessionService()
+
+	targets, err := svc.buildSearchTargets(
+		tagTargetContext(),
+		100,
+		[]string{"doc-kb"},
+		nil,
+		[]types.TagScope{{KnowledgeBaseID: "doc-kb", TagIDs: []string{"tag-z"}}},
+	)
+
+	require.NoError(t, err)
+	require.Len(t, targets, 1)
+	assert.Equal(t, types.SearchTargetTypeKnowledge, targets[0].Type)
+	assert.Equal(t, "doc-kb", targets[0].KnowledgeBaseID)
+	assert.Empty(t, targets[0].KnowledgeIDs)
+	assert.Empty(t, targets[0].TagIDs)
+	assert.ElementsMatch(t, []string{"tag-z"}, targets[0].ScopeTagIDs)
+	assert.True(t, targets[0].DisableRecallThresholds)
+}
+
+func TestBuildSearchTargets_TagOnlyScopeResolvingEmptyKeepsMarkerTarget(t *testing.T) {
+	svc := newTagTargetSessionService()
+
+	targets, err := svc.buildSearchTargets(
+		tagTargetContext(),
+		100,
+		nil,
+		nil,
+		[]types.TagScope{{KnowledgeBaseID: "doc-kb", TagIDs: []string{"tag-z"}}},
+	)
+
+	require.NoError(t, err)
+	require.Len(t, targets, 1)
+	assert.Equal(t, types.SearchTargetTypeKnowledge, targets[0].Type)
+	assert.Equal(t, "doc-kb", targets[0].KnowledgeBaseID)
+	assert.Empty(t, targets[0].KnowledgeIDs)
+	assert.ElementsMatch(t, []string{"tag-z"}, targets[0].ScopeTagIDs)
+}
+
+func TestBuildSearchTargets_DocumentTagScopeIntersectingToEmptyKeepsMarkerTarget(t *testing.T) {
+	svc := newTagTargetSessionService()
+
+	targets, err := svc.buildSearchTargets(
+		tagTargetContext(),
+		100,
+		[]string{"doc-kb"},
+		[]string{"doc-2"},
+		[]types.TagScope{{KnowledgeBaseID: "doc-kb", TagIDs: []string{"tag-a"}}},
+	)
+
+	require.NoError(t, err)
+	require.Len(t, targets, 1)
+	assert.Equal(t, types.SearchTargetTypeKnowledge, targets[0].Type)
+	assert.Empty(t, targets[0].KnowledgeIDs)
+	assert.ElementsMatch(t, []string{"tag-a"}, targets[0].ScopeTagIDs)
+}
+
+func TestBuildSearchTargets_FAQExplicitDocsWithTagScopeKeepTagFilterOnDocTarget(t *testing.T) {
+	svc := newTagTargetSessionService()
+	svc.knowledgeService = &tagTargetKnowledgeService{
+		knowledges: []*types.Knowledge{
+			{ID: "faq-doc-1", TenantID: 100, KnowledgeBaseID: "faq-kb"},
+			{ID: "faq-doc-2", TenantID: 100, KnowledgeBaseID: "faq-kb"},
+		},
+		tagIDs: map[string][]string{
+			"faq-doc-1": {"tag-a"},
+			"faq-doc-2": {"tag-b"},
+		},
+	}
+
+	targets, err := svc.buildSearchTargets(
+		tagTargetContext(),
+		100,
+		[]string{"faq-kb"},
+		[]string{"faq-doc-1"},
+		[]types.TagScope{{KnowledgeBaseID: "faq-kb", TagIDs: []string{"tag-a"}}},
+	)
+
+	require.NoError(t, err)
+	require.Len(t, targets, 1)
+	assert.Equal(t, types.SearchTargetTypeKnowledge, targets[0].Type)
+	assert.Equal(t, []string{"faq-doc-1"}, targets[0].KnowledgeIDs)
+	assert.ElementsMatch(t, []string{"tag-a"}, targets[0].TagIDs)
+	assert.ElementsMatch(t, []string{"tag-a"}, targets[0].ScopeTagIDs)
+}
+
 type tagTargetKnowledgeServiceWithError struct {
 	tagTargetKnowledgeService
 	listErr error

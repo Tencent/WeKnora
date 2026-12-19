@@ -29,6 +29,12 @@ func effectiveSearchTargetTagIDs(target *types.SearchTarget) []string {
 // that intersection. Tags therefore only authorize when the target carries no
 // resolved document whitelist.
 //
+// A Knowledge target with no resolved documents is an explicit "declared but
+// empty" scope (a tag scope whose tag resolution produced no documents, or an
+// explicit selection intersected down to nothing): it authorizes nothing — its
+// ScopeTagIDs record why the scope is empty, they do not re-admit documents
+// carrying the tag.
+//
 // Alternatives ACROSS targets remain a union; that merge happens in callers.
 func searchTargetScope(target *types.SearchTarget) (knowledgeIDs, tagIDs []string) {
 	if target == nil {
@@ -37,6 +43,9 @@ func searchTargetScope(target *types.SearchTarget) (knowledgeIDs, tagIDs []strin
 	knowledgeIDs = dedupNonEmptyStrings(target.KnowledgeIDs)
 	if len(knowledgeIDs) > 0 {
 		return knowledgeIDs, nil
+	}
+	if target.IsEmptyDocScope() {
+		return nil, nil
 	}
 	return nil, effectiveSearchTargetTagIDs(target)
 }

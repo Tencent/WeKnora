@@ -121,14 +121,16 @@ func BenchmarkSplitByDelimiters(b *testing.B) {
 type recordingExpansionKBService struct {
 	interfaces.KnowledgeBaseService
 	mu     sync.Mutex
+	kbIDs  []string
 	params []types.SearchParams
 }
 
 func (s *recordingExpansionKBService) HybridSearch(
-	_ context.Context, _ string, params types.SearchParams,
+	_ context.Context, kbID string, params types.SearchParams,
 ) ([]*types.SearchResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.kbIDs = append(s.kbIDs, kbID)
 	s.params = append(s.params, params)
 	return nil, nil
 }
@@ -161,5 +163,43 @@ func TestRunQueryExpansionSearchesKeywordsOnly(t *testing.T) {
 	plugin.runQueryExpansion(context.Background(), cm)
 	if len(kbService.params) != 0 {
 		t.Fatalf("expansion ran %d searches with keyword matching off", len(kbService.params))
+	}
+}
+
+// A tag scope that resolved to no documents stays in the targets as an empty
+// document scope. Expanding a low-recall turn into it must not re-widen the
+// narrowed scope with whole-KB keyword recall.
+func TestRunQueryExpansionSkipsEmptyDocScopeTarget(t *testing.T) {
+	kbService := &recordingExpansionKBService{}
+	plugin := &PluginSearch{knowledgeBaseService: kbService}
+	cm := &types.ChatManage{
+		PipelineRequest: types.PipelineRequest{
+			EmbeddingTopK: 10,
+			SearchTargets: types.SearchTargets{{
+				Type:            types.SearchTargetTypeKnowledge,
+				KnowledgeBaseID: "kb-1",
+				ScopeTagIDs:     []string{"tag-a"},
+			}},
+		},
+		PipelineState: types.PipelineState{RewriteQuery: "如何配置向量数据库的索引参数"},
+	}
+
+	plugin.runQueryExpansion(context.Background(), cm)
+	if len(kbService.params) != 0 {
+		t.Fatalf("empty document scope must not trigger expansion searches, got %d for %v",
+			len(kbService.params), kbService.kbIDs)
+	}
+
+	// A mixed turn still expands into the unrestricted whole-KB target.
+	cm.SearchTargets = append(cm.SearchTargets,
+		&types.SearchTarget{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "kb-2"})
+	plugin.runQueryExpansion(context.Background(), cm)
+	if len(kbService.params) == 0 {
+		t.Fatal("expected expansion searches for the whole-KB target")
+	}
+	for _, id := range kbService.kbIDs {
+		if id != "kb-2" {
+			t.Fatalf("empty document scope reached expansion retrieval for %s", id)
+		}
 	}
 }

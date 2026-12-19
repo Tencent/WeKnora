@@ -287,15 +287,27 @@ func TestPagePassesWikiScopeFailsClosedWithoutProvenance(t *testing.T) {
 	}
 }
 
-func TestNewWikiScopesUsesLogicalTagsAndSkipsEmptyDocumentTargets(t *testing.T) {
+// A Knowledge target with no resolved documents is an explicit
+// restricted-to-nothing scope. It must not contribute a tag filter even when
+// it carries ScopeTagIDs — the logical tags record why the scope is empty,
+// they do not re-admit documents. A bare empty document target is equally
+// skipped, while FAQ-style whole-KB tag targets keep their tag scope.
+func TestNewWikiScopesSkipsEmptyDocScopeTargets(t *testing.T) {
 	targets := types.SearchTargets{
 		{Type: types.SearchTargetTypeKnowledge, KnowledgeBaseID: "kb-tag", ScopeTagIDs: []string{"tag-logical"}},
 		{Type: types.SearchTargetTypeKnowledge, KnowledgeBaseID: "kb-empty"},
 	}
-	scopes := NewWikiScopesFromSearchTargets(targets, []string{"kb-tag", "kb-empty"})
-	if len(scopes) != 1 || scopes[0].KnowledgeBaseID != "kb-tag" ||
-		len(scopes[0].TagIDs) != 1 || scopes[0].TagIDs[0] != "tag-logical" {
-		t.Fatalf("unexpected Wiki scopes: %+v", scopes)
+	if scopes := NewWikiScopesFromSearchTargets(targets, []string{"kb-tag", "kb-empty"}); len(scopes) != 0 {
+		t.Fatalf("empty document scopes must not produce Wiki scopes: %+v", scopes)
+	}
+
+	targets = append(targets, &types.SearchTarget{
+		Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "kb-faq", TagIDs: []string{"tag-faq"},
+	})
+	scopes := NewWikiScopesFromSearchTargets(targets, []string{"kb-tag", "kb-empty", "kb-faq"})
+	if len(scopes) != 1 || scopes[0].KnowledgeBaseID != "kb-faq" ||
+		len(scopes[0].TagIDs) != 1 || scopes[0].TagIDs[0] != "tag-faq" {
+		t.Fatalf("FAQ tag-only target must keep its tag scope: %+v", scopes)
 	}
 }
 
@@ -313,5 +325,98 @@ func TestFilterGraphResultsHonorsDocumentScope(t *testing.T) {
 	}
 	if len(filtered) != 1 || filtered[0].KnowledgeID != "doc-allowed" {
 		t.Fatalf("graph result scope leaked: %+v", filtered)
+	}
+}
+
+// A Knowledge target whose document scope resolved to nothing authorizes
+// nothing — both when a tag scope resolved to no documents and when an
+// explicit selection intersected with a tag scope down to nothing. The
+// marker's TagIDs/ScopeTagIDs record the declared scope; they must not
+// re-admit documents carrying the tag.
+func TestAuthorizeKnowledgeInSearchTargetsRejectsEmptyDocScope(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		marker *types.SearchTarget
+	}{
+		{
+			name: "tag scope resolved to no documents",
+			marker: &types.SearchTarget{
+				Type:            types.SearchTargetTypeKnowledge,
+				KnowledgeBaseID: "kb-1",
+				ScopeTagIDs:     []string{"tag-a"},
+			},
+		},
+		{
+			name: "explicit selection intersected to empty",
+			marker: &types.SearchTarget{
+				Type:            types.SearchTargetTypeKnowledge,
+				KnowledgeBaseID: "kb-1",
+				TagIDs:          []string{"tag-a"},
+				ScopeTagIDs:     []string{"tag-a"},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service := &scopeKnowledgeService{
+				knowledge: &types.Knowledge{ID: "doc-tagged", KnowledgeBaseID: "kb-1"},
+				tags:      map[string][]*types.KnowledgeTag{"doc-tagged": {testKnowledgeTag("tag-a")}},
+			}
+			targets := types.SearchTargets{tc.marker}
+			if _, err := authorizeKnowledgeInSearchTargets(
+				context.Background(), targets, "doc-tagged", service,
+			); err == nil {
+				t.Fatal("empty document scope must not authorize a document carrying the declared tag")
+			}
+
+			service.knowledge = &types.Knowledge{ID: "doc-plain", KnowledgeBaseID: "kb-1"}
+			if _, err := authorizeKnowledgeInSearchTargets(
+				context.Background(), targets, "doc-plain", service,
+			); err == nil {
+				t.Fatal("empty document scope must not authorize any document of the KB")
+			}
+		})
+	}
+}
+
+func TestSearchTargetScopeEmptyDocScopeAuthorizesNothing(t *testing.T) {
+	knowledgeIDs, tagIDs := searchTargetScope(&types.SearchTarget{
+		Type:            types.SearchTargetTypeKnowledge,
+		KnowledgeBaseID: "kb-1",
+		TagIDs:          []string{"tag-1"},
+		ScopeTagIDs:     []string{"tag-1"},
+	})
+	if len(knowledgeIDs) != 0 || len(tagIDs) != 0 {
+		t.Fatalf("empty document scope must authorize nothing: ids=%v tags=%v", knowledgeIDs, tagIDs)
+	}
+
+	// FAQ-style whole-KB tag targets keep their tag authorization.
+	knowledgeIDs, tagIDs = searchTargetScope(&types.SearchTarget{
+		Type:            types.SearchTargetTypeKnowledgeBase,
+		KnowledgeBaseID: "kb-faq",
+		TagIDs:          []string{"tag-faq"},
+	})
+	if len(knowledgeIDs) != 0 || len(tagIDs) != 1 || tagIDs[0] != "tag-faq" {
+		t.Fatalf("FAQ tag-only target must keep tag authorization: ids=%v tags=%v", knowledgeIDs, tagIDs)
+	}
+}
+
+func TestFilterGraphResultsDropsAllResultsForEmptyDocScope(t *testing.T) {
+	targets := types.SearchTargets{{
+		Type:            types.SearchTargetTypeKnowledge,
+		KnowledgeBaseID: "kb-1",
+		ScopeTagIDs:     []string{"tag-a"},
+	}}
+	results := []*types.SearchResult{
+		{ID: "chunk-1", KnowledgeID: "doc-tagged", KnowledgeBaseID: "kb-1"},
+	}
+	filtered, err := filterSearchResultsInSearchTargets(
+		context.Background(), targets, "kb-1", results,
+		&scopeKnowledgeService{tags: map[string][]*types.KnowledgeTag{"doc-tagged": {testKnowledgeTag("tag-a")}}},
+	)
+	if err != nil {
+		t.Fatalf("filterSearchResultsInSearchTargets() error = %v", err)
+	}
+	if len(filtered) != 0 {
+		t.Fatalf("empty document scope leaked graph results: %+v", filtered)
 	}
 }

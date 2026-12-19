@@ -60,7 +60,9 @@ func (p *PluginSearch) runQueryExpansion(ctx context.Context, chatManage *types.
 	})
 	for _, q := range expansions {
 		for _, target := range chatManage.SearchTargets {
-			if target == nil || target.KnowledgeBaseID == "" {
+			// An empty document scope searches nothing; expanding into it
+			// would re-widen the narrowed scope into a whole-KB keyword search.
+			if target == nil || target.KnowledgeBaseID == "" || target.IsEmptyDocScope() {
 				continue
 			}
 			wgExp.Add(1)
