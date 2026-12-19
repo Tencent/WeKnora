@@ -65,3 +65,23 @@ func TestConnectorRegistryIncludesNextcloud(t *testing.T) {
 		t.Fatal("Nextcloud must support resumable full sync with deletion reconciliation")
 	}
 }
+
+func TestConnectorRegistryMetadataMatchesRegisteredConnectors(t *testing.T) {
+	registry, err := initConnectorRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	advertised := make(map[string]bool)
+	for _, meta := range registry.Metadata() {
+		if _, err := registry.Get(meta.Type); err != nil {
+			t.Errorf("%q is advertised but not registered: %v", meta.Type, err)
+		}
+		advertised[meta.Type] = true
+	}
+	for _, connectorType := range registry.List() {
+		if !advertised[connectorType] {
+			t.Errorf("%q is registered but has no entry in datasource.ConnectorMetadataRegistry", connectorType)
+		}
+	}
+}
