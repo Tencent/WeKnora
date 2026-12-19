@@ -199,6 +199,9 @@ func (s *knowledgeTagService) UpdateTag(
 	}
 	tag, err := s.repo.GetByID(ctx, tenantID, id)
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, werrors.NewNotFoundError("标签不存在")
+		}
 		return nil, err
 	}
 	_, ctx, err = s.requireTagWrite(ctx, tag)
@@ -241,6 +244,9 @@ func (s *knowledgeTagService) DeleteTag(ctx context.Context, id string, force bo
 	}
 	tag, err := s.repo.GetByID(ctx, tenantID, id)
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return werrors.NewNotFoundError("标签不存在")
+		}
 		return err
 	}
 	kb, ctx, err := s.requireTagWrite(ctx, tag)
