@@ -330,7 +330,7 @@ var _FENCE_RE = regexp.MustCompile(
 	_FENCE_START + _LANGUAGE_TAG + _FENCE_NEWLINE + _FENCE_BODY + _FENCE_END,
 )
 
-// Formater is a struct for formatting entities
+// Formatter is a struct for formatting entities
 type Formater struct {
 	attributeSuffix string
 	formatType      FormatType

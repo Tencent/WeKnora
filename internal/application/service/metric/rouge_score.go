@@ -25,7 +25,7 @@ https://github.com/pltrdy/seq2seq/blob/master/seq2seq/metrics/rouge.py
 
 ROUGe metric implementation.
 
-This is a modified and slightly extended verison of
+This is a modified and slightly extended version of
 https://github.com/miso-belica/sumy/blob/dev/sumy/evaluation/rouge.py.
 */
 
