@@ -235,7 +235,7 @@ func (r *ToolRegistry) execute(ctx context.Context, tool types.Tool, args json.R
 	// Validate parameters against the tool's JSON Schema before execution.
 	// This catches invalid arguments early, avoiding a wasted tool execution + LLM round.
 	var validationErrs []ValidationError
-	if validator, ok := tool.(interface{ ValidateArguments(json.RawMessage) error }); ok {
+	if validator, ok := unwrapTool(tool).(interface{ ValidateArguments(json.RawMessage) error }); ok {
 		if err := validator.ValidateArguments(args); err != nil {
 			validationErrs = []ValidationError{{Message: err.Error()}}
 		}
@@ -345,12 +345,30 @@ type errorCleanable interface {
 	Cleanup(ctx context.Context) error
 }
 
+type toolUnwrapper interface {
+	Unwrap() types.Tool
+}
+
+func unwrapTool(tool types.Tool) types.Tool {
+	for {
+		unwrapper, ok := tool.(toolUnwrapper)
+		if !ok {
+			return tool
+		}
+		inner := unwrapper.Unwrap()
+		if inner == nil {
+			return tool
+		}
+		tool = inner
+	}
+}
+
 // Cleanup cleans up all registered tools that implement types.Cleanable or
 // errorCleanable. This is called at the end of agent sessions to release
 // tool-specific resources, including shell-job output cursors.
 func (r *ToolRegistry) Cleanup(ctx context.Context) {
 	for name, tool := range r.tools {
-		switch cleanable := tool.(type) {
+		switch cleanable := unwrapTool(tool).(type) {
 		case types.Cleanable:
 			logger.Infof(ctx, "[ToolRegistry] Cleaning up tool: %s", name)
 			cleanable.Cleanup(ctx)

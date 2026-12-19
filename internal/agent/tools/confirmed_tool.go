@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/agent/approval"
 	"github.com/Tencent/WeKnora/internal/agent/hitl"
@@ -53,6 +54,40 @@ func (t *ConfirmedTool) BindSession(id string) {
 	if bound, ok := t.inner.(sessionBinder); ok {
 		bound.BindSession(id)
 	}
+}
+
+// Unwrap returns the wrapped tool so registry helpers can inspect optional
+// contracts such as custom argument validation.
+func (t *ConfirmedTool) Unwrap() types.Tool { return t.inner }
+
+// Cleanup forwards resource release to wrapped tools that implement
+// types.Cleanable or errorCleanable.
+func (t *ConfirmedTool) Cleanup(ctx context.Context) error {
+	switch cleanable := t.inner.(type) {
+	case types.Cleanable:
+		cleanable.Cleanup(ctx)
+	case errorCleanable:
+		return cleanable.Cleanup(ctx)
+	}
+	return nil
+}
+
+// OutputLimitChars forwards per-tool output caps so wrapping a tool does not
+// fall back to the registry's generic truncation limit.
+func (t *ConfirmedTool) OutputLimitChars(args json.RawMessage) int {
+	if provider, ok := t.inner.(outputLimitProvider); ok {
+		return provider.OutputLimitChars(args)
+	}
+	return 0
+}
+
+// ExecutionTimeout forwards a wrapped tool's extended execution window to the
+// agent runtime.
+func (t *ConfirmedTool) ExecutionTimeout() time.Duration {
+	if timed, ok := t.inner.(interface{ ExecutionTimeout() time.Duration }); ok {
+		return timed.ExecutionTimeout()
+	}
+	return 0
 }
 
 // Name returns the wrapped tool's name.
@@ -152,8 +187,12 @@ func (t *ConfirmedTool) Execute(ctx context.Context, args json.RawMessage) (*typ
 		if timeout <= 0 {
 			timeout = defaultOperationTimeout
 		}
+		base := WithToolExecContext(WithOutputBudget(meta.ApprovalCtx, OutputBudget(ctx)), meta)
+		if guard, ok := ctx.Value(mcpCallGuardKey{}).(MCPCallGuard); ok && guard != nil {
+			base = withMCPCallGuard(base, guard)
+		}
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(WithToolExecContext(meta.ApprovalCtx, meta), timeout)
+		ctx, cancel = context.WithTimeout(base, timeout)
 		defer cancel()
 	}
 	if err := hitl.CheckDelegation(ctx); err != nil {

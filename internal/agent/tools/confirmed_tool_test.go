@@ -3,7 +3,10 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/agent/approval"
 	"github.com/Tencent/WeKnora/internal/agent/operations"
@@ -83,5 +86,138 @@ func TestConfirmedToolHonorsResumedAnswerAtAnyLevel(t *testing.T) {
 	res, err := tool.Execute(ctx, json.RawMessage(`{"slug":"a"}`))
 	require.NoError(t, err)
 	assert.False(t, res.Success, "a decline given before the level changed still stands")
+	assert.Empty(t, inner.calls)
+}
+
+type optionalContractTool struct {
+	countingTool
+	cleaned     int
+	seenBudget  int
+	outputLimit int
+	timeout     time.Duration
+	validateErr error
+	output      string
+}
+
+func (t *optionalContractTool) Cleanup(context.Context) { t.cleaned++ }
+
+func (t *optionalContractTool) OutputLimitChars(json.RawMessage) int { return t.outputLimit }
+
+func (t *optionalContractTool) ExecutionTimeout() time.Duration { return t.timeout }
+
+func (t *optionalContractTool) ValidateArguments(json.RawMessage) error { return t.validateErr }
+
+func (t *optionalContractTool) Execute(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+	t.seenBudget = OutputBudget(ctx)
+	t.calls = append(t.calls, args)
+	return &types.ToolResult{Success: true, Output: t.output}, nil
+}
+
+type errorCleanableCountingTool struct {
+	countingTool
+	cleaned    int
+	cleanupErr error
+}
+
+func (t *errorCleanableCountingTool) Cleanup(context.Context) error {
+	t.cleaned++
+	return t.cleanupErr
+}
+
+func TestConfirmedToolForwardsOptionalInterfacesAndBudget(t *testing.T) {
+	const customBudget = 32000
+	longOutput := strings.Repeat("x", 30000)
+
+	inner := &optionalContractTool{
+		countingTool: countingTool{BaseTool: NewBaseTool("custom_tool", "d", json.RawMessage(`{"type":"object"}`))},
+		outputLimit:  customBudget,
+		timeout:      5 * time.Minute,
+		validateErr:  errors.New("bad input"),
+		output:       longOutput,
+	}
+	errClean := &errorCleanableCountingTool{
+		countingTool: countingTool{BaseTool: NewBaseTool("async_tool", "d", json.RawMessage(`{"type":"object"}`))},
+		cleanupErr:   errors.New("cursor flush failed"),
+	}
+	plain := &countingTool{BaseTool: NewBaseTool("plain_tool", "d", json.RawMessage(`{"type":"object"}`))}
+
+	gate := &fakeApprover{decision: approval.Decision{Approved: true, PendingID: "p1"}}
+	reg := NewToolRegistry()
+	reg.RegisterTool(inner)
+	reg.RegisterTool(errClean)
+	reg.RegisterTool(plain)
+
+	access := operations.Access{Level: types.AssistantAccessConfirm}
+	require.NoError(t, reg.RequireConfirmation("custom_tool", operations.RiskWrite, access, gate))
+	require.NoError(t, reg.RequireConfirmation("async_tool", operations.RiskWrite, access, gate))
+	require.NoError(t, reg.RequireConfirmation("plain_tool", operations.RiskWrite, access, gate))
+
+	wrappedCustom, err := reg.GetTool("custom_tool")
+	require.NoError(t, err)
+	timed, ok := wrappedCustom.(interface{ ExecutionTimeout() time.Duration })
+	require.True(t, ok)
+	assert.Equal(t, 5*time.Minute, timed.ExecutionTimeout())
+
+	wrappedPlain, err := reg.GetTool("plain_tool")
+	require.NoError(t, err)
+	plainTimed, ok := wrappedPlain.(interface{ ExecutionTimeout() time.Duration })
+	require.True(t, ok)
+	assert.Zero(t, plainTimed.ExecutionTimeout())
+
+	execCtx := WithToolExecContext(context.Background(), &ToolExecContext{
+		SessionID:   "s1",
+		UserID:      "web_user:u1",
+		ToolCallID:  "call-1",
+		EventBus:    event.NewEventBus(),
+		ApprovalCtx: context.Background(),
+		ExecTimeout: 30 * time.Second,
+		Mode:        types.RunModeAttended,
+	})
+
+	// Custom validation must run before asking the user for approval.
+	res, err := reg.ExecuteTool(execCtx, "custom_tool", json.RawMessage(`{}`))
+	require.NoError(t, err)
+	assert.False(t, res.Success)
+	assert.Contains(t, res.Error, "bad input")
+	assert.Empty(t, gate.requests)
+	assert.Empty(t, inner.calls)
+
+	// Once valid and approved, OutputLimitChars and OutputBudget(ctx) must survive
+	// approval re-derivation from meta.ApprovalCtx.
+	inner.validateErr = nil
+	res, err = reg.ExecuteTool(execCtx, "custom_tool", json.RawMessage(`{}`))
+	require.NoError(t, err)
+	assert.True(t, res.Success)
+	assert.Len(t, gate.requests, 1)
+	assert.Equal(t, customBudget, inner.seenBudget)
+	assert.Len(t, res.Output, len(longOutput))
+
+	// ToolRegistry.Cleanup must reach both types.Cleanable and errorCleanable tools.
+	reg.Cleanup(context.Background())
+	assert.Equal(t, 1, inner.cleaned)
+	assert.Equal(t, 1, errClean.cleaned)
+
+	// Direct Cleanup on ConfirmedTool also propagates errors from errorCleanable.
+	wrappedAsync, err := reg.GetTool("async_tool")
+	require.NoError(t, err)
+	assert.ErrorIs(t, wrappedAsync.(*ConfirmedTool).Cleanup(context.Background()), errClean.cleanupErr)
+	assert.Equal(t, 2, errClean.cleaned)
+}
+
+func TestConfirmedToolKeepsSchemaValidationWithoutCustomValidator(t *testing.T) {
+	schema := json.RawMessage(`{"type":"object","properties":{"slug":{"type":"string"}},"required":["slug"]}`)
+	inner := &countingTool{BaseTool: NewBaseTool(ToolWikiWritePage, "d", schema)}
+	gate := &fakeApprover{decision: approval.Decision{Approved: true, PendingID: "p1"}}
+
+	reg := NewToolRegistry()
+	reg.RegisterTool(inner)
+	require.NoError(t, reg.RequireConfirmation(
+		ToolWikiWritePage, operations.RiskWrite, operations.Access{Level: types.AssistantAccessConfirm}, gate,
+	))
+
+	res, err := reg.ExecuteTool(interactiveCtx(), ToolWikiWritePage, json.RawMessage(`{}`))
+	require.NoError(t, err)
+	assert.False(t, res.Success)
+	assert.Empty(t, gate.requests, "schema validation should fail before prompting for approval")
 	assert.Empty(t, inner.calls)
 }
