@@ -144,6 +144,7 @@ func (e *protocolEmbedder) BatchEmbed(ctx context.Context, texts []string) ([][]
 	kind := api.EmbedDocument
 	if types.IsEmbedQuery(ctx) {
 		kind = api.EmbedQuery
+		texts = e.settings.WithQueryPrompt(texts)
 	}
 	batches, err := api.SplitBatches(texts, 0, e.settings.BatchLimits())
 	if err != nil {
