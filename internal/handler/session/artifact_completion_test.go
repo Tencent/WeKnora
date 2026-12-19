@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/event"
+	"github.com/Tencent/WeKnora/internal/sandbox"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/stretchr/testify/require"
@@ -123,6 +124,83 @@ func TestCompletionResolvesNameToLatestKnownVersion(t *testing.T) {
 	require.Contains(t, message.Content, latest.URL)
 	require.NotContains(t, message.Content, old.URL)
 	require.NotContains(t, message.Content, "sandbox:")
+}
+
+// A model can copy an earlier turn's res:// alias while naming the file it
+// just generated. The alias decodes to the historical file; the label is the
+// only evidence of which artifact the answer actually means. Binding the
+// historical handle would attach that old file to this message and leave the
+// answer pointing at it.
+func TestCompletionDoesNotBindStaleHandleNamedAsAnotherArtifact(t *testing.T) {
+	old := types.MessageArtifact{
+		URL:         types.BuildResourcePath(strings.Repeat("o", types.ResourceHandleLength)),
+		FileName:    "deck-old.pptx",
+		SourcePath:  "/workspace/output/deck-old.pptx",
+		ContentHash: "old-content",
+	}
+	fresh := types.MessageArtifact{
+		URL:        types.BuildResourcePath(strings.Repeat("n", types.ResourceHandleLength)),
+		FileName:   "deck-new.pptx",
+		SourcePath: "/workspace/output/deck-new.pptx",
+	}
+	source := &completionArtifactSource{
+		entries: []sandbox.RemoteDirEntry{{
+			Name: "deck-new.pptx", Path: fresh.SourcePath, Type: sandbox.RemoteEntryFile,
+			Size: 11, ModTime: time.Unix(2000, 0).UTC(),
+		}},
+		contents: map[string][]byte{fresh.SourcePath: []byte("new content")},
+	}
+	files := &completionArtifactFiles{ref: fresh.URL}
+	stream := &completionEventRecorder{}
+	message := &types.Message{
+		ID:      "m",
+		Content: "已生成 ![" + fresh.FileName + "](" + old.URL + ")",
+	}
+	handler := NewAgentStreamHandler(
+		context.Background(), "s", "m", "req", 1, time.Time{},
+		message, stream, nil,
+		service.NewArtifactCollector(
+			source, files, completionHistory{[]types.MessageArtifact{old}}, nil,
+			service.ArtifactCollectorConfig{},
+		),
+		nil, nil,
+	)
+
+	require.NoError(t, handler.handleComplete(context.Background(), event.Event{
+		Data: event.AgentCompleteData{MessageID: "m"},
+	}))
+	require.NoError(t, handler.publishCompletion(context.Background()))
+
+	require.Len(t, message.Artifacts, 1, "the stale historical file must not be attached")
+	require.Equal(t, fresh.URL, message.Artifacts[0].URL)
+	require.Contains(t, message.Content, fresh.URL)
+	require.NotContains(t, message.Content, old.URL)
+}
+
+type completionArtifactSource struct {
+	entries  []sandbox.RemoteDirEntry
+	contents map[string][]byte
+}
+
+func (s *completionArtifactSource) ListSessionFiles(
+	context.Context, string, string,
+) ([]sandbox.RemoteDirEntry, error) {
+	return s.entries, nil
+}
+
+func (s *completionArtifactSource) ReadSessionFile(_ context.Context, _, path string) ([]byte, error) {
+	return s.contents[path], nil
+}
+
+type completionArtifactFiles struct {
+	interfaces.FileService
+	ref string
+}
+
+func (f *completionArtifactFiles) SaveBytes(
+	context.Context, []byte, uint64, string, bool,
+) (string, error) {
+	return f.ref, nil
 }
 
 type delegatedArtifactCatalog struct {
