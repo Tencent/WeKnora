@@ -78,6 +78,14 @@ type UpdateChunkRequest struct {
 	ImageInfo  string    `json:"image_info"`  // Image information
 }
 
+// UpdateChunkFieldsRequest changes only the fields supplied by the caller.
+// Read ContentRevision first and pass it as ExpectedRevision to detect conflicts.
+type UpdateChunkFieldsRequest struct {
+	Content          *string `json:"content,omitempty"`
+	IsEnabled        *bool   `json:"is_enabled,omitempty"`
+	ExpectedRevision *int    `json:"expected_revision,omitempty"`
+}
+
 // ListKnowledgeChunks lists all chunks under a knowledge document
 // Queries all chunks by knowledge ID with pagination support
 // Parameters:
@@ -130,6 +138,21 @@ func (c *Client) ListKnowledgeChunks(ctx context.Context,
 //   - error: Error information
 func (c *Client) UpdateChunk(ctx context.Context,
 	knowledgeID string, chunkID string, request *UpdateChunkRequest,
+) (*Chunk, error) {
+	return c.updateChunk(ctx, knowledgeID, chunkID, request)
+}
+
+// UpdateChunkFields updates content or retrieval state without changing omitted fields.
+// Unlike UpdateChunk's legacy value fields, nil keeps the server value and a
+// pointer to false deliberately disables the chunk.
+func (c *Client) UpdateChunkFields(ctx context.Context,
+	knowledgeID string, chunkID string, request *UpdateChunkFieldsRequest,
+) (*Chunk, error) {
+	return c.updateChunk(ctx, knowledgeID, chunkID, request)
+}
+
+func (c *Client) updateChunk(ctx context.Context,
+	knowledgeID string, chunkID string, request any,
 ) (*Chunk, error) {
 	path := fmt.Sprintf("/api/v1/chunks/%s/%s", knowledgeID, chunkID)
 	resp, err := c.doRequest(ctx, http.MethodPut, path, request, nil)
