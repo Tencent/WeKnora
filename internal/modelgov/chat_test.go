@@ -162,6 +162,94 @@ func TestDoNotReplay(t *testing.T) {
 	}
 }
 
+func TestEmptyResponseAndHTTP200GatewayFailover(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		body         string
+		wantFailover bool
+		wantReason   string
+	}{
+		{"empty choices", `{"id":"req-1","choices":[]}`, true, "empty_response"},
+		{"gateway 429", `{"code":429,"msg":"调用频率（qpm）超限"}`, true, "rate_limit"},
+		{"gateway 503", `{"error":{"code":503,"msg":"服务繁忙"}}`, true, "server"},
+		{"gateway overloaded", `{"error":"upstream overloaded"}`, true, "server"},
+		{"gateway 401", `{"code":401,"msg":"invalid api key"}`, false, "http"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := testContext(t)
+			s := testStore(t, false)
+			primary := protocolChat(t, func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, tc.body)
+			})
+			client := routed(ctx, t, s, primary, func(context.Context, *types.Model) (chat.Chat, error) {
+				return fakeChat{}, nil
+			})
+			resp, err := client.Chat(ctx, []chat.Message{{Role: "user", Content: "hi"}}, nil)
+			r, usageErr := s.Usage(ctx, 1, Filter{})
+			require.NoError(t, usageErr)
+			if tc.wantFailover {
+				require.NoError(t, err)
+				require.Equal(t, "answer", resp.Content)
+				require.Len(t, r.Recent, 2)
+				require.Equal(t, tc.wantReason, r.Recent[0].TriggerReason)
+				return
+			}
+			require.Error(t, err)
+			require.Len(t, r.Recent, 1)
+			require.Equal(t, tc.wantReason, r.Recent[0].Reason)
+		})
+	}
+
+	t.Run("SSE top-level gateway 503 fails over via StreamCause", func(t *testing.T) {
+		ctx := testContext(t)
+		s := testStore(t, false)
+		primary := protocolChat(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(w, "data: {\"code\":503,\"msg\":\"服务繁忙\"}\n\n")
+		})
+		end := types.StreamResponse{Done: true, FinishReason: "stop", Usage: &types.TokenUsage{TotalTokens: 3}}
+		client := routed(ctx, t, s, primary, func(context.Context, *types.Model) (chat.Chat, error) {
+			return fakeChat{frames: []types.StreamResponse{{Content: "backup"}, end}}, nil
+		})
+		stream, err := client.ChatStream(ctx, []chat.Message{{Role: "user", Content: "hi"}}, nil)
+		require.NoError(t, err)
+		var out string
+		for frame := range stream {
+			out += frame.Content
+		}
+		require.Equal(t, "backup", out)
+		r, err := s.Usage(ctx, 1, Filter{})
+		require.NoError(t, err)
+		require.Len(t, r.Recent, 2)
+		require.Equal(t, "server", r.Recent[0].TriggerReason)
+	})
+
+	t.Run("SSE zero-choice DONE stream fails over as empty_response", func(t *testing.T) {
+		ctx := testContext(t)
+		s := testStore(t, false)
+		primary := protocolChat(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(w, "data: {\"id\":\"req-empty\",\"choices\":[]}\n\ndata: [DONE]\n\n")
+		})
+		end := types.StreamResponse{Done: true, FinishReason: "stop", Usage: &types.TokenUsage{TotalTokens: 3}}
+		client := routed(ctx, t, s, primary, func(context.Context, *types.Model) (chat.Chat, error) {
+			return fakeChat{frames: []types.StreamResponse{{Content: "backup"}, end}}, nil
+		})
+		stream, err := client.ChatStream(ctx, []chat.Message{{Role: "user", Content: "hi"}}, nil)
+		require.NoError(t, err)
+		var out string
+		for frame := range stream {
+			out += frame.Content
+		}
+		require.Equal(t, "backup", out)
+		r, err := s.Usage(ctx, 1, Filter{})
+		require.NoError(t, err)
+		require.Len(t, r.Recent, 2)
+		require.Equal(t, "empty_response", r.Recent[0].TriggerReason)
+	})
+}
+
 func TestStreamBoundary(t *testing.T) {
 	end := types.StreamResponse{Done: true, Usage: &types.TokenUsage{TotalTokens: 3}}
 	usageFrame := types.StreamResponse{Done: true, Usage: &types.TokenUsage{TotalTokens: 8}}

@@ -296,19 +296,51 @@ func mapFinishReason(reason string, hasToolCalls bool) string {
 	}
 }
 
+func (r *rawResponse) gatewayError(prefix string) *api.GatewayError {
+	if r == nil || r.Error == nil {
+		return nil
+	}
+	msg := strings.TrimSpace(r.Error.Message)
+	status := strings.TrimSpace(r.Error.Status)
+	code := r.Error.Code
+	if msg == "" && status == "" && (code == 0 || code == http.StatusOK) {
+		return nil
+	}
+	// Preserve the legacy "API error: <message>" format when a message is
+	// present while still carrying HTTPStatus for typed retry/failover checks.
+	gw := &api.GatewayError{
+		Prefix:     prefix,
+		Message:    msg,
+		HTTPStatus: api.ParseGatewayHTTPStatus(fmt.Sprintf("%d", code)),
+	}
+	if gw.Message == "" {
+		gw.Message = status
+		if code != 0 && code != http.StatusOK {
+			gw.Code = fmt.Sprintf("%d", code)
+		}
+	}
+	return gw
+}
+
 func (c *Client) parseResponse(raw []byte) (*types.ChatResponse, error) {
 	var env rawResponse
 	if err := json.Unmarshal(raw, &env); err != nil {
 		return nil, fmt.Errorf("decode response: %w", err)
 	}
-	if env.Error != nil && env.Error.Message != "" {
-		return nil, fmt.Errorf("API error: %s", env.Error.Message)
+	if gwErr := env.gatewayError("API error"); gwErr != nil {
+		return nil, gwErr
 	}
 	if len(env.Candidates) == 0 {
 		if env.PromptFeedback != nil && env.PromptFeedback.BlockReason != "" {
 			return nil, fmt.Errorf("blocked: %s", env.PromptFeedback.BlockReason)
 		}
-		return nil, fmt.Errorf("no response from API")
+		if gwErr := api.ParseGatewayErrorFromRaw(raw, "API error"); gwErr != nil {
+			return nil, gwErr
+		}
+		if snippet := api.FormatResponseSnippet(raw); snippet != "" {
+			return nil, fmt.Errorf("%w: %s", api.ErrEmptyResponse, snippet)
+		}
+		return nil, api.ErrEmptyResponse
 	}
 	cand := env.Candidates[0]
 	result := &types.ChatResponse{}
@@ -387,8 +419,8 @@ func (c *Client) processStream(
 			assembler.Fail(ch, fmt.Errorf("decode stream chunk: %w", err))
 			return
 		}
-		if env.Error != nil && env.Error.Message != "" {
-			assembler.Fail(ch, fmt.Errorf("API stream error: %s", env.Error.Message))
+		if gwErr := env.gatewayError("API stream error"); gwErr != nil {
+			assembler.Fail(ch, gwErr)
 			return
 		}
 		if env.UsageMetadata != nil {
@@ -397,6 +429,10 @@ func (c *Client) processStream(
 		if len(env.Candidates) == 0 {
 			if env.PromptFeedback != nil && env.PromptFeedback.BlockReason != "" {
 				assembler.Fail(ch, fmt.Errorf("blocked: %s", env.PromptFeedback.BlockReason))
+				return
+			}
+			if gwErr := api.ParseGatewayErrorFromRaw(event.Data, "API stream error"); gwErr != nil {
+				assembler.Fail(ch, gwErr)
 				return
 			}
 			continue

@@ -14,8 +14,8 @@ import (
 // LLM 调用超时配置。仅作为"上层未设置 deadline 时"的兜底，避免 hung 请求
 // 永久阻塞 worker。如果上层 ctx 已经设置了 deadline（无论比默认更短还是更长），
 // 都会原样尊重，不再叠加默认超时。可通过环境变量覆盖：
-//   - WEKNORA_LLM_CHAT_TIMEOUT_SECONDS    非流式调用兜底超时（默认 600s）
-//   - WEKNORA_LLM_STREAM_TIMEOUT_SECONDS  流式调用兜底超时（默认 1800s）
+//   - WEKNORA_LLM_CHAT_TIMEOUT_SECONDS    非流式调用兜底超时（默认 300s）
+//   - WEKNORA_LLM_STREAM_TIMEOUT_SECONDS  流式调用兜底超时（默认 600s）
 var (
 	DefaultChatTimeout   = envDurationSeconds("WEKNORA_LLM_CHAT_TIMEOUT_SECONDS", 300*time.Second)
 	DefaultStreamTimeout = envDurationSeconds("WEKNORA_LLM_STREAM_TIMEOUT_SECONDS", 600*time.Second)
@@ -48,12 +48,16 @@ func WithLLMTimeout(ctx context.Context, d time.Duration) (context.Context, cont
 // Per-request timeout is enforced via context deadline (see DefaultChatTimeout / DefaultStreamTimeout)
 // rather than http.Client.Timeout, so streaming calls are not prematurely terminated.
 // Uses SSRFSafeDialContext to prevent DNS rebinding attacks at the connection layer.
+// httpTransport sizes the idle pool for concurrent Wiki (default 10 reduce x
+// up to 4 inflight batches), VLM, and chat traffic against the same gateway
+// host so bursts reuse keep-alive connections instead of hitting dial timeouts.
 var httpTransport = &http.Transport{
 	Proxy:               http.ProxyFromEnvironment,
 	DialContext:         secutils.SSRFSafeDialContext,
 	TLSHandshakeTimeout: 10 * time.Second,
 	IdleConnTimeout:     90 * time.Second,
-	MaxIdleConnsPerHost: 5,
+	MaxIdleConns:        128,
+	MaxIdleConnsPerHost: 64,
 }
 
 // HTTPClient is the shared SSRF-safe client every protocol uses.

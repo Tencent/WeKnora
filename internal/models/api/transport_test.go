@@ -3,8 +3,10 @@ package api
 import (
 	"context"
 	"os"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func TestWithLLMTimeout_NoParentDeadline_AppliesDefault(t *testing.T) {
@@ -83,4 +85,30 @@ func TestEnvDurationSeconds(t *testing.T) {
 			t.Fatalf("got %v", got)
 		}
 	})
+}
+
+func TestHTTPTransportIdlePool(t *testing.T) {
+	if httpTransport.MaxIdleConnsPerHost < 64 {
+		t.Fatalf("MaxIdleConnsPerHost = %d, want >= 64 for concurrent Wiki/VLM traffic",
+			httpTransport.MaxIdleConnsPerHost)
+	}
+	if httpTransport.MaxIdleConns < httpTransport.MaxIdleConnsPerHost {
+		t.Fatalf("MaxIdleConns = %d, want >= MaxIdleConnsPerHost (%d)",
+			httpTransport.MaxIdleConns, httpTransport.MaxIdleConnsPerHost)
+	}
+}
+
+func TestFormatResponseSnippet(t *testing.T) {
+	got := FormatResponseSnippet([]byte("{\n  \"choices\": [],\n  \"id\": \"req-1\"\n}"))
+	if got != `{"choices":[],"id":"req-1"}` {
+		t.Fatalf("FormatResponseSnippet = %q", got)
+	}
+	longCN := `{"msg":"` + strings.Repeat("中文", 200) + `"}`
+	cut := FormatResponseSnippet([]byte(longCN))
+	if !utf8.ValidString(cut) {
+		t.Fatalf("FormatResponseSnippet split UTF-8 rune: %q", cut)
+	}
+	if !strings.Contains(cut, "...(") || len([]rune(cut)) >= len([]rune(longCN)) {
+		t.Fatalf("FormatResponseSnippet did not truncate long body: %q", cut)
+	}
 }
