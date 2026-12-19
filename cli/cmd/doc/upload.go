@@ -125,6 +125,9 @@ Server-side ingestion knobs:
 				}
 				opts.EnableMultimodel = &v
 			}
+			if c.Flags().Changed("glob") && !opts.Recursive {
+				return cmdutil.NewError(cmdutil.CodeInputInvalidArgument, "--glob requires --recursive")
+			}
 			if err := validateUploadFlags(opts, args); err != nil {
 				return err
 			}
