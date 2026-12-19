@@ -1219,3 +1219,9 @@ func TestBatchResolveStoreView_Empty(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }
+
+func (r *realKBRepo) GetKnowledgeBaseCounts(
+	context.Context, uint64, []string, []string,
+) (map[string]types.KnowledgeBaseCounts, error) {
+	return map[string]types.KnowledgeBaseCounts{}, nil
+}
