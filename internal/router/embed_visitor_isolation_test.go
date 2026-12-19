@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/alicebob/miniredis/v2"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
@@ -63,8 +65,11 @@ func setupEmbedVisitorE2E(t *testing.T) (
 	t.Setenv("SYSTEM_SIGNING_KEY", "test-embed-visitor-e2e-signing-key-32b")
 	t.Setenv("SYSTEM_AES_KEY", "test-embed-visitor-aes-key-32b!!")
 
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "embed-visitor.sqlite")), &gorm.Config{})
 	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
 	require.NoError(t, db.AutoMigrate(
 		&types.EmbedChannel{},
 		&types.Session{},
@@ -98,14 +103,14 @@ func setupEmbedVisitorE2E(t *testing.T) (
 	const (
 		tenantID   = uint64(42)
 		agentID    = "agent-order-bot"
-		channelID  = "ch-order-portal"
 		publishTok = "em_order_portal_publish_token"
 		origin     = "https://orders.example.com"
 	)
 	mcpServiceID = "mcp-orders-oauth"
 
 	ch = &types.EmbedChannel{
-		ID:                 channelID,
+		// Process-wide rate limiters use the channel ID as part of their key.
+		ID:                 uuid.NewString(),
 		TenantID:           tenantID,
 		AgentID:            agentID,
 		Name:               "Order Portal",
