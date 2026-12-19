@@ -62,7 +62,7 @@ Components deployed:
   - PostgreSQL/ParadeDB ({{ include "weknora.postgresql.image" . }})
 {{- end }}
 {{- if .Values.redis.enabled }}
-  - Redis ({{ include "weknora.redis.image" . }})
+  - Redis-compatible queue ({{ include "weknora.redis.image" . }})
 {{- end }}
 
 {{- if or .Values.minio.enabled .Values.neo4j.enabled .Values.qdrant.enabled }}

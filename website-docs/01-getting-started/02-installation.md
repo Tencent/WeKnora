@@ -81,6 +81,12 @@ docker compose up -d
 
 > 仅执行 `docker compose up -d` 会复用本地缓存镜像，可能导致 Web UI 显示版本与下载的 release 不一致。
 
+#### 从 Redis 7.0 升级到 Valkey
+
+服务仍叫 `redis`，连接地址和密码沿用现有配置。升级前用 `docker compose stop` 停止写入，并备份原容器的整个 `/data`（含 AOF）。随后使用同一 Compose 项目执行 `docker compose up -d`。生产 Compose 的 `/data` 是匿名卷，升级期间避免执行 `down` 或 `up --renew-anon-volumes`，以免新容器挂上空卷。开发 Compose 继续使用 `redis_data_dev`。回滚时用原 Redis 镜像恢复升级前备份。
+
+Valkey 可以读取 Redis OSS 7.2 及更早版本的数据文件。若自行替换过 Redis 镜像，先确认实际版本。Redis CE 7.4 及更新版本的数据须通过逻辑迁移工具迁移，具体见 [Valkey 迁移指南](https://github.com/valkey-io/valkey-doc/blob/main/topics/migration.md)。
+
 ### 核心服务（默认启动）
 
 | 服务 | 镜像 | 端口（宿主:容器） | 依赖 | 说明 |
@@ -89,7 +95,7 @@ docker compose up -d
 | `app` | `wechatopenai/weknora-app` | `${APP_PORT:-8080}:8080` | postgres（healthy）、redis、docreader（healthy） | Go 后端；挂载 `./config/config.yaml`、`data-files` 卷；健康检查 `GET /health` |
 | `docreader` | `wechatopenai/weknora-docreader` | 仅 `expose: 50051`（不发布到宿主机） | — | 文档解析 gRPC 服务；健康检查 `grpc_health_probe`；与 app 共享 `docreader-tmp` 卷传递图片 |
 | `postgres` | `paradedb/paradedb:v0.25.11-pg17` | 不映射宿主端口 | — | ParadeDB = PostgreSQL 17 + BM25/向量扩展，默认检索引擎 |
-| `redis` | `redis:7.0-alpine` | 不映射宿主端口 | — | `--appendonly yes --requirepass ${REDIS_PASSWORD}` |
+| `redis` | `valkey/valkey:9.2.1-alpine` | 不映射宿主端口 | — | `--appendonly yes --requirepass ${REDIS_PASSWORD}` |
 
 ### 可选服务与 profiles
 
@@ -192,7 +198,9 @@ PLAYWRIGHT_WEBKIT_DOWNLOAD_HOST=https://your-playwright-mirror.example.com \
 
 `helm/Chart.yaml`：apiVersion v2，chart 名 `weknora`，chart 0.1.1 的 appVersion 为 `v0.9.1`，默认 app、frontend 和 docreader 均使用这个镜像标签，要求 Kubernetes >= 1.25.0。
 
-Chart 内包含五个组件：`app`（`wechatopenai/weknora-app`）、`frontend`（`wechatopenai/weknora-ui`）、`docreader`、`postgresql`（ParadeDB 镜像，chart 默认 `paradedb/paradedb:v0.18.9-pg17`，与 Compose 的版本不同）、`redis`（`redis:7-alpine`），并可选启用 `minio` 与 `neo4j`。
+Chart 内包含五个组件：`app`（`wechatopenai/weknora-app`）、`frontend`（`wechatopenai/weknora-ui`）、`docreader`、`postgresql`（ParadeDB 镜像，chart 默认 `paradedb/paradedb:v0.18.9-pg17`，与 Compose 的版本不同）、`redis`（`valkey/valkey:9.2.1-alpine`），并可选启用 `minio` 与 `neo4j`。
+
+旧 Chart 的 `redis:7-alpine` 可能已运行 Redis 7.4。已有 PVC 的部署应先备份并核对版本。若为 Redis 7.4 或更新版本，升级 Chart 时用 `redis.image.repository` 和 `redis.image.tag` 保留原 Redis 镜像，待数据完成逻辑迁移后再切换到 Valkey。
 
 `helm/values.yaml` 关键配置：
 
