@@ -434,3 +434,47 @@ func TestExpiredParentFinalizationRetriesAfterRestartWithoutExecution(t *testing
 		})
 	}
 }
+
+// A failed read from the optional steering inbox says nothing about the durable wake signals:
+// an abandoned checkpoint that already has a child result, or whose wait has elapsed, must still
+// wake its parent (#6581).
+func TestRecoveryIgnoresFailedSteeringInboxRead(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		until time.Duration
+		event bool
+		want  int32
+	}{
+		{name: "child result stored", until: time.Hour, event: true, want: 1},
+		{name: "wait elapsed", until: -time.Second, want: 1},
+		{name: "nothing to wake for", until: time.Hour, want: 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store, scope := testStore(t)
+			ctx := context.Background()
+			r := New(store, nil)
+			b, err := r.AcquireParent(ctx, scope)
+			require.NoError(t, err)
+			require.NoError(t, b.SaveWait(ctx, []byte("safe"), time.Now().Add(tc.until)))
+			require.NoError(t, store.Change(ctx, scope, func(g *Group) error {
+				if tc.event {
+					g.NextSequence++
+					g.Events = append(g.Events, Event{Sequence: g.NextSequence, Kind: "succeeded"})
+				}
+				g.ParentLease = time.Now().Add(-time.Second)
+				return nil
+			}))
+			r.ParentInput = func(context.Context, Scope, string) (bool, error) {
+				return false, errors.New("steering inbox unavailable")
+			}
+			var calls atomic.Int32
+			r.WakeParent = func(ctx context.Context, b *Binding, _ []byte) error {
+				calls.Add(1)
+				return b.ClearWait(ctx)
+			}
+			r.Tick(ctx)
+			r.workers.Wait()
+			require.Equal(t, tc.want, calls.Load())
+		})
+	}
+}
