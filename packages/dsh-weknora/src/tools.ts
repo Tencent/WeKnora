@@ -34,6 +34,7 @@ interface SearchValue {
 }
 
 interface KnowledgeBasesValue {
+  warning?: string
   count: number
   knowledge_bases: { id: string, name: string, description: string }[]
 }
@@ -157,24 +158,33 @@ export function createTools(client: WeknoraClient, config: ResolvedConfig): Tool
   const name = (suffix: string): string => `${config.toolPrefix}_${suffix}`
   const scopeNote = config.knowledgeBaseIds.length > 0
     ? ` Searches knowledge base(s) ${config.knowledgeBaseIds.join(', ')} unless you name others.`
-    : ' Searches every knowledge base this credential can see unless you narrow it with knowledge_base_ids.'
+    : ' Defaults to workspace and shared knowledge bases.'
+  const namedBaseNote = config.tools.listKnowledgeBases
+    ? `If the user explicitly names a knowledge base (e.g. “《X》知识库”), MUST call ${name('list_knowledge_bases')} `
+      + 'with that exact name first. Pass the unique matching id in knowledge_base_ids or ask for clarification. '
+      + 'Otherwise call this tool with query alone. Never treat a project or topic in the question as a base name. '
+    : ''
 
-  // An unscoped call reaches WeKnora as a refusal on the retrieval route and as
-  // an answer grounded in nothing on the RAG route, so an unconfigured
-  // deployment resolves the full visible set once and reuses it. Making the
-  // model pick a scope first is worse: knowledge bases are often named too
-  // poorly to choose between, and fanning out across them is cheap while they
-  // share a vector store.
-  let everyId: Promise<string[]> | undefined
+  // Keep the workspace cache, but never cache a share across calls. A grant
+  // or revocation must affect the next unscoped search or RAG question.
+  let workspaceIds: Promise<string[]> | undefined
   const allKnowledgeBaseIds = async (signal: AbortSignal): Promise<string[]> => {
-    everyId ??= client.listKnowledgeBases(signal).then(
-      bases => bases.map(kb => typeof kb.id === 'string' ? kb.id : '').filter(id => id !== ''),
+    workspaceIds ??= client.listKnowledgeBases(signal).then(
+      bases => bases.flatMap(kb => typeof kb.id === 'string' && kb.id.trim() ? [kb.id] : []),
       (error: unknown) => {
-        everyId = undefined
+        workspaceIds = undefined
         throw error
       },
     )
-    return await everyId
+    const [workspace, shared] = await Promise.all([workspaceIds, client.listSharedKnowledgeBases(signal)])
+    if (shared === undefined && workspace.length === 0) {
+      throw new Error('Shared knowledge bases unavailable and no workspace knowledge bases found. Check the API key scope.')
+    }
+    const ids = new Set(workspace)
+    for (const kb of shared ?? []) {
+      if (kb.id) ids.add(kb.id)
+    }
+    return [...ids]
   }
   const resolveScope = async (requested: string[], knowledgeIds: string[], signal: AbortSignal): Promise<string[]> => {
     if (requested.length > 0) return requested
@@ -188,16 +198,22 @@ export function createTools(client: WeknoraClient, config: ResolvedConfig): Tool
   if (config.tools.listKnowledgeBases) {
     definitions.push({
       name: name('list_knowledge_bases'),
-      description: 'List the WeKnora knowledge bases this deployment can retrieve from, with their ids. '
-        + `${name('search')} already spans them all, so reach for this only to report what is available or to `
-        + 'narrow a later search to one of them.',
-      parameters: { type: 'object', properties: {}, additionalProperties: false },
+      description: 'First step for an explicitly named knowledge base (e.g. “《X》知识库”). Resolve its id across '
+        + 'workspace and shared bases. Omit name to list all bases. For ordinary questions use search directly.',
+      parameters: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'Explicit knowledge base name without quotes. Never infer it from the topic.' },
+        },
+        additionalProperties: false,
+      },
       timeoutMs: config.requestTimeoutMs,
       isConcurrencySafe: () => true,
       output: {
         schema: {
           type: 'object',
           properties: {
+            warning: { type: 'string' },
             count: { type: 'integer' },
             knowledge_bases: {
               type: 'array',
@@ -216,21 +232,49 @@ export function createTools(client: WeknoraClient, config: ResolvedConfig): Tool
           required: ['count', 'knowledge_bases'],
           additionalProperties: false,
         },
-        render: (_args, value) => {
+        render: (args, value) => {
           const result = value as KnowledgeBasesValue
-          if (result.count === 0) return text('No knowledge base is available to this WeKnora credential.')
+          const requested = optionalStringArg(args, 'name')
+          if (requested && result.count !== 1) {
+            const choices = result.knowledge_bases.map(kb => `- ${kb.name} — ${kb.description || 'Workspace'}`)
+            return text([
+              `Lookup stopped for "${requested}". ${result.warning}`,
+              ...choices,
+              'Do not retry or call other tools. Reply now asking the user to clarify the name or source.',
+            ].join('\n'))
+          }
+          if (result.count === 0) return text(result.warning ?? 'No knowledge base is available to this WeKnora credential.')
           const lines = result.knowledge_bases.map(kb => {
             const description = kb.description === '' ? '' : ` — ${kb.description}`
             return `- ${kb.name} (id: ${kb.id})${description}`
           })
+          if (result.warning) lines.push(result.warning)
           return text(`${result.count} knowledge base(s):\n${lines.join('\n')}`)
         },
       },
-      async execute(_args, exec): Promise<KnowledgeBasesValue> {
-        const bases = await client.listKnowledgeBases(exec.signal)
+      async execute(args, exec): Promise<KnowledgeBasesValue> {
+        const requested = optionalStringArg(args, 'name')
+        const [workspace, shared] = await Promise.all([
+          client.listKnowledgeBases(exec.signal),
+          client.listSharedKnowledgeBases(exec.signal),
+        ])
+        const bases = new Map(workspace.map(kb => [kb.id, kb]))
+        for (const kb of shared ?? []) {
+          if (!bases.has(kb.id)) bases.set(kb.id, kb)
+        }
+        const matches = [...bases.values()].filter(kb => requested === undefined || kb.name === requested)
+        let warning: string | undefined
+        if (shared === undefined) {
+          warning = 'Shared knowledge bases unavailable. Only workspace bases are listed.'
+        } else if (requested && matches.length === 0) {
+          warning = 'No exact match.'
+        } else if (requested && matches.length > 1) {
+          warning = 'Multiple matches.'
+        }
         return {
-          count: bases.length,
-          knowledge_bases: bases.map(kb => ({
+          ...(warning ? { warning } : {}),
+          count: matches.length,
+          knowledge_bases: matches.map(kb => ({
             id: typeof kb.id === 'string' ? kb.id : '',
             name: typeof kb.name === 'string' ? kb.name : '',
             description: typeof kb.description === 'string' ? kb.description : '',
@@ -243,7 +287,8 @@ export function createTools(client: WeknoraClient, config: ResolvedConfig): Tool
   if (config.tools.search) {
     definitions.push({
       name: name('search'),
-      description: 'Search WeKnora knowledge bases and return the matching passages verbatim (hybrid vector + keyword '
+      description: namedBaseNote
+        + 'Search WeKnora knowledge bases and return the matching passages verbatim (hybrid vector + keyword '
         + 'retrieval, no model summarization). Use this to ground an answer in the organization\'s own documents, and '
         + 'also to locate a document by name — a query that reads like a title additionally returns the documents it '
         + 'names.' + scopeNote
@@ -455,7 +500,8 @@ export function createTools(client: WeknoraClient, config: ResolvedConfig): Tool
     const pipeline = config.agentId === undefined ? 'RAG' : 'agent'
     definitions.push({
       name: name('ask'),
-      description: `Ask WeKnora a question and get its own composed answer with citations (${pipeline} pipeline runs `
+      description: namedBaseNote
+        + `Ask WeKnora a question and get its own composed answer with citations (${pipeline} pipeline runs `
         + 'server-side: query rewriting, retrieval, reranking and summarization). Reserve it for broad or '
         + 'synthesis questions whose answer spans many documents, where retrieving passages yourself would take '
         + `several rounds. For anything you can answer from specific passages, prefer ${name('search')}: it is far `

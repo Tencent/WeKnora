@@ -159,6 +159,11 @@ func TestChatRequestSelectsThePipeline(t *testing.T) {
 func TestResponseFieldsThePluginReadsStillExist(t *testing.T) {
 	fixture := loadFixture(t)
 	samples := map[string]any{
+		"types.SharedKnowledgeBaseInfo": types.SharedKnowledgeBaseInfo{
+			KnowledgeBase: &types.KnowledgeBase{ID: "kb-product"},
+			OrgName:       "Sales",
+		},
+		"types.KnowledgeBase": types.KnowledgeBase{ID: "kb-product", Name: "Product docs", Description: "Guide"},
 		"types.SearchResult": types.SearchResult{
 			ID:                "chunk-1",
 			Content:           "默认的 vector_threshold 是 0.5",

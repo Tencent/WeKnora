@@ -22,14 +22,16 @@ dsh web
 
 | 工具 | 用途 |
 | --- | --- |
-| `weknora_list_knowledge_bases` | 列出可见知识库及 ID |
+| `weknora_list_knowledge_bases` | 列出当前空间和共享知识库的名称与 ID |
 | `weknora_search` | 混合检索片段，同时匹配文档标题；返回知识 ID、分块序号与得分 |
 | `weknora_read_document` | 按文档读取有序正文，首屏含标题/摘要，长文可翻页 |
 | `weknora_ask` | 在 WeKnora 创建或续接会话，返回答案、引用和服务端工具过程 |
 
 `search` 返回检索证据，供 dsh 生成回答；`ask` 在 WeKnora 服务端调用模型并创建会话和消息，适合综合多篇资料。两者均不修改知识库内容。
 
-未指定知识库范围时，插件解析该凭据可见的全部知识库，进程内缓存并供 search/ask 共用。配置 agentId 后 ask 走 Agent 流程，知识范围由该 Agent 在服务端解析。
+指定库名时，Agent 可以通过列表工具的可选参数 `name` 精确匹配，再将唯一匹配的 ID 传给 search 或 ask。找不到或重名时，工具会提示 Agent 请用户确认。
+
+未指定范围且未配置 `knowledgeBaseIds` 时，search 和 RAG 问答会合并当前空间和共享知识库，按 ID 去重。当前空间列表在进程内缓存，共享列表每次重新获取。若已指定或配置库 ID，插件不会自动追加其他库。自定义 Agent 的默认范围仍由服务端决定。
 
 ## Profile 配置
 
