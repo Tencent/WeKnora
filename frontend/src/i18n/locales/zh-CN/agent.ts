@@ -2043,5 +2043,45 @@ export default {
       mcpEnabled: '启用 MCP 服务',
       multiTurn: '多轮对话'
     }
+  },
+  agentUseAccess: {
+    action: '使用权限',
+    title: '智能体使用权限',
+    description: '控制谁可以使用这个智能体。修改不会改变编辑权或分享设置；空间所有者和管理员始终可以使用。',
+    builtinTag: '内置',
+    loading: '加载中…',
+    retry: '重试',
+    modeLabel: '使用范围',
+    mode: {
+      workspace: '全空间可用',
+      workspaceDesc: '空间内所有成员都可以使用这个智能体（默认）。',
+      restricted: '仅指定成员 / 角色',
+      restrictedDesc: '只有名单内的成员或角色可以使用；空间所有者和管理员始终可用。'
+    },
+    users: {
+      label: '指定成员',
+      searchPlaceholder: '搜索姓名或邮箱',
+      selected: '已选 {count} 人',
+      empty: '暂无可选成员',
+      noMatch: '未找到匹配成员',
+      loadFailed: '成员列表加载失败',
+      loadMore: '加载更多'
+    },
+    roles: {
+      label: '指定角色（按空间角色匹配）',
+      hint: '勾选后，该空间角色下的成员均可使用；空间所有者和管理员始终可用。',
+      viewer: '访客（Viewer）',
+      contributor: '成员（Contributor）'
+    },
+    emptyAllowlistHint: '未勾选任何成员或角色时，仅空间所有者和管理员可以使用此智能体。',
+    adminNote: '空间所有者和管理员始终可以使用，不受此名单限制。',
+    save: '保存',
+    saved: '使用权限已更新',
+    errors: {
+      forbidden: '需要空间所有者或管理员权限',
+      notFound: '智能体不存在或已被删除',
+      invalid: '使用权限设置无效，请检查后重试',
+      unknown: '保存失败，请稍后重试'
+    }
   }
 }
