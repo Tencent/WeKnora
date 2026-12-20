@@ -127,6 +127,7 @@ func TestCSVPreparationLifecycle(t *testing.T) {
 	outputDir := t.TempDir()
 	t.Setenv("TMPDIR", outputDir)
 	t.Setenv("TMP", outputDir)
+	t.Setenv("TEMP", outputDir)
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
