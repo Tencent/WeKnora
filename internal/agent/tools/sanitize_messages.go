@@ -19,7 +19,7 @@ func SanitizeMessages(messages []chat.Message) []chat.Message {
 	}
 
 	result := make([]chat.Message, 0, len(messages))
-	for i, msg := range messages {
+	for _, msg := range messages {
 		if msg.Role == "assistant" {
 			msg.Content = withoutProtocolArtifactLines(msg.Content)
 		}
@@ -27,6 +27,20 @@ func SanitizeMessages(messages []chat.Message) []chat.Message {
 		if msg.Content == "" && msg.Role != "system" && msg.Role != "tool" && len(msg.ToolCalls) == 0 &&
 			len(msg.Images) == 0 && len(msg.MultiContent) == 0 {
 			continue
+		}
+
+		// Verify tool result messages reference a valid tool call before merging
+		// consecutive same-role messages, so rewritten user turns merge with an
+		// adjacent user message or another orphaned tool result.
+		if msg.Role == "tool" && msg.ToolCallID != "" {
+			if !hasMatchingToolCall(result, msg.ToolCallID) {
+				// Preserve recoverable data without promoting external output to policy.
+				msg.Role = "user"
+				msg.Content = "<untrusted_tool_result name=\"" + html.EscapeString(msg.Name) +
+					"\">\n" + html.EscapeString(msg.Content) + "\n</untrusted_tool_result>"
+				msg.ToolCallID = ""
+				msg.Name = ""
+			}
 		}
 
 		// Prevent consecutive same-role messages (except tool results)
@@ -61,18 +75,6 @@ func SanitizeMessages(messages []chat.Message) []chat.Message {
 				}
 				result[len(result)-1] = merged
 				continue
-			}
-		}
-
-		// Verify tool result messages reference a valid tool call
-		if msg.Role == "tool" && msg.ToolCallID != "" {
-			if !hasMatchingToolCall(messages[:i], msg.ToolCallID) {
-				// Preserve recoverable data without promoting external output to policy.
-				msg.Role = "user"
-				msg.Content = "<untrusted_tool_result name=\"" + html.EscapeString(msg.Name) +
-					"\">\n" + html.EscapeString(msg.Content) + "\n</untrusted_tool_result>"
-				msg.ToolCallID = ""
-				msg.Name = ""
 			}
 		}
 
