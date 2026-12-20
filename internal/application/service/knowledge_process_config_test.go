@@ -863,7 +863,7 @@ func TestResolveProcessConfig_UploadStrategyDisablesInheritedMarker(t *testing.T
 		},
 	}
 	overrides := &types.KnowledgeProcessOverrides{
-		ChunkingConfig: &types.ChunkingConfig{Strategy: "heading"},
+		ChunkingConfig: &types.ChunkingConfigOverride{Strategy: "heading"},
 	}
 	eff := ResolveProcessConfig(kb, overrides)
 	require.Equal(t, "heading", eff.ChunkingConfig.Strategy)
@@ -885,14 +885,14 @@ func TestResolveProcessConfig_UploadReselectsCustomSeparatorStrategy(t *testing.
 	// Re-selecting the strategy without a marker inherits the KB marker and
 	// can steer the mode flag (e.g. switch marker-only off).
 	eff := ResolveProcessConfig(kb, &types.KnowledgeProcessOverrides{
-		ChunkingConfig: &types.ChunkingConfig{Strategy: chunker.StrategyCustomSeparator},
+		ChunkingConfig: &types.ChunkingConfigOverride{Strategy: chunker.StrategyCustomSeparator},
 	})
 	require.Equal(t, "======", eff.ChunkingConfig.CustomSeparator)
 	require.False(t, eff.ChunkingConfig.CustomSeparatorOnly)
 
 	// Providing a marker replaces the inherited one and carries its flag.
 	eff = ResolveProcessConfig(kb, &types.KnowledgeProcessOverrides{
-		ChunkingConfig: &types.ChunkingConfig{
+		ChunkingConfig: &types.ChunkingConfigOverride{
 			Strategy:            chunker.StrategyCustomSeparator,
 			CustomSeparator:     "<|chunk|>",
 			CustomSeparatorOnly: true,
@@ -911,7 +911,7 @@ func TestResolveProcessConfig_UploadEnablesMarkerViaStrategy(t *testing.T) {
 		ChunkingConfig: types.ChunkingConfig{Strategy: "auto"},
 	}
 	eff := ResolveProcessConfig(kb, &types.KnowledgeProcessOverrides{
-		ChunkingConfig: &types.ChunkingConfig{
+		ChunkingConfig: &types.ChunkingConfigOverride{
 			Strategy:            chunker.StrategyCustomSeparator,
 			CustomSeparator:     "====",
 			CustomSeparatorOnly: true,
@@ -959,6 +959,8 @@ func runeLen(s string) int {
 		n++
 	}
 	return n
+}
+
 func TestDocumentTokenLimitSurvivesProcessConfigRoundTrip(t *testing.T) {
 	t.Parallel()
 

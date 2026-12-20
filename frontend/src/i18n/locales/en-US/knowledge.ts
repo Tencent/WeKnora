@@ -1508,35 +1508,6 @@ export default {
           label: 'Heading-aware',
           tooltip: 'Splits at Markdown heading boundaries (#, ##, ###); each chunk carries its heading path. Best for well-structured Markdown.'
         },
-        custom: {
-          label: 'Custom separator',
-          tooltip: 'For documents whose chunks were decided upstream (AI / engineering pipelines joining chunks with a special marker). Select this strategy, set the marker below, and it is stripped from chunk content; segments over the size budget are split further automatically.'
-        }
-      },
-      overlapWarning: 'Overlap is large compared to chunk size — chunks will share most of their content.',
-      advancedLabel: 'Advanced options',
-      tokenLimitLabel: 'Token limit per chunk',
-      tokenLimitDescription: 'Hard token cap per chunk (0–8192). 0 = off (chunk size in characters only). Activate when your embedding model has a small token limit: 200 for MiniLM (256 tok), 400 for BGE/Cohere (512 tok). Modern embedders (OpenAI, Voyage, Jina-v3) accept >2000 tokens — leave at 0.',
-      languagesLabel: 'Language hints',
-      languagesDescription: 'Restricts heuristic patterns to the chosen languages (DE/EN/ZH). Empty = auto-detect from sample. Set explicitly for homogeneous corpora to avoid false-positive matches across languages.',
-      languagesPlaceholder: 'Auto-detect',
-      languageOptions: {
-        de: 'German',
-        en: 'English',
-        zh: 'Chinese'
-      },
-      debug: {
-        toggle: 'Preview chunking',
-        toggleHint: 'Run the chunker against sample text without re-uploading',
-        sampleLabel: 'Sample text',
-        samplePlaceholder: 'Paste a Markdown / plain-text snippet to see how the current configuration would chunk it…',
-        presetLabel: 'Load sample:',
-        samples: {
-          markdown: 'Markdown doc',
-          faq: 'FAQ list',
-          chapter: 'PDF chapters',
-          plain: 'Plain prose'
-        },
         heuristic: {
           label: 'Structure-aware',
           tooltip: 'Splits on detected structural cues: page-breaks, numbered sections, multilingual chapter markers (DE/EN/ZH), all-caps titles. Ideal for PDFs without Markdown headings.'
@@ -1544,7 +1515,11 @@ export default {
         legacy: {
           label: 'Length-based',
           tooltip: 'Ignores structure; splits recursively by character count and separators — the original behavior. Use when the structure-aware strategies misbehave on your content.'
-        }
+        },
+        custom: {
+          label: 'Custom separator',
+          tooltip: 'For documents whose chunks were decided upstream (AI / engineering pipelines joining chunks with a special marker). Select this strategy, set the marker below, and it is stripped from chunk content; segments over the size budget are split further automatically.'
+        },
       },
       overlapWarning: 'Overlap is large compared to chunk size — chunks will share most of their content.',
       advancedLabel: 'Advanced options',
