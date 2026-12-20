@@ -22,23 +22,18 @@ process.on('SIGTERM', () => void close().finally(() => process.exit(0)));
 try {
   browser = await chromium.launchPersistentContext(profile, {
     executablePath, headless: process.env.BROWSERSKILL_TEST_HEADED !== '1',
-    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+    args: [
+      ...(process.env.BROWSERSKILL_TEST_HEADED === '1' ? [] : ['--headless=new']),
+      `--disable-extensions-except=${extension}`, `--load-extension=${extension}`,
+    ],
   });
   const worker = browser.serviceWorkers()[0] ?? await browser.waitForEvent('serviceworker');
-  const popup = await browser.newPage();
-  await popup.goto(new URL('popup.html', worker.url()).href);
-  await popup.locator('details summary').click();
-  // The extension popup unifies local/remote connection settings.
-  await popup.locator('[role="group"] button').nth(1).click();
-  await popup.locator('#remote-pairing').fill(pairing);
-  await popup.locator('form button[type="submit"]').click();
-  await popup.waitForFunction(() => document.querySelector('#remote-pairing')?.value === '' || document.querySelector('form [role=alert]'));
-  if (await popup.locator('form [role=alert]').count()) throw new Error('Extension authorization failed before browser tests');
+  await pairRemote(worker);
   // Official borrow confirmation needs an injectable page in a normal user
   // window. Extension settings and an isolated popup cannot host that prompt.
   const confirmationPage = await browser.newPage();
   await confirmationPage.goto(fixture);
-  await confirmationPage.locator('browser-skill-overlay').waitFor({state:'attached'});
+  // 0.6 injects overlays on demand, after a borrow or help request.
   const initial = await worker.evaluate(async () => {
     const window = await chrome.windows.getLastFocused();
     const tabs = await chrome.tabs.query({windowId:window.id,active:true});
@@ -59,7 +54,7 @@ try {
       let clicked = false;
       const deadline = Date.now() + 5000;
       while (!clicked && Date.now() < deadline) {
-        for (const page of browser.pages().filter(page => page !== popup).reverse()) {
+        for (const page of browser.pages().reverse()) {
           const button = command === 'complete-login'
             ? page.locator('[data-slot="help-request-banner"][data-display-mode="full"]')
                 .filter({hasText:'Confirm this fixture step'}).locator('[data-slot="help-continue-button"]').first()
@@ -163,7 +158,7 @@ try {
       process.stdout.write('remembered\n');
     }
     if (command === 'create-unowned-tab') {
-      const createdPage = browser.waitForEvent('page', {predicate:p => p !== popup});
+      const createdPage = browser.waitForEvent('page');
       const tab = await worker.evaluate(async (initialIds) => {
         const source = (await chrome.tabs.query({})).find(t => !initialIds.includes(t.id) && t.url?.startsWith('http://127.0.0.1:'));
         if (!source) throw new Error('Fixture task page unavailable');
@@ -174,7 +169,6 @@ try {
       }, [...initial.tabIds, ...preservedTabs]);
       const page = await createdPage;
       await page.waitForURL('**/*?user-tab=1');
-      await page.locator('browser-skill-overlay').waitFor({state:'attached'});
       const deadline = Date.now() + 5000;
       while ((await worker.evaluate(id => chrome.tabs.get(id), tab.id)).windowId === tab.sourceWindowId) {
         if (Date.now() >= deadline) throw new Error('Unrelated user tab was not routed out of the Agent Window');
@@ -222,4 +216,55 @@ try {
   }
 } finally {
   await close();
+}
+
+// 0.6 accepts remote pairing only from the real action popup. It is a CDP
+// target, not a Playwright tab. Send the same message as its Save button.
+async function pairRemote(worker) {
+  const deadline = Date.now() + 10000;
+  async function until(read) {
+    while (Date.now() < deadline) {
+      const result = await read();
+      if (result) return result;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    throw new Error('Extension popup not ready');
+  }
+  const inspector = await browser.newCDPSession(browser.pages()[0]);
+  let timer;
+  try {
+    await until(() => worker.evaluate(() => typeof chrome.action?.openPopup === 'function'));
+    await worker.evaluate(() => chrome.action.openPopup());
+    const url = new URL('popup.html', worker.url()).href;
+    const target = await until(async () => {
+      const { targetInfos } = await inspector.send('Target.getTargets');
+      return targetInfos.find(t => t.url === url);
+    });
+    const { sessionId } = await inspector.send('Target.attachToTarget', { targetId: target.targetId });
+    const reply = new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('Extension pairing timeout')), 12000);
+      inspector.on('Target.receivedMessageFromTarget', event => {
+        if (event.sessionId !== sessionId) return;
+        const message = JSON.parse(event.message);
+        if (message.id !== 1) return;
+        resolve(message.result?.result?.value);
+      });
+    });
+    const request = JSON.stringify({ kind: 'bsk-remote-authorization', pairing });
+    const send = inspector.send('Target.sendMessageToTarget', {
+      sessionId,
+      message: JSON.stringify({
+        id: 1, method: 'Runtime.evaluate',
+        params: {
+          expression: `chrome.runtime.sendMessage(${request}).then(reply => !!reply?.url)`,
+          awaitPromise: true, returnByValue: true,
+        },
+      }),
+    });
+    const [paired] = await Promise.all([reply, send]);
+    if (!paired) throw new Error('Extension rejected remote pairing');
+  } finally {
+    clearTimeout(timer);
+    await inspector.detach();
+  }
 }

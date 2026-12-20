@@ -61,6 +61,7 @@ func (s *sessionService) AgentQA(
 	// Propagate the session ID so stateful sandbox backends (CubeSandbox) can
 	// bind script execution to a per-session MicroVM instance.
 	ctx = types.WithSessionID(ctx, sessionID)
+	ctx = types.WithModelAgent(ctx, req.CustomAgent)
 	ctx = types.WithRunMode(ctx, req.Mode)
 	sessionJSON, err := json.Marshal(req.Session)
 	if err != nil {

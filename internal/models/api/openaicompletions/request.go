@@ -112,8 +112,11 @@ func (c *Client) convertMessages(messages []api.Message) []wireMessage {
 		case len(msg.Images) > 0 && msg.Role == "user":
 			parts := make([]wirePart, 0, len(msg.Images)+1)
 			for _, img := range msg.Images {
+				// detail stays unset: omitempty drops it from the wire, OpenAI
+				// defaults to "auto" server-side, and strict OpenAI-compatible
+				// endpoints reject the explicit value (#3451).
 				parts = append(parts, wirePart{Type: "image_url", ImageURL: &wireImageURL{
-					URL: api.ResolveImageURLForLLM(img), Detail: "auto",
+					URL: api.ResolveImageURLForLLM(img),
 				}})
 			}
 			parts = append(parts, wirePart{Type: "text", Text: msg.Content})
@@ -198,6 +201,10 @@ const metadataReasoningDetails = "reasoning_details"
 // the encoded JSON is alphabetical, which keeps golden tests stable.
 func (c *Client) buildBody(messages []api.Message, opts *api.Options, stream bool) (map[string]any, error) {
 	s := c.cfg.Settings
+	if opts != nil && opts.RequireImageInput && !s.SupportsMultiContent {
+		return nil, &api.RejectedError{Reason: fmt.Sprintf(
+			"model %q cannot receive required images with supports_multi_content=false", c.cfg.Endpoint.Model)}
+	}
 	wireMessages := c.convertMessages(messages)
 	if opts != nil && opts.RuntimeNotice != "" {
 		wireMessages = append(

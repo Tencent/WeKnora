@@ -61,6 +61,40 @@ Wiki 生成会增加模型调用，用量取决于文档规模和抽取密度。
 
 页面创建、更新、删除和批量生成的操作记录统一显示在「知识库 → 设置 → 活动」。文档处理期间可查看索引状态；服务重启后，系统会恢复持久化的待处理 Wiki 任务。删除知识库时，其 Wiki 页面、目录、问题和版本历史一并清理。接口兼容与恢复机制见参考部分。
 
+## 恢复失败的 Wiki 构建
+
+在 Wiki 页签打开「文档 Wiki 构建结果」，可以分别查看原文入库状态和 Wiki 状态。即使 Wiki 只完成了一部分，已入库的原文仍可检索。列表显示已完成页数、文档和页面重试次数、更新时间、模型调用次数，以及供应商上报的 Token 总量。没有用量数据时显示「—」。共享页面的请求会计入各参与文档，知识库索引刷新单独执行，文档数字不能直接相加计费。
+
+<Screenshot
+  src="/screenshots/wiki-recovery.png"
+  caption="文档 Wiki 构建结果与失败恢复（演示数据）"
+  hint="查看已完成页数、调用次数和失败原因，选择需要恢复的文档。" />
+
+1. 筛选「部分完成」或「Wiki 构建失败」，展开失败详情。若所有页面都已写入，仍可能有发布或索引任务尚未交接。
+2. 根据原因修复模型配置、等待限流解除，或检查冲突页面和表格。
+3. 点击「重试 Wiki」或批量重试选中文档。恢复会检查原文分块、索引和文档代次。重复提交同一请求会复用当前待办。
+4. 刷新查看结果。已有计划的文档只处理未完成的页面和收尾工作。没有计划的旧归档需重新提取。手动恢复会重新分配重试次数，同一份结果的模型用量继续累计。
+
+关闭自动生成时，系统会保留已开始处理或已手动恢复的待办进度。重新开启后，在「文档 Wiki 构建结果」中手动重试即可继续。尚未开始的普通待办会被清理。
+
+### 自动重试范围
+
+- 每份待办最多执行三轮，包含首次。任务重新投递、服务重启和后台巡检都沿用已记录的次数。
+- 单页版本冲突最多尝试三次。改写丢失表格行或未通过内容检查时，在页面额度内最多纠正一次。仍失败就保留原页。
+- 单次模型请求遇到临时错误最多尝试三次，退避时间为两秒、四秒。遇到 401 或鉴权类 403 时，本批次停止发起新的模型请求。已开始的并发请求仍可完成。表示限流的 403 仍按临时错误处理。长页续写仍可能产生额外请求。
+- 页面锁繁忙时先等待最多十秒，单纯等待不扣页面次数。最多延后十八次，之后需要手动恢复。
+- 保存计划失败时复用同一份输出，最多写库三次。单份文档保存计划或归档失败时，同批其他文档可以独立完成。页面提交与回执同事务，收尾入队失败时无需再次生成已完成页面。索引简介按变更尝试刷新一次，清理队列失败不会再次调用模型。如果进程在预留索引刷新后中断，简介可能要等下一次内容变更才会更新。
+
+### 恢复接口
+
+- `GET /api/v1/knowledgebase/{kb_id}/wiki/documents?status=partial&page=1&page_size=20` 分页查看结果。用 `failed` 筛选失败，省略状态查看全部，每页最多 100 份。
+- `POST /api/v1/knowledgebase/{kb_id}/wiki/retry` 接收 `{"knowledge_ids":["document-id"]}`，一次可提交 1 至 100 份文档，返回新入队数量 `requeued`。需要 Wiki 写权限并开启自动生成。调度失败时待办仍会保留，可再次提交以触发调度。
+- `GET /api/v1/knowledgebase/{kb_id}/wiki/pages?source_ref=document-id` 分页查看关联页面。
+
+### 升级注意事项
+
+升级时先停止旧 Wiki worker，应用 PostgreSQL 139–142 或 SQLite 54–55 迁移，再启动新版本。PostgreSQL 的待办去重键已改为文本，重启连接池可避免沿用旧类型的预编译查询。回滚前先处理长度超过 128 的队列键，并备份尚未恢复的计划。降级会移除进度和用量记录。
+
 ## 版本与运行参考
 
 ### 人工编辑与版本历史
@@ -209,12 +243,12 @@ migration `000061_wiki_page_hierarchy.up.sql` 引入独立的 `wiki_folders` 表
 | --- | --- | --- |
 | `wiki_read_page` | 按 slug 批量读取页面全文 | `slugs: string[]` |
 | `wiki_search` | 搜索页面（标题 / slug / 别名 / 摘要 / 内容；`query` 按大小写不敏感的 POSIX 正则解释，不是合法正则的文本如 `C++` 按字面匹配；`regex=false` 强制字面匹配） | `query`、`regex?`、`knowledge_base_ids?`、`limit?`（旧参数 `queries`、`knowledge_base_id` 仍接受） |
-| `wiki_write_page` | 整页修订或合并已有页面；也支持从已入库来源重建缺失衍生页，不执行文档入库 | `slug`、`title`、`summary`、`content`、`page_type`、`aliases?`、`source_refs?` |
-| `wiki_replace_text` | 页内精确文本替换 | `slug`、`old_text`、`new_text` |
-| `wiki_rename_page` | 重命名 slug，自动更新反向链接 | `slug`、`new_slug` |
-| `wiki_delete_page` | 删除页面并清理死链 | `slug` |
+| `wiki_write_page` | 整页修订或合并已有页面；也支持从已入库来源重建缺失衍生页，不执行文档入库 | `slug`、`title`、`summary`、`content`、`page_type`、`aliases?`、`source_refs?`、`knowledge_base_id?` |
+| `wiki_replace_text` | 页内精确文本替换 | `slug`、`old_text`、`new_text`、`knowledge_base_id?` |
+| `wiki_rename_page` | 重命名 slug，自动更新反向链接 | `slug`、`new_slug`、`knowledge_base_id?` |
+| `wiki_delete_page` | 删除页面并清理死链 | `slug`、`knowledge_base_id?` |
 | `read_document` | 回读源文档原文：元数据头 + 分块，可分页或用 `query` 在文档内定位（替代原 `wiki_read_source_doc`；仅 Wiki 的知识库同样可用，因为分块总会落库） | `id`（`dN` / `cN`）、`offset?`、`limit?`、`query?`、`regex?`、`context?` |
-| `wiki_flag_issue` | 标记页面问题 | `slug`、`issue_type ∈ {mixed_entities, contradictory_facts, out_of_date, other}`、`description` |
+| `wiki_flag_issue` | 标记页面问题 | `slug`、`issue_type ∈ {mixed_entities, contradictory_facts, out_of_date, other}`、`description`、`knowledge_base_id?` |
 | `wiki_read_issue` | 查看问题详情 | 问题 ID |
 | `wiki_update_issue` | 更新问题状态 | 问题 ID、`status ∈ {pending, ignored, resolved}` |
 
@@ -223,6 +257,7 @@ migration `000061_wiki_page_hierarchy.up.sql` 引入独立的 `wiki_folders` 表
 配套机制：
 
 - **Wiki Scope**：Agent 会话内维护 wiki KB 白名单，支持通过 `@mention` 把范围收窄到特定文档/标签，工具执行时自动过滤 `source_refs`（`internal/agent/tools/wiki_tools.go`）；
+- **编辑目标**：`wiki_write_page`、`wiki_replace_text`、`wiki_rename_page`、`wiki_delete_page` 和 `wiki_flag_issue` 支持可选的 `knowledge_base_id`（模型使用检索/读取结果中的句柄，如 `kb://1`）。跨知识库存在相同 slug 时，用它明确指定目标；该参数只能收窄到当前可写范围内的知识库。省略时仍自动定位，重名则报错并提示指定知识库。改名与删除的入链处理仅发生在选定知识库内。
 - **写权限**：检索范围只需要读权限，而改写类工具（`wiki_write_page`、`wiki_replace_text`、`wiki_rename_page`、`wiki_delete_page`、`wiki_flag_issue`、`wiki_update_issue`）只作用于调用方可编辑的知识库，即本空间的知识库，或通过组织分享获得 editor 及以上权限的知识库。调用方本身还要有写权限：空间角色 Contributor 及以上，受限 API key 需要 `ingest` 能力。以 Viewer 身份运行的 IM、网页嵌入和 MCP 端点因此只读。范围内没有可编辑的 wiki 知识库时，这些工具不会注册。共享智能体始终只读；
 - **Wiki Fixer**：内置 Agent（`types.BuiltinWikiFixerID`），负责自动修复 wiki 问题（死链、实体混淆等）。跨租户访问共享 KB 时要求租户角色 ≥ Editor，并自动提升到源租户上下文（`internal/handler/session/wiki_fixer_scope.go`）。提升后使用内置默认配置，只针对这一个 KB，不启用 MCP、技能、沙箱和联网搜索，模型回退到该 KB 自己的模型，调用方对 fixer 的自定义配置不会带进源空间；
 - **问题闭环**：`wiki_page_issues` 表 + lint 接口 + `auto-fix`，人和 Agent 都可以报告/处理问题。
@@ -244,6 +279,29 @@ TypeWikiFinalize = "wiki:finalize"
 | Pass 1..N：分块引文 | `wiki:ingest` | 逐 chunk 为候选 slug 标注引用，输出 `{ citations: {"slug": ["c001", ...]}, new_slugs: [...] }`；长前缀复用 prefix caching | `WikiChunkCitationPrompt` |
 | Reduce：页面合并 | `wiki:ingest` | 按 slug 增量更新或合并页面，输出 `SUMMARY: ...` + Markdown 正文；严格接地、禁止幻觉、去重、禁止自链接 | `WikiPageModifySystemPrompt` + `WikiPageModifyUserPrompt` |
 | Finalize：收尾 | `wiki:finalize` | 重建索引页、清理死链、补交叉链接、目录修剪——纯 SQL/图算法，**不调用 LLM** | — |
+
+#### 批量入库、超时和恢复
+
+`WEKNORA_WIKI_INGEST_TIMEOUT` 控制单次任务时限，默认 `1h`，支持 `1s` 到 `24h`，按整秒生效。各副本应使用相同值。队列领取至少保留 90 分钟，任务时限较长时保留到时限后 30 分钟。调低时限前应等旧任务结束。抽取阶段会为页面写入和结算预留时间。分段抽取、摘要和引文的有效返回按文档代次和实际模型请求保存，自动重试时可继续使用。任务结束后清理中间结果。
+
+页面锁繁忙会延后重排，已完成页面不重复更新。摘要改写未通过表格检查时，系统用当前原表和候选摘要再校正一次。仍未通过时保留旧页，文档的 Wiki 状态显示部分完成，可单独重试。文档解析完成与 Wiki 生成成功是两个状态。
+
+#### 热点实体页和概念页
+
+| 环境变量 | 默认值 | 作用 |
+| --- | --- | --- |
+| `WEKNORA_WIKI_HUB_MAX_BYTES` | `65536` | 已有 Markdown 正文达到此 UTF-8 字节数后，按来源独立更新。 |
+| `WEKNORA_WIKI_HUB_MAX_SOURCES` | `32` | 合并新增来源后达到此来源数时，同样按来源独立更新。 |
+| `WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES` | `0` | 限制单次改写的所有消息正文，含系统提示、证据和续写历史。0 关闭额外字节上限。 |
+
+系统按模型声明的上下文窗口和输出上限估算请求预算。实体或概念页改写超限时会转为按来源更新。该模式下，页面保留可编辑正文，阅读页在下方分来源展示抽取到的说明。每次只替换变动来源的说明和引用，撤回该来源会删除对应记录。来源说明独立于正文版本，回滚正文不会恢复已撤回的说明。已切换的页面即使缩小也会继续按来源更新。
+
+<Screenshot
+  src="/screenshots/wiki-source-notes.png"
+  caption="同一实体页的多份来源说明（演示数据）"
+  hint="点击文档名称展开或收起对应说明。页底的来源链接可打开原文。" />
+
+旧版混写的正文没有逐段归属信息，升级时会原样保留。撤回旧来源时应核对正文中已混入的历史信息。部署前先应用两项数据库迁移。降级前请备份数据库，回退迁移会删除来源记录和未完成任务的分段结果。
 
 辅助提示词：
 

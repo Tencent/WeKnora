@@ -111,6 +111,9 @@ RUN apt-get update && apt-get install -y \
     libcups2 \
     libglu1-mesa \
     libsm6 \
+    imagemagick \
+    librsvg2-bin \
+    libseccomp2 \
     libreoffice \
     curl \
     && rm -rf /var/lib/apt/lists/*
@@ -145,8 +148,10 @@ COPY --from=builder ${VIRTUAL_ENV} ${VIRTUAL_ENV}
 ENV PATH="${VIRTUAL_ENV}/bin:${PATH}"
 
 COPY --from=builder /usr/local/bin /usr/local/bin
+COPY docker/docreader-imagemagick-policy.xml /etc/ImageMagick-6/policy.xml
 
 # 安装 Playwright 浏览器（网页解析）。可在构建时切换为内部制品库或镜像源。
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
 ARG PLAYWRIGHT_DOWNLOAD_HOST=""
 ARG PLAYWRIGHT_WEBKIT_DOWNLOAD_HOST=""
 RUN if [ -n "$PLAYWRIGHT_WEBKIT_DOWNLOAD_HOST" ]; then \
@@ -161,8 +166,11 @@ RUN python -m playwright install-deps webkit
 COPY docreader/pyproject.toml docreader/uv.lock ./
 COPY --from=builder /app/docreader docreader
 
-# 创建共享临时图片目录
-RUN mkdir -p /tmp/docreader
+# Keep code, native libraries and browser assets owned by root.
+RUN useradd --uid 10001 --no-create-home --home-dir /tmp/docreader-home docreader && \
+    install -d -o 10001 -g 10001 /run/docreader-auth
+ENV HOME=/tmp/docreader-home PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1
+USER 10001:10001
 
 # 暴露 gRPC 端口
 EXPOSE 50051

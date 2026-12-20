@@ -123,7 +123,20 @@ func (h *HousekeepingService) Start(ctx context.Context) error {
 	if h.started {
 		return nil
 	}
+	// Delivery is independent of the optional stalled-job sweeper.
+	if h.task != nil {
+		if _, err := h.cron.AddFunc(
+			"0 * * * * *",
+			func() { h.rearmPostProcess(context.Background()) },
+		); err != nil {
+			return err
+		}
+	}
 	if !housekeepingEnabled() {
+		if h.task != nil {
+			h.cron.Start()
+			h.started = true
+		}
 		logger.Infof(ctx, "[Housekeeping] disabled via WEKNORA_HOUSEKEEPING_ENABLED=false")
 		return nil
 	}
@@ -165,7 +178,10 @@ func (h *HousekeepingService) StopWithin(timeout time.Duration) {
 // single sweep without waiting for the cron tick.
 func (h *HousekeepingService) runSweep(ctx context.Context) {
 	threshold := h.staleThreshold()
-	cutoff := time.Now().Add(-threshold)
+	cutoff := time.Now().UTC().Add(-threshold)
+	// Finalize rows can outlive every document's finalizing state, so they
+	// need their own scan rather than depending on Sweep A's candidates.
+	h.rearmWikiFinalizers(ctx, threshold)
 
 	// Sweep A: knowledge stuck in "pending", "processing", or "finalizing".
 	//
@@ -191,7 +207,7 @@ func (h *HousekeepingService) runSweep(ctx context.Context) {
 	// visibly. Housekeeping promotes both states to 'failed' once the
 	// span heartbeat is older than the threshold.
 	var candidates []types.Knowledge
-	if err := h.db.WithContext(ctx).
+	if err := apprepo.ExcludePendingPostProcess(h.db.WithContext(ctx)).
 		Where("parse_status IN ? AND updated_at < ?",
 			[]string{types.ParseStatusPending, types.ParseStatusProcessing, types.ParseStatusFinalizing}, cutoff).
 		Find(&candidates).Error; err != nil {
@@ -199,10 +215,7 @@ func (h *HousekeepingService) runSweep(ctx context.Context) {
 		return
 	}
 
-	stuck, heartbeat := h.filterByLastSpanActivity(ctx, candidates, cutoff)
-	spanSkipped := len(candidates) - len(stuck)
-
-	// Second-stage gate: a row can have a stale span heartbeat yet still
+	// Queue gate: a row can have a stale span heartbeat yet still
 	// be perfectly healthy when its enrichment subtasks (summary /
 	// question / graph / wiki) are merely backlogged behind a busy queue
 	// — no worker has picked them up, so no span has been written since
@@ -210,11 +223,27 @@ func (h *HousekeepingService) runSweep(ctx context.Context) {
 	// positive users hit under heavy upload bursts. Drop any candidate
 	// that still has a queued/active task referencing it; only rows with
 	// nothing left in the queue are treated as genuinely orphaned.
-	stuck, queueSkipped, wikiHeld := h.filterOutQueued(ctx, stuck)
+	// Probe durable Wiki ownership before the span gate: retries can keep
+	// writing fresh spans even after the KB wake-up trigger has been lost.
+	// Those rows must still reach rearmWikiTriggers.
+	stuck, queueSkipped, wikiHeld := h.filterOutQueued(ctx, candidates)
+	beforeSpan := len(stuck)
+	stuck, heartbeat := h.filterByLastSpanActivity(ctx, stuck, cutoff)
+	spanSkipped := beforeSpan - len(stuck)
+	// Wiki holds retain their heartbeat-based expiry, but a fresh heartbeat
+	// must not filter them out of trigger recovery. The filter compacts its
+	// input in place, so give it a copy and keep every held row for re-arming.
+	_, wikiHeartbeat := h.filterByLastSpanActivity(ctx, append([]types.Knowledge(nil), wikiHeld...), cutoff)
 	// A Wiki op protects its row only for so long. Re-arming covers a lost
 	// trigger, but a consumer that fails before claiming anything never
 	// consumes the op, and the row would sit in "finalizing" forever.
-	wikiHeld, wikiExpired := splitExpiredWikiHolds(wikiHeld, heartbeat, time.Now().Add(-wikiHoldLimit))
+	wikiHeld, wikiExpired := splitExpiredWikiHolds(wikiHeld, wikiHeartbeat, time.Now().UTC().Add(-wikiHoldLimit))
+	for id, beat := range wikiHeartbeat {
+		if heartbeat == nil {
+			heartbeat = make(map[string]time.Time)
+		}
+		heartbeat[id] = beat
+	}
 	queueSkipped -= len(wikiExpired)
 	stuck = append(stuck, wikiExpired...)
 	h.rearmWikiTriggers(ctx, wikiHeld, threshold)
@@ -249,7 +278,7 @@ func (h *HousekeepingService) runSweep(ctx context.Context) {
 	// is shorter because summary tasks are bounded by a single LLM call.
 	// No span heartbeat exists for the summary stage (it lives in a
 	// downstream asynq task), so we accept the original simple check.
-	summaryCutoff := time.Now().Add(-1 * time.Hour)
+	summaryCutoff := time.Now().UTC().Add(-1 * time.Hour)
 	resSummary := h.db.WithContext(ctx).Model(&types.Knowledge{}).
 		Where("summary_status = ? AND updated_at < ?", types.SummaryStatusProcessing, summaryCutoff).
 		Update("summary_status", types.SummaryStatusFailed)
@@ -401,7 +430,7 @@ func (h *HousekeepingService) recoverStrandedPendingSummaries(ctx context.Contex
 		Where("summary_status = ? AND parse_status IN ? AND updated_at < ?",
 			types.SummaryStatusPending,
 			[]string{types.ParseStatusCompleted, types.ParseStatusFailed, types.ParseStatusCancelled},
-			cutoff).
+			cutoff.UTC()).
 		Find(&rows).Error; err != nil {
 		logger.Warnf(ctx, "[Housekeeping] pending summary query failed: %v", err)
 		return
@@ -469,11 +498,10 @@ func (h *HousekeepingService) filterByLastSpanActivity(
 		Group("knowledge_id").
 		Find(&beats).Error
 	if err != nil {
-		// On query failure, fail safe — assume nothing has a
-		// heartbeat (so all candidates are "stuck"). This matches
-		// the previous-version behaviour and never under-recovers.
-		logger.Warnf(ctx, "[Housekeeping] span heartbeat query failed: %v (will fail safe and recover all candidates)", err)
-		return candidates, nil
+		// An unreadable heartbeat is not evidence of a stalled task. Defer
+		// recovery until the next sweep can establish liveness.
+		logger.Warnf(ctx, "[Housekeeping] span heartbeat query failed: %v (deferring candidate recovery)", err)
+		return nil, nil
 	}
 	heartbeat := make(map[string]time.Time, len(beats))
 	for _, b := range beats {
@@ -495,10 +523,7 @@ func (h *HousekeepingService) filterByLastSpanActivity(
 
 // recoverStalled fails each stuck row with a message naming where it stalled
 // and when it last made progress, and closes its open spans so the timeline
-// points at that spot instead of spinning. heartbeat is nil when the span
-// heartbeat query failed; the message then gives no time rather than the
-// row's updated_at, which can predate the last span write. Returns rows
-// recovered.
+// points at that spot instead of spinning. Returns rows recovered.
 func (h *HousekeepingService) recoverStalled(
 	ctx context.Context, stuck []types.Knowledge, heartbeat map[string]time.Time, threshold time.Duration,
 ) int64 {
@@ -512,9 +537,8 @@ func (h *HousekeepingService) recoverStalled(
 	for _, k := range stuck {
 		site := sites[k.ID]
 		msg := stallMessage(k, site, heartbeat, threshold)
-		res := h.db.WithContext(ctx).Model(&types.Knowledge{}).
-			Where("id = ? AND parse_status IN ?", k.ID,
-				[]string{types.ParseStatusPending, types.ParseStatusProcessing, types.ParseStatusFinalizing}).
+		res := apprepo.ExcludePendingPostProcess(h.db.WithContext(ctx).Model(&types.Knowledge{})).
+			Where("id = ? AND parse_status = ? AND updated_at = ?", k.ID, k.ParseStatus, k.UpdatedAt).
 			Updates(map[string]interface{}{
 				"parse_status":           types.ParseStatusFailed,
 				"error_message":          msg,
@@ -677,7 +701,7 @@ func stallMessage(
 func (h *HousekeepingService) closeStalledSpans(
 	ctx context.Context, knowledgeID string, site *stallSite, msg string,
 ) {
-	now := time.Now()
+	now := time.Now().UTC()
 	for _, sp := range site.open {
 		status := types.SpanStatusCancelled
 		if site.failed[sp.ID] {
@@ -878,6 +902,39 @@ func (h *HousekeepingService) rearmWikiTriggers(
 	}
 }
 
+// rearmWikiFinalizers recovers durable convergence work whose trigger was
+// lost after ingest completed. The stable task ID coalesces active/scheduled
+// work across sweeps and replicas; the consumer retains its liveness guards.
+func (h *HousekeepingService) rearmWikiFinalizers(ctx context.Context, threshold time.Duration) {
+	if h.task == nil {
+		return
+	}
+	var scopes []struct {
+		TenantID uint64
+		ScopeID  string
+	}
+	err := h.db.WithContext(ctx).Model(&types.TaskPendingOp{}).
+		Select("task_pending_ops.tenant_id, task_pending_ops.scope_id").
+		Joins("JOIN knowledge_bases kb ON kb.id = task_pending_ops.scope_id "+
+			"AND kb.tenant_id = task_pending_ops.tenant_id AND kb.deleted_at IS NULL").
+		Joins("JOIN tenants t ON t.id = task_pending_ops.tenant_id AND t.deleted_at IS NULL").
+		Where("task_pending_ops.task_type = ? AND task_pending_ops.scope = ?", wikiFinalizeTaskType, wikiTaskScope).
+		Group("task_pending_ops.tenant_id, task_pending_ops.scope_id").
+		Having("MIN(task_pending_ops.enqueued_at) < ?", time.Now().UTC().Add(-threshold)).
+		Order("MIN(task_pending_ops.enqueued_at)").Scan(&scopes).Error
+	if err != nil {
+		logger.Warnf(ctx, "[Housekeeping] pending wiki finalize scan failed: %v", err)
+		return
+	}
+	svc := &wikiIngestService{task: h.task}
+	for _, scope := range scopes {
+		svc.scheduleFinalize(ctx, WikiIngestPayload{
+			TenantID: scope.TenantID, KnowledgeBaseID: scope.ScopeID,
+			Language: WikiPendingLanguage(ctx, h.db, scope.TenantID, scope.ScopeID),
+		})
+	}
+}
+
 // reapTerminalSpans closes spans still open on rows that already reached a
 // terminal state.
 //
@@ -905,7 +962,7 @@ func (h *HousekeepingService) reapTerminalSpans(ctx context.Context) {
 		logger.Warnf(ctx, "[Housekeeping] terminal span scan failed: %v", err)
 		return
 	}
-	now := time.Now()
+	now := time.Now().UTC()
 	var closed int64
 	for _, r := range rows {
 		msg := terminalSpanMessage
