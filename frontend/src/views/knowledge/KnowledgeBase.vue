@@ -1479,6 +1479,8 @@ const handleFileUploaded = (event: CustomEvent) => {
     loadKnowledgeFiles(uploadedKbId);
     void loadFolderTree(uploadedKbId);
     if (midBatch) return;
+    //Handles an edge case where the failed count banner is not shown after a batch upload, because the failed count is not updated until the next refresh.
+    void fetchFailedDocumentCount(uploadedKbId);
     loadTags(uploadedKbId);
     // 启动几次探测，尽快让面包屑的"索引中"亮起。
     scheduleWikiStatusProbes();

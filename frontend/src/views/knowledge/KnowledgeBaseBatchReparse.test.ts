@@ -753,3 +753,20 @@ test('show error and reset loading when retry fails', async t => {
   assert.equal(f.messages.error.mock.callCount(), 1)
   assert.equal(f.messages.success.mock.callCount(), 0)
 })
+test('refresh the failed count when an upload finishes with failed documents', async t => {
+  const f = await setup(t, [])
+  assert.equal(f.vm.failedDocumentCount, 0)
+
+  f.setScope('kb', '', [
+    row('doc-1', 'completed'),
+    row('doc-2', 'failed'),
+  ])
+
+  f.window.dispatchEvent(new CustomEvent('knowledgeFileUploaded', {
+    detail: { kbId: 'kb', settled: true },
+  }))
+
+  await flush()
+
+  assert.equal(f.vm.failedDocumentCount, 1)
+})
