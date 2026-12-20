@@ -317,7 +317,7 @@ P1 已实现第 2 至 6 步中除快照与挂起以外的部分：超时一律�
 
 - 顺序路径：调用返回 `Suspend` 后，后面的调用不再执行，被阻塞的调用不 append、不发 tool_result 事件，`executeToolCalls` 返回该挂起信息。
 - 并行路径：在屏障调用返回后检查标记，先按原顺序 append 并发出之前已完成的调用，再停止。
-- `runReActIteration` 收到后不把本轮 step 并入 `RoundSteps`、不再调用 LLM，记入 `state.Suspended` 与 `state.SuspendedStep` 后退出循环；`executeLoop` 跳过 `handleMaxIterations`。
+- `runReActIteration` 收到后不把本轮 step 并入 `RoundSteps`、不再调用 LLM，记入 `state.Suspended` 与 `state.SuspendedStep` 后退出循环；`executeLoop` 跳过 `synthesizeFinalAnswer`。
 - `emitCompletionEvent` 在挂起时带 `RoundSteps` 加上被打断那一轮已完成的部分（`SuspendedStep`），供消息展示。
 
 ### 6.3 恢复入口

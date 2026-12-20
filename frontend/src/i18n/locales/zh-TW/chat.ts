@@ -98,6 +98,7 @@ export default {
     installExtension: '安裝 BrowserSkill 擴展',
     storeInstall: 'Chrome 應用商店',
     edgeStoreInstall: 'Edge 載入項',
+    checkExtension: '檢查並更新擴充功能',
     extensionMinVersion: '需要 BrowserSkill v{version} 及以上版本，支援 Chrome 和 Edge。',
     extensionOutdated: '當前擴展版本 v{current} 過低，請升級到 v{version} 及以上。',
     manualInstall: '手動安裝（備用）',

@@ -101,6 +101,17 @@ func (ch *EmbedChannel) AllowedOriginsList() []string {
 	return origins
 }
 
+// EmbedFileScope names the knowledge bases whose stored files an embed
+// channel may serve. KnowledgeBaseIDs is empty when the channel is not
+// scoped to explicit KBs, in which case the file must still be bound to a
+// live knowledge base of the channel's workspace.
+type EmbedFileScope struct {
+	// Allowed reports whether the channel may serve files at all.
+	Allowed bool
+	// KnowledgeBaseIDs restricts the scope to these KBs when non-empty.
+	KnowledgeBaseIDs []string
+}
+
 // EmbedChannelPublicConfig is returned to anonymous embed clients (no secrets).
 type EmbedChannelPublicConfig struct {
 	ChannelID              string   `json:"channel_id"`

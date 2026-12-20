@@ -69,9 +69,9 @@ func TestHousekeepingRearmsFinalizeForCompletedDocuments(t *testing.T) {
 		{"kb-mismatch", 1, false},
 		{"kb-missing", 1, false},
 	} {
-		enqueuedAt := time.Now().Add(-3 * time.Hour)
+		enqueuedAt := time.Now().UTC().Add(-3 * time.Hour)
 		if scope.recent {
-			enqueuedAt = time.Now()
+			enqueuedAt = time.Now().UTC()
 		}
 		for range 2 { // Multiple rows in the same lane must produce one trigger.
 			require.NoError(t, db.Create(&types.TaskPendingOp{

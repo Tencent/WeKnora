@@ -770,6 +770,7 @@
       </div>
       <div ref="wikiDrawerBodyRef" class="wiki-reader-body" v-html="wikiDrawerContent" @click="handleWikiDrawerClick">
       </div>
+      <WikiSourceNotes :page="wikiDrawerPage" />
     </template>
   </t-drawer>
   <ChatArtifactsDrawer
@@ -832,8 +833,9 @@ import { useChatReferencesDrawer } from '@/composables/useChatReferencesDrawer';
 import { mergeDocumentReferences, type KnowledgeReferenceLike, type ReferenceHighlightTarget } from '@/utils/referenceSources';
 import { resolveCitationChunkId } from '@/utils/citationMarkdown';
 import { citationAnchorText } from '@/utils/citationAnchor';
+import WikiSourceNotes from '@/views/knowledge/wiki/WikiSourceNotes.vue';
 import { getWikiPage, type WikiPage } from '@/api/wiki';
-import { MessagePlugin } from 'tdesign-vue-next';
+import { MessagePlugin } from 'tdesign-vue-next/es/message';
 import { useUIStore } from '@/stores/ui';
 import { useSettingsStore } from '@/stores/settings';
 import { useAuthStore } from '@/stores/auth';
@@ -889,7 +891,6 @@ import { WEKNORA_ENTITY_LINK_CLASS, type WeKnoraEntityKind } from '@/utils/wekno
 import {
   appendMermaidSvgCache,
   createMermaidCodeRenderer,
-  ensureMermaidInitialized,
   enhanceMarkdownContainer,
 } from '@/utils/mermaidShared';
 import { attachMarkdownEnhancementListeners, refreshMarkdownEnhancements } from '@/utils/markdownEnhancements';
@@ -907,8 +908,6 @@ const uiStore = useUIStore();
 const settingsStore = useSettingsStore();
 const authStore = useAuthStore();
 const { t } = useI18n();
-
-ensureMermaidInitialized();
 
 const TOOL_NAME_KEYS: Record<string, string> = {
   discover_mcp_tools: 'agentStream.mcp.discoverTools',
@@ -1014,10 +1013,16 @@ const formatMCPToolName = (rawName: string): string => {
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const ID_LABEL_RE = /\b(knowledge_base_id|knowledge_id|chunk_id|knowledge_base_ids)\s*[:=]\s*/gi;
 
+const TOOL_NAME_ENTRIES = Object.entries(TOOL_NAME_KEYS);
+
 const sanitizeForDisplay = (text: string): string => {
   if (!text) return text;
   let result = text;
-  for (const [name, i18nKey] of Object.entries(TOOL_NAME_KEYS)) {
+  // This runs on every streamed frame, and `replaceAll` is a no-op when the
+  // name is absent — so only pay for the i18n lookup on names that occur. Plain
+  // prose mentions none of the 60+ tool names and skips every translation.
+  for (const [name, i18nKey] of TOOL_NAME_ENTRIES) {
+    if (!result.includes(name)) continue;
     result = result.replaceAll(name, i18n.global.t(i18nKey));
   }
   // Format any remaining mcp_ tool names inline
@@ -1227,13 +1232,13 @@ const handleWikiDrawerClick = (e: MouseEvent) => {
   }
 };
 
-// Import icons
+import type { ChatRequestDebugInfo } from '@/utils/chatRequestDebug';
 
 interface SessionData {
   id?: string;
   assistant_message_id?: string;
   request_id?: string;
-  debugRequest?: Record<string, unknown>;
+  debugRequest?: ChatRequestDebugInfo | Record<string, unknown>;
   isAgentMode?: boolean;
   agentEventStream?: any[];
   knowledge_references?: any[];

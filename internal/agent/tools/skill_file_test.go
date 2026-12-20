@@ -128,6 +128,31 @@ func TestSkillFileToolsRefuseEveryPathOutsideTheirOwnSkill(t *testing.T) {
 	}
 }
 
+func TestEditSkillFileRequiresExplicitReplacement(t *testing.T) {
+	const path = testSkillDir + "/code.go"
+	store := &fakeSkillFileStore{existing: map[string][]byte{path: []byte("ABC")}}
+	tool := NewEditSkillFileTool(store, testSkillDir)
+	for _, args := range []string{
+		`{"path":"code.go","old_string":"B"}`,
+		`{"path":"code.go","old_string":"B","new_string":null}`,
+		`{"path":"code.go","old_string":"B","new_string":false}`,
+	} {
+		result, err := tool.Execute(sandboxFileTestContext(), json.RawMessage(args))
+		require.NoError(t, err)
+		assert.False(t, result.Success)
+		assert.Contains(t, result.Error, "new_string")
+		assert.Empty(t, store.writes)
+		assert.Equal(t, "ABC", string(store.existing[path]))
+	}
+
+	result, err := tool.Execute(sandboxFileTestContext(), json.RawMessage(
+		`{"path":"code.go","old_string":"B","new_string":""}`))
+	require.NoError(t, err)
+	require.True(t, result.Success, result.Error)
+	assert.Len(t, store.writes, 1)
+	assert.Equal(t, "AC", string(store.existing[path]))
+}
+
 func TestEditSkillFileReplacesASnippetInPlace(t *testing.T) {
 	store := &fakeSkillFileStore{existing: map[string][]byte{
 		testSkillDir + "/scripts/run.py": []byte("import sys\nLIB = '/wrong/path'\n"),

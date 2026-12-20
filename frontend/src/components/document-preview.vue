@@ -5,8 +5,7 @@ import { ref, shallowRef, watch, onMounted, onUnmounted, onErrorCaptured, nextTi
 import { getKnowledgeDetails, listKnowledgeFiles, previewKnowledgeFile } from '@/api/knowledge-base/index';
 import { previewTemporaryAttachment } from '@/api/chat/temporary-attachments';
 import { downloadArtifact } from '@/api/chat';
-import hljs from 'highlight.js';
-import 'highlight.js/styles/github.css';
+import { highlightCode } from '@/utils/highlight';
 import 'katex/dist/katex.min.css';
 import { useI18n } from 'vue-i18n';
 import { sanitizeHTML, sanitizeMarkdownHTML, hydrateProtectedFileImages } from '@/utils/security';
@@ -346,14 +345,7 @@ function renderTextContent(text: string, fileType: string) {
   textContent.value = text;
 
   const lang = getHighlightLang(fileType);
-  if (lang && hljs.getLanguage(lang)) {
-    try {
-      highlightedCode.value = hljs.highlight(text, { language: lang }).value;
-      return;
-    } catch { /* fallthrough */ }
-  }
-  const auto = hljs.highlightAuto(text);
-  highlightedCode.value = auto.value;
+  highlightedCode.value = highlightCode(text, lang).html;
 }
 
 const markdownBody = ref<HTMLElement | null>(null);

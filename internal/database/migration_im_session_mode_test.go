@@ -22,14 +22,16 @@ func TestSQLiteMigrationsSeparateIMSessionModes(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "im.db")
 			opts := MigrationOptions{SQLiteDBPath: path}
 			if upgrade {
-				chdirAndRestore(t, copySQLiteMigrationsThrough(t, root, 52))
-				require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
+				legacyRoot := copySQLiteMigrationsThrough(t, root, 52)
+				require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{
+					SQLiteDBPath:  path,
+					MigrationsDir: filepath.Join(legacyRoot, "migrations", "sqlite"),
+				}))
 			}
 			db := openSQLiteDB(t, path)
 			if upgrade {
 				insertIMMapping(t, db, "legacy", "alice", "", "agent-1", false)
 			}
-			chdirAndRestore(t, root)
 			require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
 			if upgrade {
 				var id string

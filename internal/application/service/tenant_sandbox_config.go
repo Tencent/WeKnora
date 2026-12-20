@@ -142,6 +142,17 @@ func sameStrings(a, b []string) bool {
 	return true
 }
 
+func cubeSkillSnapshotBlocksNetworkChange(stored, merged *types.TenantSandboxConfig) bool {
+	if stored == nil || sandbox.SandboxType(stored.SandboxType) != sandbox.SandboxTypeCube {
+		return false
+	}
+	var nextPolicy *types.SandboxNetworkPolicy
+	if merged != nil {
+		nextPolicy = merged.Network
+	}
+	return sandbox.ResolvedDenyOutRemoved(stored.Network, nextPolicy)
+}
+
 // skillSnapshotBlocksConnectionChange reports edits that would retarget the
 // environment a skill snapshot was built from: identity, spawn template, or
 // Cube DNS (which only applies if the template is rebuilt).
@@ -194,6 +205,19 @@ var ErrNamedSandboxBackendUnsupported = stderrors.New(
 // second config.
 var ErrSkillSnapshotBlocksTemplateChange = stderrors.New(
 	"sandbox connection cannot change while this config has a skill snapshot")
+
+// ErrSkillSnapshotBlocksNetworkChange is returned when a Cube config with a
+// skill snapshot (or an in-flight skill install/remove) tries to remove a
+// resolved DenyOut entry (including the 0.0.0.0/0 rule materialized by
+// DenyEgressByDefault). Cube merges denyOut append-only from the snapshot,
+// so new instances would keep inheriting the removed rule.
+//
+// Conservative trade-off: WeKnora does not record the exact denyOut list at
+// snapshot creation time, so all currently configured resolved DenyOut entries
+// are treated as frozen while a snapshot or in-flight skill change exists
+// (including entries added after the latest snapshot).
+var ErrSkillSnapshotBlocksNetworkChange = stderrors.New(
+	"cube network deny rules cannot be removed while this config has a skill snapshot")
 
 // ErrSkillSnapshotReleaseFailed is returned when deleting a sandbox config
 // cannot destroy every provider snapshot on that config's ledger. Leaving the
@@ -473,6 +497,17 @@ func (s *TenantSandboxConfigService) ReleaseUserMachine(
 	return nil
 }
 
+func mergeSandboxSettings(next, existing *types.TenantSandboxConfig) (*types.TenantSandboxConfig, error) {
+	if err := sandbox.CheckPrivateEndpointPolicy(next); err != nil {
+		return nil, err
+	}
+	merged, err := types.MergeSandboxConfigForUpdate(next, existing)
+	if err != nil {
+		return nil, apperrors.NewBadRequestError(err.Error())
+	}
+	return merged, nil
+}
+
 // SanitizeSandboxConfig resolves redacted secrets and validates the payload
 // before it can be persisted.
 func SanitizeSandboxConfig(
@@ -481,7 +516,10 @@ func SanitizeSandboxConfig(
 	if incoming == nil {
 		return nil, nil
 	}
-	merged := types.MergeSandboxConfigForUpdate(incoming, existing)
+	merged, err := mergeSandboxSettings(incoming, existing)
+	if err != nil {
+		return nil, err
+	}
 
 	if merged.SandboxType != "" {
 		parsed, err := sandbox.ParseSandboxType(merged.SandboxType)
@@ -726,9 +764,13 @@ func (s *TenantSandboxConfigService) QueryTemplates(
 		}
 		existing = entity.Config
 	}
-	merged := types.MergeSandboxConfigForUpdate(in.Config, existing)
-	if merged == nil {
-		merged = types.MergeSandboxConfigForUpdate(existing, nil)
+	next := in.Config
+	if next == nil {
+		next, existing = existing, nil
+	}
+	merged, err := mergeSandboxSettings(next, existing)
+	if err != nil {
+		return nil, err
 	}
 	if merged == nil {
 		return nil, apperrors.NewBadRequestError("sandbox config is required")
@@ -1275,6 +1317,10 @@ func (s *TenantSandboxConfigService) Update(
 		(skillRetargetWouldChange(entity.Config, merged) && s.configHasInFlightSkill(ctx, tenantID, id)) {
 		return nil, ErrSkillSnapshotBlocksTemplateChange
 	}
+	if cubeSkillSnapshotBlocksNetworkChange(entity.Config, merged) &&
+		(configHasSkillSnapshot(entity.Config) || s.configHasInFlightSkill(ctx, tenantID, id)) {
+		return nil, ErrSkillSnapshotBlocksNetworkChange
+	}
 	if !SandboxIdentityChanged(entity.Config, merged) {
 		return s.writeConfig(ctx, entity, in, merged)
 	}
@@ -1324,12 +1370,11 @@ func (s *TenantSandboxConfigService) Update(
 // snapshots on its ledger cannot be destroyed. Agent references are permanent
 // state and are surfaced as warnings by callers, not blockers.
 //
-// force covers a skill snapshot that could not be destroyed. It does not
-// cover an inventory we could not list: an unreachable provider is not the
-// same as an empty one, and dropping the user-machine registry would make
-// directory cleanup treat those machines as already gone. Sandboxes we can
-// actually see, including user machines, still have to be dealt with through
-// their sessions.
+// force covers an inventory the provider cannot be reached to list, and a
+// skill snapshot that could not be destroyed. A failed host would otherwise
+// make its config permanently undeletable. force never covers sandboxes we can
+// actually see: those, including user machines, still have to be dealt with
+// through their sessions.
 func (s *TenantSandboxConfigService) Delete(
 	ctx context.Context, tenantID uint64, id string, force bool,
 ) error {
@@ -1379,7 +1424,12 @@ func (s *TenantSandboxConfigService) Delete(
 	}
 	summaries, listErr := s.listSandboxes(ctx, entity.Config, tenantID, id)
 	if listErr != nil {
-		return fail(fmt.Errorf("%w: %v", ErrSandboxInventoryUnverifiable, listErr))
+		if !force {
+			return fail(fmt.Errorf("%w: %v", ErrSandboxInventoryUnverifiable, listErr))
+		}
+		logger.Warnf(ctx,
+			"[sandbox] force-deleting config %s without verifying sandbox inventory: %v",
+			id, listErr)
 	}
 	if len(summaries) > 0 {
 		inv := s.inventoryFromSummaries(ctx, tenantID, id, summaries)

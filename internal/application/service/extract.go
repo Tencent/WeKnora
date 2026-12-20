@@ -137,6 +137,7 @@ func NewDataTableSummaryTask(
 	embeddingModel string,
 ) error {
 	taskPayload := DataTableSummaryPayload{
+		Attempt:        attemptFromCtx(ctx),
 		TenantID:       tenantID,
 		KnowledgeID:    knowledgeID,
 		SummaryModel:   summaryModel,
@@ -281,27 +282,48 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 		}
 	}()
 
-	// Short-circuit when the parent knowledge has been cancelled / deleted.
-	// Each graph extract is per-chunk and runs one LLM call — the most
-	// expensive enrichment fan-out in the pipeline. Skipping on cancel
-	// is the whole point of the finalizing-state machinery above.
-	if p.KnowledgeID != "" && s.knowledgeRepo != nil {
-		if k, kerr := s.knowledgeRepo.GetKnowledgeByIDOnly(ctx, p.KnowledgeID); kerr == nil && k != nil {
-			switch k.ParseStatus {
-			case types.ParseStatusCancelled, types.ParseStatusDeleting:
-				logger.Infof(ctx, "graph extract: knowledge %s aborted (%s), skipping chunk %s",
-					p.KnowledgeID, k.ParseStatus, p.ChunkID)
-				graphOut["skipped"] = "knowledge_" + k.ParseStatus
-				return nil
-			}
+	// Load the parent once for both the abort check and document overrides.
+	// Legacy payloads only identify the parent after the chunk lookup.
+	var processOverrides *types.KnowledgeProcessOverrides
+	loadParent := func(id string) bool {
+		if id == "" || s.knowledgeRepo == nil {
+			return true
 		}
+		k, err := s.knowledgeRepo.GetKnowledgeByIDOnly(ctx, id)
+		if errors.Is(err, repository.ErrKnowledgeNotFound) || (err == nil && k == nil) {
+			graphOut["skipped"] = "knowledge_not_found"
+			return false
+		}
+		if err != nil {
+			handleErr = fmt.Errorf("get knowledge %s: %w", id, err)
+			return false
+		}
+		if k.ParseStatus == types.ParseStatusCancelled || k.ParseStatus == types.ParseStatusDeleting {
+			graphOut["skipped"] = "knowledge_" + k.ParseStatus
+			return false
+		}
+		processOverrides, _ = k.ProcessOverrides()
+		return true
+	}
+	if !loadParent(p.KnowledgeID) {
+		return handleErr
 	}
 
 	chunk, err := s.chunkRepo.GetChunkByID(ctx, p.TenantID, p.ChunkID)
+	if errors.Is(err, repository.ErrChunkNotFound) {
+		// The chunk was removed (document deleted or re-parsed); retrying
+		// cannot bring it back.
+		logger.Infof(ctx, "graph extract: chunk %s no longer exists, skipping", p.ChunkID)
+		graphOut["skipped"] = "chunk_not_found"
+		return nil
+	}
 	if err != nil {
 		logger.Errorf(ctx, "failed to get chunk: %v", err)
 		handleErr = err
 		return err
+	}
+	if p.KnowledgeID == "" && !loadParent(chunk.KnowledgeID) {
+		return handleErr
 	}
 	// Capture chunk content shape on output — lets traces answer "WHAT
 	// did the LLM call see?" without joining back to the chunk store.
@@ -311,22 +333,16 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 		graphOut["chunk_preview"] = previewText(chunk.Content, 200)
 	}
 	kb, err := s.knowledgeBaseRepo.GetKnowledgeBaseByID(ctx, chunk.KnowledgeBaseID)
+	if errors.Is(err, repository.ErrKnowledgeBaseNotFound) {
+		graphOut["skipped"] = "knowledge_base_not_found"
+		return nil
+	}
 	if err != nil {
 		logger.Errorf(ctx, "failed to get knowledge base: %v", err)
 		handleErr = err
 		return err
 	}
 
-	var processOverrides *types.KnowledgeProcessOverrides
-	knowledgeID := p.KnowledgeID
-	if knowledgeID == "" {
-		knowledgeID = chunk.KnowledgeID
-	}
-	if knowledgeID != "" && s.knowledgeRepo != nil {
-		if k, kerr := s.knowledgeRepo.GetKnowledgeByIDOnly(ctx, knowledgeID); kerr == nil && k != nil {
-			processOverrides, _ = k.ProcessOverrides()
-		}
-	}
 	extractCfg := ResolveProcessConfig(kb, processOverrides).ExtractConfig
 	if !extractCfg.Enabled {
 		logger.Warnf(ctx, "extract config not enabled")
@@ -369,22 +385,42 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 	}
 
 	chunk, err = s.chunkRepo.GetChunkByID(ctx, p.TenantID, p.ChunkID)
-	if err != nil {
-		logger.Warnf(ctx, "graph ignore chunk %s: %v", p.ChunkID, err)
+	if errors.Is(err, repository.ErrChunkNotFound) {
 		graphOut["skipped"] = "chunk_disappeared"
 		return nil
+	}
+	if err != nil {
+		handleErr = fmt.Errorf("recheck chunk %s: %w", p.ChunkID, err)
+		return handleErr
 	}
 
 	for _, node := range graph.Node {
 		node.Chunks = []string{chunk.ID}
 	}
-	if err = s.graphEngine.AddGraph(ctx,
-		types.NameSpace{KnowledgeBase: chunk.KnowledgeBaseID, Knowledge: chunk.KnowledgeID},
-		[]*types.GraphData{graph},
-	); err != nil {
+	graphCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	added := false
+	add := func() error {
+		ns := types.NameSpace{KnowledgeBase: chunk.KnowledgeBaseID, Knowledge: chunk.KnowledgeID}
+		if err := s.graphEngine.AddGraph(graphCtx, ns, []*types.GraphData{graph}); err != nil {
+			return err
+		}
+		added = true
+		return nil
+	}
+	if store, ok := s.knowledgeRepo.(repository.KnowledgeIndexStore); ok {
+		err = store.WithAttemptMutation(graphCtx, chunk.KnowledgeID, p.Attempt, add)
+	} else {
+		err = add()
+	}
+	if err != nil {
 		logger.Errorf(ctx, "failed to add graph: %v", err)
 		handleErr = err
 		return err
+	}
+	if !added {
+		graphOut["skipped"] = "attempt_superseded"
+		return nil
 	}
 	graphOut["nodes_added"] = len(graph.Node)
 	graphOut["relations_added"] = len(graph.Relation)
@@ -419,6 +455,7 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 
 // DataTableExtractPayload represents the table extract task payload
 type DataTableSummaryPayload struct {
+	Attempt int `json:"attempt,omitempty"`
 	types.TracingContext
 	TenantID       uint64 `json:"tenant_id"`
 	KnowledgeID    string `json:"knowledge_id"`
@@ -494,8 +531,16 @@ func (s *DataTableSummaryService) Handle(ctx context.Context, t *asynq.Task) err
 		return err
 	}
 
+	if knowledge != nil && knowledge.ID == payload.KnowledgeID && knowledge.TenantID == payload.TenantID &&
+		(knowledge.ParseStatus == types.ParseStatusCancelled || knowledge.ParseStatus == types.ParseStatusDeleting) {
+		return nil
+	}
+
 	// 2. 准备所有必需的资源（知识、模型、引擎等）
 	resources, err := s.prepareResources(ctx, payload, knowledge)
+	if errors.Is(err, repository.ErrKnowledgeBaseNotFound) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -512,6 +557,11 @@ func (s *DataTableSummaryService) Handle(ctx context.Context, t *asynq.Task) err
 		return err
 	}
 
+	// Pre-upgrade tasks can finish after a newer main index swap too.
+	// Validate their source under the same lock before publishing.
+	if _, ok := s.knowledgeService.GetRepository().(repository.KnowledgeIndexStore); ok || payload.Attempt > 0 {
+		return s.publishTableSummary(ctx, resources, chunks, payload.Attempt)
+	}
 	// 4. 索引到向量数据库
 	if err := s.indexToVectorDB(ctx, chunks, resources.retrieveEngine, resources.embeddingModel); err != nil {
 		s.cleanupOnFailure(ctx, resources, chunks, err)
@@ -570,7 +620,9 @@ func (s *DataTableSummaryService) prepareResources(
 	}
 
 	// 获取嵌入模型（用于向量化）
-	embeddingModel, err := s.modelService.GetEmbeddingModel(ctx, payload.EmbeddingModel)
+	embeddingModel, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, payload.EmbeddingModel, payload.TenantID,
+	)
 	if err != nil {
 		logger.Errorf(ctx, "failed to get embedding model: %v", err)
 		return nil, err
@@ -752,12 +804,7 @@ func (s *DataTableSummaryService) buildChunks(resources *extractionResources, ta
 
 // indexToVectorDB 将chunks索引到向量数据库
 // 思路：批量构建索引信息，统一索引，更新状态
-func (s *DataTableSummaryService) indexToVectorDB(
-	ctx context.Context,
-	chunks []*types.Chunk,
-	engine *retriever.CompositeRetrieveEngine,
-	embedder embedding.Embedder,
-) error {
+func tableIndexInfo(chunks []*types.Chunk) []*types.IndexInfo {
 	// 构建索引信息列表
 	indexInfoList := make([]*types.IndexInfo, 0, len(chunks))
 	for _, chunk := range chunks {
@@ -772,7 +819,45 @@ func (s *DataTableSummaryService) indexToVectorDB(
 		})
 	}
 
-	// 保存到数据库
+	return indexInfoList
+}
+
+func (s *DataTableSummaryService) publishTableSummary(
+	ctx context.Context,
+	r *extractionResources,
+	chunks []*types.Chunk,
+	attempt int,
+) error {
+	store, ok := s.knowledgeService.GetRepository().(repository.KnowledgeIndexStore)
+	if !ok {
+		return errors.New("missing table summary store")
+	}
+	ids := make([]string, 0, len(chunks))
+	for _, c := range chunks {
+		ids = append(ids, c.ID)
+		c.Status = int(types.ChunkStatusIndexed)
+	}
+	var applied bool
+	defer func() {
+		if !applied {
+			removeParseIndexes(ctx, r.retrieveEngine, ids, r.embeddingModel.GetDimensions(), r.knowledgeBase.Type)
+		}
+	}()
+	if err := r.retrieveEngine.BatchIndex(ctx, r.embeddingModel, tableIndexInfo(chunks)); err != nil {
+		return err
+	}
+	var err error
+	applied, err = store.PublishTableChunks(ctx, r.knowledge, attempt, chunks)
+	return err
+}
+
+func (s *DataTableSummaryService) indexToVectorDB(
+	ctx context.Context,
+	chunks []*types.Chunk,
+	engine *retriever.CompositeRetrieveEngine,
+	embedder embedding.Embedder,
+) error {
+	indexInfoList := tableIndexInfo(chunks)
 	if err := s.chunkService.CreateChunks(ctx, chunks); err != nil {
 		logger.Errorf(ctx, "failed to create chunks: %v", err)
 		return err
