@@ -932,7 +932,7 @@ export default {
       "label": "Upload file",
       "tooltip": "Upload document attachments",
       "tooMany": "Maximum 5 attachments",
-      "tooLarge": "Attachment exceeds 20MB limit"
+      "tooLarge": "Attachment exceeds the {max}MB limit"
     }
   },
   "integrations": {

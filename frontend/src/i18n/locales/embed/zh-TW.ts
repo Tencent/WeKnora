@@ -932,7 +932,7 @@ export default {
       "label": "上傳附件",
       "tooltip": "上傳文件等附件",
       "tooMany": "最多上傳 5 個附件",
-      "tooLarge": "附件超過 20MB 限制"
+      "tooLarge": "附件超過 {max}MB 限制"
     }
   },
   "integrations": {

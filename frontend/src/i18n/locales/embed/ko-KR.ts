@@ -932,7 +932,7 @@ export default {
       "label": "파일 업로드",
       "tooltip": "문서 등 첨부 파일 업로드",
       "tooMany": "첨부 파일은 최대 5개까지 가능합니다",
-      "tooLarge": "첨부 파일이 20MB 제한을 초과합니다"
+      "tooLarge": "첨부 파일이 {max}MB 제한을 초과합니다"
     }
   },
   "integrations": {

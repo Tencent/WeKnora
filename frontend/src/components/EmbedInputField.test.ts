@@ -29,6 +29,7 @@ async function fixture(showFileUploadToggle = true) {
     require(name: string) {
       if (name === 'vue') return require('vue')
       if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
+      if (name === '@/utils') return { MAX_FILE_SIZE_MB: 50, MAX_FILE_SIZE_BYTES: 50 * 1024 * 1024 }
       if (name === '@/utils/embedToast') return { embedToast: (message: string) => alerts.push(message) }
       if (name === '@/utils/embedFile') return require('../utils/embedFile.ts')
       if (name.endsWith('.svg')) return 'send.svg'
@@ -72,7 +73,7 @@ async function fixture(showFileUploadToggle = true) {
     await nextTick()
     return prevented
   }
-  return { sent, alerts, revoked, images, click, paste, dispose: () => app.unmount() }
+  return { sent, alerts, revoked, images, all, click, paste, dispose: () => app.unmount() }
 }
 const file = (type = 'image/png', size = 10) => new File([new Uint8Array(size)], 'screenshot', { type })
 
@@ -119,4 +120,34 @@ test('pasted images use the existing type, size and count limits', async () => {
     assert.equal(f.images().length, 5)
   } finally { f.dispose() }
   assert.equal(f.revoked.length, 6)
+})
+
+const addAttachments = (f: Awaited<ReturnType<typeof fixture>>, files: File[]) => {
+  const fileInput = f.all().find(el => el.tag === 'input' && String(el.props.accept ?? '').includes('.pdf'))
+  assert.ok(fileInput, 'Missing file input')
+  fileInput.props.onChange({ target: { files } })
+  return nextTick()
+}
+
+const attachmentChips = (f: Awaited<ReturnType<typeof fixture>>) =>
+  f.all().filter(el => String(el.props.class ?? '').split(' ').includes('embed-file-chip'))
+
+const pdf = (size: number) => new File([new Uint8Array(size)], 'report.pdf', { type: 'application/pdf' })
+
+test('attachment size limit follows the configured file cap instead of a hardcoded value', async () => {
+  const f = await fixture()
+  try {
+    // 30MB sits between the old hardcoded 20MB limit and the default 50MB cap:
+    // it must be accepted now that the embed input follows MAX_FILE_SIZE_MB.
+    await addAttachments(f, [pdf(30 * 1024 * 1024)])
+    assert.equal(f.alerts.length, 0)
+    assert.equal(attachmentChips(f).length, 1)
+    await f.click('embed-file-chip__remove')
+    assert.equal(attachmentChips(f).length, 0)
+
+    // Over the configured cap: rejected with the too-large toast.
+    await addAttachments(f, [pdf(50 * 1024 * 1024 + 1)])
+    assert.deepEqual(f.alerts, ['input.fileUpload.tooLarge'])
+    assert.equal(attachmentChips(f).length, 0)
+  } finally { f.dispose() }
 })

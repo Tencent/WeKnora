@@ -932,7 +932,7 @@ export default {
       "label": "ファイルをアップロード",
       "tooltip": "ドキュメントなどの添付ファイルをアップロード",
       "tooMany": "添付ファイルは最大5件までです",
-      "tooLarge": "添付ファイルが20MBの上限を超えています"
+      "tooLarge": "添付ファイルが{max}MBの上限を超えています"
     }
   },
   "integrations": {
