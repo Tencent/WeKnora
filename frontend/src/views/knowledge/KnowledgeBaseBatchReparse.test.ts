@@ -11,7 +11,7 @@ type Row = {
   description?: string
 }
 type QueryResult = { success: boolean; data: Row[] }
-type ListQuery = { page: number; page_size: number; folder_path?: string }
+type ListQuery = { page: number; page_size: number; folder_path?: string; parse_status?: string  }
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -74,6 +74,21 @@ async function setup(t: TestContext, initialRows: Row[] = [row('doc')]) {
     if (!holdSubmission) result.resolve({ success: true })
     return result.promise
   })
+  const listKnowledgeFiles = t.mock.fn(async (kb: string, query: ListQuery) => {
+  const source = scopes.get(kb + '/') || []
+  const filtered = source.filter(item =>
+    !query.parse_status || item.parse_status === query.parse_status
+  )
+  const start = (query.page - 1) * query.page_size
+
+  return {
+    success: true,
+    data: filtered.slice(start, start + query.page_size),
+    total: filtered.length,
+    page: query.page,
+    page_size: query.page_size,
+  }
+})
   const messages = { success: t.mock.fn(), error: t.mock.fn(), warning: t.mock.fn(), info: t.mock.fn() }
   const page = f.component(new URL('./KnowledgeBase.vue', import.meta.url), {
     'vue-router': { useRoute: () => route, useRouter: () => ({ replace() {} }) },
@@ -96,7 +111,7 @@ async function setup(t: TestContext, initialRows: Row[] = [row('doc')]) {
     '@/utils/knowledgeDeletion': {}, '@/utils/knowledgeTrace': {},
     '@/utils/knowledgeProcessingStall': stall, '@/api/wiki': {}, '@/api/knowledge-base': {},
     '@/api/knowledge-base/index': {
-      batchQueryKnowledge, batchReparseKnowledge,
+      batchQueryKnowledge, batchReparseKnowledge,listKnowledgeFiles,
       listKnowledgeFolders: async () => ({ data: { folders: [{ path: 'other', name: 'other' }] } }),
       listKnowledgeTags: async () => ({ data: { data: [], total: 0 } }),
     },
@@ -673,3 +688,68 @@ for (const destination of ['folder', 'knowledge base'] as const) {
     assertBoundedQueries(f.queries)
   })
 }
+test('retry only failed documents and skip completed documents', async t => {
+  const f = await setup(t, [
+    row('doc-1', 'completed'),
+    row('doc-2', 'failed'),
+    row('doc-3', 'failed'),
+    row('doc-4', 'failed'),
+    row('doc-5', 'failed'),
+  ])
+
+  await f.vm.retryAllFailed()
+  await flush()
+
+  assert.equal(f.submissions.length, 1)
+  assert.deepEqual(f.submissions[0].ids, [
+    'doc-2',
+    'doc-3',
+    'doc-4',
+    'doc-5',
+  ])
+})
+test('retry 450 failed documents in batches of 200', async t => {
+  const documents = []
+  for (let index = 0; index < 450; index++) {
+  documents.push(row(`doc-${index}`, 'failed'))
+  }
+
+  const f = await setup(t, documents)
+
+  await f.vm.retryAllFailed()
+  await flush()
+
+  assert.equal(f.submissions.length, 3)
+
+  assert.deepEqual(
+    f.submissions.map(batch => batch.ids.length),
+    [200, 200, 50]
+  )
+
+  assert.deepEqual(
+    f.submissions.flatMap(batch => batch.ids),
+    documents.map(doc => doc.id)
+  )
+})
+test('show error and reset loading when retry fails', async t => {
+  const f = await setup(t, [
+    row('doc-1', 'failed'),
+    row('doc-2', 'failed'),
+  ])
+
+  f.holdSubmission()
+
+  const retry = f.vm.retryAllFailed()
+  await flush()
+
+  assert.equal(f.vm.retryingFailed, true)
+
+  f.submissions[0].result.reject(new Error('Network failure'))
+
+  await retry
+  await flush()
+
+  assert.equal(f.vm.retryingFailed, false)
+  assert.equal(f.messages.error.mock.callCount(), 1)
+  assert.equal(f.messages.success.mock.callCount(), 0)
+})
