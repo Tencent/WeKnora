@@ -697,10 +697,12 @@ class WeKnoraClient:
 
     # Chunk Management - Methods for managing knowledge chunks (text segments)
     def list_chunks(
-        self, knowledge_id: str, page: int = 1, page_size: int = 20
+        self, knowledge_id: str, page: int = 1, page_size: int = 20, chunk_type: str = ""
     ) -> Dict:
-        """List text chunks of a knowledge entry with pagination"""
+        """Select a chunk representation; omission keeps the server's text default."""
         params = {"page": page, "page_size": page_size}
+        if chunk_type:
+            params["chunk_type"] = chunk_type
         return self._request("GET", f"/chunks/{knowledge_id}", params=params)
 
     def delete_chunk(self, knowledge_id: str, chunk_id: str) -> Dict:
@@ -1128,9 +1130,9 @@ def get_agent(agent_id: str) -> dict:
 
 
 @mcp.tool()
-def list_chunks(knowledge_id: str, page: int = 1, page_size: int = 20) -> dict:
-    """List chunks (text segments) of a knowledge entry."""
-    return client.list_chunks(knowledge_id, page, page_size)
+def list_chunks(knowledge_id: str, page: int = 1, page_size: int = 20, chunk_type: str = "") -> dict:
+    """List text chunks by default; chunk_type selects summary, image_ocr, table_summary, etc."""
+    return client.list_chunks(knowledge_id, page, page_size, chunk_type)
 
 
 @mcp.tool()
