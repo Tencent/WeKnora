@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
@@ -15,6 +17,7 @@ import (
 type fakeTenantAPIKeyRepo struct {
 	byHash              map[string]*types.TenantAPIKey
 	nextID              uint64
+	lastUsedMu          sync.Mutex // The async last-used write can overlap the next authentication.
 	lastUsedUpdateCount int
 }
 
@@ -55,6 +58,8 @@ func (r *fakeTenantAPIKeyRepo) CreateAPIKey(_ context.Context, key *types.Tenant
 }
 
 func (r *fakeTenantAPIKeyRepo) GetAPIKeyByHash(_ context.Context, hash string) (*types.TenantAPIKey, error) {
+	r.lastUsedMu.Lock()
+	defer r.lastUsedMu.Unlock()
 	key, ok := r.byHash[hash]
 	if !ok {
 		return nil, apprepo.ErrTenantAPIKeyNotFound
@@ -220,6 +225,8 @@ func (r *fakeTenantAPIKeyRepo) ListKeysWithPlaceholderHash(_ context.Context) ([
 }
 
 func (r *fakeTenantAPIKeyRepo) UpdateAPIKeyLastUsed(_ context.Context, id uint64, at time.Time) error {
+	r.lastUsedMu.Lock()
+	defer r.lastUsedMu.Unlock()
 	r.lastUsedUpdateCount++
 	for _, key := range r.byHash {
 		if key.ID == id && key.RevokedAt == nil {
@@ -326,18 +333,19 @@ func TestTenantAPIKeyServiceAuthenticateThrottlesLastUsedUpdates(t *testing.T) {
 		t.Fatalf("CreateAPIKey returned error: %v", err)
 	}
 
-	for i := 0; i < 5; i++ {
-		if _, err := svc.AuthenticateAPIKey(ctx, created.Token); err != nil {
-			t.Fatalf("AuthenticateAPIKey #%d returned error: %v", i+1, err)
+	// Wait for all asynchronous writes, not just the first one, before counting them.
+	synctest.Test(t, func(t *testing.T) {
+		for i := 0; i < 5; i++ {
+			if _, err := svc.AuthenticateAPIKey(ctx, created.Token); err != nil {
+				t.Fatalf("AuthenticateAPIKey #%d returned error: %v", i+1, err)
+			}
 		}
-	}
-
-	deadline := time.Now().Add(500 * time.Millisecond)
-	for repo.lastUsedUpdateCount == 0 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
+	})
 	if repo.lastUsedUpdateCount != 1 {
 		t.Fatalf("last_used update count = %d, want 1 (throttled async write)", repo.lastUsedUpdateCount)
+	}
+	if key := repo.byHash[created.APIKey.KeyHash]; key == nil || key.LastUsedAt == nil {
+		t.Fatal("last_used_at was not set on the authenticated key")
 	}
 }
 
