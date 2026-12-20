@@ -37,11 +37,18 @@ func NewMCPServiceService(
 
 // CreateMCPService creates a new MCP service
 func (s *mcpServiceService) CreateMCPService(ctx context.Context, service *types.MCPService) error {
+	// Platform entries must never be provisioned through workspace creation.
+	if service == nil || service.TenantID == 0 || service.IsBuiltin || service.ID != "" || service.DeletedAt.Valid {
+		return errors.New("invalid workspace MCP service ownership or identity")
+	}
 	// Stdio transport is disabled for security reasons
 	if service.TransportType == types.MCPTransportStdio {
 		return fmt.Errorf("stdio transport is disabled for security reasons; please use SSE or HTTP Streamable transport instead")
 	}
 	if err := mcp.ValidateServiceOutboundURLs(service); err != nil {
+		return err
+	}
+	if err := types.ValidateMCPDynamicHeaders(service); err != nil {
 		return err
 	}
 
@@ -149,6 +156,15 @@ func (s *mcpServiceService) UpdateMCPService(
 		return fmt.Errorf("stdio transport is disabled for security reasons; please use SSE or HTTP Streamable transport instead")
 	}
 
+	// Decide from the stored row before merging any fields. This must apply
+	// to direct API callers as well as assistant-initiated changes.
+	moved := finalTransportType != existing.TransportType ||
+		(service.URL != nil && (existing.URL == nil || *service.URL != *existing.URL))
+	if moved && (existing.AuthConfig.IsOAuth() || service.AuthConfig.IsOAuth() ||
+		(existing.AuthConfig != nil && existing.AuthConfig.ClientSecret != "")) {
+		return types.ErrMCPOAuthEndpointMove
+	}
+
 	if updateFields["usage_instructions"] {
 		existing.UsageInstructions = service.UsageInstructions
 	}
@@ -156,20 +172,7 @@ func (s *mcpServiceService) UpdateMCPService(
 	// Store old enabled state BEFORE any updates
 	oldEnabled := existing.Enabled
 
-	// Snapshot pre-merge values of fields that drive configChanged. We need
-	// this because the in-place merge below reassigns pointer fields such as
-	// existing.URL = service.URL, after which any post-merge comparison
-	// between service.URL and existing.URL would trivially match.
-	//
-	// Only the non-secret AuthConfig fields below are snapshotted — credential
-	// changes flow through the dedicated /credentials subresource which
-	// handles its own CloseClient call. Main PUT does not accept secret
-	// fields (see handler comment on UpdateMCPService).
-	preURL := ""
-	preURLSet := existing.URL != nil
-	if preURLSet {
-		preURL = *existing.URL
-	}
+	// Snapshot connection settings before the in-place merge.
 	var preStdioCommand string
 	var preStdioArgs []string
 	preStdioSet := existing.StdioConfig != nil
@@ -177,7 +180,6 @@ func (s *mcpServiceService) UpdateMCPService(
 		preStdioCommand = existing.StdioConfig.Command
 		preStdioArgs = append([]string(nil), existing.StdioConfig.Args...)
 	}
-	preTransportType := existing.TransportType
 	preHeaders := map[string]string{}
 	if existing.AuthConfig != nil && existing.AuthConfig.CustomHeaders != nil {
 		maps.Copy(preHeaders, existing.AuthConfig.CustomHeaders)
@@ -204,6 +206,11 @@ func (s *mcpServiceService) UpdateMCPService(
 		}
 		if service.AuthConfig.CustomHeaders != nil {
 			existing.AuthConfig.CustomHeaders = service.AuthConfig.CustomHeaders
+		}
+		// Same rule as CustomHeaders: nil keeps the mapping, so a client that
+		// rebuilds auth_config without this field does not erase it.
+		if service.AuthConfig.DynamicHeaders != nil {
+			existing.AuthConfig.DynamicHeaders = service.AuthConfig.DynamicHeaders
 		}
 		// Only overwrite OAuth config when explicitly provided, so a partial
 		// PUT that carries only custom_headers does not wipe an existing
@@ -258,53 +265,38 @@ func (s *mcpServiceService) UpdateMCPService(
 	if service.AdvancedConfig != nil {
 		existing.AdvancedConfig = service.AdvancedConfig
 	}
-	if updateFields[types.MCPUpdateDropSecrets] {
+	if moved {
 		// Empty rather than nil: the repository skips nil maps.
 		existing.Headers = types.MCPHeaders{}
 		if existing.AuthConfig != nil {
 			existing.AuthConfig.APIKey = ""
 			existing.AuthConfig.Token = ""
 			existing.AuthConfig.CustomHeaders = nil
+			// Mappings authorize the old destination to receive credentials.
+			// Require a separate edit to opt the new destination in.
+			existing.AuthConfig.DynamicHeaders = nil
 		}
 	}
 
-	// Update timestamp
 	if err := mcp.ValidateServiceOutboundURLs(existing); err != nil {
 		return err
 	}
-	existing.UpdatedAt = time.Now()
-
+	if err := types.ValidateMCPDynamicHeaders(existing); err != nil {
+		return err
+	}
 	if err := s.mcpServiceRepo.Update(ctx, existing); err != nil {
 		logger.GetLogger(ctx).Errorf("Failed to update MCP service: %v", err)
 		return fmt.Errorf("failed to update MCP service: %w", err)
 	}
 
-	// Check if critical configuration changed (URL / StdioConfig / transport
-	// type / custom headers). Comparisons MUST be against the pre-merge
-	// snapshots captured above — after the in-place merge, service.URL and
-	// existing.URL point to the same memory, making any post-merge compare
-	// vacuously equal.
-	//
-	// AuthConfig API key / token changes do NOT go through this path; they
-	// are handled by the /credentials subresource which triggers CloseClient
-	// inline.
-	configChanged := false
-	currURLSet := existing.URL != nil
-	switch {
-	case currURLSet != preURLSet:
-		configChanged = true
-	case currURLSet && *existing.URL != preURL:
-		configChanged = true
-	}
+	// Recycle connections on moves even if all credentials were already empty.
+	configChanged := moved
 	currStdioSet := existing.StdioConfig != nil
 	switch {
 	case currStdioSet != preStdioSet:
 		configChanged = true
 	case currStdioSet && (existing.StdioConfig.Command != preStdioCommand ||
 		!slices.Equal(existing.StdioConfig.Args, preStdioArgs)):
-		configChanged = true
-	}
-	if existing.TransportType != preTransportType {
 		configChanged = true
 	}
 	currHeaders := map[string]string{}
@@ -552,7 +544,6 @@ func (s *mcpServiceService) UpdateMCPCredentials(
 		return existing, nil
 	}
 
-	existing.UpdatedAt = time.Now()
 	if err := s.mcpServiceRepo.Update(ctx, existing); err != nil {
 		return nil, fmt.Errorf("failed to update MCP service: %w", err)
 	}
@@ -609,7 +600,6 @@ func (s *mcpServiceService) ClearMCPCredential(
 		return nil
 	}
 
-	existing.UpdatedAt = time.Now()
 	if err := s.mcpServiceRepo.Update(ctx, existing); err != nil {
 		return fmt.Errorf("failed to update MCP service: %w", err)
 	}

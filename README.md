@@ -416,10 +416,11 @@ The documentation site and product homepage are built from [`website-docs/`](./w
 
 ## Contributing
 
-Welcome to submit [Issues](https://github.com/Tencent/WeKnora/issues) or Pull Requests.
+Welcome to submit [Issues](https://github.com/Tencent/WeKnora/issues) or Pull Requests. Before opening a PR, please read our [Contributing Guide](./CONTRIBUTING.md) (including contributor PR rate limits, AI agent contribution rules, and local self-review & re-testing requirements).
 
-- **Process:** Fork → Create branch → Commit changes → Open PR
+- **Process:** Fork → Create branch → Commit changes → Local self-review & re-test → Open PR
 - **Standards:** Format code with `gofmt`, follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:` / `fix:` / `docs:` / `test:` / `refactor:`)
+- **Guidelines:** See [CONTRIBUTING.md](./CONTRIBUTING.md) for PR quotas (max 3 PRs/24h, max 20 open PRs per contributor; maintainers exempt) and AI-assisted PR policies
 
 <details>
 <summary><b>Validating your change</b></summary>

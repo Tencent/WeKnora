@@ -49,6 +49,8 @@ type ModelSpec struct {
 	// Compat is the protocol-specific overlay for this model (flat object,
 	// fields depend on API). Decoded lazily by Resolve.
 	Compat json.RawMessage `json:"compat,omitempty"`
+	// AlternateCompat maps each additional wire protocol to its own compat object.
+	AlternateCompat map[api.API]json.RawMessage `json:"alternate_compat,omitempty"`
 	// Dimension is the embedding vector width (embedding entries only).
 	Dimension int `json:"dimension,omitempty"`
 	// Deprecated hides the entry from pickers but keeps resolution working.

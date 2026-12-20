@@ -214,7 +214,8 @@ func (e *mcpOAuthTestEnv) connect(t *testing.T, principal types.Principal) mcp.M
 func (e *mcpOAuthTestEnv) authorize(t *testing.T, principal types.Principal) {
 	t.Helper()
 	_, state, err := e.oauth.StartAuthorization(
-		context.Background(), e.service, mcpOAuthTestTenant, principal, "http://localhost/callback", "/settings",
+		context.Background(), e.service, mcpOAuthTestTenant, principal,
+		"https://app.example.com/api/v1/mcp-oauth/callback", "/settings",
 	)
 	require.NoError(t, err)
 	w := httptest.NewRecorder()

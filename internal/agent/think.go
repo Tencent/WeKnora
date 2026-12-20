@@ -22,6 +22,7 @@ import (
 
 // streamLLMResult holds accumulated output from a streaming LLM call.
 type streamLLMResult struct {
+	ReplayModelKey   string
 	Content          string
 	ReasoningContent string // accumulated reasoning content, kept separate from answer
 	// ReasoningSignature / ReasoningMetadata arrive on the closing chunk's
@@ -85,6 +86,7 @@ func (e *AgentEngine) streamLLMToEventBus(
 	firstChunkTime := time.Time{}
 	answerGuard := &agenttools.ProtocolAnswerGuard{}
 	var protocolErr error
+	var noReplay bool
 	answerDecoder := e.modelContext.StreamDecoder()
 	thinkingDecoder := e.modelContext.StreamDecoder()
 
@@ -108,6 +110,10 @@ streamLoop:
 			firstChunkTime = time.Now()
 		}
 		responseTypeCounts[string(chunk.ResponseType)]++
+		noReplay = noReplay || chunk.NoReplay
+		if chunk.ReplayModelKey != "" {
+			result.ReplayModelKey = chunk.ReplayModelKey
+		}
 
 		// Capture error messages from the stream (e.g., "context deadline exceeded")
 		// but do NOT append them to result.Content — they would leak to the user
@@ -257,6 +263,9 @@ streamLoop:
 	// preamble stand in as the final answer while a 30 KB write_sandbox_file
 	// call was silently dropped.
 	if result.StreamError != "" {
+		if noReplay {
+			return result, fmt.Errorf("%w: %s", errRoutedStream, result.StreamError)
+		}
 		return result, fmt.Errorf("LLM stream error: %s", result.StreamError)
 	}
 
@@ -564,6 +573,7 @@ func (e *AgentEngine) streamThinkingToEventBus(
 	resp := &types.ChatResponse{
 		Content:            fullContent,
 		ReasoningContent:   llmResult.ReasoningContent + inlineReasoning,
+		ReplayModelKey:     llmResult.ReplayModelKey,
 		ReasoningSignature: llmResult.ReasoningSignature,
 		ReasoningMetadata:  llmResult.ReasoningMetadata,
 		ToolCalls:          llmResult.ToolCalls,

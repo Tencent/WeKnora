@@ -65,6 +65,17 @@ func (h *ModelCredentialsHandler) Put(c *gin.Context) {
 			c.Error(errors.NewNotFoundError("Model not found"))
 			return
 		}
+		if m.IsBuiltin {
+			if !types.IsSystemAdminFromContext(ctx) {
+				_ = c.Error(errors.NewForbiddenError(
+					"only system administrators can modify builtin model credentials"))
+				return
+			}
+		} else if types.IsSystemAdminBuiltinOnlyFromContext(ctx) {
+			_ = c.Error(errors.NewForbiddenError(
+				"only workspace administrators can modify workspace model credentials"))
+			return
+		}
 		c.JSON(http.StatusOK, gin.H{"success": true, "data": dto.CredentialsResponse{
 			Fields: map[string]dto.CredentialFieldMetadata{
 				"api_key":    {Configured: m.Parameters.APIKey != ""},

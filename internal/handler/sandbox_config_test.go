@@ -164,6 +164,32 @@ func TestSkillSnapshotBlocksTemplateMapsTo409(t *testing.T) {
 	require.Contains(t, payload.Error.Message, "不能更换连接")
 }
 
+func TestSkillSnapshotBlocksNetworkMapsTo409(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.PUT("/sandbox-configs/cfg-1", func(c *gin.Context) {
+		if !respondSandboxConfigRefusal(c, service.ErrSkillSnapshotBlocksNetworkChange) {
+			t.Fatal("expected skill snapshot network lock to map as a refusal")
+		}
+	})
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPut, "/sandbox-configs/cfg-1", nil)
+	router.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusConflict, w.Code)
+
+	var payload struct {
+		Error struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &payload))
+	require.Equal(t, "skill_snapshot_blocks_network", payload.Error.Code)
+	require.Contains(t, payload.Error.Message, "0.0.0.0/0")
+}
+
 func TestSandboxConfigDeletePassesForceQuery(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
