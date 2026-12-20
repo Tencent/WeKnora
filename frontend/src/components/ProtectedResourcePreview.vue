@@ -1,7 +1,13 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, shallowRef } from 'vue'
-import DocumentPreview from './document-preview.vue'
+import { defineAsyncComponent, getCurrentInstance, onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import { ensureEmbedChatTDesign } from '@/embed-tdesign'
 import { RESOURCE_PREVIEW_EVENT, type LoadedProtectedFile } from '@/utils/protectedResource'
+
+const app = getCurrentInstance()?.appContext.app
+const DocumentPreview = defineAsyncComponent(async () => {
+  await ensureEmbedChatTDesign(app)
+  return import('./document-preview.vue')
+})
 
 const file = shallowRef<LoadedProtectedFile | null>(null)
 const visible = ref(false)

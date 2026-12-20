@@ -12,12 +12,15 @@ package types
 //   - the langfuse package can remain a leaf dependency that only types
 //     (and its own tests) reference directly.
 //
-// The JSON tags all use the "lf_" prefix and omitempty so that payloads
+// The Langfuse tags use the "lf_" prefix and omitempty so that payloads
 // constructed before the Langfuse feature landed remain byte-compatible
 // (empty fields collapse to nothing in the serialized output) and so that
 // Langfuse-specific columns don't collide with business fields that may
 // happen to be named similarly.
 type TracingContext struct {
+	// ModelActivity travels independently of optional tracing. It contains
+	// resource IDs only and confers no authorization on the worker.
+	ModelActivity *ModelActivity `json:"model_activity,omitempty"`
 	// LangfuseTraceID is the id of the root trace that originated this task.
 	// Kept for backward compatibility with legacy payloads; the OTLP path now
 	// propagates correlation via LangfuseTraceparent (W3C) below.

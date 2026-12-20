@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/utils/ollama"
 	ollamaapi "github.com/ollama/ollama/api"
 )
@@ -66,10 +67,6 @@ func NewOllamaEmbedder(baseURL,
 		modelName = "nomic-embed-text"
 	}
 
-	if truncatePromptTokens == 0 {
-		truncatePromptTokens = 511
-	}
-
 	return &OllamaEmbedder{
 		modelName:            modelName,
 		truncatePromptTokens: truncatePromptTokens,
@@ -122,16 +119,31 @@ func (e *OllamaEmbedder) BatchEmbed(ctx context.Context, texts []string) ([][]fl
 		req.Dimensions = e.dimensions
 	}
 
-	// Set truncation parameters
+	// Set truncation parameters.
+	//
+	// truncate_prompt_tokens > 0 caps the input at that many tokens (num_ctx).
+	// truncate_prompt_tokens == 0 means "no explicit cap", the same meaning the
+	// OpenAI-compatible client gives it: Ollama truncates at the model's own
+	// context instead of failing on long input. Previously 0 was silently turned
+	// into 511, so long-context embedders such as bge-m3 (8192) only ever saw the
+	// first 511 tokens of each chunk. Chunks that share their first 511 tokens
+	// (table rows under the same header, repeated templates) then received
+	// identical vectors, which hurts exact search and HNSW recall alike.
+	truncate := true
+	req.Truncate = &truncate
 	if e.truncatePromptTokens > 0 {
 		req.Options["num_ctx"] = e.truncatePromptTokens
-		truncate := true
-		req.Truncate = &truncate
 	}
 
 	// Send request
 	startTime := time.Now()
-	resp, err := e.ollamaService.Embeddings(ctx, req)
+	resp, err := api.RunBatch(ctx, "", texts, 0, func(sub context.Context) (*ollamaapi.EmbedResponse, error) {
+		answer, err := e.ollamaService.Embeddings(sub, req)
+		if answer != nil {
+			api.EmbeddingUsage{Prompt: answer.PromptEvalCount}.Record(sub)
+		}
+		return answer, err
+	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to get embedding vectors: %w", err)
 	}

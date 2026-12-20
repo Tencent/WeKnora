@@ -135,6 +135,7 @@ func (s *cancellingChunkService) ListChunksByKnowledgeID(context.Context, string
 
 func TestProcessSummaryGenerationKeepsCancelThatLandedMidRun(t *testing.T) {
 	db := setupKnowledgeSharedAccessDB(t)
+	require.NoError(t, db.AutoMigrate(&types.KnowledgeProcessingSpan{}))
 	seed := summaryKnowledge()
 	seed.PendingSubtasksCount = 1
 	seedKnowledge(t, db, seed)
@@ -167,6 +168,7 @@ func TestCancelKnowledgeParseClosesUnfinishedSummary(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.summary, func(t *testing.T) {
 			db := setupKnowledgeSharedAccessDB(t)
+			require.NoError(t, db.AutoMigrate(&types.KnowledgeProcessingSpan{}, &types.TaskPendingOp{}))
 			seed := summaryKnowledge()
 			seed.SummaryStatus = test.summary
 			seed.PendingSubtasksCount = 2
@@ -191,6 +193,7 @@ func TestCancelKnowledgeParseClosesUnfinishedSummary(t *testing.T) {
 // of "processing", so it must be failed on the spot.
 func TestTriggerManualProcessingFailsEmptyContent(t *testing.T) {
 	db := setupKnowledgeSharedAccessDB(t)
+	require.NoError(t, db.AutoMigrate(&types.KnowledgeProcessingSpan{}, &types.TaskPendingOp{}))
 	seed := summaryKnowledge()
 	seed.ParseStatus = types.ParseStatusProcessing
 	seed.Type = types.KnowledgeTypeManual

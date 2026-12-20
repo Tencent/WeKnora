@@ -98,6 +98,7 @@ export default {
     installExtension: 'Установите BrowserSkill',
     storeInstall: 'Интернет-магазин Chrome',
     edgeStoreInstall: 'Надстройки Edge',
+    checkExtension: 'Проверить обновления расширения',
     extensionMinVersion: 'Требуется BrowserSkill v{version} или новее. Поддерживаются Chrome и Edge.',
     extensionOutdated: 'Версия расширения v{current} устарела. Обновите до v{version} или новее.',
     manualInstall: 'Установить вручную (альтернатива)',

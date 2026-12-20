@@ -107,6 +107,16 @@ func (r *kbDeleteSyncLogRepo) HasRunningSync(_ context.Context, _ string) (bool,
 	return false, nil
 }
 func (r *kbDeleteSyncLogRepo) Update(_ context.Context, _ *types.SyncLog) error { return nil }
+func (r *kbDeleteSyncLogRepo) TouchRunningSync(context.Context, *types.SyncLog) (bool, error) {
+	return true, nil
+}
+
+func (r *kbDeleteSyncLogRepo) FinishUnqueuedSync(
+	ctx context.Context, log *types.SyncLog, _ *types.DataSource,
+) error {
+	return r.Update(ctx, log)
+}
+
 func (r *kbDeleteSyncLogRepo) UpdateResult(_ context.Context, _ *types.SyncLog) error {
 	return nil
 }

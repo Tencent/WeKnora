@@ -331,8 +331,9 @@ func (t *QueryKnowledgeGraphTool) Execute(ctx context.Context, args json.RawMess
 			}
 			res.kb = kb
 
-			// Check if graph extraction is enabled
-			if kb.ExtractConfig == nil || (len(kb.ExtractConfig.Nodes) == 0 && len(kb.ExtractConfig.Relations) == 0) {
+			// Registration checks the whole scope. Recheck this KB in case
+			// another target supplied the graph capability or settings changed.
+			if !kb.IsGraphEnabled() {
 				res.err = fmt.Errorf("graph extraction not configured")
 				return
 			}
