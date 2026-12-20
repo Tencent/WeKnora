@@ -2,7 +2,7 @@
   <div class="popup-content">
     <div class="popup-content-wrapper">
       <!-- Pre-rendered HTML (already sanitized upstream) -->
-      <div v-if="isHtml" class="full-content html-content" v-html="processedContent"></div>
+      <div v-if="isHtml" ref="htmlContentRef" class="full-content html-content" v-html="processedContent"></div>
 
       <!-- Merged chunks from the same document -->
       <template v-else-if="blocks.length > 1">
@@ -28,8 +28,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
-import { sanitizeHTML } from '@/utils/security';
+import { computed, nextTick, ref, watch } from 'vue';
+import { hydrateProtectedFileImages, sanitizeHTML } from '@/utils/security';
 import { highlightText, highlightRegex } from '@/components/GlobalCommandPalette/useHighlight';
 import { cleanContent } from './contentClean';
 
@@ -44,6 +44,7 @@ interface Props {
   chunks?: ChunkContent[];
   chunkId?: string;
   knowledgeId?: string;
+  knowledgeBaseId?: string;
   highlight?: string;
   // When true, `highlight` is treated as a regex (e.g. grep's "a|b|c"),
   // otherwise as whitespace-separated literal terms.
@@ -52,6 +53,7 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+const htmlContentRef = ref<HTMLElement | null>(null);
 
 const hasInfo = computed(() => !!(props.chunkId || props.knowledgeId));
 
@@ -59,6 +61,21 @@ const processedContent = computed(() => {
   if (!props.content) return '';
   return props.isHtml ? sanitizeHTML(props.content) : props.content;
 });
+
+watch(
+  [processedContent, () => props.isHtml, () => props.knowledgeBaseId, htmlContentRef],
+  async ([html, isHtml, kbId, root]) => {
+    if (!isHtml || !html || !root) return;
+    await nextTick();
+    if (!htmlContentRef.value) return;
+    const trimmedKbId = (kbId || '').trim();
+    await hydrateProtectedFileImages(
+      htmlContentRef.value,
+      trimmedKbId ? { mode: 'knowledgeBase', kbId: trimmedKbId } : undefined,
+    );
+  },
+  { immediate: true, flush: 'post' },
+);
 
 const renderBlock = (raw: string): string => {
   const cleaned = cleanContent(raw);

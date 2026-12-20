@@ -21,7 +21,7 @@ func TestUpdateBuiltinModel_RequiresSystemAdmin(t *testing.T) {
 		ManagedBy: types.BuiltinModelManagedBy,
 	}
 	updated := false
-	svc := NewModelService(&stubModelRepoForDelete{
+	svc := NewModelService(nil, &stubModelRepoForDelete{
 		model: stored,
 		update: func(*types.Model) error {
 			updated = true
@@ -43,7 +43,7 @@ func TestUpdateBuiltinModel_SystemAdminCreatesRuntimeOverride(t *testing.T) {
 		ManagedBy: types.BuiltinModelManagedBy,
 	}
 	var saved *types.Model
-	svc := NewModelService(&stubModelRepoForDelete{
+	svc := NewModelService(nil, &stubModelRepoForDelete{
 		model: stored,
 		update: func(model *types.Model) error {
 			copy := *model
@@ -65,7 +65,7 @@ func TestUpdateBuiltinModelCredentials_SystemAdminOnly(t *testing.T) {
 
 	t.Run("tenant admin denied", func(t *testing.T) {
 		stored := &types.Model{ID: "builtin-chat", TenantID: 10000, IsBuiltin: true}
-		svc := NewModelService(&stubModelRepoForDelete{model: stored}, nil, nil, nil, nil, nil)
+		svc := NewModelService(nil, &stubModelRepoForDelete{model: stored}, nil, nil, nil, nil, nil)
 		_, err := svc.UpdateModelCredentials(builtinModelContext(false), stored.ID, &newKey, nil)
 		require.Error(t, err)
 		appErr, ok := apperrors.IsAppError(err)
@@ -79,7 +79,7 @@ func TestUpdateBuiltinModelCredentials_SystemAdminOnly(t *testing.T) {
 			ManagedBy: types.BuiltinModelManagedBy,
 		}
 		var saved *types.Model
-		svc := NewModelService(&stubModelRepoForDelete{
+		svc := NewModelService(nil, &stubModelRepoForDelete{
 			model: stored,
 			update: func(model *types.Model) error {
 				copy := *model

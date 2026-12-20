@@ -20,26 +20,58 @@ import (
 )
 
 func TestDingTalkDraftValidatesCredentialsBeforeSyncScope(t *testing.T) {
+	testDraftValidatesCredentialsBeforeSyncScope(t, types.ConnectorTypeDingTalk)
+}
+
+func TestWecomDriveDraftValidatesCredentialsBeforeSyncScope(t *testing.T) {
+	testDraftValidatesCredentialsBeforeSyncScope(t, types.ConnectorTypeWecomDrive)
+}
+
+func TestWecomDriveConnectionChecksKeepConfiguredSourcePaused(t *testing.T) {
+	ctx := context.Background()
+	f := newSQLiteDataSourceDeleteFixture(t)
+	f.ds.Type = types.ConnectorTypeWecomDrive
+	config, err := (&types.DataSourceConfig{
+		Type: f.ds.Type, ResourceIDs: []string{"space:team"},
+	}).ToJSON()
+	require.NoError(t, err)
+	f.ds.Config = config
+	require.NoError(t, f.dsRepo.Update(ctx, f.ds))
+	registry := datasource.NewConnectorRegistry()
+	svc := &DataSourceService{dsRepo: f.dsRepo, scheduler: f.scheduler, connectorRegistry: registry}
+	require.NoError(t, svc.PauseDataSource(ctx, f.ds.ID))
+
+	// A failed test followed by a successful retry must not restart cron.
+	for _, checkErr := range []error{errors.New("authorization unavailable"), nil} {
+		require.NoError(t, registry.Register(draftTestConnector{connectorType: f.ds.Type, contentError: checkErr}))
+		require.ErrorIs(t, svc.ValidateConnection(ctx, f.ds.ID), checkErr)
+		saved, err := svc.GetDataSource(ctx, f.ds.ID)
+		require.NoError(t, err)
+		require.Equal(t, types.DataSourceStatusPaused, saved.Status)
+		require.Zero(t, f.scheduler.EntryCount())
+	}
+}
+
+func testDraftValidatesCredentialsBeforeSyncScope(t *testing.T, connectorType string) {
+	t.Helper()
 	ctx := context.Background()
 	denied := errors.New("document content access denied")
-	connector := dingTalkDraftTestConnector{contentError: denied}
+	connector := draftTestConnector{connectorType: connectorType, contentError: denied}
 	registry := datasource.NewConnectorRegistry()
 	require.NoError(t, registry.Register(connector))
-	repo := &dingTalkDraftTestRepo{}
+	repo := &draftTestRepo{}
 	service := &DataSourceService{
 		dsRepo:            repo,
 		kbService:         &processSyncKBService{kb: &types.KnowledgeBase{TenantID: 1}},
 		connectorRegistry: registry,
 	}
-	credentials := map[string]interface{}{
-		"client_id": "app", "client_secret": "secret", "operator_id": "operator",
-	}
+	credentials := map[string]interface{}{"secret": "secret"}
 	config, err := (&types.DataSourceConfig{
-		Type: types.ConnectorTypeDingTalk, Credentials: credentials,
+		Type: connectorType, Credentials: credentials,
 	}).ToJSON()
 	require.NoError(t, err)
 	draft := &types.DataSource{
-		ID: "draft", TenantID: 1, KnowledgeBaseID: "kb", Type: types.ConnectorTypeDingTalk,
+		ID: "draft", TenantID: 1, KnowledgeBaseID: "kb", Type: connectorType,
 		Status: types.DataSourceStatusPaused, Config: config,
 	}
 
@@ -57,35 +89,130 @@ func TestDingTalkDraftValidatesCredentialsBeforeSyncScope(t *testing.T) {
 	active.Type = ""
 	_, err = service.UpdateDataSource(ctx, &active)
 	require.ErrorIs(t, err, denied)
+
+	if connectorType == types.ConnectorTypeWecomDrive {
+		require.NoError(t, service.ValidateConnection(ctx, draft.ID))
+		require.ErrorIs(t, service.ResumeDataSource(ctx, draft.ID), denied)
+		require.Equal(t, types.DataSourceStatusPaused, repo.draft.Status)
+	}
 }
 
-type dingTalkDraftTestConnector struct {
+type draftTestConnector struct {
 	datasource.Connector
-	contentError error
+	connectorType   string
+	contentError    error
+	credentialError error
 }
 
-func (dingTalkDraftTestConnector) Type() string { return types.ConnectorTypeDingTalk }
+func (c draftTestConnector) Type() string { return c.connectorType }
 
-func (c dingTalkDraftTestConnector) Validate(context.Context, *types.DataSourceConfig) error {
+func (c draftTestConnector) Validate(context.Context, *types.DataSourceConfig) error {
 	return c.contentError
 }
 
-func (dingTalkDraftTestConnector) ValidateCredentials(context.Context, *types.DataSourceConfig) error {
-	return nil
+func (c draftTestConnector) ValidateCredentials(context.Context, *types.DataSourceConfig) error {
+	return c.credentialError
 }
 
-type dingTalkDraftTestRepo struct {
+type draftTestRepo struct {
 	interfaces.DataSourceRepository
 	draft *types.DataSource
 }
 
-func (r *dingTalkDraftTestRepo) Create(_ context.Context, draft *types.DataSource) error {
+func (r *draftTestRepo) Create(_ context.Context, draft *types.DataSource) error {
 	r.draft = draft
 	return nil
 }
 
-func (r *dingTalkDraftTestRepo) FindByID(context.Context, string) (*types.DataSource, error) {
+func (r *draftTestRepo) FindByID(context.Context, string) (*types.DataSource, error) {
 	return r.draft, nil
+}
+
+func TestWecomDriveCredentialReplacement(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name                                     string
+		newID                                    string
+		cleared, reject, writeFailure, keepScope bool
+	}{
+		{name: "switch bot", newID: "new"},
+		{name: "restore after clearing credentials", newID: "old", cleared: true},
+		{name: "rotate secret", newID: " old ", keepScope: true},
+		{name: "invalid credentials", newID: "new", reject: true, keepScope: true},
+		{name: "failed write", newID: "new", writeFailure: true, keepScope: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newSQLiteDataSourceDeleteFixture(t)
+			f.ds.Type = types.ConnectorTypeWecomDrive
+			cfg := types.DataSourceConfig{
+				Type: f.ds.Type, Credentials: map[string]any{"bot_id": "old", "bot_secret": "previous"},
+				ResourceIDs: []string{"space:old"},
+				Settings:    map[string]any{"wecom_names": map[string]any{"space:old": "Old space"}, "other": "keep"},
+			}
+			blob, err := cfg.ToJSON()
+			require.NoError(t, err)
+			f.ds.Config = blob
+			require.NoError(t, f.dsRepo.Update(ctx, f.ds))
+			connector := draftTestConnector{connectorType: f.ds.Type}
+			if tc.newID == "new" || tc.cleared {
+				connector.contentError = errors.New("no new selection")
+			}
+			if tc.reject {
+				connector.credentialError = errors.New("invalid credentials")
+			}
+			registry := datasource.NewConnectorRegistry()
+			require.NoError(t, registry.Register(connector))
+			svc := &DataSourceService{dsRepo: f.dsRepo, scheduler: f.scheduler, connectorRegistry: registry}
+			if tc.cleared {
+				require.NoError(t, svc.ClearDataSourceCredentials(ctx, f.ds.ID))
+			}
+			if tc.writeFailure {
+				require.NoError(t, f.db.Exec(`CREATE TRIGGER reject_credentials BEFORE UPDATE ON data_sources
+					BEGIN SELECT RAISE(FAIL, 'credential write failed'); END;`).Error)
+			}
+			next := map[string]any{"bot_id": tc.newID, "bot_secret": "replacement"}
+			_, err = svc.UpdateDataSourceCredentials(ctx, f.ds.ID, next)
+			switch {
+			case tc.reject:
+				require.ErrorIs(t, err, connector.credentialError)
+			case tc.writeFailure:
+				require.ErrorContains(t, err, "credential write failed")
+			default:
+				require.NoError(t, err)
+				if !tc.keepScope {
+					// Simulate a failed follow-up PUT and a secret rotation on the paused draft.
+					_, err = svc.UpdateDataSource(ctx, &types.DataSource{
+						ID: f.ds.ID, Status: types.DataSourceStatusActive,
+					})
+					require.ErrorIs(t, err, connector.contentError)
+					next["bot_secret"] = "rotated"
+					_, err = svc.UpdateDataSourceCredentials(ctx, f.ds.ID, next)
+					require.NoError(t, err)
+				}
+			}
+			saved, err := svc.GetDataSource(ctx, f.ds.ID)
+			require.NoError(t, err)
+			parsed, err := saved.ParseConfig()
+			require.NoError(t, err)
+			require.Equal(t, f.ds.SyncSchedule, saved.SyncSchedule)
+			if tc.reject || tc.writeFailure {
+				require.Equal(t, cfg.Credentials, parsed.Credentials)
+			} else {
+				require.Equal(t, next, parsed.Credentials)
+			}
+			if tc.keepScope {
+				require.Equal(t, types.DataSourceStatusActive, saved.Status)
+				require.Equal(t, 1, f.scheduler.EntryCount())
+				require.Equal(t, cfg.ResourceIDs, parsed.ResourceIDs)
+				require.Equal(t, cfg.Settings, parsed.Settings)
+			} else {
+				require.Equal(t, types.DataSourceStatusPaused, saved.Status)
+				require.Zero(t, f.scheduler.EntryCount())
+				require.Empty(t, parsed.ResourceIDs)
+				require.Equal(t, map[string]any{"other": "keep"}, parsed.Settings)
+			}
+		})
+	}
 }
 
 func TestProcessSyncCancelsWhenKnowledgeBaseDeleted(t *testing.T) {
@@ -241,6 +368,16 @@ func (r *processSyncSyncLogRepo) HasRunningSync(context.Context, string) (bool, 
 func (r *processSyncSyncLogRepo) Update(_ context.Context, log *types.SyncLog) error {
 	r.logs[log.ID] = log
 	return nil
+}
+
+func (r *processSyncSyncLogRepo) TouchRunningSync(context.Context, *types.SyncLog) (bool, error) {
+	return true, nil
+}
+
+func (r *processSyncSyncLogRepo) FinishUnqueuedSync(
+	ctx context.Context, log *types.SyncLog, _ *types.DataSource,
+) error {
+	return r.Update(ctx, log)
 }
 
 func (r *processSyncSyncLogRepo) UpdateResult(_ context.Context, log *types.SyncLog) error {
@@ -856,4 +993,82 @@ func TestIngestItem_URLCreationMetadataAttachFailure(t *testing.T) {
 	}, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "attach datasource metadata")
+}
+
+type throttledDrive struct {
+	draftTestConnector
+	startCursors []*types.SyncCursor
+}
+
+func (c *throttledDrive) FetchStream(
+	ctx context.Context, _ *types.DataSourceConfig, cursor *types.SyncCursor, h datasource.StreamHandler,
+) (*types.SyncCursor, error) {
+	c.startCursors = append(c.startCursors, cursor)
+	if cursor != nil {
+		return cursor, c.contentError
+	}
+	if err := h.Checkpoint(ctx, &types.SyncCursor{ConnectorCursor: map[string]any{"file:1": "accepted"}}); err != nil {
+		return nil, err
+	}
+	return nil, c.contentError
+}
+
+func TestWecomDriveRateLimitKeepsScheduleAndCheckpoint(t *testing.T) {
+	for _, status := range []string{types.DataSourceStatusActive, types.DataSourceStatusPaused} {
+		t.Run(status, func(t *testing.T) {
+			svc, ds, _, log := newResyncHarness(t, nil, &resyncStreamConnector{})
+			ds.Type, ds.Status = types.ConnectorTypeWecomDrive, status
+			cfg := &types.DataSourceConfig{Type: ds.Type, ResourceIDs: []string{"space:team"}}
+			var err error
+			ds.Config, err = cfg.ToJSON()
+			require.NoError(t, err)
+			c := &throttledDrive{draftTestConnector: draftTestConnector{
+				connectorType: ds.Type, contentError: fmt.Errorf("list: %w", datasource.ErrRateLimited),
+			}}
+			require.NoError(t, svc.connectorRegistry.Register(c))
+			repo := &recordingDSRepo{kbDeleteDSRepo: *newKBDeleteDSRepo(ds.KnowledgeBaseID, ds)}
+			svc.dsRepo = repo
+			require.ErrorIs(t, svc.ValidateConnection(t.Context(), ds.ID), datasource.ErrRateLimited)
+			require.Equal(t, status, ds.Status)
+
+			payload, err := json.Marshal(types.DataSourceSyncPayload{
+				DataSourceID: ds.ID, TenantID: ds.TenantID, SyncLogID: log.ID,
+			})
+			require.NoError(t, err)
+			task := asynq.NewTask(types.TypeDataSourceSync, payload)
+			ds.SyncMode = types.SyncModeFull
+			// The initial attempt was throttled before any checkpoint. Only
+			// the previous sync's completed cursor is available on redelivery.
+			ds.LastSyncCursor, err = (&types.SyncCursor{
+				LastSyncTime: log.StartedAt.Add(-time.Hour), ConnectorCursor: map[string]any{"file:1": "old"},
+			}).ToJSON()
+			require.NoError(t, err)
+			err = svc.ProcessSync(types.WithTaskRetryMetadata(t.Context(), 1, 2), task)
+			require.ErrorIs(t, err, datasource.ErrRateLimited)
+			require.Equal(t, types.SyncLogStatusRunning, log.Status)
+			require.Nil(t, log.FinishedAt)
+			require.Len(t, repo.updated, 1)
+
+			// A full sync in Lite must resume its own checkpoint on redelivery.
+			log.ItemsCreated, log.ItemsFailed = 1, 1
+			err = svc.ProcessSync(types.WithTaskRetryMetadata(t.Context(), 2, 2), task)
+			require.ErrorIs(t, err, datasource.ErrRateLimited)
+			require.Len(t, c.startCursors, 2)
+			require.Nil(t, c.startCursors[0])
+			require.NotNil(t, c.startCursors[1])
+			require.Equal(t, "accepted", c.startCursors[1].ConnectorCursor["file:1"])
+			require.Equal(t, types.SyncLogStatusFailed, log.Status)
+			require.NotNil(t, log.FinishedAt)
+			require.Equal(t, 1, log.ItemsCreated)
+			require.Equal(t, 1, log.ItemsTotal)
+			require.Zero(t, log.ItemsFailed)
+			require.Len(t, repo.updated, 2)
+			saved := repo.updated[1]
+			require.Equal(t, status, saved.Status)
+			require.Nil(t, saved.LastSyncAt)
+			cursor, err := saved.ParseSyncCursor()
+			require.NoError(t, err)
+			require.Equal(t, "accepted", cursor.ConnectorCursor["file:1"])
+		})
+	}
 }
