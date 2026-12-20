@@ -187,7 +187,9 @@ weknora profile use prod                                              # switch b
 Credentials are persisted to your OS keyring (Keychain on macOS, libsecret on
 Linux, Wincred on Windows) when available, otherwise to a 0600-mode file
 under `$XDG_CONFIG_HOME/weknora/secrets/`. The active profile lives in
-`~/.config/weknora/config.yaml`.
+`~/.config/weknora/config.yaml`. If the availability probe does not answer within
+two seconds, storage remains unknown: the CLI reports the timeout rather than
+switching stores. Unlock or restart the keyring and retry.
 
 To remove a profile's stored credentials:
 

@@ -250,6 +250,9 @@ func resolveSecrets(f *cmdutil.Factory) string {
 	} else {
 		store, err = secrets.NewBestEffortStore()
 	}
+	if err == secrets.ErrKeyringProbeTimeout {
+		return "keyring (availability probe timed out)"
+	}
 	if err == nil && store != nil {
 		if _, isFile := store.(*secrets.FileStore); !isFile {
 			return "keyring"

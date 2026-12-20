@@ -292,6 +292,9 @@ func fillCredentialStorageCheck(c *Check) {
 		c.Status = StatusFail
 		c.Details = err.Error()
 		c.Hint = "verify keyring access; falls back to file store"
+		if err == secrets.ErrKeyringProbeTimeout {
+			c.Hint = "unlock or restart the keyring and retry; credential storage was not changed"
+		}
 		return
 	}
 	if _, isFile := store.(*secrets.FileStore); isFile {
