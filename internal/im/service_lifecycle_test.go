@@ -176,7 +176,7 @@ func createLifecycleChannel(t *testing.T, db *gorm.DB, id, agentID string) *IMCh
 		OutputMode:  "full",
 		Locale:      "en-US",
 		SessionMode: string(SessionModeUser),
-		Credentials: types.JSON(`{"token":"v1"}`),
+		Credentials: Credentials(`{"token":"v1"}`),
 	}
 	if err := db.Create(channel).Error; err != nil {
 		t.Fatalf("create channel: %v", err)
@@ -303,7 +303,7 @@ func TestChannelConfigEventReloadsOtherReplica(t *testing.T) {
 	}
 	updated := *channel
 	updated.AgentID = "agent-new"
-	updated.Credentials = types.JSON(`{"token":"v2"}`)
+	updated.Credentials = Credentials(`{"token":"v2"}`)
 	if err := svcOne.UpdateChannel(&updated); err != nil {
 		t.Fatalf("update channel: %v", err)
 	}
@@ -415,17 +415,17 @@ func TestSameChannelRuntimeConfigUsesSemanticCredentials(t *testing.T) {
 		OutputMode:  "full",
 		Locale:      "en-US",
 		SessionMode: string(SessionModeUser),
-		Credentials: types.JSON(`{"token":"secret","timeout":10}`),
+		Credentials: Credentials(`{"token":"secret","timeout":10}`),
 		UpdatedAt:   now,
 	}
 	fresh := *cached
-	fresh.Credentials = types.JSON(`{"timeout":10,"token":"secret"}`)
+	fresh.Credentials = Credentials(`{"timeout":10,"token":"secret"}`)
 	fresh.UpdatedAt = now.Truncate(time.Microsecond)
 
 	if !sameChannelRuntimeConfig(cached, &fresh) {
 		t.Fatal("semantic-equivalent credentials or timestamp precision triggered a rebuild")
 	}
-	fresh.Credentials = types.JSON(`{"timeout":10,"token":"changed"}`)
+	fresh.Credentials = Credentials(`{"timeout":10,"token":"changed"}`)
 	if sameChannelRuntimeConfig(cached, &fresh) {
 		t.Fatal("changed credentials did not trigger a rebuild")
 	}

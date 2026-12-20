@@ -79,15 +79,6 @@ def _resolve_images(
     if not images:
         return "", []
 
-    mime_map = {
-        ".png": "image/png",
-        ".jpg": "image/jpeg",
-        ".jpeg": "image/jpeg",
-        ".gif": "image/gif",
-        ".webp": "image/webp",
-        ".bmp": "image/bmp",
-    }
-
     refs = []
     for ref_path, b64data in images.items():
         try:
@@ -95,9 +86,7 @@ def _resolve_images(
         except Exception:
             img_bytes = b64data.encode("utf-8") if isinstance(b64data, str) else b64data
 
-        fname = os.path.basename(ref_path) or f"{uuid.uuid4().hex}.png"
-        ext = os.path.splitext(fname)[1].lower()
-        mime = mime_map.get(ext, "application/octet-stream")
+        fname, mime = _mime_for_ref(ref_path)
 
         refs.append(
             ImageRef(
@@ -121,6 +110,9 @@ def _mime_for_ref(ref_path: str) -> tuple[str, str]:
         ".gif": "image/gif",
         ".webp": "image/webp",
         ".bmp": "image/bmp",
+        ".tif": "image/tiff",
+        ".tiff": "image/tiff",
+        ".svg": "image/svg+xml",
     }
     fname = os.path.basename(ref_path) or f"{uuid.uuid4().hex}.png"
     ext = os.path.splitext(fname)[1].lower()
@@ -407,6 +399,9 @@ def main():
         options=[
             ("grpc.max_send_message_length", CONFIG.grpc_max_message_size_bytes),
             ("grpc.max_receive_message_length", CONFIG.grpc_max_message_size_bytes),
+            # Bound adaptive TCP read-ahead on idle connections after large PDFs.
+            # A message can still span many reads up to the wire limit above.
+            ("grpc.experimental.tcp_max_read_buffer_size", 4 * 1024 * 1024),
         ],
         interceptors=interceptors,
     )

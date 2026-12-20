@@ -3,12 +3,18 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/application/service/memory"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/stretchr/testify/require"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 // stubMemorySearch records what the tool asked for and returns a fixed answer,
@@ -84,6 +90,45 @@ func TestSearchMemoryClampsTheRequestedLimit(t *testing.T) {
 
 	runSearchMemory(t, stub, `{"query":"数据库"}`)
 	require.Equal(t, types.MemorySearchDefaultItems, stub.gotLimit)
+}
+
+func TestSearchMemoryReportsCandidateReadFailure(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "memory.db")), &gorm.Config{Logger: logger.Discard})
+	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
+	require.NoError(t, db.AutoMigrate(&types.Tenant{}, &types.MemorySubject{}, &types.MemoryItem{}))
+
+	tenant := &types.Tenant{ID: 1, Name: "Workspace", MemoryConfig: &types.MemoryConfig{Enabled: true}}
+	tenants := repository.NewTenantRepository(db)
+	ctx := context.WithValue(t.Context(), types.TenantIDContextKey, tenant.ID)
+	ctx = types.WithPrincipal(ctx, types.Principal{Type: types.PrincipalWebUser, ID: "alice"})
+	require.NoError(t, tenants.CreateTenant(ctx, tenant))
+
+	service := memory.NewMemoryService(repository.NewMemoryRepository(db), tenants, nil, nil, nil, nil)
+	registry := NewToolRegistry()
+	registry.RegisterTool(NewSearchMemoryTool(service))
+	args := json.RawMessage(`{"query":"release window"}`)
+
+	empty, err := registry.ExecuteTool(ctx, ToolSearchMemory, args)
+	require.NoError(t, err)
+	require.True(t, empty.Success)
+	require.Contains(t, empty.Output, "Nothing in this user's long-term memory matches")
+
+	// Make the candidate query fail while the workspace and subject can still be read.
+	require.NoError(t, db.Migrator().RenameTable(&types.MemoryItem{}, "memory_items_archive"))
+	failed, err := registry.ExecuteTool(ctx, ToolSearchMemory, args)
+	require.NoError(t, err)
+	require.False(t, failed.Success)
+	require.Equal(t, "Could not read long-term memory", failed.Error)
+	require.Empty(t, failed.Output)
+
+	disabled := false
+	off, err := registry.ExecuteTool(types.ApplyAgentMemoryPreference(ctx, &disabled), ToolSearchMemory, args)
+	require.NoError(t, err)
+	require.True(t, off.Success)
+	require.Contains(t, off.Output, "switched off")
 }
 
 func TestSearchMemoryRejectsABlankQuery(t *testing.T) {

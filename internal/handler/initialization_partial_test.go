@@ -14,6 +14,26 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestUpdateKBConfigRejectsInvalidChunkSize(t *testing.T) {
+	kb := &types.KnowledgeBase{ID: "kb", TenantID: 7, ChunkingConfig: types.ChunkingConfig{ChunkSize: 512}}
+	repo := &stubInitializationKBRepo{}
+	h := &InitializationHandler{
+		kbService: &stubInitializationKBService{kb: kb}, kbRepository: repo,
+		modelService: &stubTenantStampModelService{
+			getModelByID: func(context.Context, string) (*types.Model, error) {
+				return &types.Model{ID: "chat"}, nil
+			},
+		},
+	}
+	r := documentHandlerRouter()
+	r.PUT("/config/:kbId", h.UpdateKBConfig)
+	w := mutationRequest(r, http.MethodPut, "/config/kb", `{"llmModelId":"chat","documentSplitting":{"chunkSize":1}}`)
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	require.Contains(t, w.Body.String(), "chunk_size")
+	require.Nil(t, repo.updated)
+	require.Equal(t, 512, kb.ChunkingConfig.ChunkSize)
+}
+
 func TestUpdateKBConfigPartial(t *testing.T) {
 	for _, tc := range []struct {
 		name, fields string

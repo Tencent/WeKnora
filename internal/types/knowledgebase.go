@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/utils"
 	"gorm.io/gorm"
 )
 
@@ -16,15 +17,7 @@ func BuildStorageBackendPath(backendID, providerPath string) string {
 }
 
 func ParseStorageBackendPath(path string) (backendID, providerPath string, ok bool) {
-	if !strings.HasPrefix(path, storageBackendScheme) {
-		return "", "", false
-	}
-	rest := strings.TrimPrefix(path, storageBackendScheme)
-	parts := strings.SplitN(rest, "/", 2)
-	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-		return "", "", false
-	}
-	return parts[0], parts[1], true
+	return utils.SplitStorageBackendPath(path)
 }
 
 // KnowledgeBaseType represents the type of the knowledge base
@@ -312,6 +305,7 @@ type ChunkingConfig struct {
 var defaultParserEngineByType = map[string]string{
 	"ppt":  "markitdown",
 	"pptx": "markitdown",
+	"dps":  "markitdown",
 }
 
 // preferParserEngine, if set, may override DefaultParserEngine. The
@@ -896,14 +890,16 @@ func (kb *KnowledgeBase) EnsureDefaults() {
 	} else if kb.AutoTagConfig != nil {
 		kb.AutoTagConfig.Normalize()
 	}
-	// Set defaults for FAQ
+	// Set defaults for FAQ. This must not return early: the indexing strategy
+	// defaults below are what a FAQ knowledge base is retrieved with, and a
+	// fresh KB created through the API arrives without FAQConfig, exactly the
+	// branch that used to skip them.
 	if kb.Type == KnowledgeBaseTypeFAQ {
 		if kb.FAQConfig == nil {
 			kb.FAQConfig = &FAQConfig{
 				IndexMode:         FAQIndexModeQuestionAnswer,
 				QuestionIndexMode: FAQQuestionIndexModeCombined,
 			}
-			return
 		}
 		if kb.FAQConfig.IndexMode == "" {
 			kb.FAQConfig.IndexMode = FAQIndexModeQuestionAnswer

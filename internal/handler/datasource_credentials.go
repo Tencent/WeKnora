@@ -1,8 +1,10 @@
 package handler
 
 import (
+	stderrors "errors"
 	"net/http"
 
+	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/handler/dto"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -70,6 +72,7 @@ type dataSourceCredentialsPutRequest struct {
 // @Success      200      {object}  handler.DataResponse{data=dto.CredentialsResponse}  "写入后的凭据状态"
 // @Failure      400      {object}  errors.AppError         "请求参数错误"
 // @Failure      404      {object}  errors.AppError         "数据源不存在"
+// @Failure      429      {object}  errors.AppError         "数据源请求频率受限"
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @Router       /datasource/{id}/credentials [put]
@@ -89,6 +92,10 @@ func (h *DataSourceCredentialsHandler) Put(c *gin.Context) {
 		return
 	}
 	updated, err := h.service.UpdateDataSourceCredentials(c.Request.Context(), ds.ID, req.Credentials)
+	if stderrors.Is(err, datasource.ErrRateLimited) {
+		_ = c.Error(errors.NewTooManyRequestsError(dataSourceRateLimitMessage))
+		return
+	}
 	if err != nil {
 		logger.ErrorWithFields(c.Request.Context(), err, map[string]interface{}{
 			"data_source_id": secutils.SanitizeForLog(ds.ID),

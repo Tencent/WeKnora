@@ -98,6 +98,102 @@ func knowledgeBaseScopesForPrompt(config *types.AgentConfig) ([]string, map[stri
 	return config.SearchTargets.GetAllKnowledgeBaseIDs(), kbTenantMap
 }
 
+// agentKBMetadataBatchSize bounds the IN list passed to one metadata lookup.
+// SQLite has a much smaller bound-parameter limit than the production
+// databases, so a scope larger than this is still split into a few queries
+// rather than reverting to one query per KB.
+const agentKBMetadataBatchSize = 500
+
+// agentKnowledgeBaseSnapshot is the per-engine KB metadata read shared by
+// tool capability detection and system-prompt construction. A successful
+// batch is authoritative: an ID missing from it is not looked up again. If a
+// batch fails, lookups fall back to the old per-ID path and cache successful
+// rows for the later consumer.
+type agentKnowledgeBaseSnapshot struct {
+	service  interfaces.KnowledgeBaseService
+	byID     map[string]*types.KnowledgeBase
+	fallback bool
+}
+
+func loadAgentKnowledgeBaseSnapshot(
+	ctx context.Context,
+	service interfaces.KnowledgeBaseService,
+	ids []string,
+) *agentKnowledgeBaseSnapshot {
+	snapshot := &agentKnowledgeBaseSnapshot{
+		service: service,
+		byID:    make(map[string]*types.KnowledgeBase, len(ids)),
+	}
+	if len(ids) == 0 || service == nil {
+		snapshot.fallback = true
+		return snapshot
+	}
+	for start := 0; start < len(ids); start += agentKBMetadataBatchSize {
+		end := min(start+agentKBMetadataBatchSize, len(ids))
+		kbs, err := service.GetKnowledgeBasesByIDsOnly(ctx, ids[start:end])
+		if err != nil {
+			logger.Warnf(ctx, "Failed to batch-load %d knowledge base(s); "+
+				"falling back to per-KB lookups: %v", end-start, err)
+			snapshot.fallback = true
+			continue
+		}
+		for _, kb := range kbs {
+			if kb != nil && kb.ID != "" {
+				snapshot.byID[kb.ID] = kb
+			}
+		}
+	}
+	return snapshot
+}
+
+// agentKnowledgeBaseIDsForEngine returns the union of the prompt scope and
+// SearchTargets. The latter is what tool capability detection reads, while
+// KnowledgeBases can carry the same IDs in a different order.
+func agentKnowledgeBaseIDsForEngine(config *types.AgentConfig) []string {
+	if config == nil {
+		return nil
+	}
+	ids, _ := knowledgeBaseScopesForPrompt(config)
+	ids = append(slices.Clone(ids), config.SearchTargets.GetAllKnowledgeBaseIDs()...)
+	return dedupStrings(ids)
+}
+
+// resolve returns the snapshot copy of id. tenantScoped selects the same
+// lookup path the caller used before this cache existed: prompt metadata uses
+// GetKnowledgeBaseByID while tool capability detection uses the explicitly
+// cross-tenant ByIDOnly variant because SearchTargets was already authorized
+// upstream. Both methods serve the same already-authorized KB ID set.
+func (s *agentKnowledgeBaseSnapshot) resolve(
+	ctx context.Context, id string, tenantScoped bool,
+) (*types.KnowledgeBase, error) {
+	if s == nil {
+		return nil, fmt.Errorf("knowledge base snapshot is nil for %s", id)
+	}
+	kb, ok := s.byID[id]
+	if ok {
+		return kb, nil
+	}
+	if !s.fallback {
+		return nil, fmt.Errorf("knowledge base %s was not returned by the metadata batch", id)
+	}
+	if s.service == nil {
+		return nil, fmt.Errorf("knowledge base service is unavailable for %s", id)
+	}
+	var (
+		row *types.KnowledgeBase
+		err error
+	)
+	if tenantScoped {
+		row, err = s.service.GetKnowledgeBaseByID(ctx, id)
+	} else {
+		row, err = s.service.GetKnowledgeBaseByIDOnly(ctx, id)
+	}
+	if err == nil && row != nil {
+		s.byID[id] = row
+	}
+	return row, err
+}
+
 // agentService implements agent-related business logic
 type agentService struct {
 	browserSkill          *browserskill.Manager
@@ -260,12 +356,19 @@ func (s *agentService) CreateAgentEngine(
 			"enable the browser integration or update the input-bar selection")
 	}
 
+	// Load KB metadata once per engine. Tool capability detection and prompt
+	// construction ask about the same scope; batching here also removes the
+	// serial per-KB round trips that used to happen before the first token.
+	kbSnapshot := loadAgentKnowledgeBaseSnapshot(
+		ctx, s.knowledgeBaseService, agentKnowledgeBaseIDsForEngine(config),
+	)
+
 	// 2. Build tool registry
 	toolRegistry := tools.NewToolRegistry()
 	if config.MaxToolOutputChars > 0 {
 		toolRegistry.SetMaxToolOutputSize(config.MaxToolOutputChars)
 	}
-	if err := s.registerTools(ctx, toolRegistry, config, rerankModel, chatModel, sessionID); err != nil {
+	if err := s.registerTools(ctx, toolRegistry, config, rerankModel, chatModel, sessionID, kbSnapshot); err != nil {
 		return nil, fmt.Errorf("failed to register tools: %w", err)
 	}
 	s.registerMCPTools(ctx, toolRegistry, config)
@@ -286,7 +389,7 @@ func (s *agentService) CreateAgentEngine(
 	toolRegistry.PrepareMCPTools(ctx)
 
 	// 3. Resolve knowledge base and selected document metadata
-	kbInfos, selectedDocs := s.resolveKBAndDocInfos(ctx, config)
+	kbInfos, selectedDocs := s.resolveKBAndDocInfos(ctx, config, kbSnapshot)
 
 	// 4. Resolve system prompt template
 	systemPromptTemplate := ""
@@ -526,20 +629,13 @@ func newMCPDirectoryRevalidator(cfg *config.Config) *tools.MCPDirectoryRevalidat
 func (s *agentService) resolveKBAndDocInfos(
 	ctx context.Context,
 	config *types.AgentConfig,
+	snapshot *agentKnowledgeBaseSnapshot,
 ) ([]*agent.KnowledgeBaseInfo, []*agent.SelectedDocumentInfo) {
 	kbIDs, kbTenantMap := knowledgeBaseScopesForPrompt(config)
-	kbInfos, err := s.getKnowledgeBaseInfos(ctx, kbIDs, kbTenantMap)
+	kbInfos, err := s.getKnowledgeBaseInfos(ctx, kbIDs, kbTenantMap, snapshot)
 	if err != nil {
-		logger.Warnf(ctx, "Failed to get knowledge base details, using IDs only: %v", err)
+		logger.Warnf(ctx, "Failed to get knowledge base details: %v", err)
 		kbInfos = make([]*agent.KnowledgeBaseInfo, 0, len(kbIDs))
-		for _, kbID := range kbIDs {
-			kbInfos = append(kbInfos, &agent.KnowledgeBaseInfo{
-				ID:          kbID,
-				Name:        kbID,
-				Description: "",
-				DocCount:    0,
-			})
-		}
 	}
 
 	selectedDocs, err := s.getSelectedDocumentInfos(ctx, config.KnowledgeIDs)
@@ -1276,7 +1372,13 @@ func (s *agentService) registerTools(
 	rerankModel rerank.Reranker,
 	chatModel chat.Chat,
 	sessionID string,
+	snapshot *agentKnowledgeBaseSnapshot,
 ) error {
+	if snapshot == nil {
+		snapshot = &agentKnowledgeBaseSnapshot{
+			service: s.knowledgeBaseService, byID: make(map[string]*types.KnowledgeBase), fallback: true,
+		}
+	}
 	// Source of truth policy:
 	//   - `config.AllowedTools` is the explicit, user-editable whitelist —
 	//     populated by the agent-type preset on create and freely editable
@@ -1294,27 +1396,36 @@ func (s *agentService) registerTools(
 		allowedTools = withoutWikiWriteTools(allowedTools)
 	}
 
-	// ---- Capability detection from SearchTargets ----
-	var hasVectorKB bool
-	var hasGraphKB bool
+	// Only resolved search targets contribute capabilities. The snapshot can
+	// also contain KBs used solely for the prompt.
+	var scopeCaps types.KBCapabilities
 	var wikiKBIDs []string
+	wikiKBTenantIDs := make(map[string]uint64)
 	wikiRoutes := tools.NewWikiRouteResolver()
 	for _, target := range config.SearchTargets {
 		if target == nil || target.KnowledgeBaseID == "" {
 			continue
 		}
-		kb, err := s.knowledgeBaseService.GetKnowledgeBaseByIDOnly(ctx, target.KnowledgeBaseID)
-		if err != nil {
+		// Legacy callers pair an untyped target with an explicit KB ID.
+		// An empty document target must never inherit that whole-KB scope.
+		legacyKB := target.Type == "" && slices.Contains(config.KnowledgeBases, target.KnowledgeBaseID)
+		if !legacyKB && !types.HasKnowledgeRetrievalScope(types.SearchTargets{target}, nil, nil) {
 			continue
 		}
-		if kb.IsVectorEnabled() || kb.IsKeywordEnabled() {
-			hasVectorKB = true
+		kb, err := snapshot.resolve(ctx, target.KnowledgeBaseID, false)
+		if err != nil || kb == nil {
+			continue
 		}
-		if kb.IsGraphEnabled() {
-			hasGraphKB = true
-		}
-		if kb.IsWikiEnabled() {
+		caps := kb.Capabilities()
+		scopeCaps.Vector = scopeCaps.Vector || caps.Vector
+		scopeCaps.Keyword = scopeCaps.Keyword || caps.Keyword
+		scopeCaps.Graph = scopeCaps.Graph || caps.Graph
+		scopeCaps.FAQ = scopeCaps.FAQ || caps.FAQ
+		if caps.Wiki {
 			wikiKBIDs = append(wikiKBIDs, kb.ID)
+			if kb.TenantID != 0 {
+				wikiKBTenantIDs[kb.ID] = kb.TenantID
+			}
 		}
 	}
 	wikiKBIDs = dedupStrings(wikiKBIDs)
@@ -1327,51 +1438,24 @@ func (s *agentService) registerTools(
 		scopedWikiKBIDs = append(scopedWikiKBIDs, scope.KnowledgeBaseID)
 	}
 	wikiKBIDs = scopedWikiKBIDs
-	hasWikiKB := len(wikiKBIDs) > 0
+	scopeCaps.Wiki = len(wikiKBIDs) > 0
 	// Search targets only need read access. Wiki mutations stay on the KBs the
 	// caller may edit, so a viewer share (or the caller's own agent pointed at
 	// one) cannot become a write path into another workspace's wiki.
 	writableWikiKBIDs := intersectStrings(wikiKBIDs, config.WritableKBIDs)
+	writableWikiKBTenantIDs := make(map[string]uint64, len(writableWikiKBIDs))
+	for _, kbID := range writableWikiKBIDs {
+		if tenantID := wikiKBTenantIDs[kbID]; tenantID != 0 {
+			writableWikiKBTenantIDs[kbID] = tenantID
+		}
+	}
 	if len(writableWikiKBIDs) == 0 {
 		allowedTools = withoutWikiWriteTools(allowedTools)
 	}
 
-	// Filter out knowledge base tools if no knowledge scope is configured for this turn.
-	hasKnowledge := agentHasKnowledgeScope(config)
-	if !hasKnowledge {
-		filteredTools := make([]string, 0)
-		kbTools := map[string]bool{
-			tools.ToolSearchKnowledge:     true,
-			tools.ToolReadDocument:        true,
-			tools.ToolListDocuments:       true,
-			tools.ToolQueryKnowledgeGraph: true,
-			tools.ToolDatabaseQuery:       true,
-			tools.ToolDataAnalysis:        true,
-			tools.ToolDataSchema:          true,
-			// Wiki tools also require at least one KB in scope.
-			tools.ToolWikiReadPage:    true,
-			tools.ToolWikiSearch:      true,
-			tools.ToolWikiFlagIssue:   true,
-			tools.ToolWikiWritePage:   true,
-			tools.ToolWikiReplaceText: true,
-			tools.ToolWikiRenamePage:  true,
-			tools.ToolWikiDeletePage:  true,
-			tools.ToolWikiReadIssue:   true,
-			tools.ToolWikiUpdateIssue: true,
-		}
-
-		// If no knowledge and no web search, also disable todo_write (not useful for simple chat)
-		if !config.WebSearchEnabled {
-			kbTools[tools.ToolTodoWrite] = true
-		}
-
-		for _, toolName := range allowedTools {
-			if !kbTools[toolName] {
-				filteredTools = append(filteredTools, toolName)
-			}
-		}
-		allowedTools = filteredTools
-		logger.Infof(ctx, "Pure Agent Mode: Knowledge base tools filtered out, remaining: %v", allowedTools)
+	// Simple chat without a knowledge scope or web search skips planning.
+	if !agentHasKnowledgeScope(config) && !config.WebSearchEnabled {
+		allowedTools = withoutString(allowedTools, tools.ToolTodoWrite)
 	}
 
 	// Web capabilities follow the runtime switch even if a saved allowlist names them.
@@ -1410,85 +1494,16 @@ func (s *agentService) registerTools(
 		logger.Infof(ctx, "search_memory not registered: long-term memory is off for this request")
 	}
 
-	// Tool capability sets — used by the hard safety nets below to drop tools
-	// whose runtime prerequisite (a matching KB surface) is missing.
-	//
-	// NOTE: ragToolSet must stay in sync with frontend `knowledgeBaseTools`
-	// in AgentEditorModal.vue. These are *all* tools that retrieve/inspect
-	// content from RAG-style knowledge bases.
-	ragToolSet := map[string]bool{
-		tools.ToolSearchKnowledge:     true,
-		tools.ToolQueryKnowledgeGraph: true,
-		tools.ToolDatabaseQuery:       true,
-	}
-	// Document readers work on stored chunks, which every KB writes whatever
-	// its indexing strategy, so a wiki-only scope keeps them: they are how a
-	// wiki reader checks the source documents a page cites.
-	documentToolSet := map[string]bool{
-		tools.ToolReadDocument:  true,
-		tools.ToolListDocuments: true,
-	}
-	allWikiToolSet := map[string]bool{
-		tools.ToolWikiReadPage:    true,
-		tools.ToolWikiSearch:      true,
-		tools.ToolWikiFlagIssue:   true,
-		tools.ToolWikiWritePage:   true,
-		tools.ToolWikiReplaceText: true,
-		tools.ToolWikiRenamePage:  true,
-		tools.ToolWikiDeletePage:  true,
-		tools.ToolWikiReadIssue:   true,
-		tools.ToolWikiUpdateIssue: true,
-	}
-
-	// Hard safety nets: drop tools whose runtime prerequisite is missing.
-	// This guards against stale configs where e.g. the user ticked wiki tools
-	// earlier but later swapped in a non-wiki KB (or vice versa for RAG).
-	if !hasWikiKB {
-		filtered := make([]string, 0, len(allowedTools))
-		dropped := make([]string, 0)
-		for _, t := range allowedTools {
-			if allWikiToolSet[t] {
-				dropped = append(dropped, t)
-				continue
-			}
-			filtered = append(filtered, t)
-		}
-		allowedTools = filtered
-		if len(dropped) > 0 {
-			logger.Warnf(ctx, "Dropped wiki tools %v because no wiki-capable KB is in scope", dropped)
-		}
-	}
-	if !hasVectorKB {
-		filtered := make([]string, 0, len(allowedTools))
-		dropped := make([]string, 0)
-		for _, t := range allowedTools {
-			if ragToolSet[t] || (documentToolSet[t] && !hasWikiKB) {
-				dropped = append(dropped, t)
-				continue
-			}
-			filtered = append(filtered, t)
-		}
-		allowedTools = filtered
-		if len(dropped) > 0 {
-			logger.Warnf(ctx, "Dropped RAG tools %v because no RAG-capable KB is in scope", dropped)
-		}
-	}
-	// The graph tool only answers on graph-enabled bases; offering it on a
-	// scope without one produced degraded plain-search results and a tool
-	// the model kept trying. It follows the graph capability instead.
-	if !hasGraphKB {
-		if trimmed := withoutString(allowedTools, tools.ToolQueryKnowledgeGraph); len(trimmed) != len(allowedTools) {
-			allowedTools = trimmed
-			logger.Infof(ctx, "Dropped query_knowledge_graph because no graph-enabled KB is in scope")
-		}
-	}
-
 	// Deduplicate while preserving original order.
 	allowedTools = dedupStrings(allowedTools)
 
 	// logger.Infof(ctx, "Registering tools: %v, webSearchEnabled: %v", allowedTools, config.WebSearchEnabled)
 	// Register each allowed tool
 	for _, toolName := range allowedTools {
+		if !tools.ToolCapabilityRequirements[toolName].SatisfiedBy(scopeCaps) {
+			logger.Infof(ctx, "Skipping %s because its knowledge base requirements are not met", toolName)
+			continue
+		}
 		var toolToRegister types.Tool
 
 		switch toolName {
@@ -1571,7 +1586,8 @@ func (s *agentService) registerTools(
 		case tools.ToolWikiWritePage:
 			toolToRegister = tools.NewWikiWritePageTool(
 				s.wikiPageService, writableWikiKBIDs, s.knowledgeService, wikiRoutes,
-			).WithSearchTargets(config.SearchTargets)
+			).WithKnowledgeBaseTenants(writableWikiKBTenantIDs).
+				WithSearchTargets(config.SearchTargets)
 		case tools.ToolWikiReplaceText:
 			toolToRegister = tools.NewWikiReplaceTextTool(
 				s.wikiPageService, writableWikiKBIDs, s.knowledgeService, wikiRoutes,
@@ -1666,16 +1682,26 @@ func (s *agentService) ValidateConfig(config *types.AgentConfig) error {
 // getKnowledgeBaseInfos retrieves detailed information for knowledge bases.
 // kbTenantMap carries the tenant each KB should be queried under (source tenant
 // for directly shared KBs); a missing entry falls back to the request tenant.
-func (s *agentService) getKnowledgeBaseInfos(ctx context.Context, kbIDs []string, kbTenantMap map[string]uint64) ([]*agent.KnowledgeBaseInfo, error) {
+func (s *agentService) getKnowledgeBaseInfos(
+	ctx context.Context,
+	kbIDs []string,
+	kbTenantMap map[string]uint64,
+	snapshot *agentKnowledgeBaseSnapshot,
+) ([]*agent.KnowledgeBaseInfo, error) {
 	if len(kbIDs) == 0 {
 		return []*agent.KnowledgeBaseInfo{}, nil
+	}
+	if snapshot == nil {
+		snapshot = &agentKnowledgeBaseSnapshot{
+			service: s.knowledgeBaseService, byID: make(map[string]*types.KnowledgeBase), fallback: true,
+		}
 	}
 
 	kbInfos := make([]*agent.KnowledgeBaseInfo, 0, len(kbIDs))
 
 	for _, kbID := range kbIDs {
 		// Get knowledge base details
-		kb, err := s.knowledgeBaseService.GetKnowledgeBaseByID(ctx, kbID)
+		kb, err := snapshot.resolve(ctx, kbID, true)
 		if err != nil {
 			logger.Warnf(ctx, "Failed to get knowledge base %s: %v", secutils.SanitizeForLog(kbID), err)
 			kbInfos = append(kbInfos, &agent.KnowledgeBaseInfo{
