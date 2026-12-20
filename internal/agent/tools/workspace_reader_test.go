@@ -134,6 +134,34 @@ func TestReadFileWorkspacePaginatesOverBudgetFile(t *testing.T) {
 	assert.Equal(t, strings.TrimSuffix(content.String(), "\n"), strings.Join(seen, "\n"))
 }
 
+func TestReadFileWorkspaceQueryMatchesCRLFLineEndings(t *testing.T) {
+	content := "=== build #12 ===\r\nStatus=FAILED\r\nstatus=failed retrying\r\nStatus=FAILED\r\n"
+	source := &fakeSandboxFileSource{
+		stat: &sandbox.RemoteStatEntry{
+			Path: "/workspace/output/job.txt",
+			Type: sandbox.RemoteEntryFile,
+			Size: int64(len(content)),
+		},
+		data: []byte(content),
+	}
+	tool := NewReadFileTool(source)
+
+	result, err := tool.Execute(sandboxFileTestContext(), json.RawMessage(
+		`{"path":"/workspace/output/job.txt","query":"^status=failed$","regex":true}`))
+
+	require.NoError(t, err)
+	require.True(t, result.Success, result.Error)
+	assert.Equal(t, 2, result.Data["match_count"])
+	assert.Contains(t, result.Output, "2: Status=FAILED")
+	assert.Contains(t, result.Output, "4: Status=FAILED")
+
+	full, err := tool.Execute(sandboxFileTestContext(), json.RawMessage(
+		`{"path":"/workspace/output/job.txt"}`))
+	require.NoError(t, err)
+	require.True(t, full.Success, full.Error)
+	assert.Contains(t, full.Output, "Status=FAILED\r\n")
+}
+
 // Paging cannot make progress when one line exceeds the whole budget, so the
 // result has to name the escape hatch instead of returning an empty page the
 // model will retry forever.
