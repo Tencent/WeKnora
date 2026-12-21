@@ -1,6 +1,7 @@
 """Keep PPTX table cell boundaries intact in MarkItDown's Markdown tables."""
 
 from markitdown.converters import PptxConverter
+from pptx.oxml.ns import qn
 
 from docreader.parser.csv_converter import _escape_cell
 
@@ -15,3 +16,41 @@ class EscapedPptxConverter(PptxConverter):
         lines = ["| " + " | ".join(row) + " |" for row in rows]
         lines.insert(1, "| " + " | ".join(["---"] * len(rows[0])) + " |")
         return "\n".join(lines) + "\n"
+
+    def _convert_chart_to_markdown(self, chart):
+        rendered = super()._convert_chart_to_markdown(chart)
+        if rendered is not None:
+            return rendered
+
+        # python-pptx casts every cached value in a series to float. A single
+        # Excel error (e.g. #N/A) makes MarkItDown fall through without text.
+        # Recover the original values by point index so gaps stay aligned.
+        unsupported = "\n\n[unsupported chart]\n\n"
+        try:
+            if len(chart.plots) != 1:
+                return unsupported
+            categories = chart.plots[0].categories
+            if not categories or not chart.series:
+                return unsupported
+            header = ["Category"]
+            columns = []
+            for series in chart.series:
+                header.append(_escape_cell(series.name))
+                points = series._element.xpath("./c:val//c:pt")
+                columns.append(
+                    {
+                        int(pt.get("idx")): _escape_cell(pt.findtext(qn("c:v"), ""))
+                        for pt in points
+                    }
+                )
+            title = f": {chart.chart_title.text_frame.text}" if chart.has_title else ""
+            lines = [f"\n\n### Chart{title}\n", "| " + " | ".join(header) + " |"]
+            lines.append("| " + " | ".join(["---"] * len(header)) + " |")
+            for idx, category in enumerate(categories):
+                row = [_escape_cell(str(category.label))] + [
+                    col.get(idx, "") for col in columns
+                ]
+                lines.append("| " + " | ".join(row) + " |")
+            return "\n".join(lines)
+        except (AttributeError, IndexError, TypeError, ValueError):
+            return unsupported
