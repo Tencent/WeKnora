@@ -44,6 +44,14 @@ const (
 	ErrVectorStoreBindingInvalid ErrorCode = 2200
 	ErrVectorStoreUnavailable    ErrorCode = 2201
 
+	// Workspace data-store binding verdicts (2202-2204). They share the
+	// vector-store binding range because all of them are bad-request
+	// configuration verdicts; typed codes let callers distinguish a terminal
+	// decision from a retryable preflight failure without parsing the text.
+	ErrWorkspaceStoreAlreadyDedicated ErrorCode = 2202
+	ErrWorkspaceStoreWindowClosed     ErrorCode = 2203
+	ErrWorkspaceStoreProbeFailed      ErrorCode = 2204
+
 	// Model lifecycle errors (2300-2399).
 	// The dedicated code lets clients render structured usage details without
 	// parsing the backwards-compatible English error message.
@@ -260,6 +268,17 @@ func NewAgentInvalidTemperatureError() *AppError {
 	return &AppError{
 		Code:     ErrAgentInvalidTemperature,
 		Message:  "温度参数必须在0-2之间",
+		HTTPCode: http.StatusBadRequest,
+	}
+}
+
+// NewWorkspaceStoreError reports a workspace data-store verdict: an already
+// bound workspace, a closed binding window, or a failed preflight. The latter
+// is retryable and must not change the workspace state.
+func NewWorkspaceStoreError(code ErrorCode, message string) *AppError {
+	return &AppError{
+		Code:     code,
+		Message:  message,
 		HTTPCode: http.StatusBadRequest,
 	}
 }

@@ -18,6 +18,8 @@ export const SETTINGS_SECTION_MIN_ROLE: Record<string, SettingsRoleKey> = {
   vectorstore: 'admin',
   parser: 'admin',
   storage: 'admin',
+  // Workspace Admin+ (or a system admin) may bind the dedicated store.
+  'data-isolation': 'admin',
   sandbox: 'admin',
   // Install writes a root shell into the sandbox image every session of
   // that config boots. Same Admin+ bar as the sandbox editor itself.

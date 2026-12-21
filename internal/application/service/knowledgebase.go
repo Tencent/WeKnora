@@ -178,6 +178,8 @@ func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 		if err := s.validateVectorStoreBinding(ctx, kb.TenantID, *kb.VectorStoreID); err != nil {
 			return nil, err
 		}
+	} else if err := s.validateWorkspaceStoreRetrieval(ctx, kb.TenantID); err != nil {
+		return nil, err
 	}
 
 	// The image settings have to survive the same check the settings panel
@@ -325,6 +327,33 @@ func (s *knowledgeBaseService) validateVectorStoreBinding(
 		})
 		return apperrors.NewInternalServerError("failed to verify vector store binding")
 	}
+}
+
+// validateWorkspaceStoreRetrieval rejects creating an unbound KB when its tenant
+// has a dedicated workspace store that cannot host the retrieval index. Without
+// this check the KB would be persisted and every search would fail later with
+// 2200, after documents had already been ingested.
+func (s *knowledgeBaseService) validateWorkspaceStoreRetrieval(ctx context.Context, tenantID uint64) error {
+	_, ok, err := retriever.ResolveWorkspaceStoreEngine(ctx, s.retrieveEngine, tenantID)
+	if err == nil && ok {
+		return nil
+	}
+	if errors.Is(err, retriever.ErrWorkspaceStoreIndexMissing) {
+		logger.WarnWithFields(ctx, logger.Fields{
+			"tenant_id": tenantID,
+			"reason":    "dedicated workspace store has no retrieval index",
+		}, "[kb.create] unbound KB would have no retrieval engine")
+		return apperrors.NewVectorStoreBindingInvalidError(
+			"该工作区的独立库缺少检索索引，请检查绑定配置与检索迁移（retriever/000001）")
+	}
+	if err != nil {
+		logger.ErrorWithFields(ctx, err, map[string]interface{}{
+			"tenant_id": tenantID,
+			"reason":    "workspace store engine probe failed",
+		})
+		return apperrors.NewVectorStoreUnavailableError("vector store is currently unavailable")
+	}
+	return nil
 }
 
 // GetKnowledgeBaseByID retrieves a knowledge base by its ID

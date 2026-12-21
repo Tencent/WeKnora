@@ -147,6 +147,9 @@ type ConnectionConfig struct {
 	Database string `yaml:"database" json:"database,omitempty"`
 	// Postgres
 	UseDefaultConnection bool `yaml:"use_default_connection" json:"use_default_connection,omitempty"`
+	// SSLMode is the libpq sslmode used by an independently connected PG store
+	// (chunk storage). Ignored by vector store engines.
+	SSLMode string `yaml:"ssl_mode" json:"ssl_mode,omitempty"`
 	// Doris: HTTP port for Stream Load API (FE default 8030).
 	// Addr is reused for the MySQL protocol "host:9030"; HTTPPort + the host of Addr
 	// together form the FE HTTP endpoint used by Stream Load.

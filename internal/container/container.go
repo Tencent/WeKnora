@@ -29,6 +29,7 @@ import (
 	"github.com/qdrant/go-client/qdrant"
 	"github.com/redis/go-redis/v9"
 	"go.uber.org/dig"
+	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -60,6 +61,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/database"
+	"github.com/Tencent/WeKnora/internal/database/workspacedb"
 	"github.com/Tencent/WeKnora/internal/datasource"
 	confluenceConnector "github.com/Tencent/WeKnora/internal/datasource/connector/confluence"
 	dingtalkConnector "github.com/Tencent/WeKnora/internal/datasource/connector/dingtalk"
@@ -136,7 +138,9 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	logger.Debugf(ctx, "[Container] Registering core infrastructure...")
 	must(container.Provide(config.LoadConfig))
 	must(container.Provide(initLangfuse))
-	must(container.Provide(initDatabase))
+	must(container.Provide(initDatabaseBundle))
+	must(container.Provide(func(b *databaseBundle) *gorm.DB { return b.DB }))
+	must(container.Provide(func(b *databaseBundle) workspacedb.Router { return b.Router }))
 	must(container.Provide(initFileService))
 	must(container.Provide(initRedisClient))
 	must(container.Provide(initAntsPool))
@@ -177,10 +181,14 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewTenantInvitationRepository))
 	must(container.Provide(repository.NewAuditLogRepository))
 	must(container.Provide(repository.NewKnowledgeBaseRepository))
-	must(container.Provide(repository.NewKnowledgeRepository))
+	must(container.Provide(func(db *gorm.DB, r workspacedb.Router) interfaces.KnowledgeRepository {
+		return repository.NewKnowledgeRepositoryWithRouter(db, r)
+	}))
 	must(container.Provide(repository.NewKnowledgeSpanRepository))
-	must(container.Provide(repository.NewChunkRepository))
-	must(container.Provide(repository.NewKnowledgeTagRepository))
+	must(container.Provide(repository.NewChunkRepositoryWithRouter))
+	must(container.Provide(func(db *gorm.DB, r workspacedb.Router) interfaces.KnowledgeTagRepository {
+		return repository.NewKnowledgeTagRepositoryWithRouter(db, r)
+	}))
 	must(container.Provide(repository.NewSessionRepository))
 	must(container.Provide(repository.NewMessageRepository))
 	must(container.Provide(repository.NewMessageSuggestionRepository))
@@ -191,7 +199,9 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewModelCatalogRepository))
 	must(container.Provide(neo4jRepo.NewNeo4jRepository))
 	must(container.Provide(neo4jRepo.NewGraphSearchRepository))
-	must(container.Provide(repository.NewGraphSearchEvidenceRepository))
+	must(container.Provide(func(db *gorm.DB, r workspacedb.Router) interfaces.GraphSearchEvidenceRepository {
+		return repository.NewGraphSearchEvidenceRepositoryWithRouter(db, r)
+	}))
 	must(container.Provide(repository.NewMCPServiceRepository))
 	must(container.Provide(repository.NewMCPToolApprovalRepository))
 	must(container.Provide(repository.NewAgentPromptRepository))
@@ -214,7 +224,9 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewDataSourceRepository))
 	must(container.Provide(repository.NewSyncLogRepository))
 	must(container.Provide(repository.NewWikiPageRepository))
-	must(container.Provide(repository.NewWikiRecoveryRepository))
+	must(container.Provide(func(db *gorm.DB, r workspacedb.Router) repository.WikiRecoveryRepository {
+		return repository.NewWikiRecoveryRepositoryWithRouter(db, r)
+	}))
 	must(container.Provide(repository.NewMemoryRepository))
 	must(container.Provide(repository.NewTaskPendingOpsRepository))
 	must(container.Provide(repository.NewTaskDeadLetterRepository))
@@ -811,6 +823,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(handler.NewWebSearchHandler))
 	must(container.Provide(handler.NewWebSearchProviderHandler))
 	must(container.Provide(handler.NewVectorStoreHandler))
+	must(container.Provide(handler.NewWorkspaceStoreHandler))
 	must(container.Provide(handler.NewStorageBackendHandler))
 	must(container.Provide(handler.NewCustomAgentHandler))
 	must(container.Provide(handler.NewUserResourceFavoriteHandler))
@@ -1045,6 +1058,28 @@ func initRedisClient() (*redis.Client, error) {
 // Returns:
 //   - Configured database connection
 //   - Error if connection fails
+//
+// databaseBundle keeps the primary connection and the workspace router
+// together so dig can inject both without a provider cycle: the router needs
+// the primary DB to read the terminal data-store decisions.
+//
+// The *gorm.DB handed to repositories always stays the primary connection.
+// Workspace-owned tables are reached only through an explicit Router.For
+// call by the data-owning tenant, so no repository can accidentally run
+// against another workspace's store.
+type databaseBundle struct {
+	DB     *gorm.DB
+	Router workspacedb.Router
+}
+
+func initDatabaseBundle(cfg *config.Config) (*databaseBundle, error) {
+	db, err := initDatabase(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return &databaseBundle{DB: db, Router: workspacedb.NewRouter(db)}, nil
+}
+
 func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 	gormCfg := &gorm.Config{
 		NowFunc: func() time.Time {
@@ -1175,6 +1210,12 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 			)
 		}
 
+		// Bound workspace stores are migrated lazily at Bind time, so an app
+		// upgrade would otherwise never bring them to the current schema.
+		if database.IsPostgres(db) {
+			migrateBoundWorkspaceStores(context.Background(), db)
+		}
+
 		// Post-migration: resolve __pending_env__ storage provider markers for historical KBs.
 		// The SQL migration marks KBs that have documents but no provider with "__pending_env__";
 		// we replace that with the actual STORAGE_TYPE from the environment.
@@ -1206,6 +1247,60 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 	}
 
 	return db, nil
+}
+
+const (
+	boundWorkspaceStoreMigrationConcurrency = 4
+	boundWorkspaceStoreMigrationTimeout     = 60 * time.Second
+)
+
+// migrateBoundWorkspaceStores brings every workspace store bound by an earlier
+// app version up to date on startup, so an upgrade cannot leave a bound store
+// on the old schema. Failures are logged per store and never block startup:
+// the affected workspace's requests fail with an explicit schema error, while
+// every other workspace keeps serving traffic.
+func migrateBoundWorkspaceStores(ctx context.Context, db *gorm.DB) {
+	var bindings []struct {
+		ID                   uint64                 `gorm:"column:id"`
+		WorkspaceStoreConfig types.ConnectionConfig `gorm:"column:workspace_store_config"`
+	}
+	if err := db.WithContext(ctx).Model(&types.Tenant{}).
+		Where("data_store_mode = ? AND deleted_at IS NULL", types.DataStoreDedicated).
+		Select("id", "workspace_store_config").Find(&bindings).Error; err != nil {
+		logger.Errorf(ctx, "[workspacestore] list bound stores for startup migration: %v", err)
+		return
+	}
+	if len(bindings) == 0 {
+		return
+	}
+	var wg errgroup.Group
+	wg.SetLimit(boundWorkspaceStoreMigrationConcurrency)
+	for _, binding := range bindings {
+		tenantID, cfg := binding.ID, binding.WorkspaceStoreConfig
+		wg.Go(func() error {
+			storeCtx, cancel := context.WithTimeout(ctx, boundWorkspaceStoreMigrationTimeout)
+			defer cancel()
+			return migrateBoundWorkspaceStore(storeCtx, tenantID, cfg)
+		})
+	}
+	// Errors are already logged per store; startup is intentionally best effort.
+	_ = wg.Wait()
+}
+
+func migrateBoundWorkspaceStore(ctx context.Context, tenantID uint64, cfg types.ConnectionConfig) error {
+	// A store that cannot host the retrieval index still gets its business
+	// schema; the retriever migrations follow on a later startup once the DBA
+	// installs the missing extensions, instead of failing DDL every time.
+	caps, err := database.PrepareWorkspaceStore(ctx, cfg, false)
+	if err != nil {
+		logger.Errorf(ctx, "[workspacestore] startup migration for tenant %d failed: %v", tenantID, err)
+		return err
+	}
+	if !caps.RetrievalReady() {
+		logger.Warnf(ctx, "[workspacestore] tenant %d store lacks retrieval capabilities (%s); "+
+			"skipping retriever migrations", tenantID, strings.Join(caps.Missing(), ", "))
+	}
+	return nil
 }
 
 // resolveStorageProviderPending replaces the "__pending_env__" sentinel in
@@ -1589,11 +1684,21 @@ func newEnvMilvusClient(ctx context.Context, cfg *milvusclient.ClientConfig) (*m
 func initRetrieveEngineRegistry(
 	db *gorm.DB, cfg *config.Config, auditSvc interfaces.AuditLogService,
 	storeRepo interfaces.VectorStoreRepository, engineFactory interfaces.EngineFactory,
+	storeRouter workspacedb.Router,
 ) (interfaces.RetrieveEngineRegistry, error) {
 	// storeRepo and engineFactory let the registry rebuild a store engine that
 	// is absent from this process, which happens when startup skipped it after
 	// a construction failure or when another instance registered it.
-	registry := retriever.NewRetrieveEngineRegistry(storeRepo, engineFactory)
+	// storeRouter enables rule 2: an unbound KB of a workspace with a dedicated
+	// store uses the retrieval index hosted in that store.
+	registry := retriever.NewRetrieveEngineRegistryWithWorkspaceStore(
+		storeRepo, engineFactory, storeRouter,
+		func(storeDB *gorm.DB) interfaces.RetrieveEngineService {
+			return retriever.NewKVHybridRetrieveEngine(
+				postgresRepo.NewPostgresRetrieveEngineRepository(storeDB),
+				types.PostgresRetrieverEngineType,
+			)
+		})
 	retrieveDriver := strings.Split(os.Getenv("RETRIEVE_DRIVER"), ",")
 	log := logger.GetLogger(context.Background())
 	// Audit sink for OpenSearch driver events (index created / reindex). Driver

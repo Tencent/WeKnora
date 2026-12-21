@@ -595,6 +595,24 @@ export default {
           generic: '큐 상태를 불러오지 못했습니다'
         }
       },
+      workspaceStore: {
+        title: '워크스페이스 스토리지',
+        description: '이 워크스페이스의 청크 본문, 개정 이력, 이미지 텍스트, 벡터/키워드 검색 인덱스를 전용 PostgreSQL에 저장합니다. 지식 기반 메타데이터는 주 DB에 남습니다.',
+        noTenant: '현재 워크스페이스를 확인할 수 없습니다.',
+        statusLabel: '바인딩 상태',
+        prerequisites: '요구사항: 주 DB가 PostgreSQL; 첫 지식 기반을 만들기 전(개설 직후) 한 번만 설정 가능(채팅 웹 검색이 임시 지식 기반을 만들어 창을 닫을 수 있음); 설정 후 취소·변경·해제 불가.',
+        bound: '바인딩됨',
+        unbound: '바인딩 안 됨',
+        addr: '주소',
+        database: '데이터베이스',
+        username: '사용자 이름',
+        password: '비밀번호',
+        sslMode: 'SSL 모드',
+        bind: '바인딩',
+        loadFailed: '워크스페이스 스토어 설정을 불러오지 못했습니다',
+        bindSuccess: '워크스페이스 스토어를 바인딩했습니다',
+        bindFailed: '워크스페이스 스토어 바인딩에 실패했습니다',
+      },
       sections: {
         other: {
           title: '기타 설정',

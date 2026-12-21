@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"database/sql"
 	"strings"
 	"testing"
@@ -8,6 +9,8 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 
 	"github.com/Tencent/WeKnora/internal/types"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
 )
 
 func TestDatabaseQueryInjectsEnabledChunkFilter(t *testing.T) {
@@ -17,7 +20,7 @@ func TestDatabaseQueryInjectsEnabledChunkFilter(t *testing.T) {
 	}})
 
 	securedSQL, err := tool.validateAndSecureSQL(
-		"SELECT c.id, c.content FROM chunks c WHERE c.chunk_type = 'faq'",
+		context.Background(), "SELECT c.id, c.content FROM chunks c WHERE c.chunk_type = 'faq'",
 		1,
 	)
 	if err != nil {
@@ -56,12 +59,12 @@ func TestDatabaseQuerySharedTenantScope(t *testing.T) {
 		{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "own-kb", TenantID: 1},
 	})
 	const sampled = "SELECT 1 FROM chunks TABLESAMPLE SYSTEM (5)"
-	if secured, err := tool.validateAndSecureSQL(sampled, 1); err == nil || secured != "" {
+	if secured, err := tool.validateAndSecureSQL(context.Background(), sampled, 1); err == nil || secured != "" {
 		t.Fatalf("sampled table produced SQL %q, error %v", secured, err)
 	}
 	// TABLESAMPLE inside a quoted identifier is an ordinary table alias.
 	secured, err := tool.validateAndSecureSQL(
-		`SELECT "TABLESAMPLE".id FROM chunks AS "TABLESAMPLE" ORDER BY "TABLESAMPLE".id`, 1,
+		context.Background(), `SELECT "TABLESAMPLE".id FROM chunks AS "TABLESAMPLE" ORDER BY "TABLESAMPLE".id`, 1,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -97,9 +100,63 @@ func TestDatabaseQueryRejectsEmptyScope(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			tool := NewDatabaseQueryTool(nil, targets)
-			secured, err := tool.validateAndSecureSQL("SELECT id FROM chunks", 1)
+			secured, err := tool.validateAndSecureSQL(context.Background(), "SELECT id FROM chunks", 1)
 			if err == nil || secured != "" {
 				t.Fatalf("empty scope produced executable SQL %q, error %v", secured, err)
+			}
+		})
+	}
+}
+
+// A scope whose rows live in a dedicated store must not query chunks on the
+// primary DB, where they would be silently missing. This holds for the
+// caller's own workspace and for a shared KB whose source workspace owns a
+// dedicated store; a scope made only of primary-DB workspaces keeps chunks.
+func TestDatabaseQueryDropsChunksForDedicatedStoreScopes(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(`CREATE TABLE tenants (id INTEGER PRIMARY KEY, data_store_mode TEXT, deleted_at DATETIME)`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(`INSERT INTO tenants (id, data_store_mode) VALUES
+	 (1, 'primary'), (2, 'dedicated'), (3, 'primary'), (4, NULL)`).Error; err != nil {
+		t.Fatal(err)
+	}
+	const query = "SELECT c.id FROM chunks c"
+
+	cases := map[string]struct {
+		caller  uint64
+		targets types.SearchTargets
+		blocked bool
+	}{
+		"primary caller and sources": {1, types.SearchTargets{
+			{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "kb-1", TenantID: 1},
+			{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "kb-3", TenantID: 3},
+		}, false},
+		"undecided source": {4, types.SearchTargets{
+			{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "kb-4"},
+		}, false},
+		"dedicated caller": {2, types.SearchTargets{
+			{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "kb-2"},
+		}, true},
+		"shared KB from dedicated source": {1, types.SearchTargets{
+			{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "kb-1", TenantID: 1},
+			{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "kb-2", TenantID: 2},
+		}, true},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			tool := NewDatabaseQueryTool(db, tc.targets)
+			_, err := tool.validateAndSecureSQL(context.Background(), query, tc.caller)
+			if gotBlocked := err != nil; gotBlocked != tc.blocked {
+				t.Fatalf("chunks query blocked = %v, want %v (error: %v)", gotBlocked, tc.blocked, err)
+			}
+			// Metadata tables stay queryable for every scope.
+			if _, err := tool.validateAndSecureSQL(context.Background(),
+				"SELECT k.title FROM knowledges k", tc.caller); err != nil {
+				t.Fatalf("metadata query rejected: %v", err)
 			}
 		})
 	}

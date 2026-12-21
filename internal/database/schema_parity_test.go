@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -803,4 +805,23 @@ func sortedNestedMapKeys(m map[string]map[string]string) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// TestRetrieverMigrationsEmbeddingsParity pins the retrieval-only schema to
+// the primary schema. The retriever migration set consolidates 000002/000007/
+// 000112, so adding a column on one side without the other would make
+// workspace-store-hosted engines fail at runtime.
+func TestRetrieverMigrationsEmbeddingsParity(t *testing.T) {
+	pgSchema, err := parsePostgresVersionedSchema(migrations.VersionedFS, "versioned")
+	require.NoError(t, err)
+	retrieverSchema, err := parsePostgresVersionedSchema(migrations.RetrieverFS, "retriever")
+	require.NoError(t, err)
+
+	primary, ok := pgSchema.Tables["embeddings"]
+	require.True(t, ok, "primary schema must define embeddings")
+	retriever, ok := retrieverSchema.Tables["embeddings"]
+	require.True(t, ok, "retriever schema must define embeddings")
+	primaryCols := slices.Sorted(maps.Keys(primary))
+	retrieverCols := slices.Sorted(maps.Keys(retriever))
+	require.Equal(t, primaryCols, retrieverCols)
 }

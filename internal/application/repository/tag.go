@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/Tencent/WeKnora/internal/database/workspacedb"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
@@ -11,12 +12,26 @@ import (
 
 // knowledgeTagRepository is a repository for knowledge tags
 type knowledgeTagRepository struct {
-	db *gorm.DB
+	db     *gorm.DB
+	router workspacedb.Router
 }
 
 // NewKnowledgeTagRepository creates a new tag repository.
 func NewKnowledgeTagRepository(db *gorm.DB) interfaces.KnowledgeTagRepository {
 	return &knowledgeTagRepository{db: db}
+}
+
+// NewKnowledgeTagRepositoryWithRouter builds the container instance.
+func NewKnowledgeTagRepositoryWithRouter(db *gorm.DB, r workspacedb.Router) interfaces.KnowledgeTagRepository {
+	return &knowledgeTagRepository{db: db, router: r}
+}
+
+// chunkConn resolves the DB that holds this workspace's chunk rows.
+func (r *knowledgeTagRepository) chunkConn(ctx context.Context, tenantID uint64) (*gorm.DB, error) {
+	if r.router == nil {
+		return r.db, nil
+	}
+	return r.router.For(ctx, tenantID)
 }
 
 // Create creates a new knowledge tag
@@ -156,7 +171,11 @@ func (r *knowledgeTagRepository) CountReferences(
 		Count(&knowledgeCount).Error; err != nil {
 		return
 	}
-	if err = r.db.WithContext(ctx).
+	chunkDB, err := r.chunkConn(ctx, tenantID)
+	if err != nil {
+		return
+	}
+	if err = chunkDB.WithContext(ctx).
 		Model(&types.Chunk{}).
 		Where("tenant_id = ? AND knowledge_base_id = ? AND tag_id = ?", tenantID, kbID, tagID).
 		Count(&chunkCount).Error; err != nil {
@@ -206,8 +225,12 @@ func (r *knowledgeTagRepository) BatchCountReferences(
 	}
 
 	// Count chunk references in a single query
+	chunkDB, err := r.chunkConn(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
 	var chunkCounts []tagCountResult
-	if err := r.db.WithContext(ctx).
+	if err := chunkDB.WithContext(ctx).
 		Model(&types.Chunk{}).
 		Select("tag_id, COUNT(*) as count").
 		Where("tenant_id = ? AND knowledge_base_id = ? AND tag_id IN (?)", tenantID, kbID, tagIDs).
@@ -227,11 +250,27 @@ func (r *knowledgeTagRepository) BatchCountReferences(
 // DeleteUnusedTags deletes tags that are not referenced by any knowledge or chunk.
 // Returns the number of deleted tags.
 func (r *knowledgeTagRepository) DeleteUnusedTags(ctx context.Context, tenantID uint64, kbID string) (int64, error) {
-	// Delete tags that have no references in both knowledges and chunks tables (excluding soft-deleted records)
-	result := r.db.WithContext(ctx).
+	// Chunk references may live in another database, so the second subquery is
+	// resolved first. Tags live in the main DB and are still deleted atomically
+	// with the knowledge-reference check.
+	chunkDB, err := r.chunkConn(ctx, tenantID)
+	if err != nil {
+		return 0, err
+	}
+	var usedTagIDs []string
+	if err := chunkDB.WithContext(ctx).
+		Model(&types.Chunk{}).
+		Distinct("tag_id").
+		Where("tenant_id = ? AND knowledge_base_id = ? AND tag_id IS NOT NULL AND tag_id != ''", tenantID, kbID).
+		Pluck("tag_id", &usedTagIDs).Error; err != nil {
+		return 0, err
+	}
+	query := r.db.WithContext(ctx).
 		Where("tenant_id = ? AND knowledge_base_id = ?", tenantID, kbID).
-		Where("id NOT IN (SELECT DISTINCT ktr.tag_id FROM knowledge_tag_relations ktr JOIN knowledges k ON ktr.knowledge_id = k.id AND k.deleted_at IS NULL AND k.tenant_id = ? AND k.knowledge_base_id = ?)", tenantID, kbID).
-		Where("id NOT IN (SELECT DISTINCT tag_id FROM chunks WHERE tenant_id = ? AND knowledge_base_id = ? AND tag_id IS NOT NULL AND tag_id != '' AND deleted_at IS NULL)", tenantID, kbID).
-		Delete(&types.KnowledgeTag{})
+		Where("id NOT IN (SELECT DISTINCT ktr.tag_id FROM knowledge_tag_relations ktr JOIN knowledges k ON ktr.knowledge_id = k.id AND k.deleted_at IS NULL AND k.tenant_id = ? AND k.knowledge_base_id = ?)", tenantID, kbID)
+	if len(usedTagIDs) > 0 {
+		query = query.Where("id NOT IN ?", usedTagIDs)
+	}
+	result := query.Delete(&types.KnowledgeTag{})
 	return result.RowsAffected, result.Error
 }

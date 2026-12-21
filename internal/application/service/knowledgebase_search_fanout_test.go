@@ -202,6 +202,16 @@ func TestClassifyFactoryError_ForbiddenMapsTo2200(t *testing.T) {
 	}
 }
 
+func TestClassifyFactoryError_WorkspaceStoreIndexMissingMapsTo2200(t *testing.T) {
+	t.Parallel()
+	err := classifyFactoryError(context.Background(),
+		retriever.ErrWorkspaceStoreIndexMissing, 7, "")
+	app, ok := apperrors.IsAppError(err)
+	require.True(t, ok, "expected AppError, got %T", err)
+	assert.Equal(t, apperrors.ErrVectorStoreBindingInvalid, app.Code)
+	assert.Contains(t, app.Message, "检索索引")
+}
+
 func TestClassifyFactoryError_NotFoundMapsTo2201(t *testing.T) {
 	t.Parallel()
 	err := classifyFactoryError(context.Background(),

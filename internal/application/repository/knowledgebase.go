@@ -22,9 +22,21 @@ func NewKnowledgeBaseRepository(db *gorm.DB) interfaces.KnowledgeBaseRepository 
 	return &knowledgeBaseRepository{db: db}
 }
 
-// CreateKnowledgeBase creates a new knowledge base
+// CreateKnowledgeBase creates a new knowledge base and seals the workspace's
+// one-way data-store decision in the same transaction. Sealing first matters:
+// the UPDATE takes the tenant row lock, so a concurrent bind (which updates
+// the same row under a "mode IS NULL" predicate) is serialized by the
+// database. PostgreSQL re-checks the predicate after acquiring the lock and
+// SQLite has a single writer, so exactly one of the two transitions wins.
 func (r *knowledgeBaseRepository) CreateKnowledgeBase(ctx context.Context, kb *types.KnowledgeBase) error {
-	return r.db.WithContext(ctx).Create(kb).Error
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&types.Tenant{}).
+			Where("id = ? AND data_store_mode IS NULL", kb.TenantID).
+			Update("data_store_mode", types.DataStorePrimary).Error; err != nil {
+			return err
+		}
+		return tx.Create(kb).Error
+	})
 }
 
 // GetKnowledgeBaseByID gets a knowledge base by id (no tenant scope; caller must enforce isolation where needed)

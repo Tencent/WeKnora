@@ -137,6 +137,47 @@ func RequireRoleOrSystemAdmin(min types.TenantRole, cfg *config.Config) gin.Hand
 	}
 }
 
+// RequireAdminOrSystemAdminEnforced is the always-enforced counterpart of
+// RequireRoleOrSystemAdmin. Admin+ (Owner included), cross-tenant superusers
+// and platform system administrators pass; everyone else gets a 403 even
+// while tenant-RBAC enforcement is switched off.
+//
+// Use it for tenant-scoped operations whose blast radius is platform-level —
+// outbound connections, DDL, irreversible decisions — where the rollout flag
+// must not downgrade the gate to a log line. Machine principals short-circuit
+// here: the APIKeyGate is the sole authority for them and decides from each
+// route's declared policy, default-denying routes without one.
+func RequireAdminOrSystemAdminEnforced(cfg *config.Config) gin.HandlerFunc {
+	warnOnNilConfig(cfg)
+	return func(c *gin.Context) {
+		ctx := c.Request.Context()
+		if _, ok := types.TenantAPIKeyScopeFromContext(ctx); ok {
+			c.Next()
+			return
+		}
+		if types.IsSystemAdminFromContext(ctx) {
+			c.Next()
+			return
+		}
+		caller := types.CallerFromContext(ctx)
+		if caller.Role.HasPermission(types.TenantRoleAdmin) || IsCrossTenantSuperuser(ctx, cfg) {
+			c.Next()
+			return
+		}
+		uid, _ := types.UserIDFromContext(ctx)
+		logger.Warnf(ctx,
+			"[rbac] workspace admin required (always enforced): user=%s have=%s need=%s path=%s",
+			uid, caller.Role, types.TenantRoleAdmin, c.Request.URL.Path)
+		if svc := AuditServiceFromContext(c); svc != nil {
+			_ = svc.LogDenied(ctx, c, caller.TenantID, uid, string(caller.Role), types.TenantRoleAdmin)
+		}
+		c.JSON(http.StatusForbidden, gin.H{
+			"error": "Forbidden: workspace administrator required",
+		})
+		c.Abort()
+	}
+}
+
 func satisfiesWorkspaceRole(ctx context.Context, minRole types.TenantRole, cfg *config.Config) bool {
 	if _, ok := types.TenantAPIKeyScopeFromContext(ctx); ok {
 		return true

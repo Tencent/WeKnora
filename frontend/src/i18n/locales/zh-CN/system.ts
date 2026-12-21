@@ -595,6 +595,24 @@ export default {
           generic: '获取队列状态失败'
         }
       },
+      workspaceStore: {
+        title: '独立存储',
+        description: '为当前空间绑定独立的 PostgreSQL 实例，用于存放该空间的分片正文、历史版本、图片文字化结果与向量/关键词检索索引；知识库元数据仍留在主库。',
+        noTenant: '无法获取当前空间信息。',
+        statusLabel: '绑定状态',
+        prerequisites: '要求：主库为 PostgreSQL；只能在新空间创建第一个知识库之前设置一次，聊天中的网页搜索等会自动创建临时知识库并关闭窗口；生效后不可撤销、不可更改、不可解绑。',
+        bound: '已绑定',
+        unbound: '未绑定',
+        addr: '地址',
+        database: '数据库',
+        username: '用户名',
+        password: '密码',
+        sslMode: 'SSL 模式',
+        bind: '绑定',
+        loadFailed: '加载独立存储配置失败',
+        bindSuccess: '独立存储绑定成功',
+        bindFailed: '独立存储绑定失败',
+      },
       sections: {
         other: {
           title: '其他配置',

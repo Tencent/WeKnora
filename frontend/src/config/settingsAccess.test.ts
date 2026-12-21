@@ -38,3 +38,8 @@ test('system administration settings stay explicitly system-admin-only', () => {
     ['system-global', 'model-catalog', 'system-model-usage', 'runtime-queues', 'platform-api-keys', 'system-audit-log'],
   )
 })
+
+test('data isolation is an Admin+ workspace setting, not a platform-only page', () => {
+  assert.equal(SETTINGS_SECTION_MIN_ROLE['data-isolation'], 'admin')
+  assert.equal(SYSTEM_ADMIN_SETTINGS_SECTIONS.has('data-isolation'), false)
+})

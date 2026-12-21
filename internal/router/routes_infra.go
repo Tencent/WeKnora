@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/Tencent/WeKnora/internal/handler"
+	"github.com/Tencent/WeKnora/internal/types"
 )
 
 // Models are tenant-wide infrastructure (LLM credentials, embeddings,
@@ -375,4 +376,31 @@ func RegisterModelGovernance(r *gin.RouterGroup, h *handler.ModelGovernanceHandl
 	controls.PUT("/policy", h.Save)
 	controls.GET("/usage", h.Usage)
 	r.GET("/system/admin/model-usage", g.SystemAdmin(), h.Platform)
+}
+
+// RegisterWorkspaceStoreRoutes manages a workspace-owned PostgreSQL instance for
+// chunk storage. Admin+ of the active workspace (Owner included) or a system
+// administrator may bind. The :id must match the caller's active tenant for
+// workspace admins (system admins and cross-tenant superusers keep their
+// platform-wide reach). The operation opens an outbound connection, runs DDL
+// and is irreversible, so the role gate is always enforced regardless of the
+// RBAC rollout flag.
+//
+// Machine principals are declared explicitly instead of relying on the gate's
+// default deny: full-access tenant keys, tenant keys carrying
+// manage_tenant_settings, and platform keys carrying system_tenants_manage
+// (used by workspace provisioning flows with X-Tenant-ID) may bind. PathTenantMatch
+// still confines tenant keys to their own workspace; scoped keys without one
+// of these capabilities stay denied.
+func RegisterWorkspaceStoreRoutes(r *gin.RouterGroup, h *handler.WorkspaceStoreHandler, g *rbacGuards) {
+	stores := g.apiKeyGroup(
+		r.Group("/system/admin/tenants/:id/workspace-store",
+			g.PathTenantMatchOrSystemAdmin(), g.AdminOrSystemAdminEnforced()),
+		apiKeyManageTenantSettings(apiKeyFullAccess()).
+			WithCapability(types.APIKeyCapabilitySystemTenantsManage),
+	)
+	{
+		stores.GET("", h.Get)
+		stores.PUT("", h.Bind)
+	}
 }

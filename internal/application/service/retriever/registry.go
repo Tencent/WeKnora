@@ -8,11 +8,54 @@ import (
 	"time"
 
 	"golang.org/x/sync/singleflight"
+	"gorm.io/gorm"
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
+
+// WorkspaceStoreEngineResolver is the optional capability of a registry that can
+// host a retrieval engine inside a workspace's dedicated store. It is kept out
+// of interfaces.RetrieveEngineRegistry so the many test doubles and the
+// deployments without dedicated stores need not implement it; use
+// ResolveWorkspaceStoreEngine to query a registry for it.
+type WorkspaceStoreEngineResolver interface {
+	WorkspaceStoreEngine(
+		ctx context.Context, tenantID uint64,
+	) (interfaces.RetrieveEngineService, bool, error)
+}
+
+// ResolveWorkspaceStoreEngine returns the retrieval engine hosted by tenantID's
+// dedicated store. ok=false means the tenant has no dedicated store (or the
+// registry cannot host engines) and the caller should use the tenant's default
+// engines instead.
+func ResolveWorkspaceStoreEngine(
+	ctx context.Context, registry interfaces.RetrieveEngineRegistry, tenantID uint64,
+) (interfaces.RetrieveEngineService, bool, error) {
+	resolver, ok := registry.(WorkspaceStoreEngineResolver)
+	if !ok {
+		return nil, false, nil
+	}
+	return resolver.WorkspaceStoreEngine(ctx, tenantID)
+}
+
+// dedicatedDB is the narrow view of the workspace router the registry needs.
+type dedicatedDB interface {
+	Dedicated(ctx context.Context, tenantID uint64) (*gorm.DB, bool, error)
+}
+
+// WorkspaceStoreEngineBuilder builds a retrieval engine over a dedicated store's
+// connection pool. The container injects the postgres retriever.
+type WorkspaceStoreEngineBuilder func(*gorm.DB) interfaces.RetrieveEngineService
+
+// workspaceStoreEngine is one hosted engine bound to the connection pool it was
+// built on. The router may evict an idle pool and open a new one for the same
+// workspace, so an entry is reused only while the pool pointer still matches.
+type workspaceStoreEngine struct {
+	db  *gorm.DB
+	svc interfaces.RetrieveEngineService
+}
 
 // EngineBuildTimeout bounds a single on-demand engine construction. It is
 // exported because callers that budget a sequence of resolutions need to size
@@ -66,6 +109,16 @@ type RetrieveEngineRegistry struct {
 	// finds the finished engine is indistinguishable from one that waited on
 	// it. Production leaves this nil.
 	flightObserver func(shared bool)
+
+	// dedicated and workspaceStoreBuilder enable the "workspace-store-hosted engine"
+	// resolution rule: a KB with no bound vector store uses its workspace's
+	// dedicated store for the index too. Both are optional so that tests and
+	// deployments without dedicated stores keep the old behavior.
+	dedicated             dedicatedDB
+	workspaceStoreBuilder WorkspaceStoreEngineBuilder
+	// workspaceStoreEngines holds at most one entry per workspace, keyed by
+	// tenantID. See workspaceStoreEngine for when an entry is replaced.
+	workspaceStoreEngines sync.Map // uint64 -> *workspaceStoreEngine
 }
 
 // storeGeneration samples the mutation counter for a store.
@@ -122,14 +175,93 @@ func (r *RetrieveEngineRegistry) markBuildFailed(storeID string) {
 func NewRetrieveEngineRegistry(
 	repo interfaces.VectorStoreRepository, factory interfaces.EngineFactory,
 ) interfaces.RetrieveEngineRegistry {
+	return NewRetrieveEngineRegistryWithWorkspaceStore(repo, factory, nil, nil)
+}
+
+// NewRetrieveEngineRegistryWithWorkspaceStore additionally wires the workspace-store
+// hosted engine. Passing nil for either dependency disables the new rule.
+func NewRetrieveEngineRegistryWithWorkspaceStore(
+	repo interfaces.VectorStoreRepository, factory interfaces.EngineFactory,
+	dedicated dedicatedDB, builder WorkspaceStoreEngineBuilder,
+) interfaces.RetrieveEngineRegistry {
 	return &RetrieveEngineRegistry{
-		byEngineType: make(map[types.RetrieverEngineType]interfaces.RetrieveEngineService),
-		byStoreID:    make(map[string]interfaces.RetrieveEngineService),
-		storeGen:     make(map[string]uint64),
-		failedUntil:  make(map[string]time.Time),
-		repo:         repo,
-		factory:      factory,
+		byEngineType:          make(map[types.RetrieverEngineType]interfaces.RetrieveEngineService),
+		byStoreID:             make(map[string]interfaces.RetrieveEngineService),
+		storeGen:              make(map[string]uint64),
+		failedUntil:           make(map[string]time.Time),
+		repo:                  repo,
+		factory:               factory,
+		dedicated:             dedicated,
+		workspaceStoreBuilder: builder,
 	}
+}
+
+// WorkspaceStoreEngine returns the retrieval engine hosted by a workspace's
+// dedicated store. ok=false means the workspace has no dedicated store and the
+// caller should use the tenant's default engines instead.
+//
+// Errors are classified as sentinels: an unreachable store becomes the
+// retryable ErrVectorStoreUnavailable, while a store without the retrieval
+// index is a permanent ErrWorkspaceStoreIndexMissing so operators get an
+// actionable message instead of silent empty results.
+func (r *RetrieveEngineRegistry) WorkspaceStoreEngine(
+	ctx context.Context, tenantID uint64,
+) (interfaces.RetrieveEngineService, bool, error) {
+	if r == nil || r.dedicated == nil || r.workspaceStoreBuilder == nil {
+		return nil, false, nil
+	}
+	db, ok, err := r.dedicated.Dedicated(ctx, tenantID)
+	if err != nil {
+		logger.ErrorWithFields(ctx, err, map[string]interface{}{
+			"tenant_id": tenantID,
+			"reason":    "resolve dedicated workspace store",
+		})
+		return nil, false, ErrVectorStoreUnavailable
+	}
+	if !ok || db == nil {
+		return nil, false, nil
+	}
+	if cached, hit := r.workspaceStoreEngines.Load(tenantID); hit {
+		if entry := cached.(*workspaceStoreEngine); entry.db == db {
+			return entry.svc, true, nil
+		}
+	}
+	var hasIndex bool
+	if err := db.WithContext(ctx).
+		Raw("SELECT to_regclass('public.embeddings') IS NOT NULL").Scan(&hasIndex).Error; err != nil {
+		logger.ErrorWithFields(ctx, err, map[string]interface{}{
+			"tenant_id": tenantID,
+			"reason":    "probe dedicated workspace store retrieval schema",
+		})
+		return nil, false, ErrVectorStoreUnavailable
+	}
+	if !hasIndex {
+		return nil, false, ErrWorkspaceStoreIndexMissing
+	}
+	entry := &workspaceStoreEngine{db: db, svc: r.workspaceStoreBuilder(db)}
+	actual, loaded := r.workspaceStoreEngines.LoadOrStore(tenantID, entry)
+	if loaded {
+		return entry.svc, true, nil
+	}
+	if current := actual.(*workspaceStoreEngine); current.db == db {
+		// A concurrent caller installed an engine for this same pool.
+		return current.svc, true, nil
+	}
+	// The cached entry belongs to an evicted pool: replace it so the cache
+	// never grows beyond one engine per workspace.
+	r.workspaceStoreEngines.Store(tenantID, entry)
+	return entry.svc, true, nil
+}
+
+// WorkspaceStoreEngineCacheSize reports the number of workspaces whose hosted
+// engine is currently cached.
+func (r *RetrieveEngineRegistry) WorkspaceStoreEngineCacheSize() int64 {
+	var count int64
+	r.workspaceStoreEngines.Range(func(_, _ any) bool {
+		count++
+		return true
+	})
+	return count
 }
 
 // --- interfaces.RetrieveEngineRegistry methods (unchanged behavior) ---

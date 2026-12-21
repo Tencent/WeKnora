@@ -607,6 +607,13 @@ test('resolveCitationChunkId maps context index to retrieval chunk UUID', () => 
     resolveCitationChunkId('uuid-chunk-1', { doc: 'Doc A' }, refs),
     'uuid-chunk-1',
   )
+  // A workspace-prefixed chunk ID is already resolved and must not be mapped
+  // to a context index or replaced by a title match.
+  const routedId = `0000000007${'a'.repeat(26)}`
+  assert.equal(
+    resolveCitationChunkId(routedId, { doc: 'Doc A' }, refs),
+    routedId,
+  )
 })
 
 test('renderChatMarkdown preserves chunk UUIDs when escapeMarkdown strips UUIDs from prose', () => {
