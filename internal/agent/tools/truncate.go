@@ -2,6 +2,7 @@ package tools
 
 import (
 	"fmt"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -28,32 +29,59 @@ const (
 //
 // If maxChars <= 0 or the output is within the limit, it is returned unchanged.
 func TruncateToolOutput(output string, maxChars int) string {
+	if maxChars <= 0 || len(output) <= maxChars {
+		return output
+	}
 	runeCount := utf8.RuneCountInString(output)
-	if maxChars <= 0 || runeCount <= maxChars {
+	if runeCount <= maxChars {
 		return output
 	}
 
-	usable := maxChars - truncationMarkerReserve
-	if usable <= 0 {
-		return string([]rune(output)[:maxChars])
+	// Single-byte runes already have byte offsets. For multibyte text, walk
+	// in from both ends without materializing the discarded middle as []rune.
+	headSize, tailSize := truncatedOutputSizes(maxChars)
+	headEnd, tailStart := headSize, len(output)-tailSize
+	if runeCount != len(output) {
+		headEnd, tailStart = 0, len(output)
+		for range headSize {
+			_, size := utf8.DecodeRuneInString(output[headEnd:])
+			headEnd += size
+		}
+		for range tailSize {
+			_, size := utf8.DecodeLastRuneInString(output[:tailStart])
+			tailStart -= size
+		}
 	}
 
-	headSize := int(float64(usable) * headRatio)
-	tailSize := usable - headSize
-	if tailSize <= 0 {
-		tailSize = 0
+	head := normalizeToolOutputUTF8(output[:headEnd])
+	if tailSize == 0 {
+		// A small prefix must not keep the entire tool output alive.
+		return strings.Clone(head)
 	}
-
-	runes := []rune(output)
+	tail := normalizeToolOutputUTF8(output[tailStart:])
 	marker := fmt.Sprintf(
 		"\n\n... [output truncated: %d → %d chars, showing first %d + last %d] ...\n\n",
 		runeCount, maxChars, headSize, tailSize,
 	)
+	return head + marker + tail
+}
 
-	if tailSize == 0 {
-		return string(runes[:headSize]) + marker
+// Preserve the old []rune conversion's one replacement rune per invalid byte.
+func normalizeToolOutputUTF8(s string) string {
+	if utf8.ValidString(s) {
+		return s
 	}
-	return string(runes[:headSize]) + marker + string(runes[len(runes)-tailSize:])
+	return string([]rune(s))
+}
+
+// Keep the rendered text and Wiki search evidence on the same rune budget.
+func truncatedOutputSizes(maxChars int) (head, tail int) {
+	usable := maxChars - truncationMarkerReserve
+	if usable <= 0 {
+		return maxChars, 0
+	}
+	head = int(float64(usable) * headRatio)
+	return head, usable - head
 }
 
 // truncatedOutputKeptRanges returns the half-open rune intervals [start, end)
@@ -62,12 +90,7 @@ func truncatedOutputKeptRanges(runeCount, maxChars int) [][2]int {
 	if maxChars <= 0 || runeCount <= maxChars {
 		return [][2]int{{0, runeCount}}
 	}
-	usable := maxChars - truncationMarkerReserve
-	if usable <= 0 {
-		return [][2]int{{0, maxChars}}
-	}
-	headSize := int(float64(usable) * headRatio)
-	tailSize := max(usable-headSize, 0)
+	headSize, tailSize := truncatedOutputSizes(maxChars)
 	if tailSize == 0 {
 		return [][2]int{{0, headSize}}
 	}
