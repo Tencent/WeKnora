@@ -18,18 +18,27 @@ func TestCompactionHTTPStreamCheckpoint(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		failures  int32
+		filtered  bool
 		wantCalls int32
 		degraded  bool
 	}{
 		{name: "complete", wantCalls: 2},
 		{name: "retry after EOF", failures: 1, wantCalls: 3},
+		{name: "retry after content filter", failures: 1, filtered: true, wantCalls: 3},
+		{name: "persistent content filter", failures: 4, filtered: true, wantCalls: 4, degraded: true},
 		{name: "persistent EOF", failures: 4, wantCalls: 4, degraded: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("SSRF_WHITELIST", "127.0.0.1")
 			var calls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				writeSummarySSE(w, calls.Add(1) <= tc.failures)
+				failed := calls.Add(1) <= tc.failures
+				writeSummarySSE(w, failed)
+				if failed && tc.filtered {
+					// The provider can stop after already streaming a prefix.
+					_, _ = fmt.Fprint(w, `data: {"choices":[{"index":0,"delta":{},`+
+						`"finish_reason":"content_filter"}]}`+"\n\n")
+				}
 			}))
 			defer server.Close()
 			model := openaicompletions.New(openaicompletions.Config{Endpoint: api.Endpoint{
