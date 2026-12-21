@@ -1,4 +1,4 @@
-import { get, post, put, del } from '@/utils/request'
+import { get, post, put, del, getDown } from '@/utils/request'
 import { resolveEmbedBaseUrl } from '@/utils/embedBaseUrl'
 
 export interface EmbedChannel {
@@ -459,6 +459,44 @@ export async function resolveEmbedAgentPrompt(
     { headers: embedSessionHeaders(token, sessionSig, visitorId) },
   )
   return { resumed: Boolean(res?.resumed) }
+}
+
+// listEmbedMessageArtifacts returns one assistant message's generated files
+// through the embed session. The authenticated /sessions route is unreadable to
+// an anonymous widget, so artifact metadata and bytes need this channel-scoped
+// surface too.
+export async function listEmbedMessageArtifacts(
+  channelId: string,
+  token: string,
+  sessionId: string,
+  sessionSig: string,
+  visitorId: string,
+  messageId: string,
+) {
+  return get(
+    `/api/v1/embed/${channelId}/sessions/${encodeURIComponent(sessionId)}`
+      + `/messages/${encodeURIComponent(messageId)}/artifacts`,
+    { headers: embedSessionHeaders(token, sessionSig, visitorId) },
+  )
+}
+
+// downloadEmbedArtifact streams a generated file to the widget. The session
+// handle is required because the bytes are scoped to the visitor's own chat,
+// not just to the public publish token.
+export async function downloadEmbedArtifact(
+  channelId: string,
+  token: string,
+  sessionId: string,
+  sessionSig: string,
+  visitorId: string,
+  messageId: string,
+  index: number,
+): Promise<Blob> {
+  return getDown(
+    `/api/v1/embed/${channelId}/sessions/${encodeURIComponent(sessionId)}`
+      + `/messages/${encodeURIComponent(messageId)}/artifacts/${index}/download`,
+    { headers: embedSessionHeaders(token, sessionSig, visitorId) },
+  )
 }
 
 export async function getEmbedMessageList(
