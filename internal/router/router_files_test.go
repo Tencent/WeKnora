@@ -1028,6 +1028,97 @@ func TestMessageScopedFilesServesOrgSharedKBResource(t *testing.T) {
 	}
 }
 
+func TestMessageScopedFilesServesLegacyOrgSharedKBProviderPath(t *testing.T) {
+	// Documents parsed before resource:// handles were introduced reference
+	// their exported images by provider path. A caller-owned agent answering
+	// from an org-shared knowledge base must still render those images when the
+	// persisted retrieval evidence names the exact path and the share is live.
+	gin.SetMode(gin.TestMode)
+	t.Setenv("STORAGE_TYPE", "local")
+
+	const (
+		callerTenantID = uint64(10006)
+		ownerTenantID  = uint64(10005)
+		physical       = "local://10005/exports/chart.png"
+	)
+	var requestedPath string
+	message := &types.Message{
+		ID:            "message-1",
+		AgentID:       "own-agent-1",
+		AgentTenantID: callerTenantID,
+		Content:       "![chart](" + physical + ")",
+		KnowledgeReferences: types.References{{
+			KnowledgeID:     "knowledge-1",
+			KnowledgeBaseID: "kb-1",
+			Content:         "Figure 1 ![chart](" + physical + ")",
+		}},
+	}
+	bindingChecked := false
+	boundAllowed := true
+	engine := newMessageScopedFilesTestEngine(
+		callerTenantID,
+		&stubMessageFileLookup{get: func(context.Context, string, string) (*types.Message, error) {
+			return message, nil
+		}},
+		&stubSharedAgentFileLookup{get: func(
+			context.Context, uint64, types.TenantRole, string, ...uint64,
+		) (*types.CustomAgent, error) {
+			t.Fatal("shared-agent lookup must not run for the org-shared KB fallback")
+			return nil, nil
+		}},
+		&stubTenantService{get: func(_ context.Context, id uint64) (*types.Tenant, error) {
+			if id != ownerTenantID {
+				t.Fatalf("resolved storage tenant = %d, want %d", id, ownerTenantID)
+			}
+			return &types.Tenant{ID: id}, nil
+		}},
+		&stubFileService{getFile: func(_ context.Context, path string) (io.ReadCloser, error) {
+			requestedPath = path
+			return io.NopCloser(strings.NewReader("legacy-shared-kb-image")), nil
+		}},
+		&stubResourceCatalog{
+			bound: func(_ context.Context, tenant uint64, kb, ref string) (bool, error) {
+				bindingChecked = true
+				return boundAllowed && tenant == ownerTenantID && kb == "kb-1" && ref == physical, nil
+			},
+		},
+		messageKBShareAuthorizer{
+			ShareGuard: &stubKBShareGuard{hasPermission: func(
+				_ context.Context, kb string, caller uint64, _ types.TenantRole, required types.OrgMemberRole,
+			) (bool, error) {
+				if kb != "kb-1" || caller != callerTenantID || required != types.OrgRoleViewer {
+					t.Fatalf("unexpected share check kb=%s caller=%d required=%s", kb, caller, required)
+				}
+				return true, nil
+			}},
+			KBs: &stubKBTenantLookup{kbs: []*types.KnowledgeBase{{ID: "kb-1", TenantID: ownerTenantID}}},
+		},
+	)
+
+	req := httptest.NewRequest(http.MethodGet,
+		"/sessions/session-1/messages/message-1/files?file_path="+url.QueryEscape(physical), nil)
+	recorder := httptest.NewRecorder()
+	engine.ServeHTTP(recorder, req)
+
+	if recorder.Code != http.StatusOK || recorder.Body.String() != "legacy-shared-kb-image" {
+		t.Fatalf("status=%d body=%q", recorder.Code, recorder.Body.String())
+	}
+	if requestedPath != physical {
+		t.Fatalf("requested path = %q, want %q", requestedPath, physical)
+	}
+	if !bindingChecked {
+		t.Fatal("legacy provider path must be checked against the live resource binding")
+	}
+
+	boundAllowed = false
+	recorder = httptest.NewRecorder()
+	engine.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet,
+		"/sessions/session-1/messages/message-1/files?file_path="+url.QueryEscape(physical), nil))
+	if recorder.Code != http.StatusForbidden {
+		t.Fatalf("status=%d, want %d after the resource binding was removed", recorder.Code, http.StatusForbidden)
+	}
+}
+
 func TestMessageScopedFilesRejectsOrgSharedKBResourceWhenShareRevoked(t *testing.T) {
 	engine, _ := newOrgSharedKBTestEngine(t, false,
 		types.References{{
