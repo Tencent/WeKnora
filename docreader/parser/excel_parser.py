@@ -188,6 +188,16 @@ def _read_sheet_dataframe(
     df = excel_file.parse(
         sheet_name=sheet_name, header=None, keep_default_na=False, dtype=object
     )
+    # pandas converts native Excel errors to NaN even with keep_default_na=False.
+    # Blanks are already "", so sheets without missing values need no second pass.
+    if excel_file.engine == "openpyxl" and df.isna().any(axis=None):
+        sheet = excel_file.book[sheet_name]
+        rows = sheet.iter_rows(max_row=len(df), max_col=len(df.columns))
+        for r, row in enumerate(rows):
+            for c, cell in enumerate(row):
+                if cell.data_type == "e" and pd.isna(df.iat[r, c]):
+                    df.iat[r, c] = cell.value
+
     if xlsx_first_row_as_header and len(df.index) >= 2:
         df.columns = _stable_header_labels(df.iloc[0].tolist())
         return df.iloc[1:].copy()
