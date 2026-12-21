@@ -1009,7 +1009,7 @@ func TestE2BRemoteClientListTemplatesDoesNotFallbackOnAuthError(t *testing.T) {
 }
 
 func TestE2BRemoteClientListTemplatesV2ErrorCarriesProviderStatus(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte("404 page not found"))
 	}))

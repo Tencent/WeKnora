@@ -242,7 +242,7 @@ func respondSandboxConfigServiceError(c *gin.Context, err error) {
 	default:
 		var remoteErr *sandbox.RemoteError
 		if stderrors.As(err, &remoteErr) {
-			c.Error(sandboxRemoteAppError(remoteErr))
+			_ = c.Error(sandboxRemoteAppError(remoteErr))
 			return
 		}
 		c.Error(err)
