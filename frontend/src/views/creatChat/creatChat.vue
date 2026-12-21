@@ -70,7 +70,7 @@
         @update:visible="(val) => val ? null : uiStore.closeKBEditor()" @success="handleKBEditorSuccess" />
 </template>
 <script setup lang="ts">
-import { ref, watch, onMounted, nextTick, computed } from 'vue';
+import { ref, watch, onMounted, onBeforeMount, nextTick, computed } from 'vue';
 import ContextualGuide from '@/components/ContextualGuide.vue';
 import InputField from '@/components/Input-field.vue';
 import { createSessions } from "@/api/chat/index";
@@ -228,6 +228,25 @@ watch(
     debouncedFetch,
     { deep: true },
 );
+
+// Opening an agent from the command palette lands here with ?agent_id= (plus
+// source_tenant_id for shared agents), but this page never read the query, so
+// the new session silently fell back to the default agent. Sync it before the
+// first mount — child components (Input-field) read the selection during
+// their own setup — and again whenever the query changes, because navigating
+// from this page to itself only updates the query and does NOT remount the
+// component (query-first rendering mirrors chat/index.vue).
+const applyAgentFromQuery = () => {
+    const agentIdFromQuery = route.query.agent_id && String(route.query.agent_id);
+    const sourceTenantIdFromQuery = route.query.source_tenant_id && String(route.query.source_tenant_id);
+    if (agentIdFromQuery && sourceTenantIdFromQuery) {
+        settingsStore.selectAgent(agentIdFromQuery, sourceTenantIdFromQuery);
+    } else if (agentIdFromQuery) {
+        settingsStore.selectAgent(agentIdFromQuery, null);
+    }
+};
+onBeforeMount(applyAgentFromQuery);
+watch(() => route.query.agent_id, applyAgentFromQuery);
 
 onMounted(() => {
     fetchSuggestedQuestions();
