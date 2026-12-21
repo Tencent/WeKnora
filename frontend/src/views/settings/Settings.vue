@@ -168,6 +168,11 @@
           <SystemSettings />
         </div>
 
+        <!-- 数据隔离：为空间绑定独立 PostgreSQL，单向不可逆 -->
+        <div v-if="currentSection === 'data-isolation'" class="section">
+          <WorkspaceStoreSettings />
+        </div>
+
         <div v-if="currentSection === 'model-catalog'" class="section">
           <ModelCatalog />
         </div>
@@ -249,6 +254,7 @@ import SystemSettings from '@/views/system/SystemSettings.vue'
 import RuntimeQueues from '@/views/system/RuntimeQueues.vue'
 import PlatformAPIKeys from '@/views/system/PlatformAPIKeys.vue'
 import SystemAuditLog from '@/views/system/SystemAuditLog.vue'
+import WorkspaceStoreSettings from '@/views/system/WorkspaceStoreSettings.vue'
 import IntegrationSettingsSection from '@/views/integrations/IntegrationSettingsSection.vue'
 import {
   INTEGRATION_PREVIEW_ITEMS,
@@ -389,6 +395,7 @@ const navItems = computed(() => {
     { key: 'vectorstore', icon: 'data-base', label: t('settings.vectorStoreEngine') },
     { key: 'parser', icon: 'file-search', label: t('settings.parserEngine') },
     { key: 'storage', icon: 'cloud', label: t('settings.storageEngine') },
+    { key: 'data-isolation', icon: 'lock-on', label: t('settings.dataIsolation.title') },
     { key: 'sandbox', icon: 'code', label: t('settings.sandbox.title') },
     { key: 'system', icon: 'info-circle', label: t('settings.versionInfo') },
     { key: 'system-global', icon: 'server', label: t('settings.system') },
@@ -449,6 +456,7 @@ const navGroups = computed<NavGroup[]>(() => {
         'vectorstore',
         'parser',
         'storage',
+        'data-isolation',
         'sandbox',
         'websearch',
       ]),
@@ -525,7 +533,7 @@ const handleClose = () => {
   // Only go back when Vue Router knows the previous route is inside the app.
   if (route.path === '/platform/settings') {
     const sec = route.query.section
-    if (sec === 'model-catalog' || sec === 'system-model-usage' || sec === 'system-global' || sec === 'runtime-queues' || sec === 'platform-api-keys' || sec === 'system-audit-log') {
+    if (sec === 'data-isolation' || sec === 'model-catalog' || sec === 'system-model-usage' || sec === 'system-global' || sec === 'runtime-queues' || sec === 'platform-api-keys' || sec === 'system-audit-log') {
       router.push('/platform/knowledge-bases')
     } else {
       const back = router.options.history.state.back

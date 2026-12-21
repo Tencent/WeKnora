@@ -133,7 +133,7 @@ export default {
         description: 'このワークスペースのチャンク本文・改訂履歴・画像テキスト・ベクトル/キーワード検索インデックスを専用 PostgreSQL に格納します。知識ベースのメタデータはプライマリ DB に残ります。',
         noTenant: '現在のワークスペースを特定できません。',
         statusLabel: 'バインド状態',
-        prerequisites: '要件：プライマリ DB が PostgreSQL；最初の知識ベースを作成する前（開通直後）に一度だけ設定可能（チャットの Web 検索が一時知識ベースを作成し窓を閉じる場合があります）。設定後は取り消し・変更・解除不可；対象インスタンスには pg_search（ParadeDB）、vector、uuid-ossp、pg_trgm が必要。',
+        prerequisites: '要件：プライマリ DB が PostgreSQL；最初の知識ベースを作成する前（開通直後）に一度だけ設定可能（チャットの Web 検索が一時知識ベースを作成し窓を閉じる場合があります）。設定後は取り消し・変更・解除不可。',
         bound: 'バインド済み',
         unbound: '未バインド',
         addr: 'アドレス',

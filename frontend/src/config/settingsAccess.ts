@@ -49,6 +49,9 @@ export const SETTINGS_MANAGEMENT_SHORTCUT_MIN_ROLE = {
 } as const satisfies Record<string, SettingsRoleKey>
 
 export const SYSTEM_ADMIN_SETTINGS_SECTIONS = new Set([
+  // /system/admin/tenants/:id/workspace-store is guarded by g.SystemAdmin()
+  // on the backend: binding opens an outbound connection and runs DDL.
+  'data-isolation',
   'system-global',
   'model-catalog',
   'system-model-usage',

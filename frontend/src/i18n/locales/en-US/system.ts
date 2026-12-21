@@ -133,7 +133,7 @@ export default {
         description: 'Bind a dedicated PostgreSQL instance for this workspace to hold chunk content, revisions, image text and vector/keyword retrieval indexes; KB metadata stays in the primary DB.',
         noTenant: 'The current workspace could not be determined.',
         statusLabel: 'Binding status',
-        prerequisites: 'Requires a PostgreSQL primary database; the one-time setting must be made right after provisioning, before the first knowledge base is created (chat web search can create a temporary KB and close the window); once active it cannot be revoked, changed or unbound; the target instance needs pg_search (ParadeDB), vector, uuid-ossp and pg_trgm.',
+        prerequisites: 'Requires a PostgreSQL primary database; the one-time setting must be made right after provisioning, before the first knowledge base is created (chat web search can create a temporary KB and close the window); once active it cannot be revoked, changed or unbound.',
         bound: 'Bound',
         unbound: 'Not bound',
         addr: 'Address',

@@ -600,7 +600,7 @@ export default {
         description: '为当前空间绑定独立的 PostgreSQL 实例，用于存放该空间的分片正文、历史版本、图片文字化结果与向量/关键词检索索引；知识库元数据仍留在主库。',
         noTenant: '无法获取当前空间信息。',
         statusLabel: '绑定状态',
-        prerequisites: '要求：主库为 PostgreSQL；只能在新空间创建第一个知识库之前设置一次，聊天中的网页搜索等会自动创建临时知识库并关闭窗口；生效后不可撤销、不可更改、不可解绑；目标实例需支持 pg_search（ParadeDB）、vector、uuid-ossp、pg_trgm。',
+        prerequisites: '要求：主库为 PostgreSQL；只能在新空间创建第一个知识库之前设置一次，聊天中的网页搜索等会自动创建临时知识库并关闭窗口；生效后不可撤销、不可更改、不可解绑。',
         bound: '已绑定',
         unbound: '未绑定',
         addr: '地址',
