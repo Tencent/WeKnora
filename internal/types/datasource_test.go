@@ -156,6 +156,77 @@ func TestDataSourceConfig_HasConfiguredCredentials_RSS(t *testing.T) {
 	})
 }
 
+func cursorTestInt64(t *testing.T, value interface{}) int64 {
+	t.Helper()
+	switch v := value.(type) {
+	case int64:
+		return v
+	case int:
+		return int64(v)
+	case json.Number:
+		n, err := v.Int64()
+		assert.NoError(t, err)
+		return n
+	case float64:
+		return int64(v)
+	default:
+		t.Fatalf("cursor value has unexpected type %T (%v)", value, value)
+		return 0
+	}
+}
+
+// TestSyncCursor_ConnectorCursorPreservesInt64Precision reproduces the
+// local_dir cursor bug: a nanosecond mtime is an int64 far above 2^53, but the
+// generic connector_cursor map previously decoded every JSON number through
+// float64, rounding it. A full sync then compared the rounded cursor mtime to
+// the exact filesystem mtime and re-ingested every unchanged file.
+func TestSyncCursor_ConnectorCursorPreservesInt64Precision(t *testing.T) {
+	const (
+		mtime    int64 = 1796008561315494900
+		minInt64 int64 = -9223372036854775808
+	)
+	original := &SyncCursor{ConnectorCursor: map[string]interface{}{
+		"files": map[string]interface{}{
+			"notes/a.md": map[string]interface{}{
+				"size": int64(12), "mtime": mtime, "sha256": "abc",
+			},
+			"notes/b.md": map[string]interface{}{
+				"size": int64(7), "mtime": minInt64, "ratio": 0.5,
+			},
+		},
+	}}
+	blob, err := original.ToJSON()
+	assert.NoError(t, err)
+
+	check := func(t *testing.T, parsed *SyncCursor) {
+		t.Helper()
+		assert.NotNil(t, parsed)
+		files, ok := parsed.ConnectorCursor["files"].(map[string]interface{})
+		assert.True(t, ok)
+		a, ok := files["notes/a.md"].(map[string]interface{})
+		assert.True(t, ok)
+		assert.Equal(t, mtime, cursorTestInt64(t, a["mtime"]), "ns mtime must survive the JSON round trip exactly")
+		assert.Equal(t, int64(12), cursorTestInt64(t, a["size"]))
+		b, ok := files["notes/b.md"].(map[string]interface{})
+		assert.True(t, ok)
+		assert.Equal(t, minInt64, cursorTestInt64(t, b["mtime"]))
+		assert.Equal(t, 0.5, b["ratio"], "non-integral numbers stay float64")
+	}
+
+	t.Run("DataSource.ParseSyncCursor", func(t *testing.T) {
+		ds := &DataSource{LastSyncCursor: blob}
+		parsed, err := ds.ParseSyncCursor()
+		assert.NoError(t, err)
+		check(t, parsed)
+	})
+
+	t.Run("json.Unmarshal", func(t *testing.T) {
+		var parsed SyncCursor
+		assert.NoError(t, json.Unmarshal(blob, &parsed))
+		check(t, &parsed)
+	})
+}
+
 // TestSubtreeChildID_MatchesPrefix locks the producer/consumer contract: a child
 // ID built by SubtreeChildID must start with the parent's SubtreeChildPrefix
 // (what the sweep queries), and the prefix must not match a sibling node whose
