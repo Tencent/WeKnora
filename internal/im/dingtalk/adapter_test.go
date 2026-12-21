@@ -1,6 +1,7 @@
 package dingtalk
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -259,6 +260,150 @@ func TestParseCallbackMessage_RichTextTextOnly(t *testing.T) {
 	}
 }
 
+func TestParseCallbackMessage_RichTextPictureNodeWithoutTypeKeepsImage(t *testing.T) {
+	// Real rich-text callbacks do not always set the node type. A picture node
+	// that only carries its download codes must still become an image message so
+	// the mixed text+image turn can download and analyse the picture.
+	msg := &callbackMessage{
+		MsgID:     "rich-no-type",
+		Msgtype:   "richText",
+		RobotCode: "robot-123",
+		Content: json.RawMessage(`{
+			"richText":[
+				{"text":"描述图片内信息"},
+				{"downloadCode":"PIC-CODE","pictureDownloadCode":"PIC-PREVIEW"}
+			]
+		}`),
+	}
+
+	got := parseCallbackMessage(msg)
+	if got.MessageType != im.MessageTypeImage {
+		t.Fatalf("MessageType = %q, want %q", got.MessageType, im.MessageTypeImage)
+	}
+	if got.Content != "描述图片内信息" {
+		t.Errorf("Content = %q, want 描述图片内信息", got.Content)
+	}
+	if got.FileKey != "PIC-CODE" {
+		t.Errorf("FileKey = %q, want PIC-CODE", got.FileKey)
+	}
+	if got.FileName != "rich-no-type.png" {
+		t.Errorf("FileName = %q, want rich-no-type.png", got.FileName)
+	}
+	if got.Extra["robot_code"] != "robot-123" {
+		t.Errorf("robot_code = %q, want robot-123", got.Extra["robot_code"])
+	}
+}
+
+func TestParseCallbackMessage_RichTextImageTypeKeepsImage(t *testing.T) {
+	msg := &callbackMessage{
+		MsgID:   "rich-image-type",
+		Msgtype: "richText",
+		Content: json.RawMessage(`{
+			"richText":[
+				{"text":"这张图是什么"},
+				{"type":"image","downloadCode":"IMG-CODE"}
+			]
+		}`),
+	}
+
+	got := parseCallbackMessage(msg)
+	if got.MessageType != im.MessageTypeImage {
+		t.Fatalf("MessageType = %q, want %q", got.MessageType, im.MessageTypeImage)
+	}
+	if got.FileKey != "IMG-CODE" {
+		t.Errorf("FileKey = %q, want IMG-CODE", got.FileKey)
+	}
+}
+
+func TestLongConnOnChatBotMessage_RichTextPictureNodeWithoutTypeKeepsImage(t *testing.T) {
+	data := &chatbot.BotCallbackDataModel{
+		MsgId:            "stream-rich-no-type",
+		Msgtype:          "richText",
+		ConversationType: "2",
+		ConversationId:   "cid-1",
+		Content: map[string]interface{}{
+			"richText": []interface{}{
+				map[string]interface{}{"text": "描述图片内信息"},
+				map[string]interface{}{
+					"downloadCode":        "STREAM-PIC",
+					"pictureDownloadCode": "STREAM-PREVIEW",
+				},
+			},
+		},
+	}
+
+	var got *im.IncomingMessage
+	c := &LongConnClient{
+		clientID: "client-app-key",
+		handler: func(_ context.Context, msg *im.IncomingMessage) error {
+			got = msg
+			return nil
+		},
+	}
+	if _, err := c.onChatBotMessage(context.Background(), data); err != nil {
+		t.Fatalf("onChatBotMessage() error = %v", err)
+	}
+	if got == nil {
+		t.Fatal("onChatBotMessage() did not deliver an incoming message")
+	}
+	if got.MessageType != im.MessageTypeImage {
+		t.Fatalf("MessageType = %q, want %q", got.MessageType, im.MessageTypeImage)
+	}
+	if got.Content != "描述图片内信息" {
+		t.Errorf("Content = %q, want 描述图片内信息", got.Content)
+	}
+	if got.FileKey != "STREAM-PIC" {
+		t.Errorf("FileKey = %q, want STREAM-PIC", got.FileKey)
+	}
+	if got.Extra["robot_code"] != "client-app-key" {
+		t.Errorf("robot_code = %q, want client-app-key", got.Extra["robot_code"])
+	}
+}
+
+func TestParseCallbackMessage_RichTextPictureURLWithoutTypeKeepsImage(t *testing.T) {
+	msg := &callbackMessage{
+		MsgID:   "rich-picture-url",
+		Msgtype: "richText",
+		Content: json.RawMessage(`{
+			"richText":[
+				{"text":"描述图片内信息"},
+				{"pictureUrl":"https://example.com/screenshot.png"}
+			]
+		}`),
+	}
+
+	got := parseCallbackMessage(msg)
+	if got.MessageType != im.MessageTypeImage {
+		t.Fatalf("MessageType = %q, want %q", got.MessageType, im.MessageTypeImage)
+	}
+	if got.Content != "描述图片内信息" {
+		t.Errorf("Content = %q, want 描述图片内信息", got.Content)
+	}
+	if got.FileKey != "https://example.com/screenshot.png" {
+		t.Errorf("FileKey = %q, want picture URL", got.FileKey)
+	}
+	if got.FileName != "rich-picture-url.png" {
+		t.Errorf("FileName = %q, want rich-picture-url.png", got.FileName)
+	}
+}
+
+func TestParseFileContent_PictureURLFallback(t *testing.T) {
+	content := json.RawMessage(`{"pictureUrl":"https://example.com/picture.png"}`)
+	msgType, fileName, downloadCode, ok := parseFileContent("picture", content)
+	if !ok {
+		t.Fatal("expected ok=true when only pictureUrl is present")
+	}
+	if msgType != im.MessageTypeImage {
+		t.Errorf("msgType = %q, want %q", msgType, im.MessageTypeImage)
+	}
+	if fileName != "" {
+		t.Errorf("fileName = %q, want empty", fileName)
+	}
+	if downloadCode != "https://example.com/picture.png" {
+		t.Errorf("downloadCode = %q, want picture URL", downloadCode)
+	}
+}
+
 func TestParseCallbackMessage_RichTextOfficialPictureSample(t *testing.T) {
 	msg := &callbackMessage{
 		MsgID:     "official-rich",
@@ -310,11 +455,11 @@ func TestParseCallbackMessage_RichTextKeepsFirstPictureAndHints(t *testing.T) {
 	}
 }
 
-func TestParseCallbackMessage_RichTextIgnoresDownloadCodeWithoutPictureType(t *testing.T) {
+func TestParseCallbackMessage_RichTextIgnoresDownloadCodeOnNonPictureType(t *testing.T) {
 	msg := &callbackMessage{
 		MsgID:   "rich-notype",
 		Msgtype: "richText",
-		Content: json.RawMessage(`{"richText":[{"text":"hello","downloadCode":"NOT-A-PIC"}]}`),
+		Content: json.RawMessage(`{"richText":[{"text":"hello","type":"file","downloadCode":"NOT-A-PIC"}]}`),
 	}
 
 	got := parseCallbackMessage(msg)

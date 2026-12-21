@@ -172,3 +172,53 @@ func TestIsAllowedDingTalkDownloadHost(t *testing.T) {
 		}
 	}
 }
+
+func TestDownloadFile_DirectPictureURL(t *testing.T) {
+	useTestHTTPClient(t)
+	pictureBytes := []byte("\x89PNG\r\n\x1a\n fake screenshot bytes")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/picture.png" {
+			_, _ = w.Write(pictureBytes)
+			return
+		}
+		http.Error(w, "unexpected API call for a direct picture URL", http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	orig := apiBaseURL
+	apiBaseURL = srv.URL
+	defer func() { apiBaseURL = orig }()
+
+	origValidate := validateFileDownloadURL
+	validateFileDownloadURL = func(string) error { return nil }
+	defer func() { validateFileDownloadURL = origValidate }()
+
+	a := &Adapter{clientID: "cid", clientSecret: "sec"}
+	msg := &im.IncomingMessage{
+		MessageType: im.MessageTypeImage,
+		FileKey:     srv.URL + "/picture.png",
+		FileName:    "picture.png",
+	}
+
+	reader, name, err := a.DownloadFile(context.Background(), msg)
+	if err != nil {
+		t.Fatalf("DownloadFile error: %v", err)
+	}
+	defer func() {
+		if err := reader.Close(); err != nil {
+			t.Errorf("close body: %v", err)
+		}
+	}()
+
+	got, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	if string(got) != string(pictureBytes) {
+		t.Errorf("downloaded bytes = %q, want %q", got, pictureBytes)
+	}
+	if name != "picture.png" {
+		t.Errorf("resolved name = %q, want picture.png", name)
+	}
+}
