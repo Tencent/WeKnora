@@ -604,6 +604,9 @@ services:
     security_opt: [no-new-privileges:true]
     volumes:
       - docreader-auth:/run/docreader-auth
+      # Published images older than this Compose file lack init_token.py.
+      # Supply it from the checkout so the initializer also works with them.
+      - ./docreader/init_token.py:/app/docreader/init_token.py:ro
 
   # OpenDataLoader hybrid backend (optional). Default --no-ocr (no EasyOCR/libGL).
   # Local build only — not published to Docker Hub; use --profile odl-hybrid --build.
