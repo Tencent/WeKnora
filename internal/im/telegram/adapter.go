@@ -320,7 +320,11 @@ func (a *Adapter) editMessage(ctx context.Context, chatID, messageID, text, pars
 	if parseMode != "" {
 		body["parse_mode"] = parseMode
 	}
-	return a.callAPI(ctx, "editMessageText", body)
+	err := a.callAPI(ctx, "editMessageText", body)
+	if err != nil && strings.Contains(err.Error(), "message is not modified") {
+		return nil
+	}
+	return err
 }
 
 // httpClient is a shared HTTP client with a reasonable timeout for Telegram API calls.
@@ -519,6 +523,7 @@ func (a *Adapter) FinalizeStream(ctx context.Context, incoming *im.IncomingMessa
 		logger.Warnf(ctx, "[Telegram] Markdown finalize failed, retrying plain: %v", err)
 		if retryErr := a.editMessage(ctx, chatID, msgID, parts[0], ""); retryErr != nil {
 			logger.Warnf(ctx, "[Telegram] Failed to finalize stream: %v", retryErr)
+			return fmt.Errorf("telegram finalize stream: %w", retryErr)
 		}
 	}
 	for _, part := range parts[1:] {
