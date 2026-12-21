@@ -47,7 +47,7 @@ const flush = async () => {
 
 type Request = { force: boolean; resolve: (info: unknown) => void; reject: (error: Error) => void }
 
-function fixture(t: TestContext, embedded: boolean) {
+function fixture(t: TestContext, embedded: boolean, { expectNoUpdates = true } = {}) {
   const requests: Request[] = []
   const events: unknown[] = []
   const opened: unknown[][] = []
@@ -91,7 +91,7 @@ function fixture(t: TestContext, embedded: boolean) {
     graphExtract,
     modelId: 'model',
     embedded,
-    'onUpdate:graphExtract': (value: unknown) => events.push(value),
+    'onUpdate:graphExtract': (value: unknown) => events.push(JSON.parse(JSON.stringify(value))),
   })
   for (const name of ['t-button', 't-icon', 't-input', 't-option', 't-select', 't-switch', 't-textarea']) {
     app.component(name, vue.defineComponent({
@@ -104,7 +104,7 @@ function fixture(t: TestContext, embedded: boolean) {
   t.after(() => {
     app.unmount()
     assert.deepEqual(graphExtract, snapshot)
-    assert.deepEqual(events, [])
+    if (expectNoUpdates) assert.deepEqual(events, [])
   })
   const elements = (type: string) => all(root, el => el.type === type)
   const classes = (name: string) => all(root, el => hasClass(el, name))
@@ -145,7 +145,7 @@ function fixture(t: TestContext, embedded: boolean) {
   }
   assert.equal(requests.length, 1)
   assert.equal(requests[0]!.force, false)
-  return { requests, elements, opened, retry, expectState }
+  return { requests, elements, opened, retry, expectState, events }
 }
 
 for (const embedded of [false, true]) {
@@ -237,4 +237,34 @@ for (const embedded of [false, true]) {
       f.expectState('enabled')
     })
   }
+
+  const tagSelect = (f: ReturnType<typeof fixture>) => {
+    const select = f.elements('t-select').find(el => el.props.placeholder === 'graphSettings.tagsPlaceholder')
+    assert.ok(select, 'Expected the relationship type select')
+    return select
+  }
+  const emittedTags = (f: ReturnType<typeof fixture>) =>
+    (f.events.at(-1) as { tags: string[] } | undefined)?.tags
+
+  test(`${mode}: comma-separated relationship types become separate tags`, async t => {
+    const f = fixture(t, embedded, { expectNoUpdates: false })
+    f.requests[0]!.resolve({ graph_database_engine: 'Neo4j' })
+    await flush()
+    const select = tagSelect(f)
+    select.props['onUpdate:modelValue'](['Author', 'F,G'])
+    select.props.onChange?.()
+    await flush()
+    assert.deepEqual(emittedTags(f), ['Author', 'F', 'G'])
+  })
+
+  test(`${mode}: creating a comma-separated relationship type adds individual tags`, async t => {
+    const f = fixture(t, embedded, { expectNoUpdates: false })
+    f.requests[0]!.resolve({ graph_database_engine: 'Neo4j' })
+    await flush()
+    const select = tagSelect(f)
+    const create = select.props.onCreate as ((value: string) => void) | undefined
+    create?.(' F，G , H ')
+    await flush()
+    assert.deepEqual(emittedTags(f), ['Author', 'F', 'G', 'H'])
+  })
 }
