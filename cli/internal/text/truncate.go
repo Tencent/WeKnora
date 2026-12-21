@@ -16,5 +16,16 @@ func Truncate(maxWidth int, s string) string {
 	if maxWidth <= 0 {
 		return ""
 	}
-	return runewidth.Truncate(s, maxWidth, ellipsis)
+	if runewidth.StringWidth(s) <= maxWidth {
+		return s
+	}
+	if maxWidth == 1 {
+		return ellipsis
+	}
+	// Reserve one column for the ellipsis ourselves. runewidth.Truncate
+	// subtracts StringWidth(tail) from the budget, and U+2026 is an East
+	// Asian ambiguous-width character: under a CJK locale (EastAsianWidth,
+	// e.g. Windows console code page 936) it measures 2 columns, which
+	// would cost an extra column or drop a fitting glyph.
+	return runewidth.Truncate(s, maxWidth-1, "") + ellipsis
 }
