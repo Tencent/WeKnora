@@ -10,7 +10,8 @@
 //     `max_completion_tokens`;
 //   - thinking is a flat `reasoning_effort` string. Hopscotch drops it for
 //     anthropic/* ids, so it is a hint rather than a switch there;
-//   - POST /v1/embeddings is not served, so only chat is registered.
+//   - Hopscotch also serves POST /v1/embeddings, but only chat is registered
+//     here for now.
 package providers
 
 import (

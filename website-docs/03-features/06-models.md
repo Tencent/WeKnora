@@ -392,9 +392,9 @@ Qwen3.8 Flash 和 gpt-oss 120B 的思考无法关闭，目录中不提供「关�
 
 ### Hopscotch
 
-Hopscotch 是 OpenAI 兼容的 LLM 路由，默认地址为 `https://api.hopscotchlabs.ai/v1`，仅提供对话模型。
+Hopscotch 是 OpenAI 兼容的 LLM 路由，默认地址为 `https://api.hopscotchlabs.ai/v1`。
 模型 ID 带服务商前缀（如 `z-ai/glm-5.3`、`google-aistudio/gemini-4-neon`），不带前缀的 ID 会被拒绝。
-Hopscotch 不提供向量接口，知识库的向量模型需选择其他厂商。
+Hopscotch 也在 `/v1/embeddings` 提供向量模型（如 `cohere/embed-english-v3.0`），但 WeKnora 目前只接入了它的对话模型，知识库的向量模型需选择其他厂商。
 接入说明见 [Hopscotch 文档](https://docs.hopscotchlabs.ai/integrations/overview)。
 
 通过 `POST /api/v1/models` 创建对话模型时，请求体示例：
