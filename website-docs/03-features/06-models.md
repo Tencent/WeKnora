@@ -167,6 +167,7 @@ WeMM 的模板已经包含所需特殊 token，保留 vLLM 的 `add_special_toke
 | `thinking_disable_on_non_stream` | bool | false | 非流式调用时强制关闭思考（部分模型只允许在流式下思考） |
 | `thinking_budget_field` | string | 空 | 思考预算的字段名，如 `thinking_budget`；空则不发 |
 | `thinking_budget_excludes_effort` | bool | false | 厂商不允许预算和 `reasoning_effort` 同时出现时置 true，只保留思考强度 |
+| `thinking_budgets` | object | 空 | 厂商没有 `reasoning_effort`、只接受 token 预算时，各思考强度对应的预算值；显式 `thinking_budget_tokens` 优先于该表 |
 | `supports_reasoning_effort` | bool | false | 是否额外发送思考强度 |
 | `reasoning_effort_field` | string | `reasoning_effort` | 思考强度的字段名 |
 | `supports_developer_role` | bool | false | 推理模型的系统提示改用 `developer` 角色 |
