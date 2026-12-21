@@ -24,6 +24,7 @@ import (
 type fakeWikiTree struct {
 	top      []core.WikiNode
 	children map[string][]core.WikiNode
+	failing  map[string]bool
 	ts       *httptest.Server
 	cfg      *core.Config
 }
@@ -47,6 +48,11 @@ func newFakeWikiTree(t *testing.T, top []core.WikiNode, children map[string][]co
 	})
 	mux.HandleFunc("/open-apis/wiki/v2/spaces/space1/nodes", func(w http.ResponseWriter, r *http.Request) {
 		parentToken := r.URL.Query().Get("parent_node_token")
+		if parentToken != "" && f.failing[parentToken] {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"code":1663,"msg":"internal error"}`))
+			return
+		}
 		nodes := f.top
 		if parentToken != "" {
 			nodes = f.children[parentToken]
