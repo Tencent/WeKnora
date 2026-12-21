@@ -105,3 +105,22 @@ func TestTruncateToolOutput(t *testing.T) {
 		assert.Equal(t, input, result)
 	})
 }
+
+func TestMaxToolOutputForRun(t *testing.T) {
+	cases := []struct {
+		configured, window, want int
+	}{
+		{0, 0, DefaultMaxToolOutput},
+		{0, 128_000, DefaultMaxToolOutput},
+		{0, 200_000, 29_296}, // 24,000 × 40,000 / 32,768
+		{0, 256_000, 37_500}, // 24,000 × 51,200 / 32,768
+		{0, 1_000_000, 146_484},
+		{50_000, 256_000, 50_000}, // an agent setting wins
+		{8_000, 1_000_000, 8_000},
+	}
+	for _, tc := range cases {
+		if got := MaxToolOutputForRun(tc.configured, tc.window); got != tc.want {
+			t.Errorf("MaxToolOutputForRun(%d, %d) = %d, want %d", tc.configured, tc.window, got, tc.want)
+		}
+	}
+}

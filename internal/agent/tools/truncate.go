@@ -3,6 +3,8 @@ package tools
 import (
 	"fmt"
 	"unicode/utf8"
+
+	"github.com/Tencent/WeKnora/internal/types"
 )
 
 const (
@@ -17,6 +19,17 @@ const (
 	// truncationMarkerReserve is the rune budget reserved for the truncation marker itself.
 	truncationMarkerReserve = 200
 )
+
+// MaxToolOutputForRun is the rune ceiling of one tool result in an agent run.
+// An explicit per-agent setting wins; otherwise DefaultMaxToolOutput grows
+// with the run's tool-result budget (types.ScaleWithToolResultBudget), so a
+// large window is not read through results cut for a 32K budget.
+func MaxToolOutputForRun(configured, maxContextTokens int) int {
+	if configured > 0 {
+		return configured
+	}
+	return types.ScaleWithToolResultBudget(DefaultMaxToolOutput, maxContextTokens)
+}
 
 // TruncateToolOutput truncates tool output that exceeds maxChars runes, preserving
 // the head (70%) and tail (30%) sections with a truncation marker in between.

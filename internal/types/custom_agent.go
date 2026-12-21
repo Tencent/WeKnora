@@ -186,6 +186,10 @@ type CustomAgentConfig struct {
 	// Smart-reasoning ReAct rounds send this value as-is (zero becomes
 	// DefaultMaxCompletionTokens at call time: 24576 for smart reasoning).
 	MaxCompletionTokens int `yaml:"max_completion_tokens" json:"max_completion_tokens"`
+	// MaxToolOutputChars caps one tool result of the agent, in characters.
+	// Zero derives it from the model's context window
+	// (tools.MaxToolOutputForRun): 24000 up to a 163,840-token window, more above.
+	MaxToolOutputChars int `yaml:"max_tool_output_chars" json:"max_tool_output_chars,omitempty"`
 	// Whether to enable thinking mode (for models that support extended thinking)
 	Thinking *bool `yaml:"thinking" json:"thinking"`
 	// ReasoningEffort selects the thinking intensity (off | auto | minimal |

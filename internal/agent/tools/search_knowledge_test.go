@@ -29,14 +29,62 @@ func TestNormalizeSearchMode(t *testing.T) {
 }
 
 func TestClampSearchLimit(t *testing.T) {
-	if got := clampSearchLimit(0); got != searchKnowledgeDefaultLimit {
+	if got := clampSearchLimit(0, searchKnowledgeMaxLimit); got != searchKnowledgeDefaultLimit {
 		t.Fatalf("default limit = %d", got)
 	}
-	if got := clampSearchLimit(500); got != searchKnowledgeMaxLimit {
+	if got := clampSearchLimit(500, searchKnowledgeMaxLimit); got != searchKnowledgeMaxLimit {
 		t.Fatalf("max limit = %d", got)
 	}
-	if got := clampSearchLimit(7); got != 7 {
+	if got := clampSearchLimit(7, searchKnowledgeMaxLimit); got != 7 {
 		t.Fatalf("explicit limit = %d", got)
+	}
+	if got := clampSearchLimit(0, 5); got != 5 {
+		t.Fatalf("default above a lower ceiling = %d", got)
+	}
+}
+
+// The largest limit grows with the window's tool-result budget, and the model
+// is told the same bound the tool applies.
+func TestSearchKnowledgeLimitFollowsContextWindow(t *testing.T) {
+	cases := []struct {
+		window, want int
+	}{
+		{0, 30},       // unknown window: reference budget
+		{128_000, 30}, // budget below the reference: never shrinks
+		{200_000, 36}, // 40,000 / 32,768 × 30
+		{256_000, 46}, // 51,200 / 32,768 × 30
+		{1_000_000, 183},
+		{10_000_000, searchKnowledgeCeiling},
+	}
+	for _, tc := range cases {
+		tool := NewSearchKnowledgeTool(nil, nil, nil, nil, nil, nil).WithContextWindow(tc.window)
+		if got := tool.limitCeiling(); got != tc.want {
+			t.Errorf("window %d: ceiling = %d, want %d", tc.window, got, tc.want)
+		}
+		if got := clampSearchLimit(10_000, tool.limitCeiling()); got != tc.want {
+			t.Errorf("window %d: clamp = %d, want %d", tc.window, got, tc.want)
+		}
+		var schema struct {
+			Properties struct {
+				Limit struct {
+					Maximum     int    `json:"maximum"`
+					Description string `json:"description"`
+				} `json:"limit"`
+			} `json:"properties"`
+		}
+		if err := json.Unmarshal(tool.Parameters(), &schema); err != nil {
+			t.Fatalf("window %d: schema is not valid JSON: %v", tc.window, err)
+		}
+		if schema.Properties.Limit.Maximum != tc.want {
+			t.Errorf("window %d: schema maximum = %d, want %d", tc.window, schema.Properties.Limit.Maximum, tc.want)
+		}
+		if !strings.Contains(schema.Properties.Limit.Description, fmt.Sprintf("max %d)", tc.want)) {
+			t.Errorf("window %d: schema description %q", tc.window, schema.Properties.Limit.Description)
+		}
+	}
+	// Growing one instance leaves the shared definition alone.
+	if !strings.Contains(string(searchKnowledgeTool.schema), `"maximum": 30`) {
+		t.Fatal("WithContextWindow changed the shared tool schema")
 	}
 }
 
