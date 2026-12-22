@@ -147,7 +147,7 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 		// "finalizing". When we DO return an error asynq will retry, so
 		// we only drain on the final attempt.
 		finalizeSubtaskDetached(ctx, s.repo, payload.KnowledgeID, "summary",
-			retErr, false, isFinalAsynqAttempt(ctx), payload.Attempt)
+			retErr, false, isTerminalTaskExit(ctx, retErr), payload.Attempt)
 		// Every terminal exit changes what the knowledge-base aggregation
 		// sees (a new profile, a cleared one, or a document that will never
 		// get one), so the debounced refresh is requested regardless of
@@ -210,6 +210,10 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 		}
 	}
 
+	// Remember whether an earlier run of this task already published the
+	// summary before the status below is overwritten.
+	previousSummaryStatus := knowledge.SummaryStatus
+
 	// Update summary status to processing
 	knowledge.SummaryStatus = types.SummaryStatusProcessing
 	knowledge.UpdatedAt = time.Now()
@@ -270,6 +274,43 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 	sort.Slice(textChunks, func(i, j int) bool {
 		return textChunks[i].ChunkIndex < textChunks[j].ChunkIndex
 	})
+
+	// An earlier run of this task generated and saved the summary, then
+	// failed while indexing it. Retry only the index write: calling the LLM
+	// again would bill the same summary once more and add another summary
+	// chunk next to the one already saved.
+	if isTaskRedelivery(ctx) && previousSummaryStatus == types.SummaryStatusCompleted && kb.NeedsEmbeddingModel() {
+		// ListChunksByKnowledgeID is text-only, so summary chunks need their own read.
+		savedSummaryChunks, err := s.chunkRepo.ListChunksByKnowledgeIDAndTypes(
+			ctx, payload.TenantID, payload.KnowledgeID, []types.ChunkType{types.ChunkTypeSummary},
+		)
+		if err != nil {
+			summaryErr = err
+			return fmt.Errorf("list saved summary chunks: %w", err)
+		}
+		if summaryChunk := storedSummaryChunk(savedSummaryChunks, textChunks[0].ID); summaryChunk != nil {
+			logger.Infof(ctx, "Summary already generated for knowledge %s, retrying only its index write",
+				payload.KnowledgeID)
+			summaryOut["summary_reused"] = true
+			knowledge.SummaryStatus = types.SummaryStatusCompleted
+			knowledge.UpdatedAt = time.Now()
+			if err := s.saveSummaryState(ctx, knowledge); err != nil {
+				if errors.Is(err, ErrSummaryRefreshStale) {
+					summaryOut["skipped"] = "attempt_superseded"
+					return nil
+				}
+				summaryErr = err
+				return fmt.Errorf("restore completed summary status: %w", err)
+			}
+			if err := s.indexSummaryChunk(ctx, kb, knowledge, summaryChunk); err != nil {
+				summaryErr = err
+				return err
+			}
+			summaryOut["summary_chunk_indexed"] = true
+			summaryOut["status"] = "completed"
+			return nil
+		}
+	}
 
 	summaryMetadataVersion := string(knowledge.CustomMetadata)
 	handleRetryableSummaryFailure := func(generationErr error) error {
@@ -431,54 +472,78 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 		return fmt.Errorf("save document summary: %w", err)
 	}
 	if summaryChunk != nil {
-		// Index summary chunk
-		tenantInfo, err := s.tenantRepo.GetTenantByID(ctx, payload.TenantID)
-		if err != nil {
-			logger.Errorf(ctx, "Failed to get tenant info: %v", err)
+		if err := s.indexSummaryChunk(ctx, kb, knowledge, summaryChunk); err != nil {
 			summaryErr = err
-			return fmt.Errorf("failed to get tenant info: %w", err)
+			return err
 		}
-		ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenantInfo)
-
-		retrieveEngine, err := retriever.CreateRetrieveEngineForKB(
-			ctx, s.retrieveEngine, s.ownership, tenantInfo.ID, kb.VectorStoreID)
-		if err != nil {
-			logger.Errorf(ctx, "Failed to init retrieve engine: %v", err)
-			summaryErr = err
-			return fmt.Errorf("failed to init retrieve engine: %w", err)
-		}
-
-		embeddingModel, err := getEmbeddingModelForTenant(
-			ctx, s.modelService, kb.EmbeddingModelID, kb.TenantID,
-		)
-		if err != nil {
-			logger.Errorf(ctx, "Failed to get embedding model: %v", err)
-			summaryErr = err
-			return fmt.Errorf("failed to get embedding model: %w", err)
-		}
-
-		indexInfo := []*types.IndexInfo{{
-			Content:         summaryChunk.Content,
-			SourceID:        summaryChunk.ID,
-			SourceType:      types.ChunkSourceType,
-			ChunkID:         summaryChunk.ID,
-			KnowledgeID:     knowledge.ID,
-			KnowledgeBaseID: knowledge.KnowledgeBaseID,
-			IsEnabled:       true,
-		}}
-
-		if err := retrieveEngine.BatchIndex(ctx, embeddingModel, indexInfo); err != nil {
-			logger.Errorf(ctx, "Failed to index summary chunk: %v", err)
-			summaryErr = err
-			return fmt.Errorf("failed to index summary chunk: %w", err)
-		}
-
-		logger.Infof(ctx, "Successfully created and indexed summary chunk for knowledge: %s", payload.KnowledgeID)
 		summaryOut["summary_chunk_indexed"] = true
 	}
 
 	logger.Infof(ctx, "Successfully generated summary for knowledge: %s", payload.KnowledgeID)
 	summaryOut["status"] = "completed"
+	return nil
+}
+
+// storedSummaryChunk returns the summary chunk an earlier run of this task
+// saved for the current text, or nil. A summary chunk hangs off the first text
+// chunk, so one pointing elsewhere was built from different content. The
+// newest one wins when earlier retries left duplicates behind (they share a
+// chunk index, so creation time decides).
+func storedSummaryChunk(chunks []*types.Chunk, firstTextChunkID string) *types.Chunk {
+	var stored *types.Chunk
+	for _, chunk := range chunks {
+		if chunk.ChunkType != types.ChunkTypeSummary || chunk.ParentChunkID != firstTextChunkID ||
+			strings.TrimSpace(chunk.Content) == "" {
+			continue
+		}
+		if stored == nil || chunk.CreatedAt.After(stored.CreatedAt) {
+			stored = chunk
+		}
+	}
+	return stored
+}
+
+// indexSummaryChunk writes the summary chunk to the knowledge base's vector
+// index. A permanent embedding rejection is wrapped with asynq.SkipRetry.
+func (s *knowledgeService) indexSummaryChunk(
+	ctx context.Context, kb *types.KnowledgeBase, knowledge *types.Knowledge, summaryChunk *types.Chunk,
+) error {
+	tenantInfo, err := s.tenantRepo.GetTenantByID(ctx, knowledge.TenantID)
+	if err != nil {
+		logger.Errorf(ctx, "Failed to get tenant info: %v", err)
+		return fmt.Errorf("failed to get tenant info: %w", err)
+	}
+	ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenantInfo)
+
+	retrieveEngine, err := retriever.CreateRetrieveEngineForKB(
+		ctx, s.retrieveEngine, s.ownership, tenantInfo.ID, kb.VectorStoreID)
+	if err != nil {
+		logger.Errorf(ctx, "Failed to init retrieve engine: %v", err)
+		return fmt.Errorf("failed to init retrieve engine: %w", err)
+	}
+
+	embeddingModel, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, kb.EmbeddingModelID, kb.TenantID,
+	)
+	if err != nil {
+		logger.Errorf(ctx, "Failed to get embedding model: %v", err)
+		return fmt.Errorf("failed to get embedding model: %w", err)
+	}
+
+	indexInfo := []*types.IndexInfo{{
+		Content:         summaryChunk.Content,
+		SourceID:        summaryChunk.ID,
+		SourceType:      types.ChunkSourceType,
+		ChunkID:         summaryChunk.ID,
+		KnowledgeID:     knowledge.ID,
+		KnowledgeBaseID: knowledge.KnowledgeBaseID,
+		IsEnabled:       true,
+	}}
+	if err := retrieveEngine.BatchIndex(ctx, embeddingModel, indexInfo); err != nil {
+		logger.Errorf(ctx, "Failed to index summary chunk: %v", err)
+		return stopRetryOnPermanentEmbedding(fmt.Errorf("failed to index summary chunk: %w", err))
+	}
+	logger.Infof(ctx, "Successfully indexed summary chunk for knowledge: %s", knowledge.ID)
 	return nil
 }
 
