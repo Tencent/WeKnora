@@ -63,8 +63,8 @@ func TestOpenDuckDBReturnsOnceExtensionSetupFinishes(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	require.Len(t, requested, 2, "both installs should finish before startup continues")
-	require.Contains(t, requested[0], "spatial.duckdb_extension")
-	require.Contains(t, requested[1], "excel.duckdb_extension")
+	require.Contains(t, requested[0], "excel.duckdb_extension")
+	require.Contains(t, requested[1], "spatial.duckdb_extension")
 }
 
 func TestOpenDuckDBSkipsExtensionSetupWhenDisabled(t *testing.T) {

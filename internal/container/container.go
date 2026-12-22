@@ -2151,7 +2151,7 @@ func openDuckDB(dsn string, setupWait time.Duration) (*sql.DB, error) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			for _, ext := range []string{"spatial", "excel"} {
+			for _, ext := range []string{"excel", "spatial"} {
 				if _, err := sqlDB.ExecContext(bgCtx, fmt.Sprintf("INSTALL %s;", ext)); err != nil {
 					logger.Warnf(bgCtx, "[DuckDB] Failed to install %s extension: %v", ext, err)
 				}
