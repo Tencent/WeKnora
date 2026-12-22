@@ -11,12 +11,27 @@ class FakeElement {
     this.listeners = new Map()
     this.parentNode = null
     this.style = {}
-    this.textContent = ''
+    this._textContent = ''
+    this._innerHTML = ''
     this.type = ''
     this._src = ''
     this.srcAssignments = 0
     this.contentWindow = { postMessage() {} }
   }
+
+  get textContent() { return this._textContent }
+  set textContent(value) {
+    this._textContent = String(value)
+    this._innerHTML = ''
+    this.children = []
+  }
+  get innerHTML() { return this._innerHTML }
+  set innerHTML(value) {
+    this._innerHTML = String(value)
+    this._textContent = ''
+    this.children = []
+  }
+  get firstElementChild() { return this.children[0] || null }
 
   get src() { return this._src }
   set src(value) {
@@ -202,5 +217,94 @@ test('WeKnora.refreshToken resets identity immediately, ignores superseded fetch
   deferreds[2].resolve({ ok: false, status: 401, json: async () => ({ error: 'unauthorized' }) })
   await assert.rejects(logoutPromise, /HTTP 401/)
   assert.equal(widget.isReady(), false)
+  widget.destroy()
+})
+
+function createSandbox(fetchImpl) {
+  const source = readFileSync(new URL('./public/weknora-widget.js', import.meta.url), 'utf8')
+  const body = new FakeElement('body')
+  const document = {
+    body,
+    currentScript: null,
+    createElement: (tagName) => new FakeElement(tagName),
+  }
+  const window = {
+    location: { origin: 'https://host.example', href: 'https://host.example/page' },
+    addEventListener() {},
+    removeEventListener() {},
+  }
+  const context = vm.createContext({
+    window,
+    document,
+    URL,
+    console,
+    setTimeout,
+    clearTimeout,
+    fetch: fetchImpl || (async () => ({ ok: true, json: async () => ({ token: 'ems_test', expiresIn: 1800 }) })),
+  })
+  vm.runInContext(source, context)
+  return { window, body }
+}
+
+test('custom launcher icon is rendered while closed and restored after closing', () => {
+  const svg = '<svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z" fill="none" stroke="currentColor"/></svg>'
+
+  const svgHost = createSandbox()
+  const svgWidget = svgHost.window.WeKnora.init({
+    channel: 'channel-1',
+    token: 'em_test',
+    baseUrl: 'https://weknora.example',
+    icon: svg,
+  })
+  const svgLauncher = svgHost.body.children[0]
+  assert.equal(svgLauncher.textContent, '')
+  assert.equal(svgLauncher.children.length, 1, 'custom SVG must be rendered inside the launcher')
+  assert.equal(svgLauncher.children[0].innerHTML, svg)
+  svgWidget.open()
+  assert.equal(svgLauncher.textContent, '✕')
+  assert.equal(svgLauncher.children.length, 0, 'open state must keep the SDK close glyph')
+  svgWidget.close()
+  assert.equal(svgLauncher.children[0].innerHTML, svg, 'closing must restore the custom icon')
+  svgWidget.destroy()
+
+  const urlHost = createSandbox()
+  const urlWidget = urlHost.window.WeKnora.init({
+    channel: 'channel-1',
+    token: 'em_test',
+    baseUrl: 'https://weknora.example',
+    icon: 'https://cdn.example/brand-chat.svg',
+  })
+  const urlLauncher = urlHost.body.children[0]
+  assert.equal(urlLauncher.children[0].children[0].src, 'https://cdn.example/brand-chat.svg')
+  urlWidget.destroy()
+
+  const defaultHost = createSandbox()
+  const defaultWidget = defaultHost.window.WeKnora.init({
+    channel: 'channel-1',
+    token: 'em_test',
+    baseUrl: 'https://weknora.example',
+  })
+  assert.equal(defaultHost.body.children[0].textContent, '💬', 'missing icon must keep the legacy emoji')
+  defaultWidget.destroy()
+})
+
+test('token endpoint failures are surfaced to host pages as error events', async () => {
+  const host = createSandbox(async () => ({ ok: false, status: 503, json: async () => ({}) }))
+  const errors = []
+  host.window.WeKnora.on('error', (payload) => errors.push(payload))
+  const widget = host.window.WeKnora.init({
+    channel: 'channel-1',
+    tokenEndpoint: 'https://host.example/embed-token',
+    baseUrl: 'https://weknora.example',
+  })
+  const iframe = host.body.children[1].children[0]
+  widget.open()
+  iframe.dispatch('load')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+
+  assert.equal(errors.length, 1)
+  assert.equal(errors[0].type, 'token')
+  assert.equal(errors[0].channelId, 'channel-1')
+  assert.match(errors[0].message, /HTTP 503/)
   widget.destroy()
 })
