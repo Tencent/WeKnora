@@ -73,6 +73,7 @@ builtin_agents:
       max_completion_tokens: 0
       max_iterations: 50
       kb_selection_mode: "all"
+      mcp_selection_mode: "all"
       retrieve_kb_only_when_mentioned: false
       allowed_tools:
         - "search_knowledge"
