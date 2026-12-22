@@ -273,6 +273,11 @@ import { persistedAssistantId, previewSteerMessage, discardSteerPreview, reconci
 import { resumeSuspendedRunKey } from '@/utils/suspendedRun';
 import { useMenuStore } from '@/stores/menu';
 import { useSettingsStore, type SessionLastRequestStatePayload } from '@/stores/settings';
+// After a session restore, re-derive the shared-agent source tenant from the
+// agent lists — the restore only carries the agent id (#3161).
+import { useChatResourcesStore } from '@/stores/chatResources';
+import { useOrganizationStore } from '@/stores/organization';
+import { correctSessionAgentSource } from '@/utils/sessionAgentSource';
 import { useBrowserConnectionStore } from '@/stores/browserConnection';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { useI18n } from 'vue-i18n';
@@ -542,6 +547,21 @@ const loadSessionAndHydrate = async (sid: string) => {
             currentSession.value = sessionRes.data;
             const lastState = sessionRes.data.last_request_state;
             useSettingsStoreInstance.hydrateSessionInputState(lastState, preserveDraft);
+            // The restore carries only the agent id, so the composer keeps the
+            // source tenant of a previously selected shared agent: the next
+            // question then 404s ("Shared agent not found"), or — the reverse
+            // direction — reports the agent as not configured (#3161).
+            // Re-derive it from the agent lists.
+            if (!preserveDraft && lastState && typeof lastState.agent_id === 'string' && lastState.agent_id) {
+                const chatResources = useChatResourcesStore();
+                const orgStore = useOrganizationStore();
+                void correctSessionAgentSource(lastState.agent_id, {
+                    settings: () => useSettingsStoreInstance.settings,
+                    ownAgents: () => chatResources.agents,
+                    sharedAgents: () => orgStore.sharedAgents,
+                    ensureLists: () => chatResources.ensureAgents(),
+                });
+            }
         }
     } catch (error) {
         if (version !== chatLoadVersion || sid !== session_id.value) return;
