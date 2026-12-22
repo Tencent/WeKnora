@@ -20,8 +20,11 @@ def workbook_has_uncached_formulas(content: bytes) -> bool:
     """Return True when any formula cell lacks a cached result.
 
     A workbook without formulas, or whose formulas all carry cached results
-    (as saved by Excel), returns False. Loading failures propagate to the
-    caller, which keeps the original bytes in that case.
+    (as saved by Excel), returns False. Cached empty-string results count as
+    present: formulas such as IF(...,"",...) commonly save an empty value
+    under a string cell type, and recalculating them would be wasted work.
+    Loading failures propagate to the caller, which keeps the original bytes
+    in that case.
     """
     from openpyxl import load_workbook
 
@@ -62,8 +65,20 @@ def workbook_has_uncached_formulas(content: bytes) -> bool:
                 for cell in row:
                     if isinstance(cell, EmptyCell):
                         continue
-                    if (cell.row, cell.column) in wanted and cell.value is None:
-                        return True
+                    if (cell.row, cell.column) not in wanted:
+                        continue
+                    if cell.value is not None:
+                        continue
+                    # A formula may legitimately cache an empty string
+                    # (IF(...,"",...) is common). Worksheet XML encodes that
+                    # as t="str" with an empty <v>, which openpyxl surfaces
+                    # as value None with a string data_type. Only None with a
+                    # non-string type means no cached result was stored;
+                    # openpyxl's own uncached placeholder <v></v> has no t
+                    # attribute and reports data_type "n".
+                    if cell.data_type in ("str", "inlineStr"):
+                        continue
+                    return True
     finally:
         cached.close()
     return False

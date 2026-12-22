@@ -38,8 +38,36 @@ def _formula_workbook_bytes(with_cache: bool) -> bytes:
         files = {name: zin.read(name) for name in zin.namelist()}
     sheet = files["xl/worksheets/sheet1.xml"]
     sheet = sheet.replace(
-        b"<f>B2*2</f>", b"<f>B2*2</f><v>200</v>"
-    ).replace(b"<f>B3*2</f>", b"<f>B3*2</f><v>500</v>")
+        b"<f>B2*2</f><v></v>", b"<f>B2*2</f><v>200</v>"
+    ).replace(b"<f>B3*2</f><v></v>", b"<f>B3*2</f><v>500</v>")
+    files["xl/worksheets/sheet1.xml"] = sheet
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as zout:
+        for name, data in files.items():
+            zout.writestr(name, data)
+    return out.getvalue()
+
+
+def _empty_string_formula_workbook(
+    *, cache_empty_string: bool, cache_numeric: bool
+) -> bytes:
+    """Workbook whose first formula returns "" and whose second returns 14."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["值", "显示"])
+    ws.append(["", '=IF(A2="","",A2)'])
+    ws.append([7, "=A3*2"])
+    bio = io.BytesIO()
+    wb.save(bio)
+    with zipfile.ZipFile(io.BytesIO(bio.getvalue())) as zin:
+        files = {name: zin.read(name) for name in zin.namelist()}
+    sheet = files["xl/worksheets/sheet1.xml"]
+    if cache_empty_string:
+        # Spreadsheet apps save an empty string result as t="str" with an
+        # empty <v>; openpyxl reads it as None with data_type "str".
+        sheet = sheet.replace(b'<c r="B2">', b'<c r="B2" t="str">')
+    if cache_numeric:
+        sheet = sheet.replace(b"<f>A3*2</f><v></v>", b"<f>A3*2</f><v>14</v>")
     files["xl/worksheets/sheet1.xml"] = sheet
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as zout:
@@ -52,6 +80,24 @@ class UncachedFormulaDetectionTest(unittest.TestCase):
     def test_detects_formula_without_cached_result(self):
         self.assertTrue(
             workbook_has_uncached_formulas(_formula_workbook_bytes(with_cache=False))
+        )
+
+    def test_cached_empty_string_result_is_clean(self):
+        self.assertFalse(
+            workbook_has_uncached_formulas(
+                _empty_string_formula_workbook(
+                    cache_empty_string=True, cache_numeric=True
+                )
+            )
+        )
+
+    def test_uncached_numeric_formula_detected_beside_empty_string_cache(self):
+        self.assertTrue(
+            workbook_has_uncached_formulas(
+                _empty_string_formula_workbook(
+                    cache_empty_string=True, cache_numeric=False
+                )
+            )
         )
 
     def test_workbook_with_cached_results_is_clean(self):
@@ -130,6 +176,36 @@ class MaterializeFormulaResultsTest(unittest.TestCase):
                     _formula_workbook_bytes(with_cache=False)
                 )
             )
+
+    def test_recalculation_accepts_cached_empty_string_results(self):
+        uncached = _empty_string_formula_workbook(
+            cache_empty_string=True, cache_numeric=False
+        )
+        recalculated = _empty_string_formula_workbook(
+            cache_empty_string=True, cache_numeric=True
+        )
+        with patch(
+            "docreader.parser.excel_convert.convert_excel_to_xlsx_bytes",
+            return_value=recalculated,
+        ):
+            self.assertEqual(materialize_formula_results_xlsx(uncached), recalculated)
+
+    def test_recalculates_workbook_with_empty_string_formula(self):
+        if not shutil.which("soffice"):
+            self.skipTest("LibreOffice not available")
+        recalculated = materialize_formula_results_xlsx(
+            _empty_string_formula_workbook(
+                cache_empty_string=False, cache_numeric=False
+            )
+        )
+        self.assertIsNotNone(recalculated)
+
+        values = openpyxl.load_workbook(io.BytesIO(recalculated), data_only=True)
+        self.assertIsNone(values.active["B2"].value)
+        self.assertEqual(values.active["B3"].value, 14)
+        formulas = openpyxl.load_workbook(io.BytesIO(recalculated), data_only=False)
+        self.assertEqual(formulas.active["B2"].value, '=IF(A2="","",A2)')
+        self.assertEqual(formulas.active["B3"].value, "=A3*2")
 
 
 class ExcelParserFormulaColumnTest(unittest.TestCase):
