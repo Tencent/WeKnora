@@ -21682,7 +21682,8 @@ paths:
     delete:
       consumes:
       - application/json
-      description: 删除标签，可使用force=true强制删除被引用的标签，content_only=true仅删除标签下的内容而保留标签本身
+      description: 删除标签。force=true 会强制删除被引用的标签，并同时删除该标签下的所有文档或 FAQ 内容；content_only=true
+        仅删除标签下的内容而保留标签本身
       parameters:
       - description: 知识库ID
         in: path
@@ -21696,7 +21697,7 @@ paths:
         required: true
         type: string
         x-agent: tag_id
-      - description: 强制删除
+      - description: 强制删除（同时删除该标签下的所有文档/FAQ 内容，不只是删除标签本身）
         in: query
         name: force
         type: boolean
