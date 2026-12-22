@@ -1,5 +1,5 @@
 -- Per-day knowledge usage counters. See the PostgreSQL sibling
--- (migrations/versioned/000143_knowledge_usage.up.sql) for the rationale behind
+-- (migrations/versioned/000148_knowledge_usage.up.sql) for the rationale behind
 -- the grain and the two separate counters.
 --
 -- SQLite has no uuid_generate_v4() and no DATE type: stat_date is stored as a
