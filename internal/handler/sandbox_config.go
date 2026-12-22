@@ -3,7 +3,10 @@ package handler
 import (
 	"context"
 	stderrors "errors"
+	"fmt"
 	"net/http"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -242,8 +245,8 @@ func respondSandboxConfigRefusal(c *gin.Context, err error) bool {
 }
 
 // respondSandboxConfigServiceError promotes the service's input-validation
-// sentinels to 400. They are matched as sentinels rather than by message so a
-// reworded error cannot silently start returning 500 for bad input.
+// sentinels to 400 and surfaces normalized upstream provider errors with
+// provider status/message instead of falling back to an opaque 500.
 func respondSandboxConfigServiceError(c *gin.Context, err error) {
 	switch {
 	case stderrors.Is(err, service.ErrSandboxConfigNameRequired),
@@ -254,8 +257,101 @@ func respondSandboxConfigServiceError(c *gin.Context, err error) {
 		stderrors.Is(err, sandbox.ErrDockerBackendDisabled):
 		c.Error(apperrors.NewBadRequestError(err.Error()))
 	default:
+		var remoteErr *sandbox.RemoteError
+		if stderrors.As(err, &remoteErr) {
+			_ = c.Error(sandboxRemoteAppError(remoteErr))
+			return
+		}
 		c.Error(err)
 	}
+}
+
+func sandboxRemoteAppError(remoteErr *sandbox.RemoteError) *apperrors.AppError {
+	msg := formatSandboxRemoteErrorMessage(remoteErr)
+	details := gin.H{
+		"provider": string(remoteErr.Provider),
+		"kind":     string(remoteErr.Kind),
+	}
+	if remoteErr.Op != "" {
+		details["op"] = remoteErr.Op
+	}
+	if remoteErr.StatusCode != 0 {
+		details["status_code"] = remoteErr.StatusCode
+	}
+
+	var appErr *apperrors.AppError
+	switch remoteErr.Kind {
+	case sandbox.RemoteErrorKindInvalidRequest, sandbox.RemoteErrorKindUnsupported:
+		appErr = apperrors.NewBadRequestError(msg)
+	case sandbox.RemoteErrorKindConflict:
+		appErr = apperrors.NewConflictError(msg)
+	case sandbox.RemoteErrorKindCapacity:
+		appErr = apperrors.NewTooManyRequestsError(msg)
+	case sandbox.RemoteErrorKindTimeout:
+		appErr = &apperrors.AppError{
+			Code:     apperrors.ErrTimeout,
+			Message:  msg,
+			HTTPCode: http.StatusGatewayTimeout,
+		}
+	default:
+		// Upstream auth, 404 protocol mismatch, 5xx, and transport failures
+		// originate in the external sandbox provider; return 502 instead of
+		// 401 (which looks like an expired WeKnora session) or an opaque 500.
+		appErr = &apperrors.AppError{
+			Code:     apperrors.ErrServiceUnavailable,
+			Message:  msg,
+			HTTPCode: http.StatusBadGateway,
+		}
+	}
+	return appErr.WithDetails(details)
+}
+
+var (
+	sandboxRemoteBearerRE = regexp.MustCompile(`(?i)\bBearer\s+\S+`)
+	// Provider diagnostics can include quoted JSON fields, HTTP headers or
+	// query parameters. Consume the whole authorization value, including its scheme.
+	sandboxRemoteKVSecretRE = regexp.MustCompile(
+		`(?i)\b(api[_-]?key|x-api-key|(?:access|auth|next|refresh)[_-]?token|token|secret|password|authorization)` +
+			`["']?\s*([:=])\s*(?:"(?:\\.|[^"\\])*"|'[^']*'|(?:(?:Basic|Bearer)\s+)?\S+)`,
+	)
+	sandboxRemoteURLCredRE = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)([^/\s:@]+:[^/\s@]+)@`)
+)
+
+func redactSandboxRemoteErrorText(s string) string {
+	s = sandboxRemoteKVSecretRE.ReplaceAllString(s, "$1$2[REDACTED]")
+	s = sandboxRemoteBearerRE.ReplaceAllString(s, "Bearer [REDACTED]")
+	s = sandboxRemoteURLCredRE.ReplaceAllString(s, "${1}[REDACTED]@")
+	return s
+}
+
+func formatSandboxRemoteErrorMessage(remoteErr *sandbox.RemoteError) string {
+	prov := strings.TrimSpace(string(remoteErr.Provider))
+	if prov == "" {
+		prov = "sandbox"
+	}
+	op := strings.TrimSpace(remoteErr.Op)
+	prefix := prov
+	if op != "" {
+		prefix += " " + op
+	}
+	if remoteErr.StatusCode != 0 {
+		prefix = fmt.Sprintf("%s failed (HTTP %d)", prefix, remoteErr.StatusCode)
+	} else if remoteErr.Kind != "" {
+		prefix = fmt.Sprintf("%s failed (%s)", prefix, remoteErr.Kind)
+	} else {
+		prefix += " failed"
+	}
+
+	detail := strings.Join(strings.Fields(remoteErr.Message), " ")
+	detail = redactSandboxRemoteErrorText(detail)
+	const maxDetailLen = 256
+	if runes := []rune(detail); len(runes) > maxDetailLen {
+		detail = string(runes[:maxDetailLen]) + "..."
+	}
+	if detail == "" {
+		return prefix
+	}
+	return prefix + ": " + detail
 }
 
 // List godoc
