@@ -149,7 +149,7 @@ func (t *SearchKnowledgeTool) WithContextWindow(maxContextTokens int) *SearchKno
 		return t
 	}
 	t.maxLimit = limit
-	t.BaseTool.schema = searchKnowledgeSchema(limit)
+	t.schema = searchKnowledgeSchema(limit)
 	return t
 }
 
