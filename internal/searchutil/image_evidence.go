@@ -35,12 +35,17 @@ func IsImageEvidence(r *types.SearchResult) bool {
 		r.Metadata[types.MetadataKeptBy] == types.KeptByImageVector
 }
 
-// InheritImageEvidence marks kept as resting on an image vector match when
-// dropped, a copy de-duplication removed in its favour, did. An image hit and
-// its caption hit carry the same text once merged, so either can be the one
-// kept, and the image must not go with the dropped one.
+// InheritImageEvidence keeps the evidence carried by dropped, a copy
+// de-duplication removed in kept's favour. An image hit and its caption hit can
+// share the same expanded parent body, so the higher-scored text copy may win
+// even though the dropped image child carries extra caption or OCR text. Keep
+// that richer body before passing on a dropped image-vector match.
 func InheritImageEvidence(kept, dropped *types.SearchResult) {
-	if kept == nil || !IsImageEvidence(dropped) {
+	if kept == nil || dropped == nil {
+		return
+	}
+	inheritImageChildContent(kept, dropped)
+	if !IsImageEvidence(dropped) {
 		return
 	}
 	CaptureImageEvidence(kept)
@@ -56,6 +61,37 @@ func InheritImageEvidence(kept, dropped *types.SearchResult) {
 		kept.Metadata = make(map[string]string, 1)
 	}
 	kept.Metadata[types.MetadataImageVectorMatch] = "true"
+}
+
+// inheritImageChildContent preserves the caption/OCR body of a dropped image
+// child when overlap de-duplication kept a shorter copy of the same expanded
+// parent. When dropped contains kept, the richer expanded body replaces it;
+// an unexpanded image child appends its own text, while near-duplicate
+// expanded bodies are left alone rather than spliced together again.
+func inheritImageChildContent(kept, dropped *types.SearchResult) {
+	if kept == nil || dropped == nil || !types.IsImageChildChunkType(types.ChunkType(dropped.ChunkType)) {
+		return
+	}
+	droppedContent := strings.TrimSpace(dropped.Content)
+	if droppedContent == "" {
+		return
+	}
+	keptContent := strings.TrimSpace(kept.Content)
+	if keptContent == droppedContent || (keptContent != "" && ContainsChunkContent(kept.Content, dropped.Content)) {
+		return
+	}
+	if keptContent == "" || IsContentContained(NormalizeContent(keptContent), NormalizeContent(droppedContent)) {
+		kept.Content = dropped.Content
+		kept.ContentRewritten = true
+		return
+	}
+	if IsContentContained(NormalizeContent(droppedContent), NormalizeContent(keptContent)) {
+		return
+	}
+	if !dropped.ContentRewritten {
+		kept.Content = JoinChunkContent(kept.Content, dropped.Content, "\n\n")
+		kept.ContentRewritten = true
+	}
 }
 
 // IsKeptOutsideTopK reports a result kept for a reason other than its score,
