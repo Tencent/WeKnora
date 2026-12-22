@@ -18,7 +18,10 @@ func TestSpawnNamesTheRejectedInput(t *testing.T) {
 		{"agent id", "k", "check", strings.Repeat("a", 65), "{}", "OK", "agent_id"},
 		{"name", "k", "Check Docs", "", "{}", "OK", "invalid task name"},
 		{"empty message", "k", "check", "", "{}", " ", "message is empty"},
-		{"long message", "k", "check", "", "{}", strings.Repeat("q", 16001), "task message is 16001 bytes, maximum 16000"},
+		{
+			"long message", "k", "check", "", "{}", strings.Repeat("q", 16001),
+			"task message is 16001 bytes, maximum 16000",
+		},
 		{"snapshot", "k", "check", "", strings.Repeat("c", 65537), "OK", "snapshot is 65537 bytes, maximum 65536"},
 	} {
 		t.Run(tc.label, func(t *testing.T) {

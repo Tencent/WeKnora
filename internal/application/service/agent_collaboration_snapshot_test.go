@@ -53,10 +53,22 @@ func TestInheritedSnapshotKeepsRestrictionsAndOrder(t *testing.T) {
 	shared, _ := wholeKBTargets(2, 2)
 	targets := append(types.SearchTargets{}, own[:2]...)
 	targets = append(targets,
-		&types.SearchTarget{Type: types.SearchTargetTypeKnowledge, KnowledgeBaseID: "docs", TenantID: 1, KnowledgeIDs: []string{"d1"}},
-		&types.SearchTarget{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "tags", TenantID: 1, TagIDs: []string{"t1"}},
-		&types.SearchTarget{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "scope", TenantID: 1, ScopeTagIDs: []string{"s1"}},
-		&types.SearchTarget{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "broad", TenantID: 1, DisableRecallThresholds: true},
+		&types.SearchTarget{
+			Type: types.SearchTargetTypeKnowledge, KnowledgeBaseID: "docs", TenantID: 1,
+			KnowledgeIDs: []string{"d1"},
+		},
+		&types.SearchTarget{
+			Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "tags", TenantID: 1,
+			TagIDs: []string{"t1"},
+		},
+		&types.SearchTarget{
+			Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "scope", TenantID: 1,
+			ScopeTagIDs: []string{"s1"},
+		},
+		&types.SearchTarget{
+			Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "broad", TenantID: 1,
+			DisableRecallThresholds: true,
+		},
 	)
 	targets = append(append(targets, shared...), own[2])
 	in := &inheritedAgentConfig{
@@ -80,7 +92,8 @@ func TestInheritedSnapshotReadsPreviousFormat(t *testing.T) {
 	var out delegatedConfig
 	require.NoError(t, json.Unmarshal([]byte(`{"inherited":{"model_id":"model","config":{"knowledge_bases":["a","b"]},
 		"search_targets":[{"type":"knowledge_base","knowledge_base_id":"a","tenant_id":1},
-		{"type":"knowledge","knowledge_base_id":"b","tenant_id":2,"knowledge_ids":["d"]}],"writable_kb_ids":["a"]}}`), &out))
+		{"type":"knowledge","knowledge_base_id":"b","tenant_id":2,"knowledge_ids":["d"]}],
+		"writable_kb_ids":["a"]}}`), &out))
 	require.Equal(t, []string{"a", "b"}, out.Inherited.Config.KnowledgeBases)
 	require.Equal(t, []string{"a"}, out.Inherited.WritableKBIDs)
 	require.Len(t, out.Inherited.SearchTargets, 2)
@@ -89,5 +102,6 @@ func TestInheritedSnapshotReadsPreviousFormat(t *testing.T) {
 
 func TestInheritedSnapshotRejectsEmptyScopeEntry(t *testing.T) {
 	var out delegatedConfig
-	require.Error(t, json.Unmarshal([]byte(`{"inherited":{"model_id":"model","search_scopes":[{"tenant_id":1}]}}`), &out))
+	data := []byte(`{"inherited":{"model_id":"model","search_scopes":[{"tenant_id":1}]}}`)
+	require.Error(t, json.Unmarshal(data, &out))
 }

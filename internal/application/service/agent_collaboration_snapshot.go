@@ -24,7 +24,8 @@ type searchScope struct {
 // list equals the scope exactly; otherwise it is stored in full.
 type storedInheritedConfig struct {
 	*inheritedAgentConfigAlias
-	SearchTargets           types.SearchTargets `json:"search_targets,omitempty"` // snapshots written before SearchScopes
+	// SearchTargets is only read, from snapshots written before SearchScopes.
+	SearchTargets           types.SearchTargets `json:"search_targets,omitempty"`
 	SearchScopes            []searchScope       `json:"search_scopes,omitempty"`
 	KnowledgeBasesFromScope bool                `json:"knowledge_bases_from_scope,omitempty"`
 	WritableKBIDsFromScope  bool                `json:"writable_kb_ids_from_scope,omitempty"`
