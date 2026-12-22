@@ -26,17 +26,33 @@ func TestMergeBreadcrumbsReplacesSiblingHeading(t *testing.T) {
 }
 
 func TestParentChildBreadcrumbCrossesSiblingHeading(t *testing.T) {
-	text := "# 基金报告\n## 3 目录\n### 3.2 基金净值表现\n#### 3.2.1 本报告期\n" +
-		strings.Repeat("本期净值增长率数据。", 24) + "\n\n" +
+	text := "# 基金报告\n## 3 目录\n" +
+		"### 3.1 基金概况\n" + strings.Repeat("基金概况说明。", 8) + "\n\n" +
+		"### 3.2 基金净值表现\n" +
+		"#### 3.2.1 本报告期\n" +
+		strings.Repeat("本期净值增长率数据。", 12) + "\n\n" +
+		strings.Repeat("本期净值增长率数据。", 12) + "\n\n" +
+		strings.Repeat("本期净值增长率数据。", 12) + "\n\n" +
+		strings.Repeat("本期净值增长率数据。", 12) + "\n\n" +
+		strings.Repeat("本期净值增长率数据。", 12) + "\n\n" +
 		"#### 3.2.2 自基金合同生效以来\n" +
-		strings.Repeat("自基金合同生效以来净值走势说明。", 8) + "\n\n" +
-		"![净值走势图](chart.webp)\n"
+		"![净值走势图](chart.webp)\n" +
+		"本图展示基金合同生效以来的累计净值走势与同期业绩比较基准。\n\n" +
+		"### 3.3 其他说明\n" + strings.Repeat("其他说明内容。", 8) + "\n"
 	parentCfg := SplitterConfig{ChunkSize: 400, ChunkOverlap: 20, Strategy: StrategyAuto}
 	parentCfg, childCfg := DeriveParentChildConfigs(parentCfg, 400, 80)
-	result := SplitParentChild(text, parentCfg, childCfg)
-	if len(result.Children) == 0 {
-		t.Fatal("expected children")
+	parents := Split(text, parentCfg)
+	crossing := false
+	for _, parent := range parents {
+		if strings.Contains(parent.ContextHeader, "#### 3.2.1") && strings.Contains(parent.Content, "#### 3.2.2") {
+			crossing = true
+			break
+		}
 	}
+	if !crossing {
+		t.Fatal("fixture did not produce a parent that starts in 3.2.1 and crosses into 3.2.2")
+	}
+	result := SplitParentChild(text, parentCfg, childCfg)
 	foundImage := false
 	for _, child := range result.Children {
 		if !strings.Contains(child.Content, "chart.webp") {
@@ -48,6 +64,9 @@ func TestParentChildBreadcrumbCrossesSiblingHeading(t *testing.T) {
 		}
 		if !strings.Contains(child.ContextHeader, "3.2.2") {
 			t.Fatalf("image child missing active heading: %q", child.ContextHeader)
+		}
+		if !strings.Contains(child.ContextHeader, "### 3.2 基金净值表现") {
+			t.Fatalf("image child missing ancestor heading: %q", child.ContextHeader)
 		}
 	}
 	if !foundImage {

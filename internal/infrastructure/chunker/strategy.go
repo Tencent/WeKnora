@@ -174,9 +174,22 @@ func splitParentChild(text string, parentCfg, childCfg SplitterConfig, withDiagn
 	var children []ChildChunk
 	childSeq := 0
 	budget := tokenRuneBudget(childCfg)
+	docBreadcrumbs := sectionBreadcrumbs([]rune(text), 0, *NewHeadingHierarchy())
 	for _, parent := range parents {
 		subs := mapChildrenToSource(parent, Split(parent.Content, childCfg))
 		for i := range subs {
+			if parent.ContextHeader != "" {
+				lookup := subs[i].Start
+				offset := subs[i].Start
+				for _, line := range strings.Split(subs[i].Content, "\n") {
+					if MarkdownHeadingPattern.MatchString(line) {
+						lookup = offset
+						break
+					}
+					offset += len([]rune(line)) + 1
+				}
+				subs[i].ContextHeader = breadcrumbAtOffset(docBreadcrumbs, lookup, parent.ContextHeader)
+			}
 			subs[i].ContextHeader = mergeBreadcrumbs(parent.ContextHeader, subs[i].ContextHeader)
 		}
 		if budget > 0 {
