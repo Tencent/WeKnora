@@ -1902,6 +1902,7 @@ export default {
     loadFailed: 'Failed to load usage statistics. Please try again.',
     timezoneNote: 'Dates follow the {timezone} timezone',
     rangeNote: '{from} to {to}',
+    trackingIncomplete: 'Usage tracking started on {since}. Zero-usage counts for earlier days may include documents that were not counted yet.',
     metrics: {
       documentTotal: 'Documents',
       activeDocuments: 'Used documents',

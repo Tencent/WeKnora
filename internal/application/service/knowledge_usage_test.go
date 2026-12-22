@@ -13,11 +13,11 @@ import (
 
 // fakeUsageRepo captures what the service writes and serves canned reads.
 type fakeUsageRepo struct {
-	bumped   []*types.KnowledgeUsageDaily
-	rows     []*types.KnowledgeUsageDaily
-	zero     []*types.KnowledgeUsageStat
-	zeroN    int
-	docN     int
+	bumped     []*types.KnowledgeUsageDaily
+	rows       []*types.KnowledgeUsageDaily
+	zero       []*types.KnowledgeUsageStat
+	zeroN      int
+	docN       int
 	earliest   string
 	overview   []*types.KnowledgeUsageKBOverview
 	workspaces []*types.KnowledgeUsageWorkspaceOption

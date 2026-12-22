@@ -1902,6 +1902,7 @@ export default {
     loadFailed: 'Не удалось загрузить статистику использования. Попробуйте ещё раз.',
     timezoneNote: 'Даты указаны в часовом поясе {timezone}',
     rangeNote: '{from} — {to}',
+    trackingIncomplete: 'Учёт использования начался {since}. Документы без использования за более ранние дни могли просто ещё не учитываться.',
     metrics: {
       documentTotal: 'Документы',
       activeDocuments: 'Используемые документы',

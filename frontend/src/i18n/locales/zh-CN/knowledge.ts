@@ -1902,6 +1902,7 @@ export default {
     loadFailed: '使用统计加载失败，请稍后重试。',
     timezoneNote: '日期按 {timezone} 时区统计',
     rangeNote: '{from} 至 {to}',
+    trackingIncomplete: '使用统计从 {since} 开始记录；更早日期里的零使用文档可能只是当时尚未开始统计。',
     metrics: {
       documentTotal: '文档总数',
       activeDocuments: '有使用文档',

@@ -26,6 +26,8 @@ export interface KnowledgeUsageStatsResponse {
   from: string
   to: string
   timezone: string
+  tracking_since?: string
+  tracking_complete?: boolean
   top: KnowledgeUsageStat[]
   zero_usage: KnowledgeUsageStat[]
   zero_usage_total: number

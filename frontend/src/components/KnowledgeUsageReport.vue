@@ -25,6 +25,9 @@
         {{ t('knowledgeUsage.timezoneNote', { timezone: stats.timezone }) }} ·
         {{ t('knowledgeUsage.rangeNote', { from: stats.from, to: stats.to }) }}
       </p>
+      <p v-if="stats.tracking_complete === false" class="usage-notice usage-notice--info" role="status">
+        {{ t('knowledgeUsage.trackingIncomplete', { since: stats.tracking_since || '—' }) }}
+      </p>
 
       <div class="usage-metrics">
         <div class="usage-metric">
@@ -270,6 +273,12 @@ function timestampText(value: string | undefined): string {
   border: 1px solid var(--td-error-color-3);
   border-radius: var(--app-radius-sm);
   background: var(--td-error-color-light);
+}
+
+.usage-notice--info {
+  border-color: var(--td-warning-color-3);
+  background: var(--td-warning-color-light);
+  color: var(--td-text-color-primary);
 }
 
 .usage-metrics {

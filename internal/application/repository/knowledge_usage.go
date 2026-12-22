@@ -219,7 +219,7 @@ func (r *knowledgeUsageRepository) ListKnowledgeUsageOverview(
 	var docRows []docRow
 	if err := r.db.WithContext(ctx).
 		Table("knowledges AS k").
-		Select("k.tenant_id AS tenant_id, k.knowledge_base_id AS knowledge_base_id, COUNT(*) AS document_total, " +
+		Select("k.tenant_id AS tenant_id, k.knowledge_base_id AS knowledge_base_id, COUNT(*) AS document_total, "+
 			"SUM(CASE WHEN u.knowledge_id IS NULL THEN 1 ELSE 0 END) AS zero_usage_total").
 		Joins(`LEFT JOIN (
 			SELECT DISTINCT tenant_id, knowledge_base_id, knowledge_id
@@ -246,11 +246,11 @@ func (r *knowledgeUsageRepository) ListKnowledgeUsageOverview(
 	var usageRows []usageRow
 	if err := r.db.WithContext(ctx).
 		Table("knowledge_usage_daily").
-		Select("tenant_id, knowledge_base_id, " +
-			"COALESCE(SUM(retrieve_requests), 0) AS retrieve_requests, " +
-			"COALESCE(SUM(retrieve_chunk_hits), 0) AS retrieve_chunk_hits, " +
-			"COALESCE(SUM(cited_answers), 0) AS cited_answers, " +
-			"COALESCE(SUM(cited_chunks), 0) AS cited_chunks, " +
+		Select("tenant_id, knowledge_base_id, "+
+			"COALESCE(SUM(retrieve_requests), 0) AS retrieve_requests, "+
+			"COALESCE(SUM(retrieve_chunk_hits), 0) AS retrieve_chunk_hits, "+
+			"COALESCE(SUM(cited_answers), 0) AS cited_answers, "+
+			"COALESCE(SUM(cited_chunks), 0) AS cited_chunks, "+
 			"MAX(last_used_at) AS last_used_at").
 		Where("stat_date >= ? AND stat_date <= ?", fromDate, toDate).
 		Group("tenant_id, knowledge_base_id").

@@ -50,10 +50,10 @@ func newSystemUsageRouter(t *testing.T, kb *types.KnowledgeBase, tenant *types.T
 		INSERT INTO tenants (id, name) VALUES (1, 'Alpha'), (2, 'Beta');
 		INSERT INTO knowledge_bases (id, tenant_id, name, is_temporary, deleted_at) VALUES
 			('kb1', 1, 'Ops', 0, NULL), ('kb2', 2, 'Sales', 0, NULL);
-		INSERT INTO knowledges VALUES
-			('doc-a','1','kb1','Doc A',CURRENT_TIMESTAMP,NULL),
-			('doc-b','1','kb1','Doc B',CURRENT_TIMESTAMP,NULL),
-			('doc-c','2','kb2','Doc C',CURRENT_TIMESTAMP,NULL);
+		INSERT INTO knowledges (id, tenant_id, knowledge_base_id, title, file_name, parse_status, created_at, deleted_at) VALUES
+			('doc-a',1,'kb1','Doc A','doc-a.pdf','completed',CURRENT_TIMESTAMP,NULL),
+			('doc-b',1,'kb1','Doc B','doc-b.pdf','completed',CURRENT_TIMESTAMP,NULL),
+			('doc-c',2,'kb2','Doc C','doc-c.pdf','completed',CURRENT_TIMESTAMP,NULL);
 	`).Error)
 	repo := repository.NewKnowledgeUsageRepository(db)
 	ctx := context.Background()

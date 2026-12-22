@@ -230,11 +230,11 @@ func TestListKnowledgeUsageOverviewAggregatesLiveKBs(t *testing.T) {
 			('kb-gone', 1, 'Gone', 0, CURRENT_TIMESTAMP),
 			('kb-temp', 1, 'Temp', 1, NULL),
 			('kb-empty', 2, 'Empty', 0, NULL);
-		INSERT INTO knowledges VALUES
-			('a', 1, 'kb1', 'Doc A', CURRENT_TIMESTAMP, NULL),
-			('b', 1, 'kb1', 'Doc B', CURRENT_TIMESTAMP, NULL),
-			('c', 1, 'kb1', 'Doc C', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-			('d', 2, 'kb2', 'Doc D', CURRENT_TIMESTAMP, NULL);
+		INSERT INTO knowledges (id, tenant_id, knowledge_base_id, title, file_name, parse_status, created_at, deleted_at) VALUES
+			('a', 1, 'kb1', 'Doc A', 'a.pdf', 'completed', CURRENT_TIMESTAMP, NULL),
+			('b', 1, 'kb1', 'Doc B', 'b.pdf', 'completed', CURRENT_TIMESTAMP, NULL),
+			('c', 1, 'kb1', 'Doc C', 'c.pdf', 'completed', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+			('d', 2, 'kb2', 'Doc D', 'd.pdf', 'completed', CURRENT_TIMESTAMP, NULL);
 	`).Error)
 
 	repo := NewKnowledgeUsageRepository(db)

@@ -1902,6 +1902,7 @@ export default {
     loadFailed: '利用統計を読み込めませんでした。後でもう一度お試しください。',
     timezoneNote: '日付は {timezone} タイムゾーンで集計されています',
     rangeNote: '{from} ～ {to}',
+    trackingIncomplete: '利用統計は {since} から記録されています。それより前の日付の未利用文書は、まだ集計されていない可能性があります。',
     metrics: {
       documentTotal: '文書数',
       activeDocuments: '利用された文書',

@@ -1902,6 +1902,7 @@ export default {
     loadFailed: '사용 통계를 불러오지 못했습니다. 다시 시도해 주세요.',
     timezoneNote: '날짜는 {timezone} 시간대 기준입니다',
     rangeNote: '{from} ~ {to}',
+    trackingIncomplete: '사용 통계는 {since}부터 기록되었습니다. 그 이전 날짜의 미사용 문서는 아직 집계되지 않았을 수 있습니다.',
     metrics: {
       documentTotal: '문서 수',
       activeDocuments: '사용된 문서',

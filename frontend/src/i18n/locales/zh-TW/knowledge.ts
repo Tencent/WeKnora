@@ -1902,6 +1902,7 @@ export default {
     loadFailed: '使用統計載入失敗，請稍後重試。',
     timezoneNote: '日期依 {timezone} 時區統計',
     rangeNote: '{from} 至 {to}',
+    trackingIncomplete: '使用統計自 {since} 開始記錄；較早日期中的零使用文件可能只是當時尚未開始統計。',
     metrics: {
       documentTotal: '文件總數',
       activeDocuments: '有使用文件',
