@@ -33,7 +33,9 @@ type KnowledgeUsageRepository interface {
 	// ListKnowledgeUsageOverview returns one aggregate per live knowledge base
 	// in the window, plus the workspace filter options. Deleted and temporary
 	// knowledge bases are excluded; empty live KBs are included with zero counts.
-	ListKnowledgeUsageOverview(ctx context.Context, fromDate, toDate string) ([]*types.KnowledgeUsageKBOverview, []*types.KnowledgeUsageWorkspaceOption, error)
+	ListKnowledgeUsageOverview(
+		ctx context.Context, fromDate, toDate string,
+	) ([]*types.KnowledgeUsageKBOverview, []*types.KnowledgeUsageWorkspaceOption, error)
 }
 
 // KnowledgeUsageRecorder records that a retrieval returned some documents.
@@ -67,5 +69,7 @@ type KnowledgeUsageService interface {
 	// Stats reports the usage of one knowledge base over a date window.
 	Stats(ctx context.Context, q types.KnowledgeUsageQuery) (*types.KnowledgeUsageStatsResponse, error)
 	// Overview reports all live knowledge bases for the SystemAdmin report.
-	Overview(ctx context.Context, q types.SystemKnowledgeUsageQuery) (*types.SystemKnowledgeUsageOverviewResponse, error)
+	Overview(
+		ctx context.Context, q types.SystemKnowledgeUsageQuery,
+	) (*types.SystemKnowledgeUsageOverviewResponse, error)
 }

@@ -363,13 +363,19 @@ func TestOverviewAggregatesFiltersSortsAndPaginates(t *testing.T) {
 	last := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
 	repo := &fakeUsageRepo{
 		overview: []*types.KnowledgeUsageKBOverview{
-			{TenantID: 1, TenantName: "Alpha", KnowledgeBaseID: "kb1", KnowledgeBaseName: "Ops",
+			{
+				TenantID: 1, TenantName: "Alpha", KnowledgeBaseID: "kb1", KnowledgeBaseName: "Ops",
 				DocumentTotal: 10, ZeroUsageTotal: 7, RetrieveRequests: 20, RetrieveChunkHits: 30,
-				CitedAnswers: 2, CitedChunks: 4, LastUsedAt: &last},
-			{TenantID: 2, TenantName: "Beta", KnowledgeBaseID: "kb2", KnowledgeBaseName: "Sales",
-				DocumentTotal: 5, ZeroUsageTotal: 1, RetrieveRequests: 50},
-			{TenantID: 1, TenantName: "Alpha", KnowledgeBaseID: "kb3", KnowledgeBaseName: "Empty",
-				DocumentTotal: 4, ZeroUsageTotal: 4},
+				CitedAnswers: 2, CitedChunks: 4, LastUsedAt: &last,
+			},
+			{
+				TenantID: 2, TenantName: "Beta", KnowledgeBaseID: "kb2", KnowledgeBaseName: "Sales",
+				DocumentTotal: 5, ZeroUsageTotal: 1, RetrieveRequests: 50,
+			},
+			{
+				TenantID: 1, TenantName: "Alpha", KnowledgeBaseID: "kb3", KnowledgeBaseName: "Empty",
+				DocumentTotal: 4, ZeroUsageTotal: 4,
+			},
 		},
 		workspaces: []*types.KnowledgeUsageWorkspaceOption{
 			{TenantID: 1, TenantName: "Alpha"}, {TenantID: 2, TenantName: "Beta"},

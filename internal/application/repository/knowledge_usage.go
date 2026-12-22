@@ -202,7 +202,8 @@ func (r *knowledgeUsageRepository) ListKnowledgeUsageOverview(
 	var kbRows []kbRow
 	if err := r.db.WithContext(ctx).
 		Table("knowledge_bases AS kb").
-		Select("kb.tenant_id AS tenant_id, kb.id AS knowledge_base_id, kb.name AS knowledge_base_name, COALESCE(t.name, '') AS tenant_name").
+		Select(`kb.tenant_id AS tenant_id, kb.id AS knowledge_base_id,
+			kb.name AS knowledge_base_name, COALESCE(t.name, '') AS tenant_name`).
 		Joins("LEFT JOIN tenants AS t ON t.id = kb.tenant_id").
 		Where("kb.deleted_at IS NULL AND kb.is_temporary = ?", false).
 		Order("kb.tenant_id ASC, kb.name ASC, kb.id ASC").

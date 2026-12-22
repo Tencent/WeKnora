@@ -17,7 +17,7 @@ import (
 
 // ListSystemKnowledgeUsage godoc
 // @Summary      Platform-wide knowledge usage report
-// @Description  SystemAdmin view of per-knowledge-base document usage over a date window: retrieval hits, answer citations, active and zero-usage document counts, with workspace filter, search, sorting and pagination.
+// @Description  SystemAdmin per-KB usage with workspace filter, search, sort and pagination.
 // @Tags         System Admin
 // @Produce      json
 // @Param        from query string false "Start date YYYY-MM-DD in the deployment timezone (default 30 days before to)"
@@ -54,7 +54,7 @@ func (h *SystemHandler) ListSystemKnowledgeUsage(c *gin.Context) {
 
 // GetSystemKnowledgeUsageDetail godoc
 // @Summary      Platform-wide knowledge usage detail for one knowledge base
-// @Description  SystemAdmin drilldown: same per-knowledge-base report as the member endpoint, loaded without requiring workspace membership in the owning tenant.
+// @Description  SystemAdmin drilldown for one knowledge base without requiring membership in the owning workspace.
 // @Tags         System Admin
 // @Produce      json
 // @Param        kb_id path string true "Knowledge base ID"
@@ -101,7 +101,8 @@ func (h *SystemHandler) GetSystemKnowledgeUsageDetail(c *gin.Context) {
 	}
 	tenantName := ""
 	if h.tenantSvc != nil {
-		if tenant, tenantErr := h.tenantSvc.GetTenantByID(c.Request.Context(), kb.TenantID); tenantErr == nil && tenant != nil {
+		tenant, tenantErr := h.tenantSvc.GetTenantByID(c.Request.Context(), kb.TenantID)
+		if tenantErr == nil && tenant != nil {
 			tenantName = tenant.Name
 		}
 	}
