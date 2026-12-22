@@ -18,6 +18,10 @@ type DataSourceService interface {
 	// ListDataSources lists all data sources for a knowledge base
 	ListDataSources(ctx context.Context, kbID string) ([]*types.DataSource, error)
 
+	// ListReusableCredentialSources lists data sources of one connector type
+	// across the workspace so creation can reuse their saved credentials.
+	ListReusableCredentialSources(ctx context.Context, tenantID uint64, connectorType string) ([]*types.DataSource, error)
+
 	// UpdateDataSource updates an existing data source
 	UpdateDataSource(ctx context.Context, ds *types.DataSource) (*types.DataSource, error)
 
@@ -102,6 +106,9 @@ type DataSourceRepository interface {
 
 	// FindByKnowledgeBase lists all data sources for a knowledge base
 	FindByKnowledgeBase(ctx context.Context, kbID string) ([]*types.DataSource, error)
+
+	// FindByTenantAndType lists all data sources of a connector type in a workspace.
+	FindByTenantAndType(ctx context.Context, tenantID uint64, connectorType string) ([]*types.DataSource, error)
 
 	// Update updates an existing data source
 	Update(ctx context.Context, ds *types.DataSource) error

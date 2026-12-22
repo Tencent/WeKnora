@@ -343,6 +343,7 @@ onBeforeUnmount(stopPolling)
       v-model:visible="editorVisible"
       :kb-id="kbId"
       :data-source="editingDs"
+      :existing-data-sources="dataSources"
       @refresh="loadList(true)"
       @saved="onEditorSaved"
     />

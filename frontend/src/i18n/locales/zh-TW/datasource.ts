@@ -647,6 +647,12 @@ export default {
     connectionFailed: '連結失敗',
     isRequired: '為必填項',
     credentialsLabel: '憑證',
+    credentialReuse: {
+      label: '憑證來源',
+      manual: '手動輸入新憑證',
+      reuseHint: '將重用「{name}」已儲存的憑證，無需重複輸入 App ID / App Secret',
+      manualHint: '儲存資料來源後會自動記住該憑證，下次建立同類型資料來源可直接選擇'
+    },
     gitlab: {
       baseUrl: 'GitLab 地址',
       accessToken: '個人存取權杖',

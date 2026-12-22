@@ -149,6 +149,17 @@ func (s *DataSourceService) ListDataSources(ctx context.Context, kbID string) ([
 	return dataSources, nil
 }
 
+// ListReusableCredentialSources lists data sources of one connector type
+// across the workspace so creation can reuse their saved credentials.
+func (s *DataSourceService) ListReusableCredentialSources(
+	ctx context.Context, tenantID uint64, connectorType string,
+) ([]*types.DataSource, error) {
+	if tenantID == 0 || connectorType == "" {
+		return []*types.DataSource{}, nil
+	}
+	return s.dsRepo.FindByTenantAndType(ctx, tenantID, connectorType)
+}
+
 // UpdateDataSource updates an existing data source
 func (s *DataSourceService) UpdateDataSource(ctx context.Context, ds *types.DataSource) (*types.DataSource, error) {
 	return s.updateDataSource(ctx, ds, nil, nil)

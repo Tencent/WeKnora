@@ -78,6 +78,25 @@ func (r *DataSourceRepository) FindByKnowledgeBase(ctx context.Context, kbID str
 	return dataSources, nil
 }
 
+// FindByTenantAndType lists all data sources of a connector type in a workspace.
+func (r *DataSourceRepository) FindByTenantAndType(
+	ctx context.Context, tenantID uint64, connectorType string,
+) ([]*types.DataSource, error) {
+	if tenantID == 0 || connectorType == "" {
+		return nil, nil
+	}
+	var dataSources []*types.DataSource
+	if err := r.db.WithContext(ctx).
+		Where("tenant_id = ?", tenantID).
+		Where("type = ?", connectorType).
+		Where("deleted_at IS NULL").
+		Order("updated_at DESC, created_at DESC").
+		Find(&dataSources).Error; err != nil {
+		return nil, err
+	}
+	return dataSources, nil
+}
+
 // Update updates an existing data source
 func (r *DataSourceRepository) Update(ctx context.Context, ds *types.DataSource) error {
 	if ds == nil {

@@ -392,6 +392,12 @@ export default {
     connectionFailed: 'Connection failed',
     isRequired: 'is required',
     credentialsLabel: 'credentials',
+    credentialReuse: {
+      label: 'Credential source',
+      manual: 'Enter new credentials',
+      reuseHint: 'Reusing the saved credentials from "{name}"; no need to enter the App ID / App Secret again',
+      manualHint: 'Credentials are remembered after saving, so the next data source of this type can reuse them'
+    },
     gitlab: {
       baseUrl: 'GitLab URL',
       accessToken: 'Personal access token',

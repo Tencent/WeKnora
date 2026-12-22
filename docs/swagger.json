@@ -3965,6 +3965,47 @@
                 }
             }
         },
+        "/datasource/credential-sources": {
+            "get": {
+                "description": "Lists existing data sources of one connector type in the workspace\nthat have saved credentials, so a new data source can reuse them.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "DataSource"
+                ],
+                "summary": "List saved credential sources for a connector type",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Connector type",
+                        "name": "type",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/internal_handler.reusableCredentialSourceResponse"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/datasource/logs/{log_id}": {
             "get": {
                 "description": "Retrieve a specific sync log entry",
@@ -45572,6 +45613,29 @@
                     "items": {
                         "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ResolvedResource"
                     }
+                }
+            }
+        },
+        "internal_handler.reusableCredentialSourceResponse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "knowledge_base_id": {
+                    "type": "string"
+                },
+                "knowledge_base_name": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
                 }
             }
         },

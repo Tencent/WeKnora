@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
-import { MessagePlugin } from 'tdesign-vue-next'
+import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import {
   createDataSource,
@@ -13,7 +13,9 @@ import {
   listResourcePage,
   resolveResourceAncestors,
   resolveDataSourceResources,
+  listReusableCredentialSources,
   type ResolvedResourceItem,
+  type ReusableCredentialSource,
   deleteDataSource,
   putDataSourceCredentials,
   deleteDataSourceCredentials,
@@ -27,6 +29,7 @@ import { getDatasourceIconUrl } from './datasourceIcons'
 const props = defineProps<{
   kbId: string
   dataSource: DataSource | null
+  existingDataSources?: DataSource[]
 }>()
 
 const visible = defineModel<boolean>('visible', { default: false })
@@ -1055,6 +1058,152 @@ const displayedCredentialFields = computed(() => {
   })
 })
 
+// --- Saved credential reuse (create mode) ---
+// Secrets are never returned to the browser. Instead, when the workspace
+// already has a data source of this connector type with saved credentials,
+// creation can reference its id (`credentials_source_id`): the backend copies
+// the decrypted credential map server-side after verifying ownership and type.
+// This removes the need to retype Feishu App ID/Secret for every new source.
+interface CredentialSourceOption {
+  id: string
+  name?: string
+  type?: string
+  knowledge_base_name?: string
+  updated_at?: string
+  created_at?: string
+  credentials?: DataSource['credentials']
+}
+
+const reusedCredentialSourceId = ref('')
+const credentialSourceTouched = ref(false)
+const remoteCredentialSources = ref<ReusableCredentialSource[]>([])
+let credentialSourcesRequest = 0
+
+function credentialSourceLabel(ds?: CredentialSourceOption | null): string {
+  if (!ds) return ''
+  const name = (ds.name || ds.type || '').trim() || ds.id
+  const kbName = (ds.knowledge_base_name || '').trim()
+  return kbName ? `${name} · ${kbName}` : name
+}
+
+function credentialReuseCandidates(type: string): CredentialSourceOption[] {
+  if (!type || isEdit.value) return []
+  const byId = new Map<string, CredentialSourceOption>()
+  for (const ds of props.existingDataSources || []) {
+    if (ds.id && ds.type === type && ds.credentials?.credentials?.configured === true) {
+      byId.set(ds.id, ds)
+    }
+  }
+  for (const ds of remoteCredentialSources.value) {
+    if (ds.id && ds.type === type) {
+      byId.set(ds.id, { ...byId.get(ds.id), ...ds })
+    }
+  }
+  return [...byId.values()].sort((a, b) =>
+    String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')),
+  )
+}
+
+async function loadReusableCredentialSources(type: string) {
+  const request = ++credentialSourcesRequest
+  if (isEdit.value || !type || typeof listReusableCredentialSources !== 'function') {
+    remoteCredentialSources.value = []
+    return
+  }
+  try {
+    const res: any = await listReusableCredentialSources(type)
+    if (request !== credentialSourcesRequest || form.value.type !== type) return
+    const items = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : []
+    remoteCredentialSources.value = items
+    // If the local KB had no candidates and the user has not touched the
+    // credential inputs yet, default to the newest saved source.
+    if (!credentialSourceTouched.value && !reusedCredentialSourceId.value) {
+      const wasClean = !hasUnsavedChanges()
+      const newest = credentialReuseCandidates(type)[0]?.id || ''
+      if (newest) {
+        reusedCredentialSourceId.value = newest
+        if (wasClean) markEditorClean()
+      }
+    }
+  } catch {
+    if (request === credentialSourcesRequest) remoteCredentialSources.value = []
+  }
+}
+
+const reusableCredentialSources = computed(() => credentialReuseCandidates(form.value.type))
+const selectedReusableCredential = computed(() =>
+  reusableCredentialSources.value.find(ds => ds.id === reusedCredentialSourceId.value),
+)
+const usingReusedCredentials = computed(() =>
+  !isEdit.value && !!selectedReusableCredential.value,
+)
+
+function defaultReusableCredentialSourceId(type: string): string {
+  return credentialReuseCandidates(type)[0]?.id || ''
+}
+
+function credentialReusePayload(): { credentials_source_id?: string } {
+  return usingReusedCredentials.value
+    ? { credentials_source_id: reusedCredentialSourceId.value }
+    : {}
+}
+
+// --- Unsaved changes guard ---
+// Clicking the drawer mask or pressing Esc must not silently discard a
+// half-configured source (e.g. a list of Feishu links); those gestures are
+// disabled on the drawer. An explicit cancel still warns when anything changed.
+let cleanEditorSnapshot = ''
+let closeConfirmOpen = false
+
+function editorSnapshot(): string {
+  return JSON.stringify({
+    form: form.value,
+    selectedResourceIds: selectedResourceIds.value,
+    resolveLinkInput: resolveLinkInput.value,
+    driveFolderToken: driveFolderToken.value,
+    rssAuthHeaders: rssAuthHeaders.value,
+    gitlabProjects: gitlabProjects.value,
+    wikiAccessMode: wikiAccessMode.value,
+    reusedCredentialSourceId: reusedCredentialSourceId.value,
+  })
+}
+
+function markEditorClean() {
+  cleanEditorSnapshot = editorSnapshot()
+}
+
+function hasUnsavedChanges(): boolean {
+  return editorSnapshot() !== cleanEditorSnapshot
+}
+
+watch(reusedCredentialSourceId, (next, prev) => {
+  if (needsConnectionTest()) {
+    testResult.value = ''
+    testErrorMsg.value = ''
+  }
+  if (isEdit.value || !tempDsId.value || !prev) return
+  // The draft stores the previously chosen credentials server-side. Drop it
+  // (and the listing loaded with them) so the next step recreates the draft
+  // with the newly selected credential source.
+  discardDraft(tempDsId)
+  resources.value = []
+  selectedResourceIds.value = []
+  expandedResourceIds.value = new Set()
+  loadedChildrenIds.value = new Set()
+  loadingChildrenIds.value = new Set()
+  treeFullyLoaded.value = false
+  wikiAccessMode.value = ''
+  resourcesLoadedOnce.value = false
+  linkResolveErrors.value = []
+  resolveLinkInput.value = ''
+})
+
+watch(reusableCredentialSources, (list) => {
+  if (reusedCredentialSourceId.value && !list.some(ds => ds.id === reusedCredentialSourceId.value)) {
+    reusedCredentialSourceId.value = ''
+  }
+})
+
 // --- Drawer lifecycle ---
 
 // The draft the picker lists through is per-session state: one open drawer, one
@@ -1112,6 +1261,11 @@ watch(visible, (v) => {
   driveRootLoaded.value = false
   rssAuthHeaders.value = []
   gitlabProjects.value = []
+  reusedCredentialSourceId.value = ''
+  credentialSourceTouched.value = false
+  remoteCredentialSources.value = []
+  credentialSourcesRequest++
+  closeConfirmOpen = false
 
   if (isEdit.value && props.dataSource) {
     // Reset edit/replace toggle every open so an aborted replace doesn't
@@ -1175,6 +1329,7 @@ watch(visible, (v) => {
       sync_deletions: true,
     }
   }
+  markEditorClean()
 })
 
 watch(
@@ -1246,7 +1401,12 @@ function selectType(def: ConnectorDef) {
   }
   if (isGitLabConnector(def.type)) addGitLabProject()
   rssAuthHeaders.value = []
+  credentialSourceTouched.value = false
+  reusedCredentialSourceId.value = defaultReusableCredentialSourceId(def.type)
+  remoteCredentialSources.value = []
+  void loadReusableCredentialSources(def.type)
   step.value = 1
+  markEditorClean()
 }
 
 // --- Test connection ---
@@ -1254,7 +1414,7 @@ async function testConnection() {
   syncRssAuthHeadersToCredentials()
   syncConfluencePublicFieldsToSettings()
   if (!validateRssFeedUrls()) return
-  if (!isEdit.value || !credentialsConfigured.value || replaceCredentialsMode.value) {
+  if (!usingReusedCredentials.value && (!isEdit.value || !credentialsConfigured.value || replaceCredentialsMode.value)) {
     const fields = displayedCredentialFields.value
     for (const f of fields) {
       if (f.optional || f.fieldType === 'custom_headers') continue
@@ -1274,7 +1434,11 @@ async function testConnection() {
     // The main update endpoint ignores credentials. Only use the saved
     // connection when keeping its credentials; test replacements directly
     // without persisting them until the user saves the data source.
-    if (isEdit.value && tempDsId.value && !needsConnectionTest()) {
+    if (usingReusedCredentials.value) {
+      // Verify the saved source's stored credentials without ever receiving
+      // them in the browser.
+      await validateConnection(selectedReusableCredential.value?.id || '', form.value.type)
+    } else if (isEdit.value && tempDsId.value && !needsConnectionTest()) {
       if (form.value.type !== 'wecom_drive') {
         await updateDataSource(tempDsId.value, {
           ...form.value,
@@ -1369,9 +1533,21 @@ async function ensureTempDataSource(persist = false): Promise<string> {
     const ownSession = drawerSession
     let pending: Promise<string>
     pending = (async () => {
+      const reuse = credentialReusePayload()
+      let createConfig: Record<string, any> | undefined
+      if (usingReusedCredentials.value) {
+        createConfig = {
+          ...form.value.config,
+          ...(wecom ? { resource_ids: [], settings: {} } : {}),
+          credentials: {},
+        }
+      } else if (wecom) {
+        createConfig = { credentials: { ...form.value.config.credentials }, resource_ids: [], settings: {} }
+      }
       const res = await createDataSource({
         ...form.value,
-        ...(wecom && { config: { credentials: { ...form.value.config.credentials }, resource_ids: [], settings: {} } }),
+        ...(createConfig ? { config: createConfig } : {}),
+        ...reuse,
         knowledge_base_id: props.kbId,
         status: 'paused',
       } as any)
@@ -1650,7 +1826,7 @@ function validateRssFeedUrls(): boolean {
 function validateStep1Fields(): boolean {
   syncRssAuthHeadersToCredentials()
   if (!validateRssFeedUrls()) return false
-  if (isEdit.value && credentialsConfigured.value && !replaceCredentialsMode.value) {
+  if (usingReusedCredentials.value || (isEdit.value && credentialsConfigured.value && !replaceCredentialsMode.value)) {
     return true
   }
 
@@ -1757,7 +1933,8 @@ async function nextStep() {
         }
       } else if (wikiAccessMode.value === 'space' && !resourcesLoadedOnce.value) {
         void loadResources()
-      }      return
+      }
+      return
     }
     loadResources()
   }
@@ -1847,6 +2024,7 @@ async function handleSubmit() {
     } else {
       const res = await createDataSource({
         ...form.value,
+        ...credentialReusePayload(),
         config: buildConfigPayload(),
         knowledge_base_id: props.kbId,
         status: 'active',
@@ -1885,7 +2063,29 @@ async function handleSubmit() {
 }
 
 function handleClose() {
-  if (!savingWecom.value) visible.value = false
+  if (savingWecom.value) return
+  if (!hasUnsavedChanges()) {
+    visible.value = false
+    return
+  }
+  if (closeConfirmOpen) return
+  closeConfirmOpen = true
+  const dialog = DialogPlugin.confirm({
+    header: t('common.unsavedChanges.title'),
+    body: t('common.unsavedChanges.body'),
+    theme: 'warning',
+    confirmBtn: { content: t('common.unsavedChanges.discard'), theme: 'danger' },
+    cancelBtn: { content: t('common.unsavedChanges.keepEditing') },
+    onConfirm: () => {
+      closeConfirmOpen = false
+      dialog.destroy()
+      visible.value = false
+    },
+    onClose: () => {
+      closeConfirmOpen = false
+      dialog.destroy()
+    },
+  })
 }
 
 async function handleDrawerConfirm() {
@@ -2046,6 +2246,8 @@ const drawerConfirmText = computed(() => {
     :confirm-text="drawerConfirmText"
     :confirm-loading="submitting || (step === 1 && testing)"
     :cancel-disabled="savingWecom"
+    :close-on-overlay-click="false"
+    :close-on-esc-keydown="false"
     storage-key="setting-drawer:width:datasource-editor"
     width="640px"
     @confirm="handleDrawerConfirm"
@@ -2310,6 +2512,28 @@ const drawerConfirmText = computed(() => {
         </div>
 
         <template v-else-if="credentialsInputVisible">
+          <div v-if="!isEdit && reusableCredentialSources.length" class="form-item credential-reuse">
+            <label class="form-label">{{ t('datasource.credentialReuse.label') }}</label>
+            <t-select
+              v-model="reusedCredentialSourceId"
+              data-testid="credential-reuse-select"
+              @change="credentialSourceTouched = true"
+            >
+              <t-option value="" :label="t('datasource.credentialReuse.manual')" />
+              <t-option
+                v-for="source in reusableCredentialSources"
+                :key="source.id"
+                :value="source.id"
+                :label="credentialSourceLabel(source)"
+              />
+            </t-select>
+            <p class="form-desc">
+              {{ usingReusedCredentials
+                ? t('datasource.credentialReuse.reuseHint', { name: credentialSourceLabel(selectedReusableCredential) })
+                : t('datasource.credentialReuse.manualHint') }}
+            </p>
+          </div>
+          <template v-if="!usingReusedCredentials">
           <div v-if="form.type === 'confluence'" class="form-item">
             <label class="form-label">{{ t('datasource.field.confluenceEdition') }}</label>
             <t-select v-model="form.config.credentials.edition">
@@ -2385,6 +2609,7 @@ const drawerConfirmText = computed(() => {
               <p v-if="field.hintKey" class="form-desc">{{ t(field.hintKey) }}</p>
             </template>
           </div>
+          </template>
           <div v-if="isEdit && replaceCredentialsMode" class="credential-edit-actions">
             <t-button size="small" variant="text" @click="cancelReplaceCredentials">
               {{ t('common.cancel') }}

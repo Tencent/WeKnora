@@ -647,6 +647,12 @@ export default {
     connectionFailed: '连接失败',
     isRequired: '为必填项',
     credentialsLabel: '凭证',
+    credentialReuse: {
+      label: '凭据来源',
+      manual: '手动输入新凭据',
+      reuseHint: '将复用「{name}」已保存的凭据，无需重复输入 App ID / App Secret',
+      manualHint: '保存数据源后会自动记住该凭据，下次创建同类型数据源可直接选择'
+    },
     gitlab: {
       baseUrl: 'GitLab 地址',
       accessToken: '个人访问令牌',

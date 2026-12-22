@@ -104,6 +104,13 @@ export function listDataSources(kbId: string) {
   return get(`/api/v1/datasource?kb_id=${encodeURIComponent(kbId)}`)
 }
 
+// Lists saved credential sources of one connector type across the workspace.
+// Returns metadata only (never secrets); the backend copies credentials when
+// createDataSource receives `credentials_source_id`.
+export function listReusableCredentialSources(type: string) {
+  return get(`/api/v1/datasource/credential-sources?type=${encodeURIComponent(type)}`)
+}
+
 export function getDataSource(id: string) {
   return get(`/api/v1/datasource/${id}`)
 }
@@ -113,7 +120,21 @@ function validationRequestConfig(type?: string) {
   return type === 'wecom_drive' ? { timeout: 120000 } : undefined
 }
 
-export function createDataSource(data: Partial<DataSource>) {
+export interface ReusableCredentialSource {
+  id: string
+  name: string
+  type: string
+  knowledge_base_id?: string
+  knowledge_base_name?: string
+  updated_at?: string
+}
+
+export type CreateDataSourcePayload = Partial<DataSource> & {
+  /** Reuse credentials already stored on another source of the same type. */
+  credentials_source_id?: string
+}
+
+export function createDataSource(data: CreateDataSourcePayload) {
   return post('/api/v1/datasource', data, validationRequestConfig(data.type))
 }
 

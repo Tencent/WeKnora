@@ -46,6 +46,10 @@ func (r *kbDeleteDSRepo) FindByID(_ context.Context, id string) (*types.DataSour
 	return nil, errors.New("data source not found")
 }
 
+func (r *kbDeleteDSRepo) FindByTenantAndType(_ context.Context, _ uint64, _ string) ([]*types.DataSource, error) {
+	return nil, nil
+}
+
 func (r *kbDeleteDSRepo) FindByKnowledgeBase(_ context.Context, kbID string) ([]*types.DataSource, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

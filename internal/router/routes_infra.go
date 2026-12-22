@@ -329,6 +329,9 @@ func RegisterDataSourceRoutes(
 		// Validate credentials without persistence (for "Test Connection" button) — Admin+
 		ds.POST("/validate-credentials", g.Admin(), handler.ValidateCredentials)
 
+		// Saved credential sources that a new data source can reuse — Admin+
+		ds.GET("/credential-sources", g.Admin(), handler.ListCredentialSources)
+
 		// CRUD operations
 		ds.POST("", g.Admin(), handler.CreateDataSource)
 		ds.GET("", g.Viewer(), handler.ListDataSources)

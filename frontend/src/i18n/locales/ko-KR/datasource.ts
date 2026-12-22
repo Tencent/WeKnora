@@ -647,6 +647,12 @@ export default {
     connectionFailed: '연결 실패',
     isRequired: '은(는) 필수입니다',
     credentialsLabel: '자격 증명',
+    credentialReuse: {
+      label: '자격 증명 출처',
+      manual: '새 자격 증명 입력',
+      reuseHint: '「{name}」에 저장된 자격 증명을 재사용합니다(App ID / App Secret을 다시 입력할 필요 없음)',
+      manualHint: '데이터 소스를 저장하면 자격 증명이 기억되어 다음에 같은 유형의 데이터 소스를 만들 때 바로 선택할 수 있습니다'
+    },
     gitlab: {
       baseUrl: 'GitLab URL',
       accessToken: '개인 액세스 토큰',

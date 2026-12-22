@@ -392,6 +392,12 @@ export default {
     connectionFailed: '接続に失敗しました',
     isRequired: 'は必須です',
     credentialsLabel: '認証情報',
+    credentialReuse: {
+      label: '認証情報の取得元',
+      manual: '新しい認証情報を入力',
+      reuseHint: '「{name}」に保存された認証情報を再利用します（App ID / App Secret の再入力は不要）',
+      manualHint: '保存したデータソースの認証情報は記憶され、次回同じ種類のデータソース作成時に選択できます'
+    },
     gitlab: {
       baseUrl: 'GitLab URL',
       accessToken: 'パーソナルアクセストークン',

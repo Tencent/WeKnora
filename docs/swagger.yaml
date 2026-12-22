@@ -14898,6 +14898,21 @@ definitions:
           $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ResolvedResource'
         type: array
     type: object
+  internal_handler.reusableCredentialSourceResponse:
+    properties:
+      id:
+        type: string
+      knowledge_base_id:
+        type: string
+      knowledge_base_name:
+        type: string
+      name:
+        type: string
+      type:
+        type: string
+      updated_at:
+        type: string
+    type: object
   internal_handler.sandboxConfigRequest:
     properties:
       config:
@@ -18618,6 +18633,35 @@ paths:
         role: admin
       x-agent-hint: Test a saved data source using its stored credentials; no credentials
         are accepted or returned.
+  /datasource/credential-sources:
+    get:
+      description: |-
+        Lists existing data sources of one connector type in the workspace
+        that have saved credentials, so a new data source can reuse them.
+      parameters:
+      - description: Connector type
+        in: query
+        name: type
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/internal_handler.reusableCredentialSourceResponse'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: List saved credential sources for a connector type
+      tags:
+      - DataSource
   /datasource/logs/{log_id}:
     get:
       description: Retrieve a specific sync log entry
