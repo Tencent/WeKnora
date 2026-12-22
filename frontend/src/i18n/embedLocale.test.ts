@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
@@ -129,6 +129,10 @@ test('embed locale bundles have exact key parity and exclude admin-only embedPub
   )
 })
 
+function sourcePath(srcRoot: string, file: string): string {
+  return relative(srcRoot, file).split(sep).join('/')
+}
+
 function collectEmbedTransitiveFiles(): string[] {
   const srcRoot = resolve(I18N_DIR, '..')
   const visited = new Set<string>()
@@ -160,7 +164,8 @@ function collectEmbedTransitiveFiles(): string[] {
     const file = queue.pop()!
     if (visited.has(file)) continue
     visited.add(file)
-    if (file.includes('/i18n/locales/') && !file.includes('/i18n/locales/embed/')) continue
+    const path = sourcePath(srcRoot, file)
+    if (path.startsWith('i18n/locales/') && !path.startsWith('i18n/locales/embed/')) continue
     const text = readFileSync(file, 'utf8')
     importRe.lastIndex = 0
     let match: RegExpExecArray | null
@@ -185,9 +190,10 @@ test('every static i18n key and TDesign tag/icon used by embed-reachable UI comp
   const usedStaticIcons = new Set<string>()
 
   for (const file of embedFiles) {
-    if (file.includes('/i18n/')) continue
+    const path = sourcePath(srcRoot, file)
+    if (path.startsWith('i18n/')) continue
     // Admin tenant API module is only pulled transitively for types/auth helpers, not embed UI.
-    if (file.endsWith('/api/tenant/index.ts')) continue
+    if (path === 'api/tenant/index.ts') continue
     const text = readFileSync(file, 'utf8')
     keyRe.lastIndex = 0
     let match: RegExpExecArray | null
@@ -195,7 +201,7 @@ test('every static i18n key and TDesign tag/icon used by embed-reachable UI comp
       const key = match[1]
       if (!key.includes('.')) continue
       if (!enKeys.has(key)) {
-        missingKeys.push(`${key} (${file.slice(srcRoot.length + 1)})`)
+        missingKeys.push(`${key} (${path})`)
       }
     }
 
