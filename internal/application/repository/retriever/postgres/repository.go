@@ -154,9 +154,6 @@ func (g *pgRepository) Save(ctx context.Context, indexInfo *types.IndexInfo, add
 func (g *pgRepository) BatchSave(
 	ctx context.Context, indexInfoList []*types.IndexInfo, additionalParams map[string]any,
 ) error {
-	if len(indexInfoList) == 0 {
-		return nil
-	}
 	logger.GetLogger(ctx).Infof("[Postgres] Batch saving %d indices", len(indexInfoList))
 	// ON CONFLICT DO UPDATE rejects a statement that touches the same row
 	// twice, so a source repeated in one batch keeps only its last entry.
@@ -167,9 +164,6 @@ func (g *pgRepository) BatchSave(
 	positions := make(map[sourceKey]int, len(indexInfoList))
 	indexInfoDBList := make([]*pgVector, 0, len(indexInfoList))
 	for _, indexInfo := range indexInfoList {
-		if indexInfo == nil {
-			continue
-		}
 		row := toDBVectorEmbedding(indexInfo, additionalParams)
 		key := sourceKey{id: row.SourceID, typ: row.SourceType}
 		if i, ok := positions[key]; ok {
@@ -178,9 +172,6 @@ func (g *pgRepository) BatchSave(
 		}
 		positions[key] = len(indexInfoDBList)
 		indexInfoDBList = append(indexInfoDBList, row)
-	}
-	if len(indexInfoDBList) == 0 {
-		return nil
 	}
 	err := g.db.WithContext(ctx).Clauses(upsertBySource).Create(indexInfoDBList).Error
 	if err != nil {
@@ -196,9 +187,6 @@ func (g *pgRepository) BatchSave(
 
 // DeleteByChunkIDList deletes indices by chunk IDs
 func (g *pgRepository) DeleteByChunkIDList(ctx context.Context, chunkIDList []string, dimension int, knowledgeType string) error {
-	if len(chunkIDList) == 0 {
-		return nil
-	}
 	logger.GetLogger(ctx).Infof("[Postgres] Deleting indices by chunk IDs, count: %d", len(chunkIDList))
 	result := g.db.WithContext(ctx).Where("chunk_id IN ?", chunkIDList).Delete(&pgVector{})
 	if result.Error != nil {
@@ -226,9 +214,6 @@ func (g *pgRepository) DeleteBySourceIDList(ctx context.Context, sourceIDList []
 
 // DeleteByKnowledgeIDList deletes indices by knowledge IDs
 func (g *pgRepository) DeleteByKnowledgeIDList(ctx context.Context, knowledgeIDList []string, dimension int, knowledgeType string) error {
-	if len(knowledgeIDList) == 0 {
-		return nil
-	}
 	logger.GetLogger(ctx).Infof("[Postgres] Deleting indices by knowledge IDs, count: %d", len(knowledgeIDList))
 	result := g.db.WithContext(ctx).Where("knowledge_id IN ?", knowledgeIDList).Delete(&pgVector{})
 	if result.Error != nil {
@@ -368,9 +353,6 @@ func (g *pgRepository) KeywordsRetrieve(ctx context.Context,
 func (g *pgRepository) VectorRetrieve(ctx context.Context,
 	params types.RetrieveParams,
 ) ([]*types.RetrieveResult, error) {
-	if len(params.Embedding) == 0 {
-		return nil, nil
-	}
 	logger.GetLogger(ctx).Infof("[Postgres] Vector retrieval: dim=%d, topK=%d, threshold=%.4f",
 		len(params.Embedding), params.TopK, params.Threshold)
 
