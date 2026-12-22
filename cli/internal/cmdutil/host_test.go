@@ -17,9 +17,10 @@ func TestNormalizeHost(t *testing.T) {
 		{"trailing slash trimmed", "https://kb.example.com/", "https://kb.example.com", false},
 		{"deployment subpath", "https://corp.example.com/weknora", "https://corp.example.com/weknora", false},
 		{
-			"nested API-like subpath", "https://kb.example.com/weknora/api/v1",
-			"https://kb.example.com/weknora/api/v1", false,
+			"nested API base path", "https://kb.example.com/weknora/api/v1",
+			"", true,
 		},
+		{"nested API base trailing slash", "https://kb.example.com/weknora/API/v1/", "", true},
 		{"path that merely starts with api", "https://kb.example.com/api/v10", "https://kb.example.com/api/v10", false},
 		{"api base path", "https://kb.example.com/api/v1", "", true},
 		{"api base path with trailing slash", "https://kb.example.com/api/v1/", "", true},

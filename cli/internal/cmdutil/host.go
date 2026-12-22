@@ -16,7 +16,7 @@ import (
 //   - scheme is http or https
 //   - URL parses
 //   - u.Host is non-empty (rejects "http://" which url.Parse accepts)
-//   - the path is not /api/v1, which the SDK appends itself
+//   - the path does not end in /api/v1, which the SDK appends itself
 func NormalizeHost(host string) (string, error) {
 	host = strings.TrimSpace(host)
 	if host == "" {
@@ -36,13 +36,13 @@ func checkHostIsNotAPIBase(label, host string) error {
 	if err != nil {
 		return nil // malformed values are reported by the caller's own validation
 	}
-	if !strings.EqualFold(strings.TrimRight(parsed.Path, "/"), "/api/v1") {
+	if !strings.HasSuffix(strings.ToLower(strings.TrimRight(parsed.Path, "/")), "/api/v1") {
 		return nil
 	}
 	return &Error{
 		Code:    CodeInputInvalidArgument,
 		Message: fmt.Sprintf("%s %q includes the API base path /api/v1", label, host),
-		Hint:    "pass the server origin instead (e.g. https://kb.example.com); the CLI appends /api/v1 itself",
+		Hint:    "pass the server origin or deployment subpath without /api/v1; the CLI appends /api/v1 itself",
 	}
 }
 
