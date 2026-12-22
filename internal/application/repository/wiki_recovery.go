@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm"
 )
@@ -31,7 +32,7 @@ func NewWikiRecoveryRepository(db *gorm.DB) WikiRecoveryRepository {
 // The archive also contains KB-level asynq failures and retracts. Only a
 // current document's ingest operation can be restored through this API.
 func wikiRecoveryJSON(db *gorm.DB, field string) string {
-	if db.Name() == "postgres" {
+	if dialect.IsPostgres(db) {
 		return "(payload->>'" + field + "')"
 	}
 	return "json_extract(payload, '$." + field + "')"

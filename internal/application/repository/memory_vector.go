@@ -5,6 +5,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -28,7 +29,7 @@ const fallbackVectorScanCap = 5000
 // with every vector crossing the wire.
 func (r *memoryRepository) vectorColumnReady() bool {
 	r.vectorOnce.Do(func() {
-		if r.db == nil || r.db.Dialector == nil || r.db.Dialector.Name() != "postgres" {
+		if !dialect.IsPostgres(r.db) {
 			return
 		}
 		r.vectorColumn = r.db.Migrator().HasColumn(&types.MemoryItemEmbedding{}, "embedding")
@@ -145,7 +146,7 @@ func (r *memoryRepository) rankInDatabase(
 		  AND (i.expires_at IS NULL OR i.expires_at > ?)`
 	args := []interface{}{
 		literal, scope.TenantID, scope.SubjectID,
-		query.ModelID, len(query.Vector), types.MemoryStatusActive, time.Now(),
+		query.ModelID, len(query.Vector), types.MemoryStatusActive, time.Now().UTC(),
 	}
 	if len(query.Kinds) > 0 {
 		sql += ` AND i.kind IN ?`
@@ -184,7 +185,7 @@ func (r *memoryRepository) rankInProcess(
 		  AND (i.expires_at IS NULL OR i.expires_at > ?)`
 	args := []interface{}{
 		scope.TenantID, scope.SubjectID,
-		query.ModelID, len(query.Vector), types.MemoryStatusActive, time.Now(),
+		query.ModelID, len(query.Vector), types.MemoryStatusActive, time.Now().UTC(),
 	}
 	if len(query.Kinds) > 0 {
 		sql += ` AND i.kind IN ?`

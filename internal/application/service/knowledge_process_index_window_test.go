@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/models/embedding"
@@ -48,9 +49,12 @@ func (e *chunkIndexWindowEngine) BatchIndex(
 	return nil
 }
 
-func (e *chunkIndexWindowEngine) DeleteByKnowledgeIDList(context.Context, []string, int, string) error {
+func (e *chunkIndexWindowEngine) DeleteByChunkIDList(_ context.Context, ids []string, _ int, _ string) error {
 	e.indexDeletes++
-	e.indexed = nil
+	e.indexed = slices.DeleteFunc(
+		e.indexed,
+		func(info types.IndexInfo) bool { return slices.Contains(ids, info.ChunkID) },
+	)
 	return nil
 }
 
@@ -147,7 +151,7 @@ func TestProcessChunksChecksWholeDocumentQuotaBeforeIndexingWindows(t *testing.T
 	require.NoError(t, svc.processChunks(ctx, kb, knowledge, chunks))
 	require.Equal(t, types.ParseStatusFailed, knowledge.ParseStatus)
 	require.Empty(t, engine.indexSizes, "quota must be checked before writing any window")
-	require.Equal(t, 2, svc.chunkRepo.(*indexRetryChunkRepo).deletes)
+	require.Zero(t, svc.chunkRepo.(*indexRetryChunkRepo).deletes)
 	require.Zero(t, tenantRepo.adjusted)
 }
 
@@ -168,8 +172,8 @@ func TestProcessChunksRollsBackEarlierIndexWindows(t *testing.T) {
 			}
 			require.Len(t, engine.indexSizes, 2, "do not send later windows after a failure")
 			require.Empty(t, engine.indexed, "earlier windows must be rolled back with the failed document")
-			require.Equal(t, 2, engine.indexDeletes)
-			require.Equal(t, 2, svc.chunkRepo.(*indexRetryChunkRepo).deletes)
+			require.Equal(t, 4, engine.indexDeletes)
+			require.Zero(t, svc.chunkRepo.(*indexRetryChunkRepo).deletes)
 			require.Zero(t, tenantRepo.adjusted)
 			require.Zero(t, knowledge.StorageSize)
 			require.Empty(t, knowledge.EnableStatus)

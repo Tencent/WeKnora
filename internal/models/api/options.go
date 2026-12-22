@@ -39,6 +39,9 @@ const (
 // caller asks for, and the protocol package decides how (or whether) the
 // vendor can honour it.
 type Options struct {
+	// RequireImageInput forbids flattening or retrying a vision request as text.
+	RequireImageInput bool `json:"-"`
+
 	// RuntimeNotice is trusted, request-scoped recovery context. Adapters append
 	// it after the conversation so stable instructions/history retain their cache
 	// prefix. Never populate it with user input or external tool output.

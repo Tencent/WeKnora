@@ -116,6 +116,9 @@ type Message struct {
 	// exactly on a stored turn, the only kind it can persist for later turns.
 	// Engine-internal like Kind, and kept off the wire for the same reason.
 	TurnID string `json:"-"`
+	// ReplayModelKey is set by the server when replaying a signed backup
+	// response. Never accept a routing instruction from request JSON.
+	ReplayModelKey string `json:"-"`
 }
 
 // ToolCall represents a tool call in a message

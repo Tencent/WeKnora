@@ -113,7 +113,7 @@ func (r *credentialVaultRepository) Delete(ctx context.Context, tenantID uint64,
 
 func (r *credentialVaultRepository) Touch(ctx context.Context, tenantID uint64, userID, id string, at time.Time) error {
 	return r.owned(ctx, tenantID, userID).Model(&types.CredentialVaultItem{}).
-		Where("id = ?", id).UpdateColumn("last_used_at", at).Error
+		Where("id = ?", id).UpdateColumn("last_used_at", normalizeTimeUTC(at)).Error
 }
 
 // isCredentialUniqueViolation recognizes the (site, username) index on both

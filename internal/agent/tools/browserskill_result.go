@@ -56,18 +56,32 @@ func browserRecoveryHint(method string, err *browserskill.RPCError) string {
 			"Do not retry tab_select/read/close or call request_help before borrowing succeeds. " +
 			"For an ordinary website lookup that does not need this tab's state, navigate in the task's own tab."
 	}
+	if err.Code == "dialog_pending" {
+		return "The task is paused. Ask the user to resolve any browser dialog and click Continue operation. " +
+			"Call cooperate action:sync and inspect the result. Do not replay the action."
+	}
 	if err.Code == "user_aborted" || err.Code == "cancelled" || err.Code == "task_paused" || err.Code == "timeout" {
 		return "Stop browser actions. Ask the user to complete any manual step and click Continue operation " +
 			"in the conversation browser preview, then continue in the same conversation. " +
 			"If BrowserSkill is stopped or held, first use Resume in its browser overlay to return control. " +
 			"A paused task does not require reconnection or pairing. The action may already have taken effect. " +
-			"Observe before acting; do not replay the interrupted action."
+			"After resume, call cooperate action:sync and inspect the affected tab before acting. " +
+			"Do not replay the interrupted action."
 	}
 	if data.Effect == "unknown" || data.Effect == "committed" {
 		return "The action may already have taken effect. Observe current state before deciding " +
 			"what remains; do not repeat the action blindly."
 	}
 	switch data.Reason {
+	case "page_load_failed":
+		return "The browser error page cannot be synchronized. Check the URL and tab_id with tab_list. " +
+			"If safe, use navigate_back or navigate to a known URL on that tab without stale receipts, " +
+			"then call cooperate action:sync. Do not repeat a submission."
+	case "uncertain_prior_effect":
+		return "The latest action was blocked. A previous action may already have taken effect. " +
+			"Call cooperate action:sync on the affected tab and inspect what happened before deciding " +
+			"what remains. If sync fails with page_load_failed, stop and ask the user to inspect the tab " +
+			"and end the task before starting a new one. Do not replay the interrupted action."
 	case "last_tab_requires_placeholder":
 		return "The close was not sent. Call tab_create with url:about:blank and active:false, " +
 			"then cooperate action:sync with the original tab_id. Inspect its current state before " +

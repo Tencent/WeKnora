@@ -1388,7 +1388,8 @@ export default {
     titleReparse: 'Подтверждение повторной обработки',
     confirmReparse: 'Подтвердить и обработать заново',
     reparseSource: 'Документ для повторной обработки',
-    reparseHint: 'Используются настройки прошлой обработки; их можно изменить здесь',
+    reparseHint: 'Используются текущие настройки базы знаний с учётом настроек документа.',
+    resetToKb: 'Вернуть настройки базы знаний',
     manualCharCount: '{count} символов',
     pdfForceScanned: {
       label: 'Разбор PDF как сканированного документа',
@@ -1525,6 +1526,7 @@ export default {
     channelYuque: 'Yuque',
     channelGitLab: 'GitLab',
     channelNextcloud: 'Nextcloud',
+    channelWecomDrive: 'WeCom Диск',
     channelSeafile: 'Seafile',
     channelIma: 'Tencent IMA',
     channelUpload: 'Загрузка',
