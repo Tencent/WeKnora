@@ -13,6 +13,17 @@ interface EmbedTokenRefresherOptions {
   now?: () => number
 }
 
+// A failed `/exchange` rejects with the interceptor's plain `{ status, message }`
+// object; normalize it so callers that display or log the Error keep the reason.
+function toError(error: unknown): Error {
+  if (error instanceof Error) return error
+  if (error && typeof error === 'object' && 'message' in error) {
+    const message = (error as { message?: unknown }).message
+    if (typeof message === 'string' && message) return new Error(message)
+  }
+  return new Error(String(error))
+}
+
 function expiresAt(expiresIn: number, receivedAt: number): number {
   const seconds = Number.isFinite(expiresIn) && expiresIn > 0 ? expiresIn : DEFAULT_TTL_SECONDS
   return receivedAt + seconds * 1000
@@ -33,7 +44,12 @@ export function createEmbedTokenRefresher({ initial, mint, apply, now = Date.now
 
     if (!inflight) {
       inflight = (async () => {
-        const next = await mint()
+        let next: EmbedTokenMintResult
+        try {
+          next = await mint()
+        } catch (error) {
+          throw toError(error)
+        }
         if (stopped) throw new Error('embed token refresher stopped')
         if (!next.token) throw new Error('embed token refresh returned no token')
         token = next.token

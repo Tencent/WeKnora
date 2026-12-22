@@ -129,6 +129,18 @@ interface StreamPostBody extends Record<string, unknown> {
   assistant_access?: AssistantAccessLevel
 }
 
+// Axios interceptors reject with plain `{ status, message }` objects (and some
+// network errors with non-Error values), so `String(err)` would surface
+// `[object Object]` in the error banner instead of the server's reason.
+function streamErrorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message
+  if (error && typeof error === 'object' && 'message' in error) {
+    const message = (error as { message?: unknown }).message
+    if (typeof message === 'string' && message) return message
+  }
+  return String(error)
+}
+
 export function useStream() {
   // 响应式状态
   const output = ref('')              // 显示内容
@@ -439,7 +451,7 @@ export function useStream() {
       // A superseded stream failing must not surface as the current error or
       // abort the stream that replaced it (see onclose).
       if (myGeneration !== streamGeneration) return
-      error.value = err instanceof Error ? err.message : String(err)
+      error.value = streamErrorMessage(err)
       stopStream()
     }
   }

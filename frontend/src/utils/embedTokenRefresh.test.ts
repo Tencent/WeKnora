@@ -153,3 +153,26 @@ test('a rejected token is no longer a fallback for a concurrent preflight', asyn
   await Promise.all([preflight, replay])
   assert.equal(h.mints, 1)
 })
+
+test('a failed exchange rejecting a plain axios error object surfaces its message', async () => {
+  const h = setup(() => Promise.reject({ status: 503, message: 'embed channel disabled' }))
+  h.advance(600)
+
+  await assert.rejects(
+    () => h.refresher.getToken(),
+    (error: unknown) => error instanceof Error && error.message === 'embed channel disabled',
+  )
+  assert.equal(h.mints, 1)
+  assert.deepEqual(h.applied, [])
+})
+
+test('a failed exchange with a non-Error rejection still surfaces an Error', async () => {
+  const h = setup(() => Promise.reject('network down'))
+  h.advance(600)
+
+  await assert.rejects(
+    () => h.refresher.getToken(),
+    (error: unknown) => error instanceof Error && error.message === 'network down',
+  )
+  assert.deepEqual(h.applied, [])
+})

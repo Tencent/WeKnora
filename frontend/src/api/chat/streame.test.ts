@@ -191,3 +191,20 @@ test('a canceled embedded preflight does not open a stream when its token arrive
   assert.deepEqual(acceptedTokens, [])
   assert.equal(stream.error.value, null)
 })
+
+test('embedded preflight failure with a plain axios error shows the server message', async () => {
+  let stream!: ReturnType<typeof useStream>
+  await renderToString(createSSRApp({ setup() { stream = useStream(); return () => null } }))
+  const requestOffset = transport.requests.length
+  try {
+    await stream.startStream({
+      session_id: 'session', query: 'question', method: 'POST', url: '/api/v1/embed/channel/agent-chat',
+      embed_token: 'ems_expired',
+      get_embed_token: () => Promise.reject({ status: 503, message: 'embed channel disabled' }),
+    })
+    assert.equal(transport.requests.length, requestOffset)
+    assert.equal(stream.error.value, 'embed channel disabled')
+  } finally {
+    stream.stopStream()
+  }
+})

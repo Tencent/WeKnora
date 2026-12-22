@@ -139,6 +139,7 @@ import ChatReferencesDrawer from '@/components/ChatReferencesDrawer.vue'
 import PendingPromptDock from '@/views/chat/components/PendingPromptDock.vue'
 import { providePromptDock } from '@/composables/usePromptDock'
 import { provideChatReferencesDrawer } from '@/composables/useChatReferencesDrawer'
+import { provideEmbedTokenResolver } from '@/composables/useEmbedRequestToken'
 import { useEmbedChatSession } from '@/composables/useEmbedChatSession'
 import type { PendingHostQuery } from '@/composables/useEmbedBridge'
 import { isAwaitingInput } from '@/composables/useChatStreamHandler'
@@ -180,6 +181,14 @@ const emit = defineEmits<{
   (e: 'clear-pending-queries'): void
 }>()
 
+// Prompt cards, the citation popover and the other descendants resolve the
+// embed token right before each request, so a visitor returning to an idle
+// page does not post a stale `ems_` token. Host-supplied tokens (no resolver)
+// keep using the latest `token` prop.
+const resolveEmbedToken = (rejectedToken?: string) =>
+  props.getEmbedToken ? props.getEmbedToken(rejectedToken) : Promise.resolve(props.token)
+provideEmbedTokenResolver(resolveEmbedToken)
+
 const { t } = useI18n()
 const sessionIdRef = toRef(props, 'sessionId')
 const sessionSigRef = toRef(props, 'sessionSig')
@@ -199,19 +208,20 @@ const loadFollowUpSuggestions = async (
   if (isAwaitingInput(message)) return
   message.suggestionLoading = true
   try {
+    const token = await resolveEmbedToken()
     let response = ensure
       ? await ensureEmbedMessageSuggestions(
-        props.channelId, props.token, targetSessionId, messageId, props.sessionSig, props.visitorId, regenerate,
+        props.channelId, token, targetSessionId, messageId, props.sessionSig, props.visitorId, regenerate,
       )
       : await getEmbedMessageSuggestions(
-        props.channelId, props.token, targetSessionId, messageId, props.sessionSig, props.visitorId,
+        props.channelId, token, targetSessionId, messageId, props.sessionSig, props.visitorId,
       )
     let set = response?.data
     for (let attempt = 0; set?.status === 'generating' && attempt < 120; attempt++) {
       await new Promise((resolve) => setTimeout(resolve, 1000))
       if (props.sessionId !== targetSessionId || message.suggestionsDismissed) return
       response = await getEmbedMessageSuggestions(
-        props.channelId, props.token, targetSessionId, messageId, props.sessionSig, props.visitorId,
+        props.channelId, await resolveEmbedToken(), targetSessionId, messageId, props.sessionSig, props.visitorId,
       )
       set = response?.data
     }
@@ -340,7 +350,7 @@ const fetchSuggestedQuestions = async () => {
   }
   suggestedLoading.value = true
   try {
-    const res = await getEmbedSuggestedQuestions(props.channelId, props.token)
+    const res = await getEmbedSuggestedQuestions(props.channelId, await resolveEmbedToken())
     suggestedQuestions.value = res?.data?.questions || []
   } catch {
     suggestedQuestions.value = []
@@ -375,16 +385,18 @@ const recordFollowUpEvent = (
   questionId = '',
 ) => {
   if (!set?.id) return
-  void recordEmbedMessageSuggestionEvent(
-    props.channelId,
-    props.token,
-    props.sessionId,
-    props.sessionSig,
-    props.visitorId,
-    set.id,
-    eventType,
-    questionId,
-  ).catch(() => undefined)
+  void resolveEmbedToken()
+    .then((token) => recordEmbedMessageSuggestionEvent(
+      props.channelId,
+      token,
+      props.sessionId,
+      props.sessionSig,
+      props.visitorId,
+      set.id,
+      eventType,
+      questionId,
+    ))
+    .catch(() => undefined)
 }
 
 const handleFollowUpSelect = (message: Record<string, unknown>, item: MessageSuggestionItem) => {
@@ -418,7 +430,7 @@ const recheckAwaitingInputStatus = async (pending: PendingHostQuery) => {
   if (!awaitingId || !targetSessionId) return
   try {
     const res = await getEmbedMessageList(
-      props.channelId, props.token, targetSessionId, 20, undefined, props.sessionSig,
+      props.channelId, await resolveEmbedToken(), targetSessionId, 20, undefined, props.sessionSig,
     )
     if (props.sessionId !== targetSessionId || props.pendingQuery !== pending) return
     const batch = res?.data as Record<string, unknown>[] | undefined
