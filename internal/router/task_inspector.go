@@ -827,6 +827,26 @@ func (a *asynqTaskInspector) RunRuntimeTask(ctx context.Context, queue, taskID s
 	return true, a.inspector.RunTask(queue, taskID)
 }
 
+// RunAllScheduledTasks moves every scheduled task in queues to pending so the
+// execution-window gate can re-evaluate it against the current configuration.
+func (a *asynqTaskInspector) RunAllScheduledTasks(_ context.Context, queues []string) (int64, error) {
+	if a == nil || a.inspector == nil {
+		return 0, nil
+	}
+	var total int64
+	for _, queue := range queues {
+		if queue == "" {
+			continue
+		}
+		moved, err := a.inspector.RunAllScheduledTasks(queue)
+		total += int64(moved)
+		if err != nil {
+			return total, fmt.Errorf("run scheduled tasks in queue %s: %w", queue, err)
+		}
+	}
+	return total, nil
+}
+
 func (a *asynqTaskInspector) DeleteRuntimeTask(ctx context.Context, queue, taskID string) (bool, error) {
 	if a == nil || a.inspector == nil {
 		return false, nil

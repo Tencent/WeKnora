@@ -79,3 +79,52 @@ func TestScheduledWorkReportsBackendErrors(t *testing.T) {
 		t.Fatal("expected an error when Redis is down")
 	}
 }
+
+func TestRunAllScheduledTasksOnlyMovesRequestedQueues(t *testing.T) {
+	server := miniredis.RunT(t)
+	redisClient := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	asynqClient := asynq.NewClientFromRedisClient(redisClient)
+	t.Cleanup(func() {
+		_ = asynqClient.Close()
+		_ = redisClient.Close()
+	})
+	inspector := &asynqTaskInspector{
+		inspector: asynq.NewInspectorFromRedisClient(redisClient),
+		redis:     redisClient,
+	}
+	due := time.Now().Add(time.Hour).Truncate(time.Second)
+	for _, tc := range []struct {
+		queue, id, taskType string
+	}{
+		{types.QueueGraph, "graph-1", types.TypeChunkExtract},
+		{types.QueueGraph, "graph-2", types.TypeSummaryGeneration},
+		{types.QueueSummary, "summary-1", types.TypeSummaryGeneration},
+	} {
+		if _, err := asynqClient.Enqueue(
+			asynq.NewTask(tc.taskType, []byte(`{}`)),
+			asynq.Queue(tc.queue), asynq.TaskID(tc.id), asynq.ProcessAt(due),
+		); err != nil {
+			t.Fatalf("schedule %s: %v", tc.id, err)
+		}
+	}
+
+	moved, err := inspector.RunAllScheduledTasks(context.Background(), []string{"", types.QueueGraph})
+	if err != nil {
+		t.Fatalf("RunAllScheduledTasks: %v", err)
+	}
+	if moved != 2 {
+		t.Fatalf("moved = %d, want 2", moved)
+	}
+	graphScheduled, err := inspector.inspector.ListScheduledTasks(types.QueueGraph)
+	if err != nil || len(graphScheduled) != 0 {
+		t.Fatalf("graph scheduled = %d, err=%v; want 0", len(graphScheduled), err)
+	}
+	graphPending, err := inspector.inspector.ListPendingTasks(types.QueueGraph)
+	if err != nil || len(graphPending) != 2 {
+		t.Fatalf("graph pending = %d, err=%v; want 2", len(graphPending), err)
+	}
+	summaryScheduled, err := inspector.inspector.ListScheduledTasks(types.QueueSummary)
+	if err != nil || len(summaryScheduled) != 1 {
+		t.Fatalf("summary scheduled = %d, err=%v; want 1", len(summaryScheduled), err)
+	}
+}

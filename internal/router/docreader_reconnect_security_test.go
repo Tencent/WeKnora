@@ -88,7 +88,7 @@ func TestDocReaderReconnectBlocksNonSystemAdminAndPreservesGlobalReader(t *testi
 
 	auditRecorder := &docReaderAuditRecorder{}
 	sysHandler := handler.NewSystemHandler(
-		nil, nil, globalReader, nil, nil, nil, nil, nil, auditRecorder, nil, nil, nil, nil, nil,
+		nil, nil, globalReader, nil, nil, nil, nil, nil, auditRecorder, nil, nil, nil, nil, nil, nil,
 	)
 
 	unauthorizedCallers := []reconnectCaller{
@@ -328,7 +328,7 @@ func TestDocReaderReconnectHandlerDefenseInDepth(t *testing.T) {
 	globalReader, err := docparser.NewHTTPDocumentReader(legitServer.URL)
 	require.NoError(t, err)
 	sysHandler := handler.NewSystemHandler(
-		nil, nil, globalReader, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, globalReader, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 	)
 
 	t.Run("direct-without-middleware-blocks-tenant-owner", func(t *testing.T) {

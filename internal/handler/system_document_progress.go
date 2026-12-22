@@ -128,6 +128,16 @@ func (h *SystemHandler) StartDocumentWiki(c *gin.Context) {
 			types.QueueWiki, targetID, meta)
 	}
 	if err != nil {
+		var closed *types.ExecutionWindowClosedError
+		if errors.As(err, &closed) {
+			c.JSON(http.StatusConflict, gin.H{
+				"success": false,
+				"code":    "execution_window_closed",
+				"error":   closed.Error(),
+				"data":    result,
+			})
+			return
+		}
 		logger.Errorf(c.Request.Context(), "schedule document Wiki work: %v", err)
 		c.JSON(http.StatusServiceUnavailable, gin.H{
 			"success": false, "error": "Wiki queue handoff incomplete; accepted work and durable progress are retained",

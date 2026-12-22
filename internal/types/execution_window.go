@@ -152,6 +152,20 @@ func (w *ExecutionWindow) IsOpenAt(t time.Time) bool {
 	return false
 }
 
+// ExecutionWindowClosedError reports that deferred work was refused because
+// the execution window is closed. The message names the next opening so an
+// operator can retry when work is allowed to start.
+type ExecutionWindowClosedError struct {
+	NextOpen time.Time
+}
+
+func (e *ExecutionWindowClosedError) Error() string {
+	if e == nil {
+		return "execution window is closed"
+	}
+	return "execution window is closed; next opening at " + e.NextOpen.Format(time.RFC3339)
+}
+
 // NextOpen returns the earliest instant at or after t at which the window is
 // open. If t already falls inside the window it is returned unchanged; a
 // disabled window returns t as well.

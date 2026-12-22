@@ -481,3 +481,81 @@ func TestDocumentProgressMarksWindowParkedDocuments(t *testing.T) {
 		}
 	}
 }
+
+type progressWindowSettings struct {
+	values map[string]string
+}
+
+func (s progressWindowSettings) GetString(_ context.Context, key, _ string, def string) string {
+	if value, ok := s.values[key]; ok {
+		return value
+	}
+	return def
+}
+
+type windowProgressQueue struct {
+	*progressTestQueue
+	provider *types.ExecutionWindowProvider
+}
+
+func (q windowProgressQueue) DefersTaskTypeAt(ctx context.Context, taskType string, at time.Time) bool {
+	cfg := q.provider.Current(ctx)
+	return cfg.DefersTaskType(taskType) && !cfg.Window.IsOpenAt(at)
+}
+
+func TestDocumentWikiStartRefusesWhileExecutionWindowClosed(t *testing.T) {
+	db := progressTestDB(t)
+	seedProgressDocument(t, db, "doc", true)
+	addProgressSpan(t, db, "doc", 1, types.StageDocReader, types.SpanStatusDone)
+	addProgressPending(t, db, "doc", 1)
+	settings := progressWindowSettings{values: map[string]string{
+		types.ExecutionWindowScheduleSettingKey: "22:00-04:00",
+		types.ExecutionWindowTimezoneSettingKey: "Asia/Shanghai",
+	}}
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	require.NoError(t, err)
+	closedAt := time.Date(2026, 12, 18, 10, 0, 0, 0, loc)
+	nextOpen := time.Date(2026, 12, 18, 22, 0, 0, 0, loc)
+	provider := types.NewExecutionWindowProvider(settings)
+	baseQueue := &progressTestQueue{}
+	queue := windowProgressQueue{progressTestQueue: baseQueue, provider: provider}
+	svc := NewDocumentProgressService(db, queue, provider, nil)
+	svc.now = func() time.Time { return closedAt }
+
+	result, err := svc.StartWiki(context.Background(), DocumentWikiStartRequest{Count: 1})
+	var closed *types.ExecutionWindowClosedError
+	require.ErrorAs(t, err, &closed)
+	require.Equal(t, nextOpen, closed.NextOpen)
+	require.Contains(t, closed.Error(), "2026-12-18T22:00:00+08:00")
+	require.Empty(t, baseQueue.tasks)
+	require.Equal(t, 1, result.Requested)
+	require.Zero(t, result.Started)
+
+	svc.now = func() time.Time { return nextOpen }
+	result, err = svc.StartWiki(context.Background(), DocumentWikiStartRequest{Count: 1})
+	require.NoError(t, err)
+	require.Equal(t, 1, result.Started)
+	require.Len(t, baseQueue.tasks, 1)
+}
+
+func TestDocumentWikiStartIgnoresWindowForNonDeferredEnqueuer(t *testing.T) {
+	db := progressTestDB(t)
+	seedProgressDocument(t, db, "doc", true)
+	addProgressSpan(t, db, "doc", 1, types.StageDocReader, types.SpanStatusDone)
+	addProgressPending(t, db, "doc", 1)
+	settings := progressWindowSettings{values: map[string]string{
+		types.ExecutionWindowScheduleSettingKey: "22:00-04:00",
+		types.ExecutionWindowTimezoneSettingKey: "Asia/Shanghai",
+	}}
+	provider := types.NewExecutionWindowProvider(settings)
+	queue := &progressTestQueue{}
+	svc := NewDocumentProgressService(db, queue, provider, nil)
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	require.NoError(t, err)
+	svc.now = func() time.Time { return time.Date(2026, 12, 18, 10, 0, 0, 0, loc) }
+
+	result, err := svc.StartWiki(context.Background(), DocumentWikiStartRequest{Count: 1})
+	require.NoError(t, err)
+	require.Equal(t, 1, result.Started)
+	require.Len(t, queue.tasks, 1)
+}

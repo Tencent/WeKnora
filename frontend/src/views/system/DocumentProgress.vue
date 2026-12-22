@@ -525,8 +525,12 @@ async function startWiki(id?: string) {
     MessagePlugin.success(t('documentProgress.started', { count: response.data.started, queued: response.data.already_queued }))
   } catch (cause) {
     if (!alive) return
-    const partial = (cause as { data?: Partial<WikiStartResult> })?.data
-    MessagePlugin.error(t('documentProgress.startError', { count: Number(partial?.started) || 0 }))
+    const error = cause as { message?: string; code?: string; data?: Partial<WikiStartResult> }
+    if (error?.code === 'execution_window_closed' && error.message) {
+      MessagePlugin.error(error.message)
+    } else {
+      MessagePlugin.error(t('documentProgress.startError', { count: Number(error?.data?.started) || 0 }))
+    }
   } finally {
     if (alive) {
       starting.value = false

@@ -119,6 +119,13 @@ type KnowledgeBaseTaskCanceller interface {
 	) (deleted int, cancelled int, err error)
 }
 
+// ScheduledTaskRescheduler is the optional queue surface used when deployment
+// configuration changes so tasks parked in the scheduled state can be
+// re-evaluated immediately. Implementations return the number of tasks moved.
+type ScheduledTaskRescheduler interface {
+	RunAllScheduledTasks(ctx context.Context, queues []string) (int64, error)
+}
+
 // RuntimeTaskInspector is the optional operator surface implemented by queue
 // backends that retain inspectable task state. It is separate from
 // TaskInspector so Lite mode and light-weight tests do not need to implement

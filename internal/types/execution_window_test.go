@@ -214,3 +214,18 @@ func TestExecutionWindowEvaluatesInItsTimezone(t *testing.T) {
 		t.Fatal("09:00-10:00 UTC must be closed at 01:00 UTC")
 	}
 }
+
+func TestExecutionWindowClosedErrorNamesNextOpening(t *testing.T) {
+	window := mustExecutionWindow(t, "22:00-04:00", "Asia/Shanghai")
+	loc := mustLocation(t, "Asia/Shanghai")
+	closedAt := time.Date(2026, 12, 17, 10, 0, 0, 0, loc)
+	err := &ExecutionWindowClosedError{NextOpen: window.NextOpen(closedAt)}
+	want := "execution window is closed; next opening at 2026-12-17T22:00:00+08:00"
+	if err.Error() != want {
+		t.Fatalf("Error() = %q, want %q", err.Error(), want)
+	}
+	var nilErr *ExecutionWindowClosedError
+	if nilErr.Error() != "execution window is closed" {
+		t.Fatalf("nil Error() = %q", nilErr.Error())
+	}
+}

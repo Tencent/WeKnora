@@ -8,7 +8,11 @@ function deferred<T>() {
   return { promise, resolve }
 }
 const page = (id = '', total = id ? 1 : 0) => ({ data: { documents: id ? [{ id }] : [], total, page: 1, page_size: 25 } })
-function dependencies(overrides: Record<string, unknown> = {}, messages: Array<{ kind: string; params?: object }> = []) {
+function dependencies(
+  overrides: Record<string, unknown> = {},
+  messages: Array<{ kind: string; params?: object }> = [],
+  moduleOverrides: Record<string, unknown> = {},
+) {
   return {
     'vue-i18n': { useI18n: () => ({ t: (key: string, params?: object) => {
       if (params && (key.endsWith('.started') || key.endsWith('.startError'))) messages.push({ kind: key, params })
@@ -21,6 +25,7 @@ function dependencies(overrides: Record<string, unknown> = {}, messages: Array<{
       startDocumentWiki: async () => ({ data: { requested: 1, started: 1, already_queued: 0 } }),
       ...overrides,
     },
+    ...moduleOverrides,
   }
 }
 
@@ -111,6 +116,26 @@ test('partial queue failures report accepted work and refresh without automatic 
   assert.equal(messages.at(-1)?.kind, 'documentProgress.startError')
   assert.equal((messages.at(-1)?.params as { count: number }).count, 1)
   assert.equal(vm.starting, false)
+})
+
+test('closed execution window surfaces the backend next-opening message', async t => {
+  const f = fixture(t)
+  const shown: string[] = []
+  const { vm } = f.component(new URL('./DocumentProgress.vue', import.meta.url), dependencies({
+    startDocumentWiki: async () => {
+      throw {
+        status: 409,
+        code: 'execution_window_closed',
+        message: 'execution window is closed; next opening at 2026-12-18T22:00:00+08:00',
+        data: { requested: 1, started: 0, already_queued: 0 },
+      }
+    },
+  }, [], {
+    'tdesign-vue-next': { MessagePlugin: { success() {}, error(message: string) { shown.push(message) } } },
+  }))
+  vm.count = 1
+  await vm.startWiki()
+  assert.equal(shown.at(-1), 'execution window is closed; next opening at 2026-12-18T22:00:00+08:00')
 })
 
 test('shrinking live results clamp pagination before displaying an empty last page', async t => {
