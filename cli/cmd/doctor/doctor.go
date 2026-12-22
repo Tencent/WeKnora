@@ -287,7 +287,7 @@ func SetCredStoreFactoryForTest(fn func() (secrets.Store, error)) (restore func(
 // unavailable and the layer degraded. The Ref() URI scheme would also work
 // but type-assertion is structurally more robust to scheme renames.
 func fillCredentialStorageCheck(c *Check) {
-	store, err := credStoreFactory()
+	store, err := secrets.ProbeStore(credStoreFactory)
 	if err != nil {
 		c.Status = StatusFail
 		c.Details = err.Error()

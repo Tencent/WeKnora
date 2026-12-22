@@ -77,21 +77,29 @@ func NewBestEffortStore() (Store, error) {
 	k := NewKeyringStore()
 	// Use a sentinel profile/key that should not exist; we expect either
 	// ErrNotFound (backend works, just empty) or ErrUnsupported (no backend).
-	probe := make(chan error, 1)
-	go func() {
-		_, err := keyring.Get(k.service("__probe__"), "__probe__")
-		probe <- err
-	}()
-
-	var err error
-	select {
-	case err = <-probe:
-	case <-time.After(keyringProbeTimeout):
-		return nil, ErrKeyringProbeTimeout
-	}
+	_, err := keyring.Get(k.service("__probe__"), "__probe__")
 	if err == nil || errors.Is(err, keyring.ErrNotFound) {
 		return k, nil
 	}
 	// Anything else (including keyring.ErrUnsupportedPlatform) → file store.
 	return NewFileStore()
+}
+
+// ProbeStore bounds diagnostics without imposing a deadline on interactive keyring unlocks.
+func ProbeStore(factory func() (Store, error)) (Store, error) {
+	type result struct {
+		store Store
+		err   error
+	}
+	done := make(chan result, 1)
+	go func() {
+		store, err := factory()
+		done <- result{store, err}
+	}()
+	select {
+	case value := <-done:
+		return value.store, value.err
+	case <-time.After(keyringProbeTimeout):
+		return nil, ErrKeyringProbeTimeout
+	}
 }
