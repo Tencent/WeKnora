@@ -6429,7 +6429,14 @@
         ],
         "context_window": 1000000,
         "max_output_tokens": 128000,
-        "source": "https://api.hopscotchlabs.ai/v1/models"
+        "source": "https://api.hopscotchlabs.ai/v1/models",
+        "thinking_levels": {
+          "off": null,
+          "minimal": "low",
+          "medium": "high",
+          "xhigh": "max",
+          "max": "max"
+        }
       }
     ]
   }

@@ -121,7 +121,7 @@
   "generic/KnowledgeQA/o1snapshot": "52340886b4160a0cb9342ae33a7c81304c9dad5d22c2d1c1ce073f89860a30b1",
   "generic/KnowledgeQA/o3snapshot": "782e836769e56c43d9c954ab2d563df7d2f476ae4fb4d588bb8bf3c88ae42ce6",
   "generic/KnowledgeQA/o4snapshot": "dc652fe264d2c9bde369307bc48e8136ba92a5d31a54676374560ba878f2190a",
-  "hopscotch/KnowledgeQA/z-ai/glm-5.3": "d41d9144bb23646533fae11d7024c30bcf5e81661595262deb7385523e3e0202",
+  "hopscotch/KnowledgeQA/z-ai/glm-5.3": "cf7f4e86c544bd51467f4f92c0adffc7f7edb9cabc3dc2a6d231d4b64f6da31d",
   "hunyuan/Embedding/hunyuan-embedding": "8f8dff4309455e2bb4566768b6d335b34359a7d6aa5253eb11f3b59d16517c5a",
   "hunyuan/KnowledgeQA/hunyuan-2.0-instruct-20251111": "1a634287a65c3317056937c9e9e35e28ae79e326f1910ee0f331618fc076acb9",
   "hunyuan/KnowledgeQA/hunyuan-2.0-thinking-20251109": "1e982bc103cfc5830b0634a9b1a44a1a33bece3647606c712016c89ea17af467",

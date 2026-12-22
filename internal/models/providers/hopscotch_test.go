@@ -27,5 +27,11 @@ func TestHopscotchCatalog(t *testing.T) {
 	assert.True(t, r.Cataloged)
 	assert.Equal(t, "max_tokens", r.OpenAICompletions.MaxTokensField)
 	assert.True(t, r.OpenAICompletions.SupportsReasoningEffort)
-	assert.False(t, r.ThinkingLevels.Supports(api.ReasoningMax))
+	// GLM-5.3 has no off switch on Hopscotch (thinking disabled is a 400) and
+	// accepts reasoning_effort low, high and max only.
+	assert.False(t, r.ThinkingLevels.Supports(api.ReasoningOff))
+	assert.Equal(t, "low", r.ThinkingLevels.Value(api.ReasoningMinimal))
+	assert.Equal(t, "high", r.ThinkingLevels.Value(api.ReasoningMedium))
+	assert.Equal(t, "max", r.ThinkingLevels.Value(api.ReasoningXHigh))
+	assert.Equal(t, "max", r.ThinkingLevels.Value(api.ReasoningMax))
 }

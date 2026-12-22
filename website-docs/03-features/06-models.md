@@ -412,7 +412,7 @@ Hopscotch 也在 `/v1/embeddings` 提供向量模型（如 `cohere/embed-english
 }
 ```
 
-思考强度通过 `reasoning_effort` 发送；`anthropic/*` 模型会忽略该字段。
+思考强度通过 `reasoning_effort` 发送；`anthropic/*` 模型会忽略该字段。`z-ai/glm-5.3` 无法关闭思考，只接受 `low`、`high`、`max` 三档，界面中的其他强度会映射到这三档。
 
 ## 设置空间默认模型 {#workspace-defaults}
 
