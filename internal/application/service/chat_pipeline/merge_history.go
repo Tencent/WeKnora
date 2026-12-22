@@ -47,7 +47,9 @@ func filterHistoryResults(
 
 	// Drop references that fall outside the current turn's retrieval scope.
 	// History belongs to whatever scope was active when it was produced; the
-	// scope of this turn decides what may re-enter the evidence.
+	// scope of this turn decides what may re-enter the evidence. Web search
+	// results are not tied to a knowledge scope, so they stay eligible while
+	// web search is still enabled for this turn.
 	scope := DeriveKnowledgeScope(chatManage.SearchTargets)
 
 	// Build a set of chunk IDs already in current results for fast dedup
@@ -69,7 +71,8 @@ func filterHistoryResults(
 		if _, exists := existingIDs[r.ID]; exists {
 			continue
 		}
-		if !scope.Allows(r.KnowledgeBaseID, r.KnowledgeID) {
+		isWebReference := chatManage.WebSearchEnabled && isPipelineWebReference(r)
+		if !isWebReference && !scope.Allows(r.KnowledgeBaseID, r.KnowledgeID) {
 			pipelineInfo(ctx, "Merge", "history_filter_out_of_scope", map[string]interface{}{
 				"chunk_id":          r.ID,
 				"knowledge_id":      r.KnowledgeID,

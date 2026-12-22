@@ -209,6 +209,81 @@ func TestFilterHistoryResultsDropsHistoryWhenTagScopeResolvesEmpty(t *testing.T)
 	}
 }
 
+func TestFilterHistoryResultsKeepsWebReferencesWhileWebSearchEnabled(t *testing.T) {
+	// Web search results are stored in KnowledgeReferences with a page URL as
+	// KnowledgeID and no knowledge base. They must stay eligible in a
+	// knowledge-scoped turn while web search is still enabled.
+	longChunk := "refund policy: customers may request a refund within seven days of delivery. " +
+		"unrelated operational detail about warehouses and shipping partners."
+	cm := &types.ChatManage{
+		PipelineRequest: types.PipelineRequest{
+			WebSearchEnabled: true,
+			SearchTargets: types.SearchTargets{
+				{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "kb-1"},
+			},
+		},
+		PipelineState: types.PipelineState{
+			RewriteQuery: "refund within seven days delivery",
+			History: []*types.History{{
+				KnowledgeReferences: []*types.SearchResult{
+					{
+						ID:          "web-1",
+						Content:     longChunk,
+						Score:       0.8,
+						KnowledgeID: "https://example.com/refund",
+						ChunkType:   string(types.ChunkTypeWebSearch),
+					},
+					{
+						ID:              "ref-old",
+						Content:         longChunk,
+						Score:           0.8,
+						KnowledgeID:     "doc-other",
+						KnowledgeBaseID: "kb-2",
+					},
+				},
+			}},
+		},
+	}
+	got := filterHistoryResults(t.Context(), cm, nil)
+	if len(got) != 1 || got[0].ID != "web-1" {
+		ids := make([]string, 0, len(got))
+		for _, r := range got {
+			ids = append(ids, r.ID)
+		}
+		t.Fatalf("history references kept = %v, want [web-1]", ids)
+	}
+}
+
+func TestFilterHistoryResultsDropsWebReferencesWhenWebSearchDisabled(t *testing.T) {
+	longChunk := "refund policy: customers may request a refund within seven days of delivery. " +
+		"unrelated operational detail about warehouses and shipping partners."
+	cm := &types.ChatManage{
+		PipelineRequest: types.PipelineRequest{
+			WebSearchEnabled: false,
+			SearchTargets: types.SearchTargets{
+				{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "kb-1"},
+			},
+		},
+		PipelineState: types.PipelineState{
+			RewriteQuery: "refund within seven days delivery",
+			History: []*types.History{{
+				KnowledgeReferences: []*types.SearchResult{
+					{
+						ID:          "web-1",
+						Content:     longChunk,
+						Score:       0.8,
+						KnowledgeID: "https://example.com/refund",
+						ChunkType:   string(types.ChunkTypeWebSearch),
+					},
+				},
+			}},
+		},
+	}
+	if got := filterHistoryResults(t.Context(), cm, nil); len(got) != 0 {
+		t.Fatalf("web history references kept with web search disabled = %d, want 0", len(got))
+	}
+}
+
 func TestFilterHistoryResultsDropsHistoryForTaggedFAQDocTarget(t *testing.T) {
 	// FAQ base with an explicit document plus a chunk-level tag scope: the
 	// document target carries TagIDs, so it whitelists no document and the
