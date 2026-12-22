@@ -365,8 +365,8 @@ func (s *agentService) CreateAgentEngine(
 
 	// 2. Build tool registry
 	toolRegistry := tools.NewToolRegistry()
-	// One result's ceiling follows the window, so a large model is not read
-	// through results cut for a 32K tool budget; an agent setting wins.
+	// One result's ceiling grows with a window above the default; an agent
+	// setting wins.
 	toolRegistry.SetMaxToolOutputSize(tools.MaxToolOutputForRun(config.MaxToolOutputChars, config.MaxContextTokens))
 	if err := s.registerTools(ctx, toolRegistry, config, rerankModel, chatModel, sessionID, kbSnapshot); err != nil {
 		return nil, fmt.Errorf("failed to register tools: %w", err)

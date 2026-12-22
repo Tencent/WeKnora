@@ -17,13 +17,10 @@ import (
 )
 
 func TestToolResultBudgetBounds(t *testing.T) {
-	assert.Equal(t, types.ReferenceToolResultTokens, toolResultBudget(0))
-	assert.Equal(t, 8*1024, toolResultBudget(10_000))
+	assert.Equal(t, maxToolResultTokens, toolResultBudget(0))
+	assert.Equal(t, minToolResultTokens, toolResultBudget(10_000))
 	assert.Equal(t, 20_000, toolResultBudget(100_000))
-	// A fifth of the window, without the former fixed 32K ceiling.
-	assert.Equal(t, 40_000, toolResultBudget(200_000))
-	assert.Equal(t, 51_200, toolResultBudget(256_000))
-	assert.Equal(t, 200_000, toolResultBudget(1_000_000))
+	assert.Equal(t, maxToolResultTokens, toolResultBudget(1_000_000))
 }
 
 func TestTrimToolResultsKeepsNewestAndPairing(t *testing.T) {

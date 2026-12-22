@@ -112,9 +112,9 @@ func TestMaxToolOutputForRun(t *testing.T) {
 	}{
 		{0, 0, DefaultMaxToolOutput},
 		{0, 128_000, DefaultMaxToolOutput},
-		{0, 200_000, 29_296}, // 24,000 × 40,000 / 32,768
-		{0, 256_000, 37_500}, // 24,000 × 51,200 / 32,768
-		{0, 1_000_000, 146_484},
+		{0, 200_000, DefaultMaxToolOutput}, // the default window keeps the tuned ceiling
+		{0, 256_000, 30_720},               // 24,000 × 256 / 200
+		{0, 1_000_000, 120_000},
 		{50_000, 256_000, 50_000}, // an agent setting wins
 		{8_000, 1_000_000, 8_000},
 	}

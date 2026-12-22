@@ -22,13 +22,13 @@ const (
 
 // MaxToolOutputForRun is the rune ceiling of one tool result in an agent run.
 // An explicit per-agent setting wins; otherwise DefaultMaxToolOutput grows
-// with the run's tool-result budget (types.ScaleWithToolResultBudget), so a
-// large window is not read through results cut for a 32K budget.
+// with a context window above types.DefaultMaxContextTokens
+// (types.ScaleWithContextWindow).
 func MaxToolOutputForRun(configured, maxContextTokens int) int {
 	if configured > 0 {
 		return configured
 	}
-	return types.ScaleWithToolResultBudget(DefaultMaxToolOutput, maxContextTokens)
+	return types.ScaleWithContextWindow(DefaultMaxToolOutput, maxContextTokens)
 }
 
 // TruncateToolOutput truncates tool output that exceeds maxChars runes, preserving

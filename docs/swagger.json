@@ -30614,7 +30614,7 @@
                     "type": "integer"
                 },
                 "max_tool_output_chars": {
-                    "description": "MaxToolOutputChars caps one tool result of the agent, in characters.\nZero derives it from the model's context window\n(tools.MaxToolOutputForRun): 24000 up to a 163,840-token window, more above.",
+                    "description": "MaxToolOutputChars caps one tool result of the agent, in characters.\nZero derives it from the model's context window\n(tools.MaxToolOutputForRun): 24000 up to a 200,000-token window, more above.",
                     "type": "integer"
                 },
                 "mcp_auth_wait_timeout": {

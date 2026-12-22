@@ -30,8 +30,8 @@ const (
 
 const (
 	searchKnowledgeDefaultLimit = 10
-	// searchKnowledgeMaxLimit is the largest limit at the reference
-	// tool-result budget; WithContextWindow grows it for a larger window.
+	// searchKnowledgeMaxLimit is the largest limit up to the default context
+	// window; WithContextWindow grows it for a larger one.
 	searchKnowledgeMaxLimit = 30
 	// searchKnowledgeCeiling bounds the grown limit, which also sizes the
 	// candidate pool of every knowledge base searched.
@@ -138,13 +138,12 @@ type SearchKnowledgeTool struct {
 	maxLimit int
 }
 
-// WithContextWindow grows the largest accepted limit with the run's
-// tool-result budget (types.ScaleWithToolResultBudget), capped at
-// searchKnowledgeCeiling, and advertises it in the schema. At the reference
-// budget a search returns at most 30 chunks; a model with a larger window
-// would otherwise need many repeated searches to see what one search found.
+// WithContextWindow grows the largest accepted limit for a context window above
+// types.DefaultMaxContextTokens (types.ScaleWithContextWindow), capped at
+// searchKnowledgeCeiling, and advertises it in the schema. A model with a large
+// window would otherwise need repeated searches to see what one search found.
 func (t *SearchKnowledgeTool) WithContextWindow(maxContextTokens int) *SearchKnowledgeTool {
-	limit := min(types.ScaleWithToolResultBudget(searchKnowledgeMaxLimit, maxContextTokens), searchKnowledgeCeiling)
+	limit := min(types.ScaleWithContextWindow(searchKnowledgeMaxLimit, maxContextTokens), searchKnowledgeCeiling)
 	if limit == t.limitCeiling() {
 		return t
 	}

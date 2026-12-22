@@ -43,17 +43,17 @@ func TestClampSearchLimit(t *testing.T) {
 	}
 }
 
-// The largest limit grows with the window's tool-result budget, and the model
-// is told the same bound the tool applies.
+// The largest limit grows with a window above the default, and the model is
+// told the same bound the tool applies.
 func TestSearchKnowledgeLimitFollowsContextWindow(t *testing.T) {
 	cases := []struct {
 		window, want int
 	}{
-		{0, 30},       // unknown window: reference budget
-		{128_000, 30}, // budget below the reference: never shrinks
-		{200_000, 36}, // 40,000 / 32,768 × 30
-		{256_000, 46}, // 51,200 / 32,768 × 30
-		{1_000_000, 183},
+		{0, 30},       // unknown window
+		{128_000, 30}, // never shrinks
+		{200_000, 30}, // the default window keeps the tuned limit
+		{256_000, 38}, // 30 × 256 / 200
+		{1_000_000, 150},
 		{10_000_000, searchKnowledgeCeiling},
 	}
 	for _, tc := range cases {

@@ -32,43 +32,15 @@ func AgentMaxContextTokens(configured, modelContextWindow int) int {
 	return DefaultMaxContextTokens
 }
 
-const (
-	// toolResultWindowShare is the reciprocal of the share of the context
-	// window that tool results may hold across rounds (a fifth).
-	toolResultWindowShare = 5
-	// minToolResultTokens keeps small windows usable.
-	minToolResultTokens = 8 * 1024
-	// ReferenceToolResultTokens is the tool-result budget for which the
-	// per-result defaults (tools.DefaultMaxToolOutput, the search_knowledge
-	// limit) were tuned. It is also the budget of a run whose window is unknown.
-	ReferenceToolResultTokens = 32 * 1024
-)
-
-// AgentToolResultTokens is how many tokens of tool results one agent run keeps
-// in context: a fifth of the window, at least 8K. A run without a window keeps
-// ReferenceToolResultTokens.
-//
-// The budget used to stop at 32K tokens whatever the window. A 256K model then
-// kept an eighth of what a fifth would be, a 1M model 3 %, and an agent
-// trimmed its earlier searches to previews while most of the window stood
-// empty.
-func AgentToolResultTokens(maxContextTokens int) int {
-	if maxContextTokens <= 0 {
-		return ReferenceToolResultTokens
-	}
-	return max(maxContextTokens/toolResultWindowShare, minToolResultTokens)
-}
-
-// ScaleWithToolResultBudget grows a per-result limit tuned for
-// ReferenceToolResultTokens in proportion to the run's tool-result budget, so
-// one result and one search keep the share of the budget they had at the
-// reference. It never shrinks a limit below its reference value.
-func ScaleWithToolResultBudget(reference, maxContextTokens int) int {
-	budget := AgentToolResultTokens(maxContextTokens)
-	if budget <= ReferenceToolResultTokens {
+// ScaleWithContextWindow grows a limit on retrieved evidence in proportion to
+// the part of the context window above DefaultMaxContextTokens. Up to that
+// window, which is also what a model without a declared one gets, the limit
+// keeps its reference value. It never shrinks a limit.
+func ScaleWithContextWindow(reference, maxContextTokens int) int {
+	if maxContextTokens <= DefaultMaxContextTokens {
 		return reference
 	}
-	return reference * budget / ReferenceToolResultTokens
+	return int(int64(reference) * int64(maxContextTokens) / DefaultMaxContextTokens)
 }
 
 // DefaultSmartReasoningMaxCompletionTokens is the per-round budget when the
@@ -244,9 +216,9 @@ type AgentConfig struct {
 	ModelMaxOutputTokens int `json:"-"`
 
 	// Maximum character length of one tool result. Zero means
-	// tools.DefaultMaxToolOutput (24000), grown with the context window by
-	// ScaleWithToolResultBudget. Longer outputs are truncated with head + tail
-	// preservation.
+	// tools.DefaultMaxToolOutput (24000), grown by ScaleWithContextWindow for
+	// windows above DefaultMaxContextTokens. Longer outputs are truncated with
+	// head + tail preservation.
 	MaxToolOutputChars int `json:"max_tool_output_chars,omitempty"`
 
 	// Maximum context window tokens for the agent. Zero means "use the

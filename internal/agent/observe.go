@@ -20,6 +20,10 @@ import (
 )
 
 const (
+	minToolResultTokens     = 8 * 1024
+	maxToolResultTokens     = 32 * 1024
+	toolResultTokenFraction = 5 // 20%
+
 	// minFreedFraction is the reciprocal of the share of the context a
 	// compaction must reclaim to count as having worked. Below it, the
 	// summarization call costs more than the room it bought.
@@ -207,10 +211,18 @@ func (e *AgentEngine) trimToolResults(
 	return trimmed, true
 }
 
-// toolResultBudget is the token budget for tool results in a window of
-// maxContextTokens; see types.AgentToolResultTokens.
 func toolResultBudget(maxContextTokens int) int {
-	return types.AgentToolResultTokens(maxContextTokens)
+	if maxContextTokens <= 0 {
+		return maxToolResultTokens
+	}
+	budget := maxContextTokens / toolResultTokenFraction
+	if budget < minToolResultTokens {
+		return minToolResultTokens
+	}
+	if budget > maxToolResultTokens {
+		return maxToolResultTokens
+	}
+	return budget
 }
 
 // trimToolResultsToBudget returns a message copy for the next model call.
