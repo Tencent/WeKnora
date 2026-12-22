@@ -35,6 +35,10 @@ export interface MCPService {
     // Secret of client_id. Like api_key it is never returned; edits go
     // through the /credentials subresource.
     client_secret?: string
+    // Per-request headers filled from session secrets on tool calls. On
+    // update, omitting the field keeps the stored list and [] clears it.
+    // Returned only to callers allowed to see custom_headers.
+    dynamic_headers?: MCPDynamicHeader[]
   }
   advanced_config?: {
     timeout?: number
@@ -58,6 +62,16 @@ export interface MCPService {
     stale: boolean
     synced_at: string
   }
+}
+
+// Maps a session secret (set through the session secrets API) to a request
+// header. Holds names only, never values.
+export interface MCPDynamicHeader {
+  header: string
+  source: 'session_secret'
+  name: string
+  // When set, a tool call fails if the session has no value for name.
+  required?: boolean
 }
 
 export interface MCPTool {
@@ -132,8 +146,12 @@ export async function createMCPService(data: Partial<MCPService>): Promise<MCPSe
   return response.data
 }
 
+// Fields to change. expected_updated_at is the updated_at the caller last read;
+// when set, the server answers 409 instead of overwriting a newer change.
+export type MCPServiceUpdate = Partial<MCPService> & { expected_updated_at?: string }
+
 // Update an existing MCP service
-export async function updateMCPService(id: string, data: Partial<MCPService>): Promise<MCPService> {
+export async function updateMCPService(id: string, data: MCPServiceUpdate): Promise<MCPService> {
   const response: any = await put(`/api/v1/mcp-services/${id}`, data)
   return response.data
 }
