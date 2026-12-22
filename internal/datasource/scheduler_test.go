@@ -505,7 +505,12 @@ func TestScheduler_TriggerSync_ManualSourceSkipped(t *testing.T) {
 
 func TestScheduler_TriggerSync_DuplicateTaskIsCanceled(t *testing.T) {
 	repo := newFakeDataSourceRepo()
-	ds := &types.DataSource{ID: "ds-duplicate", TenantID: 1, Status: types.DataSourceStatusActive, SyncSchedule: "*/15 * * * *"}
+	ds := &types.DataSource{
+		ID:           "ds-duplicate",
+		TenantID:     1,
+		Status:       types.DataSourceStatusActive,
+		SyncSchedule: "*/15 * * * *",
+	}
 	if err := repo.Create(context.Background(), ds); err != nil {
 		t.Fatal(err)
 	}
@@ -545,7 +550,12 @@ func TestScheduler_TriggerSync_DuplicateTaskIsCanceled(t *testing.T) {
 
 func TestScheduler_TriggerSync_EnqueueFailureIsFailed(t *testing.T) {
 	repo := newFakeDataSourceRepo()
-	ds := &types.DataSource{ID: "ds-enqueue-failure", TenantID: 1, Status: types.DataSourceStatusActive, SyncSchedule: "*/15 * * * *"}
+	ds := &types.DataSource{
+		ID:           "ds-enqueue-failure",
+		TenantID:     1,
+		Status:       types.DataSourceStatusActive,
+		SyncSchedule: "*/15 * * * *",
+	}
 	if err := repo.Create(context.Background(), ds); err != nil {
 		t.Fatal(err)
 	}
