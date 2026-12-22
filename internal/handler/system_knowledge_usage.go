@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
@@ -116,36 +115,17 @@ func (h *SystemHandler) GetSystemKnowledgeUsageDetail(c *gin.Context) {
 
 func parseSystemKnowledgeUsageQuery(c *gin.Context) (types.SystemKnowledgeUsageQuery, error) {
 	loc := types.UsageLocation()
-	today := types.UsageStatDay(time.Now(), loc)
+	from, to, err := parseUsageDateWindow(c, loc)
+	if err != nil {
+		return types.SystemKnowledgeUsageQuery{}, err
+	}
 	q := types.SystemKnowledgeUsageQuery{
-		To:       today,
+		From:     from,
+		To:       to,
 		Location: loc,
 		Sort:     "retrieve_requests",
 		Page:     1,
 		PageSize: 20,
-	}
-
-	if raw := strings.TrimSpace(c.Query("to")); raw != "" {
-		parsed, err := time.ParseInLocation(types.UsageStatDateLayout, raw, loc)
-		if err != nil {
-			return q, errors.New("to must be YYYY-MM-DD")
-		}
-		q.To = parsed
-	}
-	if raw := strings.TrimSpace(c.Query("from")); raw != "" {
-		parsed, err := time.ParseInLocation(types.UsageStatDateLayout, raw, loc)
-		if err != nil {
-			return q, errors.New("from must be YYYY-MM-DD")
-		}
-		q.From = parsed
-	} else {
-		q.From = q.To.AddDate(0, 0, -(usageStatsDefaultDays - 1))
-	}
-	if q.From.After(q.To) {
-		return q, errors.New("from must not be after to")
-	}
-	if q.To.Sub(q.From) > maxUsageStatsWindow {
-		return q, errors.New("date range must not exceed one year")
 	}
 
 	if raw := strings.TrimSpace(firstNonEmpty(c.Query("tenant_id"), c.Query("workspace_id"))); raw != "" {

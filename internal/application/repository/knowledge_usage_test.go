@@ -137,6 +137,9 @@ func TestListZeroUsageKnowledge(t *testing.T) {
 		('gone','1',?,'Gone','gone.pdf','completed',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`,
 		"kb", "kb", "kb").Error)
 	require.NoError(t, repo.BumpKnowledgeUsage(ctx, usageRow(1, "kb", "used", "2026-12-01")))
+	// A stale row carrying the same document id under another KB must not mark
+	// the live document in kb as used.
+	require.NoError(t, repo.BumpKnowledgeUsage(ctx, usageRow(1, "kb2", "idle", "2026-12-01")))
 
 	rows, total, err := repo.ListZeroUsageKnowledge(ctx, 1, "kb", "2026-12-01", "2026-12-01", 10)
 	require.NoError(t, err)

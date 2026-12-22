@@ -106,6 +106,11 @@ func UsageLocation() *time.Location {
 			return loc
 		}
 	}
+	if tz := strings.TrimSpace(os.Getenv("TZ")); tz != "" {
+		if loc, err := time.LoadLocation(tz); err == nil {
+			return loc
+		}
+	}
 	return time.Local
 }
 
@@ -120,7 +125,15 @@ func UsageLocationName(loc *time.Location) string {
 	if tz := strings.TrimSpace(os.Getenv("TZ")); tz != "" {
 		return tz
 	}
-	return "UTC"
+	if data, err := os.ReadFile("/etc/timezone"); err == nil {
+		if name := strings.TrimSpace(string(data)); name != "" {
+			return name
+		}
+	}
+	if _, offset := time.Now().In(loc).Zone(); offset == 0 {
+		return "UTC"
+	}
+	return time.Now().In(loc).Format("-07:00")
 }
 
 // UsageStatDay buckets an instant into the calendar day of loc.

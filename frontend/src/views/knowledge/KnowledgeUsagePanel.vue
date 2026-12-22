@@ -49,13 +49,13 @@ const topOptions = [20, 50, 100, 200]
 
 let epoch = 0
 
-async function load(useDefaults: boolean) {
+async function load(omitDates: boolean) {
   if (!props.knowledgeBaseId) return
   const token = ++epoch
   loading.value = true
   error.value = ''
   const params: KnowledgeUsageParams = { top_limit: topLimit.value }
-  if (!useDefaults) {
+  if (!omitDates) {
     if (from.value) params.from = from.value
     if (to.value) params.to = to.value
   }

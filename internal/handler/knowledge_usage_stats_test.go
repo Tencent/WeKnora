@@ -131,6 +131,7 @@ func TestParseUsageStatsQueryDefaultsToThirtyDays(t *testing.T) {
 		"bad from":        "from=2026-13-99",
 		"bad to":          "to=not-a-date",
 		"inverted range":  "from=2026-12-02&to=2026-12-01",
+		"over one year":   "from=2024-01-01&to=2025-01-01",
 		"negative top":    "top_limit=-1",
 		"non-numeric top": "top_limit=lots",
 	} {

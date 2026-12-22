@@ -2060,58 +2060,61 @@ func (h *KnowledgeBaseHandler) GetKnowledgeUsageStats(c *gin.Context) {
 // without paging through a year of rows.
 const (
 	usageStatsDefaultDays = 30
-	// maxUsageStatsWindow caps the from/to span. The daily trend is already
-	// capped at maxUsageTrendDays, but the query itself must be bounded too:
-	// an unbounded window still makes the database scan the whole range.
-	maxUsageStatsWindow = 366 * 24 * time.Hour
+	usageStatsMaxSpanDays = 366
 )
+
+// parseUsageDateWindow parses the shared from/to query parameters. Both ends
+// are inclusive calendar days in loc; `to` defaults to today and `from`
+// defaults relative to `to`, not to a fixed "today - 29": asking for
+// `to=2025-01-01` alone is a request for the thirty days before that day, not
+// an inverted range. The span is capped at 366 inclusive days, matching the
+// trend cap so detail totals and daily points cover the same window.
+func parseUsageDateWindow(c *gin.Context, loc *time.Location) (time.Time, time.Time, error) {
+	to := types.UsageStatDay(time.Now(), loc)
+	if raw := strings.TrimSpace(c.Query("to")); raw != "" {
+		parsed, err := time.ParseInLocation(types.UsageStatDateLayout, raw, loc)
+		if err != nil {
+			return time.Time{}, time.Time{}, stderrors.New("to must be YYYY-MM-DD")
+		}
+		to = parsed
+	}
+	from := to.AddDate(0, 0, -(usageStatsDefaultDays - 1))
+	if raw := strings.TrimSpace(c.Query("from")); raw != "" {
+		parsed, err := time.ParseInLocation(types.UsageStatDateLayout, raw, loc)
+		if err != nil {
+			return time.Time{}, time.Time{}, stderrors.New("from must be YYYY-MM-DD")
+		}
+		from = parsed
+	}
+	if from.After(to) {
+		return time.Time{}, time.Time{}, stderrors.New("from must not be after to")
+	}
+	if to.After(from.AddDate(0, 0, usageStatsMaxSpanDays-1)) {
+		return time.Time{}, time.Time{}, stderrors.New("date range must not exceed one year")
+	}
+	return from, to, nil
+}
 
 // parseUsageStatsQuery turns the request's from/to/top_limit into a query.
 //
-// Both ends of the window are inclusive; `to` defaults to today, and a same-day
-// `from`/`to` is a valid one-day window rather than an empty one. Every
-// rejection is a BadRequest with the offending parameter named, so a bad
-// dashboard filter is a 400 and never a 500.
+// Both ends of the window are inclusive; a same-day `from`/`to` is a valid
+// one-day window rather than an empty one. Every rejection is a BadRequest
+// with the offending parameter named, so a bad dashboard filter is a 400 and
+// never a 500.
 func parseUsageStatsQuery(
 	c *gin.Context, tenantID uint64, kbID string,
 ) (types.KnowledgeUsageQuery, error) {
 	loc := types.UsageLocation()
-	today := types.UsageStatDay(time.Now(), loc)
-
+	from, to, err := parseUsageDateWindow(c, loc)
+	if err != nil {
+		return types.KnowledgeUsageQuery{}, apperrors.NewBadRequestError(err.Error())
+	}
 	q := types.KnowledgeUsageQuery{
 		TenantID:        tenantID,
 		KnowledgeBaseID: kbID,
-		To:              today,
+		From:            from,
+		To:              to,
 		Location:        loc,
-	}
-
-	if raw := strings.TrimSpace(c.Query("to")); raw != "" {
-		parsed, err := time.ParseInLocation(types.UsageStatDateLayout, raw, loc)
-		if err != nil {
-			return q, apperrors.NewBadRequestError("to must be YYYY-MM-DD")
-		}
-		q.To = parsed
-	}
-	// from defaults relative to to, not to a fixed "today - 29": asking for
-	// `to=2025-01-01` alone is a request for the thirty days before that day,
-	// not an inverted range that would be rejected.
-	if raw := strings.TrimSpace(c.Query("from")); raw != "" {
-		parsed, err := time.ParseInLocation(types.UsageStatDateLayout, raw, loc)
-		if err != nil {
-			return q, apperrors.NewBadRequestError("from must be YYYY-MM-DD")
-		}
-		q.From = parsed
-	} else {
-		q.From = q.To.AddDate(0, 0, -(usageStatsDefaultDays - 1))
-	}
-	if q.From.After(q.To) {
-		return q, apperrors.NewBadRequestError("from must not be after to")
-	}
-	// Bound the window so one request cannot ask for a decade of rows. The
-	// daily series is capped at maxUsageTrendDays by the service; the query
-	// itself has to be capped too, or the filter still scans everything.
-	if q.To.Sub(q.From) > maxUsageStatsWindow {
-		return q, apperrors.NewBadRequestError("date range must not exceed one year")
 	}
 	// `top` is accepted as an alias of `top_limit` because the issue's API
 	// sketch uses `top`; both map to the same cap.

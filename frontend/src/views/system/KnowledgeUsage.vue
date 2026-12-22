@@ -250,7 +250,7 @@ function timestampText(value: string | undefined): string {
   return formatUsageTimestamp(value, overview.value?.timezone, locale.value)
 }
 
-async function loadOverview(initial: boolean) {
+async function loadOverview(omitDates: boolean) {
   const token = ++epoch
   loading.value = true
   error.value = ''
@@ -259,7 +259,7 @@ async function loadOverview(initial: boolean) {
     page: filters.page,
     page_size: filters.pageSize,
   }
-  if (!initial) {
+  if (!omitDates) {
     if (filters.from) params.from = filters.from
     if (filters.to) params.to = filters.to
   }
@@ -271,8 +271,8 @@ async function loadOverview(initial: boolean) {
     if (token !== epoch) return
     const data = res?.data
     overview.value = data
-    if (initial || !filters.from) filters.from = data.from || filters.from
-    if (initial || !filters.to) filters.to = data.to || filters.to
+    if (omitDates || !filters.from) filters.from = data.from || filters.from
+    if (omitDates || !filters.to) filters.to = data.to || filters.to
     if (data.page) filters.page = data.page
   } catch {
     if (token !== epoch) return
@@ -304,14 +304,14 @@ function openDetail(row: SystemKnowledgeUsageKBRow) {
   return loadDetail(false)
 }
 
-async function loadDetail(initial: boolean) {
+async function loadDetail(omitDates: boolean) {
   const row = selected.value
   if (!row) return
   const token = ++detailEpoch
   detailLoading.value = true
   detailError.value = ''
   const params: SystemKnowledgeUsageDetailParams = { top_limit: detailTopLimit.value }
-  if (!initial) {
+  if (!omitDates) {
     if (detailFrom.value) params.from = detailFrom.value
     if (detailTo.value) params.to = detailTo.value
   }
