@@ -442,6 +442,8 @@ curl -X POST $BASE/api/v1/knowledge-bases/kb-1/knowledge/manual -H "Authorizatio
 curl "$BASE/api/v1/knowledge-bases/kb-1/knowledge?page=1&parse_status=completed" -H "X-API-Key: $API_KEY"
 ```
 
+**执行窗口字段（#7075）**：启用执行窗口且当前窗口关闭时，处于解析/后处理中或摘要待处理、且待办任务已停放到下一开放时刻的文档，会额外返回 `deferred_until`（RFC3339，下一开放时刻）和 `execution_window`（窗口 spec，如 `22:00-04:00`）。等待窗口不算卡死，不返回 `stall_state`；字段在窗口开放或未停放时省略。
+
 ### POST /api/v1/knowledge-bases/:id/knowledge/batch-download
 
 用途：把同一知识库中的多个文档原始文件打包为 ZIP 下载。权限与单文件下载相同：Contributor+ 且 KB write（组织共享 Viewer 不可下载）；API key `retrieve`/full。
@@ -545,6 +547,8 @@ curl -X DELETE $BASE/api/v1/knowledge-bases/kb-1/knowledge -H "Authorization: Be
 curl "$BASE/api/v1/knowledge/batch?ids=k-1&ids=k-2" -H "Authorization: Bearer $TOKEN"
 ```
 
+**执行窗口字段（#7075）**：同上，等待窗口的文档可额外返回 `deferred_until` 和 `execution_window`（RFC3339 / 窗口 spec）；等待期间不返回 `stall_state`。
+
 ### GET /api/v1/knowledge/:id
 
 用途：知识详情。权限：Viewer+，父 KB read。
@@ -554,6 +558,8 @@ curl "$BASE/api/v1/knowledge/batch?ids=k-1&ids=k-2" -H "Authorization: Bearer $T
 ```bash
 curl $BASE/api/v1/knowledge/k-1 -H "Authorization: Bearer $TOKEN"
 ```
+
+**执行窗口字段（#7075）**：等待执行窗口的文档可额外返回 `deferred_until`（RFC3339，下一开放时刻）和 `execution_window`（窗口 spec）；窗口开放或未停放时省略。
 
 ### GET /api/v1/knowledge/:id/stages 与 GET /api/v1/knowledge/:id/spans
 
@@ -566,6 +572,8 @@ curl $BASE/api/v1/knowledge/k-1 -H "Authorization: Bearer $TOKEN"
 ```bash
 curl $BASE/api/v1/knowledge/k-1/spans -H "Authorization: Bearer $TOKEN"
 ```
+
+**执行窗口字段（#7075）**：响应可额外包含 `deferred_until`（RFC3339，下一开放时刻）和 `execution_window`（窗口 spec）；等待执行窗口期间不返回 `stall_state`，也不判为卡死。
 
 ### DELETE /api/v1/knowledge/:id
 
