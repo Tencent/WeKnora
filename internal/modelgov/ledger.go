@@ -128,6 +128,9 @@ type ticket struct {
 	rate     Price
 	route    Route
 	revision int64
+	// probe marks a call admitted as a half-open probe. It stays set after the
+	// lease lapses so a long probe (e.g. a stream) still counts when it succeeds.
+	probe bool
 }
 
 func (s *Service) begin(ctx context.Context, t target, reservation usage, seq sequence) (*ticket, error) {
@@ -192,7 +195,7 @@ func (s *Service) begin(ctx context.Context, t target, reservation usage, seq se
 		if rejected == nil && probe != nil {
 			// Hold the circuit open for one more cooldown as the probe's lease.
 			// If the probing worker dies, the next caller after it probes again.
-			probe.ProbeID = e.ID
+			probe.ProbeID, a.probe = e.ID, true
 			probe.UntilMS = s.now().Add(time.Duration(a.route.Cooldown) * time.Second).UnixMilli()
 			if err := tx.Save(probe).Error; err != nil {
 				return err
@@ -258,17 +261,21 @@ func (a *ticket) settle(ctx context.Context, u usage, callErr error) error {
 		}
 		// Serialize breaker updates across workers. Earlier in-flight successes
 		// must not close a circuit opened after those calls were admitted,
-		// but the admitted half-open probe always decides the circuit.
+		// but a half-open probe's success always closes it.
 		c, err := circuit(tx, e)
 		if err != nil {
 			return err
 		}
-		probing := c.ProbeID != "" && c.ProbeID == e.ID
+		leased := c.ProbeID != "" && c.ProbeID == e.ID
 		switch {
-		case !probing && c.UntilMS > e.StartedMS:
+		case callErr == nil && a.probe && c.ProbeID != "":
+			// A probe whose lease was taken over (it outlived the cooldown) still
+			// proves recovery while the circuit is half-open.
+			return tx.Where("tenant_id = ? AND model_id = ?", e.TenantID, e.ModelID).Delete(&Circuit{}).Error
+		case !leased && c.UntilMS > e.StartedMS:
 			return nil
 		case callErr != nil && !transient(e.Reason):
-			if !probing {
+			if !leased {
 				return nil
 			}
 			// An inconclusive probe (e.g. cancelled) releases its lease at once.

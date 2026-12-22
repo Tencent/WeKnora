@@ -99,9 +99,9 @@ func testStore(t *testing.T, pg bool) *Service {
 	}
 	t.Cleanup(func() { _ = conn.Close() })
 	require.NoError(t, db.Exec(string(migration)).Error)
-	probe, err := migrations.VersionedFS.ReadFile("versioned/000148_model_circuit_probe.up.sql")
+	probe, err := migrations.VersionedFS.ReadFile("versioned/000149_model_circuit_probe.up.sql")
 	if !pg {
-		probe, err = migrations.SQLiteFS.ReadFile("sqlite/000062_model_circuit_probe.up.sql")
+		probe, err = migrations.SQLiteFS.ReadFile("sqlite/000063_model_circuit_probe.up.sql")
 	}
 	require.NoError(t, err)
 	require.NoError(t, db.Exec(string(probe)).Error)
@@ -276,12 +276,25 @@ func TestCircuitAdmitsOneProbeAfterCooldown(t *testing.T) {
 			probes = burst(10)
 			require.Len(t, probes, 1)
 
-			// A late result from the superseded probe must not close the circuit.
-			require.NoError(t, crashed[0].settle(ctx, usage{}, nil))
+			// A superseded probe's late failure leaves the current lease alone.
+			require.NoError(t, crashed[0].settle(ctx, usage{}, context.DeadlineExceeded))
 			require.Empty(t, burst(10))
 
 			// A successful probe closes the circuit for everyone.
 			require.NoError(t, probes[0].settle(ctx, usage{}, nil))
+			require.Len(t, burst(10), 10)
+
+			// A probe that outlives its lease (e.g. a long stream) still closes the
+			// circuit when it succeeds after a second probe took the lease over.
+			reopen, err := s.begin(ctx, model, estimate(40, 20), sequence{})
+			require.NoError(t, err)
+			require.NoError(t, reopen.settle(ctx, usage{}, context.DeadlineExceeded))
+			clock = clock.Add(31 * time.Second)
+			slow := burst(10)
+			require.Len(t, slow, 1)
+			clock = clock.Add(31 * time.Second)
+			require.Len(t, burst(10), 1, "the lapsed lease admits a second probe")
+			require.NoError(t, slow[0].settle(ctx, usage{}, nil))
 			require.Len(t, burst(10), 10)
 		})
 	}
