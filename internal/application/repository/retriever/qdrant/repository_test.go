@@ -583,10 +583,10 @@ func TestDeleteTreatsStaleCacheMissingCollectionAsNoOp(t *testing.T) {
 // overloaded Qdrant does.
 var errKeywordScroll = errors.New("qdrant scroll unavailable")
 
-// errKeywordCount makes the scoped-point Count RPC fail.
+// errKeywordCount makes the collection-point Count RPC fail.
 var errKeywordCount = errors.New("qdrant count unavailable")
 
-// defaultKeywordCorpusCount is the scoped point count the fake Qdrant reports
+// defaultKeywordCorpusCount is the collection point count the fake Qdrant reports
 // when a test does not care about the idf corpus. Tests that pin
 // threshold-scale behavior set their own corpus through the count callback.
 const defaultKeywordCorpusCount = 512
@@ -594,7 +594,7 @@ const defaultKeywordCorpusCount = 512
 type keywordsTestHarness struct {
 	repo    *qdrantRepository
 	scrolls []string
-	// count, when set, answers the scoped-point Count RPC for the collection
+	// count, when set, answers the collection-point Count RPC for the collection
 	// named in the request; an error from it fails that collection the same
 	// way a Scroll failure does. When nil the harness answers with
 	// defaultKeywordCorpusCount.

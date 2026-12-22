@@ -808,21 +808,22 @@ func (q *qdrantRepository) KeywordsRetrieve(ctx context.Context,
 
 		filter := q.getBaseFilter(params)
 
-		// idf needs the size of the retrieved scope: count the points under
-		// the base filter alone (the KB / document scope), before the
-		// text-match conditions below narrow it down to the candidate set.
-		// One filtered Count RPC per collection and no payloads — negligible
-		// next to the full-payload candidate scroll that follows (#7050).
+		// idf needs the whole collection's corpus size, as OpenSearch/Lucene
+		// idf is computed over the full index before knowledge-base or
+		// document filters apply: count every point in the collection with
+		// no filter. A KB-scoped count made small knowledge bases score below
+		// the default keyword_threshold even for ordinary hits (#7050). One
+		// unfiltered exact Count RPC per collection and no payloads —
+		// negligible next to the full-payload candidate scroll that follows.
 		exactCount := true
 		totalPoints, err := q.client.Count(ctx, &qdrant.CountPoints{
 			CollectionName: collectionName,
-			Filter:         &qdrant.Filter{Must: filter.Must, MustNot: filter.MustNot},
 			Exact:          &exactCount,
 		})
 		if err != nil {
 			failedCollections++
 			lastFailedErr = err
-			log.Warnf("[Qdrant] Failed to count scoped points in %s: %v", collectionName, err)
+			log.Warnf("[Qdrant] Failed to count collection points in %s: %v", collectionName, err)
 			continue
 		}
 
@@ -852,11 +853,11 @@ func (q *qdrantRepository) KeywordsRetrieve(ctx context.Context,
 		log.Debugf("[Qdrant] Found %d candidate points in collection %s", len(scrollResult), collectionName)
 
 		// Scroll returns matches in point-ID order with no score, so every
-		// candidate is ranked locally with BM25, idf-weighted over this
-		// collection's scoped point count (#7050). Scores keep the raw BM25
-		// scale the other keyword engines emit — corpus-wide idf puts ordinary
-		// hits above 1, so the keyword-only rescale downstream behaves as
-		// designed; RRF consumes the resulting ranks.
+		// candidate is ranked locally with BM25, idf-weighted over the whole
+		// collection's point count (#7050). Scores keep the raw BM25 scale the
+		// other keyword engines emit — corpus-wide idf puts ordinary hits
+		// above 1, so the keyword-only rescale downstream behaves as designed;
+		// RRF consumes the resulting ranks.
 		scores := newKeywordScorer(queryTokens, params.Query, float64(totalPoints)).score(scrollResult)
 		for i, point := range scrollResult {
 			payload := point.Payload

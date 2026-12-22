@@ -10,6 +10,8 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/qdrant/go-client/qdrant"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // uuidWithPrefix builds a chunk UUID whose textual prefix controls its point-ID
@@ -351,7 +353,7 @@ func TestKeywordsRetrieveScoresRawQueryFallback(t *testing.T) {
 // contribute nothing, and scroll matches with no locally-countable term
 // occurrence are floored at a positive BM25 magnitude instead of zero (#7050).
 func TestKeywordScorerProperties(t *testing.T) {
-	// Corpus of 40 scoped points; the pool below carries the df counts.
+	// Corpus of 40 collection points; the pool below carries the df counts.
 	const corpus = 40
 	points := []*qdrant.RetrievedPoint{
 		keywordPoint(uuidWithPrefix("aa"), "发票抬头", 1, 8),
@@ -434,19 +436,20 @@ func TestSplitRawQueryTerms(t *testing.T) {
 	}
 }
 
-// Default-threshold regression for the corpus-wide idf scale (#7050 rework):
-// 30 scoped points with 10 single-occurrence hits — the shape whose pool-local
-// idf collapsed below every default keyword_threshold and emptied recall.
-// Scores now land at corpus-BM25 magnitude (≈1.48 for the average-length
-// hits), so the session default 0.3 keeps every hit and the search-tool
-// default 0.5 still keeps all but the deliberately over-long weakest one.
+// Default-threshold regression for the collection-wide idf scale (#7050
+// rework): 30 collection points with 10 single-occurrence hits — the shape
+// whose pool-local idf collapsed below every default keyword_threshold and
+// emptied recall. Scores now land at corpus-BM25 magnitude (≈1.48 for the
+// average-length hits), so the session default 0.3 keeps every hit and the
+// search-tool default 0.5 still keeps all but the deliberately over-long
+// weakest one.
 func TestKeywordsRetrieveDefaultThresholdKeepsRegularHits(t *testing.T) {
 	params := keywordsRetrieveParams()
 	params.Query = "信息"    // single token after tokenizeQuery
 	params.Threshold = 0.3 // session default keyword_threshold
 	params.TopK = 10
 
-	var countFilters []*qdrant.Filter
+	var countRequests []*qdrant.CountPoints
 	newHarness := func(t *testing.T) *keywordsTestHarness {
 		t.Helper()
 		harness := newKeywordsTestHarness(t, []string{"vectors_1024"},
@@ -465,18 +468,7 @@ func TestKeywordsRetrieveDefaultThresholdKeepsRegularHits(t *testing.T) {
 			},
 		)
 		harness.count = func(request *qdrant.CountPoints) (uint64, error) {
-			// N must be the base-filter scope, not the candidate set: the
-			// count request may not carry the text-match conditions.
-			filter := request.GetFilter()
-			if len(filter.GetShould()) > 0 {
-				t.Errorf("count filter must not carry text-match should conditions, got %d", len(filter.GetShould()))
-			}
-			for _, cond := range filter.GetMust() {
-				if cond.GetField().GetKey() == fieldContent {
-					t.Errorf("count filter must not match the content field, got %v", cond.GetField().GetKey())
-				}
-			}
-			countFilters = append(countFilters, request.GetFilter())
+			countRequests = append(countRequests, request)
 			return 30, nil
 		}
 		return harness
@@ -490,11 +482,13 @@ func TestKeywordsRetrieveDefaultThresholdKeepsRegularHits(t *testing.T) {
 	if len(results) != 1 {
 		t.Fatalf("expected one result set, got %d", len(results))
 	}
-	if len(countFilters) != 1 {
-		t.Fatalf("expected exactly one scoped Count per collection, got %d", len(countFilters))
+	if len(countRequests) != 1 {
+		t.Fatalf("expected exactly one collection Count per collection, got %d", len(countRequests))
 	}
-	if len(countFilters[0].GetMust()) == 0 {
-		t.Fatal("count filter must carry the base filter conditions")
+	// N must be the whole collection, not the filtered KB/document scope: the
+	// count request must carry no filter at all (#7050 rework).
+	if filter := countRequests[0].GetFilter(); filter != nil {
+		t.Fatalf("count request must be unfiltered for collection-wide idf, got %v", filter)
 	}
 
 	hits := results[0].Results
@@ -535,6 +529,135 @@ func TestKeywordsRetrieveDefaultThresholdKeepsRegularHits(t *testing.T) {
 		if hit.Score < 0.5 {
 			t.Fatalf("hit %s scored %f below threshold 0.5 but survived", hit.ChunkID, hit.Score)
 		}
+	}
+}
+
+// A small knowledge base (10 chunks, 8 containing the query term) must keep
+// its ordinary hits above the default keyword_threshold: idf uses the whole
+// collection's point count, not the 10-point KB-filtered scope where
+// ln(1 + (10-8+0.5)/(8+0.5)) ≈ 0.26 would drop every hit (#7050 rework).
+func TestKeywordsRetrieveSmallKnowledgeBaseKeepsHits(t *testing.T) {
+	params := keywordsRetrieveParams()
+	params.Query = "信息"
+	params.Threshold = 0.3
+	params.TopK = 10
+
+	const collectionPoints = 1000
+	var countRequests []*qdrant.CountPoints
+	harness := newKeywordsTestHarness(t, []string{"vectors_1024"},
+		func(*qdrant.ScrollPoints) ([]*qdrant.RetrievedPoint, *qdrant.PointId, error) {
+			prefixes := []string{"aa", "bb", "cc", "dd", "ee", "ff", "gg", "hh"}
+			points := make([]*qdrant.RetrievedPoint, 0, len(prefixes))
+			for _, prefix := range prefixes {
+				points = append(points, keywordPoint(uuidWithPrefix(prefix), "信息", 1, 8))
+			}
+			return points, nil, nil
+		},
+	)
+	harness.count = func(request *qdrant.CountPoints) (uint64, error) {
+		countRequests = append(countRequests, request)
+		return collectionPoints, nil
+	}
+
+	results, err := harness.repo.KeywordsRetrieve(context.Background(), params)
+	if err != nil {
+		t.Fatalf("KeywordsRetrieve failed: %v", err)
+	}
+	if len(countRequests) != 1 {
+		t.Fatalf("expected one collection Count, got %d", len(countRequests))
+	}
+	if filter := countRequests[0].GetFilter(); filter != nil {
+		t.Fatalf("count request must not carry the KB filter, got %v", filter)
+	}
+	hits := results[0].Results
+	if len(hits) != 8 {
+		t.Fatalf("keyword_threshold 0.3 kept %d of 8 small-KB hits; want all 8", len(hits))
+	}
+	for _, hit := range hits {
+		if hit.Score < params.Threshold {
+			t.Fatalf("hit %s scored %f below the %f threshold", hit.ChunkID, hit.Score, params.Threshold)
+		}
+	}
+}
+
+// A page larger than the gRPC receive limit (default 64 payloads) must retry
+// the same offset with half the page size instead of failing the collection
+// and losing the keyword search (#7050 rework).
+func TestKeywordsRetrieveHalvesPageSizeOnResourceExhausted(t *testing.T) {
+	params := keywordsRetrieveParams()
+	params.Query = "信息"
+	params.TopK = 10
+
+	var limits []uint32
+	var offsets []*qdrant.PointId
+	attempts := 0
+	nextOffset := &qdrant.PointId{PointIdOptions: &qdrant.PointId_Uuid{Uuid: uuidWithPrefix("cc")}}
+	results := runKeywordsRetrieve(t, params,
+		func(request *qdrant.ScrollPoints) ([]*qdrant.RetrievedPoint, *qdrant.PointId, error) {
+			limits = append(limits, request.GetLimit())
+			offsets = append(offsets, request.GetOffset())
+			attempts++
+			switch attempts {
+			case 1:
+				return nil, nil, status.Error(codes.ResourceExhausted, "received message larger than max")
+			case 2:
+				return []*qdrant.RetrievedPoint{
+					keywordPoint(uuidWithPrefix("aa"), "信息", 1, 8),
+				}, nextOffset, nil
+			default:
+				return []*qdrant.RetrievedPoint{
+					keywordPoint(uuidWithPrefix("bb"), "信息", 2, 8),
+				}, nil, nil
+			}
+		},
+	)
+	if attempts != 3 {
+		t.Fatalf("scroll attempts = %d, want 3 (one failed page + two successful pages)", attempts)
+	}
+	wantLimits := []uint32{keywordScrollPageSize, keywordScrollPageSize / 2, keywordScrollPageSize / 2}
+	if !slices.Equal(limits, wantLimits) {
+		t.Fatalf("scroll limits = %v, want %v (halve on ResourceExhausted, keep smaller limit)",
+			limits, wantLimits)
+	}
+	if offsets[0] != nil || offsets[1] != nil {
+		t.Fatalf("the retried request must repeat the same initial offset nil, got %v then %v", offsets[0], offsets[1])
+	}
+	if offsets[2] == nil || offsets[2].GetUuid() != nextOffset.GetUuid() {
+		t.Fatalf("second successful page offset = %v, want %v", offsets[2], nextOffset)
+	}
+	if hits := results[0].Results; len(hits) != 2 || hits[0].ChunkID != uuidWithPrefix("bb") {
+		t.Fatalf("expected both pages ranked with bb first, got %d hits", len(hits))
+	}
+}
+
+// If every page size still exceeds the receive limit the collection must
+// fail after narrowing down to one point, surfacing the RPC error rather
+// than looping forever or silently returning no hits (#7050 rework).
+func TestKeywordsRetrieveStopsHalvingAtOnePoint(t *testing.T) {
+	params := keywordsRetrieveParams()
+	params.Query = "信息"
+	params.TopK = 10
+
+	var limits []uint32
+	harness := newKeywordsTestHarness(t, []string{"vectors_1024"},
+		func(request *qdrant.ScrollPoints) ([]*qdrant.RetrievedPoint, *qdrant.PointId, error) {
+			limits = append(limits, request.GetLimit())
+			return nil, nil, status.Error(codes.ResourceExhausted, "received message larger than max")
+		},
+	)
+	_, err := harness.repo.KeywordsRetrieve(context.Background(), params)
+	if status.Code(err) != codes.ResourceExhausted {
+		t.Fatalf("KeywordsRetrieve error = %v, want ResourceExhausted", err)
+	}
+	if len(limits) == 0 || limits[len(limits)-1] != 1 {
+		t.Fatalf("scroll limits = %v, want attempts down to 1 point", limits)
+	}
+	wantAttempts := 1
+	for size := keywordScrollPageSize; size > 1; size /= 2 {
+		wantAttempts++
+	}
+	if len(limits) != wantAttempts {
+		t.Fatalf("scroll attempts = %d, want %d", len(limits), wantAttempts)
 	}
 }
 

@@ -8,18 +8,28 @@ import (
 	"unicode/utf8"
 
 	"github.com/qdrant/go-client/qdrant"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 const (
 	// keywordScrollPageSize bounds each Scroll RPC so a large match set is
 	// streamed in pages instead of one oversized gRPC message (the client
-	// keeps gRPC's default 4 MiB receive limit).
-	keywordScrollPageSize = uint32(256)
+	// keeps gRPC's default 4 MiB receive limit). A chunk can be configured
+	// up to 10,000 characters; at 3 bytes per CJK character that is ~30 KB
+	// of content per point, so 64 full payloads stay under ~2 MiB even in
+	// the worst case. Pages that still exceed the receive limit are halved
+	// on codes.ResourceExhausted by scrollKeywordCandidates.
+	keywordScrollPageSize = uint32(64)
 	// keywordCandidateCap bounds how many matches per collection are scored.
 	// Qdrant's Scroll returns points in point-ID order and cannot rank them,
 	// so when a term matches more points than the cap the tail is left out in
 	// ID order — a documented, bounded approximation of "score every match".
-	keywordCandidateCap = 10000
+	// Each candidate transfers its full payload, so the cap trades recall
+	// under very common terms for bounded per-query latency and bandwidth:
+	// 1,000 payloads is 16 pages at the default page size (worst-case ~30 MB
+	// at the maximum chunk size, versus 10,000 candidates previously).
+	keywordCandidateCap = 1000
 )
 
 // BM25 parameters (standard Okapi values).
@@ -31,13 +41,18 @@ const (
 // scrollKeywordCandidates fetches the points matching filter, paginating
 // Scroll RPCs until the collection is exhausted or keywordCandidateCap points
 // have been read. Qdrant reports the next page through NextPageOffset.
+//
+// If a page still exceeds the gRPC receive limit (codes.ResourceExhausted)
+// despite the default page size, the page limit is halved and the same page
+// is retried. The smaller limit sticks for the remaining pages of the scroll.
 func (q *qdrantRepository) scrollKeywordCandidates(
 	ctx context.Context, collectionName string, filter *qdrant.Filter,
 ) ([]*qdrant.RetrievedPoint, error) {
 	var candidates []*qdrant.RetrievedPoint
 	var offset *qdrant.PointId
+	pageSize := keywordScrollPageSize
 	for {
-		limit := keywordScrollPageSize
+		limit := pageSize
 		points, nextPageOffset, err := q.client.ScrollAndOffset(ctx, &qdrant.ScrollPoints{
 			CollectionName: collectionName,
 			Filter:         filter,
@@ -46,6 +61,10 @@ func (q *qdrantRepository) scrollKeywordCandidates(
 			WithPayload:    qdrant.NewWithPayload(true),
 		})
 		if err != nil {
+			if status.Code(err) == codes.ResourceExhausted && pageSize > 1 {
+				pageSize /= 2
+				continue
+			}
 			return nil, err
 		}
 		candidates = append(candidates, points...)
@@ -66,15 +85,18 @@ func (q *qdrantRepository) scrollKeywordCandidates(
 const keywordFloorTf = 0.5
 
 // keywordScorer scores Scroll matches against the query with a BM25 model
-// computed per collection over the retrieved scope (#7050).
+// computed per collection over the whole collection corpus (#7050).
 //
 // Qdrant's Scroll ranks by point ID and carries no relevance score, and its
 // text index cannot produce BM25 scores server-side, so scoring happens
-// locally. idf uses N = the number of points in the retrieved scope (Count
-// under the base filter) — the corpus-wide N an OpenSearch/Lucene BM25
-// min_score threshold is calibrated against — while df counts the pool chunks
-// containing the term, so idf still separates query terms by selectivity. tf
-// is the case-insensitive substring count of the term in the chunk content —
+// locally. idf uses N = the collection's total point count (an unfiltered
+// Count), matching the whole-index N an OpenSearch/Lucene BM25 min_score
+// threshold is calibrated against and independent of the knowledge-base /
+// document filter — while df counts the pool chunks containing the term, so
+// idf still separates query terms by selectivity. A small knowledge base
+// inside a larger collection therefore keeps corpus-scale idf instead of
+// collapsing below the default threshold. tf is the case-insensitive
+// substring count of the term in the chunk content —
 // exact for CJK tokens, slightly loose for Latin words that occur inside
 // longer words. Document length normalization uses the candidate pool's
 // average length (the corpus average is not fetched); pool hits cluster
@@ -95,8 +117,8 @@ type keywordScorer struct {
 	// tokenized query, or the word runs of the raw query when tokenization
 	// produced nothing (the fallback MatchText path).
 	terms []string
-	// totalPoints is the number of points in the retrieved scope (Count
-	// under the base filter), the corpus the idf term is computed over.
+	// totalPoints is the number of points in the whole collection
+	// (unfiltered Count), the corpus the idf term is computed over.
 	totalPoints float64
 }
 
@@ -189,10 +211,11 @@ func (s *keywordScorer) score(points []*qdrant.RetrievedPoint) []float64 {
 		avgLen = totalLen / float64(len(points))
 	}
 
-	// idf is computed over the retrieved scope's point count (N), not the
-	// candidate pool: pool-local idf collapses toward zero as the match set
-	// grows, which put single-token scores below the default keyword_threshold
-	// and emptied recall (#7050). Qdrant's count can momentarily undershoot
+	// idf is computed over the whole collection's point count (N), not the
+	// candidate pool or the filtered knowledge-base scope: pool-local idf
+	// collapses toward zero as the match set grows, and a KB-filtered count
+	// made a small knowledge base's ordinary hits fall below the default
+	// keyword_threshold (#7050). Qdrant's count can momentarily undershoot
 	// the pool while points are written or deleted, so N never drops below
 	// the pool size and the idf term stays well-defined.
 	n := s.totalPoints

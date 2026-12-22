@@ -91,7 +91,7 @@ func TestFuseOrDeduplicate_KeywordOnlyRescalesUnboundedBM25(t *testing.T) {
 }
 
 // The Qdrant keyword engine stopped stamping hits at 1.0 (#7050): its local
-// BM25 idf-weights over the scoped corpus, so ordinary hits sit above 1 and
+// BM25 idf-weights over the whole collection corpus, so ordinary hits sit above 1 and
 // the keyword-only path must rescale them. Scores that only peek past 1.0 —
 // where the old pool-local idf left every hit — must not pass through raw to
 // compositeScore's base term or MMR's relevance term.
