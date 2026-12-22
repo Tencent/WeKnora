@@ -181,7 +181,7 @@ func saveWikiOutcome(
 			Payload:   row.Payload,
 			LastError: reason,
 			FailCount: row.FailCount,
-			FailedAt:  time.Now(),
+			FailedAt:  time.Now().UTC(),
 		}
 		if err := tx.Create(&dl).Error; err != nil {
 			return err

@@ -40,8 +40,12 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 	// messages. Tool output must retain its role and call ID; never promote it
 	// into user instructions during error recovery or iteration-limit synthesis.
 	messages := append([]chat.Message(nil), conversation...)
+	stopNotice := ""
+	if state.ToolLoopStop != "" {
+		stopNotice = "Repeated tool calls made no progress. Explain that limitation. "
+	}
 	runtimeNotice := "<runtime_event>{\"source\":\"runtime\",\"type\":\"final_synthesis\",\"message\":\"Tool " +
-		"execution has ended for this run. Respond to the current task, including the " +
+		"execution has ended for this run. " + stopNotice + "Respond to the current task, including the " +
 		"latest user corrections and source restrictions in the conversation. Base " +
 		"claims on the evidence actually obtained; distinguish completed work from " +
 		"remaining work and explain any missing evidence. Use the user's requested " +
@@ -56,6 +60,14 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 	answerID := generateEventID("answer")
 	logger.Debugf(ctx, "[Agent][FinalAnswer] AnswerID: %s", answerID)
 	answerStreamed := false
+	discardDraft := func() {
+		if answerStreamed {
+			_ = e.eventBus.Emit(ctx, event.Event{
+				ID: answerID, Type: event.EventAgentFinalAnswer, SessionID: sessionID,
+				Data: event.AgentFinalAnswerData{Replace: true},
+			})
+		}
+	}
 	providerDone := false
 	terminalContent := ""
 	splitter := agenttools.NewThinkStreamSplitter()
@@ -155,12 +167,7 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 			break // Sending the same rejected context again cannot recover.
 		}
 		messages = compacted
-		if answerStreamed {
-			_ = e.eventBus.Emit(ctx, event.Event{
-				ID: answerID, Type: event.EventAgentFinalAnswer, SessionID: sessionID,
-				Data: event.AgentFinalAnswerData{Replace: true},
-			})
-		}
+		discardDraft()
 		answerStreamed, providerDone, terminalContent = false, false, ""
 		splitter = agenttools.NewThinkStreamSplitter()
 	}
@@ -171,6 +178,12 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 			"error":      err.Error(),
 		})
 		return err
+	}
+	// A provider may ignore the tool-free request. Never present a preamble
+	// to more tool work as a finished answer or dispatch the requested calls.
+	if len(llmResult.ToolCalls) > 0 {
+		discardDraft()
+		return fmt.Errorf("final answer synthesis requested tools")
 	}
 	// Validate the visible answer before publishing a successful terminal event.
 	fullAnswer := agenttools.StripThinkBlocks(llmResult.Content)
@@ -250,27 +263,37 @@ func (e *AgentEngine) compactFinalAnswerContext(
 	return compacted, e.finalAnswerInputTokens(compacted, notice) < before
 }
 
-// handleMaxIterations generates a final answer when the agent loop exhausted all iterations
-// without the LLM producing a natural stop. Completion still persists the
-// fallback and prior steps on failure, while the error remains observable.
-func (e *AgentEngine) handleMaxIterations(
+// synthesizeFinalAnswer closes a turn whose tool phase ended before a
+// natural answer. Keep the prior steps and a fallback if synthesis fails.
+func (e *AgentEngine) synthesizeFinalAnswer(
 	ctx context.Context, query string, state *types.AgentState, sessionID string, messages []chat.Message,
 ) error {
-	logger.Info(ctx, "Reached max iterations, generating final answer")
-	common.PipelineWarn(ctx, "Agent", "max_iterations_reached", map[string]interface{}{
-		"iterations": state.CurrentRound,
-		"max":        e.config.MaxIterations,
-	})
+	reason := "max iterations"
+	if state.ToolLoopStop != "" {
+		reason = string(state.ToolLoopStop)
+		common.PipelineWarn(ctx, "Agent", "tool_loop_stopped", map[string]interface{}{
+			"iterations": state.CurrentRound, "reason": reason,
+		})
+	} else {
+		common.PipelineWarn(ctx, "Agent", "max_iterations_reached", map[string]interface{}{
+			"iterations": state.CurrentRound, "max": e.config.MaxIterations,
+		})
+	}
 
-	// Stream final answer generation through EventBus
 	if err := e.streamFinalAnswerToEventBus(ctx, query, state, sessionID, messages); err != nil {
 		logger.Errorf(ctx, "Failed to synthesize final answer: %v", err)
 		common.PipelineError(ctx, "Agent", "final_answer_failed", map[string]interface{}{
 			"error": err.Error(),
 		})
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		state.FinalAnswer = "Sorry, I was unable to generate a complete answer."
+		if state.ToolLoopStop != "" {
+			state.FinalAnswer = repeatedToolRoundsStoppedAnswer
+		}
 		state.IsComplete = true
-		return fmt.Errorf("failed to synthesize final answer after max iterations: %w", err)
+		return fmt.Errorf("failed to synthesize final answer after %s: %w", reason, err)
 	}
 	state.IsComplete = true
 	return nil
@@ -303,6 +326,7 @@ func (e *AgentEngine) emitCompletionEvent(
 
 	data := event.AgentCompleteData{
 		Artifacts:       e.collaborationArtifacts(),
+		ToolLoopStop:    state.ToolLoopStop,
 		FinalAnswer:     state.FinalAnswer,
 		KnowledgeRefs:   knowledgeRefsInterface,
 		AgentSteps:      steps,

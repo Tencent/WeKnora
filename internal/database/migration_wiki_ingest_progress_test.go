@@ -23,9 +23,12 @@ const (
 // checks the SQL constraints, and proves down/up keeps existing source data.
 func TestSQLiteWikiIngestProgressMigrationRoundTrip(t *testing.T) {
 	root := sqliteRepoRoot(t)
-	chdirAndRestore(t, copySQLiteMigrationsThrough(t, root, wikiProgressSQLiteBaseVersion))
+	legacyRoot := copySQLiteMigrationsThrough(t, root, wikiProgressSQLiteBaseVersion)
 	dbPath := filepath.Join(t.TempDir(), "wiki-progress-upgrade.db")
-	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: dbPath}))
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{
+		SQLiteDBPath:  dbPath,
+		MigrationsDir: filepath.Join(legacyRoot, "migrations", "sqlite"),
+	}))
 	chdirAndRestore(t, root)
 	db, err := sql.Open("sqlite3", dbPath+"?_foreign_keys=on&_busy_timeout=5000")
 	require.NoError(t, err)

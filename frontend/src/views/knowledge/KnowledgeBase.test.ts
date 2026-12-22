@@ -17,6 +17,12 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
     const ids = new URLSearchParams(query).getAll('ids')
     return { success: true, data: hook.cardList.value.filter(card => ids.includes(card.id)).map(card => ({ ...card })) }
   })
+  const getKnowledgeDetails = t.mock.fn(async (id: string): Promise<any> => ({
+    success: true, data: { id, knowledge_base_id: 'kb', file_name: '使用说明.pdf' },
+  }))
+  const open = t.mock.fn(async (_options: any) => ({}))
+  const confirm = { visible: false, mode: 'file', open, rejectConfirm: t.mock.fn() }
+  const createKnowledgeFromURL = t.mock.fn(async (_kb: string, _data: any) => ({ success: true }))
   const fetchKnowledgeBaseById = t.mock.fn(async (_id: string, _force: boolean) => ({ id: 'kb', type: 'document' }))
   let settle: () => void = () => {}
   const waitForKnowledgeDeletion = t.mock.fn((_ids: string[]) => new Promise<string>((resolve) => {
@@ -34,7 +40,7 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
       fetchKnowledgeBaseById, rawKnowledgeBases: [], async ensureKnowledgeBases() {},
     }) },
     '@/stores/editorResources': { useEditorResourcesStore: () => ({ parserEngines: [], async ensureParserEngines() {} }) },
-    '@/stores/uploadConfirm': { useUploadConfirmStore: () => ({}) },
+    '@/stores/uploadConfirm': { useUploadConfirmStore: () => confirm },
     '@/stores/uploadTasks': { useUploadTasksStore: () => ({}) },
     '@/hooks/useMarqueeSelect': { useMarqueeSelect: () => ({}) },
     '@/composables/useAssistantPageContext': { useAssistantPageContext() {} },
@@ -44,7 +50,7 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
     '@/api/knowledge-base/index': {
       listKnowledgeFolders, listKnowledgeTags: async () => ({ data: { data: [], total: 0 } }),
       batchReparseKnowledge: async () => ({ success: true }),
-      batchQueryKnowledge,
+      batchQueryKnowledge, getKnowledgeDetails, createKnowledgeFromURL,
     },
   })
   await flush()
@@ -54,6 +60,7 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
   fetchKnowledgeBaseById.mock.resetCalls()
   return {
     ...f, ...page, route, hook, listKnowledgeFolders, fetchKnowledgeBaseById, waitForKnowledgeDeletion, batchQueryKnowledge,
+    open, getKnowledgeDetails, confirm, createKnowledgeFromURL,
     settleDeletion: () => settle(),
   }
 }
@@ -327,4 +334,57 @@ test('does not loop on an empty page and retries the same page on scroll', async
   f.vm.handleScroll()
   await flush()
   assert.deepEqual(f.hook.getKnowled.mock.calls.map(call => call.arguments[0]?.page), [2, 2])
+})
+
+test('reparse only uses fresh document choices and current knowledge base settings', async t => {
+  const f = await setup(t)
+  const card = { id: 'doc', metadata: { process_overrides: { enable_multimodel: true } } }
+  await f.vm.confirmRebuildKnowledge(0, card)
+  assert.deepEqual(Array.from(f.fetchKnowledgeBaseById.mock.calls[0].arguments), ['kb', true])
+  const { reparse } = f.open.mock.calls[0].arguments[0]
+  assert.equal(reparse.fileName, '使用说明.pdf')
+  assert.equal(reparse.processOverrides, undefined)
+  for (const status of [401, 403, 404, 410]) {
+    f.getKnowledgeDetails.mock.mockImplementationOnce(async () => { throw new Error(String(status)) })
+    await f.vm.confirmRebuildKnowledge(0, card)
+  }
+  assert.equal(f.open.mock.callCount(), 1)
+})
+
+test('a late reparse response cannot replace a newer choice or follow a KB switch', async t => {
+  const f = await setup(t)
+  let finish!: (data: any) => void
+  const delayed = () => new Promise<any>(resolve => { finish = resolve })
+  const reply = { success: true, data: { id: 'old', knowledge_base_id: 'kb' } }
+  f.getKnowledgeDetails.mock.mockImplementationOnce(delayed)
+  const old = f.vm.confirmRebuildKnowledge(0, { id: 'old' })
+  await f.vm.confirmRebuildKnowledge(1, { id: 'new' })
+  finish(reply)
+  await old
+  assert.equal(f.open.mock.calls[0].arguments[0].reparse.knowledgeId, 'new')
+  f.getKnowledgeDetails.mock.mockImplementationOnce(delayed)
+  const stale = f.vm.confirmRebuildKnowledge(0, { id: 'old' })
+  f.route.params.kbId = 'other'
+  await flush()
+  finish(reply)
+  await stale
+  assert.equal(f.open.mock.callCount(), 1)
+})
+
+test('switching knowledge bases cancels a pending document confirmation', async t => {
+  const f = await setup(t)
+  f.confirm.visible = true
+  f.route.params.kbId = 'other'
+  await flush()
+  assert.equal(f.confirm.rejectConfirm.mock.callCount(), 1)
+})
+
+test('a confirmed URL batch keeps the original KB across navigation', async t => {
+  const f = await setup(t)
+  f.createKnowledgeFromURL.mock.mockImplementationOnce(async () => {
+    f.route.params.kbId = 'other'
+    return { success: true }
+  })
+  await f.vm.handleUploadConfirmResult({ mode: 'file', urls: ['https://example.org/a', 'https://example.org/b'] })
+  assert.deepEqual(f.createKnowledgeFromURL.mock.calls.map(call => call.arguments[0]), ['kb', 'kb'])
 })

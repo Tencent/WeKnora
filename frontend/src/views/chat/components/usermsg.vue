@@ -56,7 +56,7 @@
                     placement="top"
                     :show-arrow="false"
                     overlay-class-name="wk-popover chat-rewind-popconfirm"
-                    @visible-change="(visible) => (rewindConfirmOpen = visible)"
+                    @visible-change="(visible: boolean) => (rewindConfirmOpen = visible)"
                     @confirm="emit('rewind', messageId)"
                 >
                     <template #content>
@@ -79,7 +79,7 @@
         <picturePreview :reviewImg="reviewImg" :reviewUrl="reviewUrl" @closePreImg="closePreImg" />
     </div>
 </template>
-<script setup>
+<script setup lang="ts">
 import { computed, ref, watch, onMounted, nextTick } from "vue";
 import { hydrateProtectedFileImages } from '@/utils/security';
 import picturePreview from '@/components/picture-preview.vue';
@@ -88,119 +88,90 @@ import ChatActionIcon from '@/components/ChatActionIcon.vue';
 import { useI18n } from 'vue-i18n';
 import { useChatAttachmentPreviewDrawer } from '@/composables/useChatAttachmentPreviewDrawer';
 import { isPreviewableAttachment, resolveAttachmentFileType } from '@/utils/attachmentPreview';
-import { SKILL_ICON } from '@/types/mention';
+import { SKILL_ICON, type MentionRequestItem } from '@/types/mention';
 import { copyWithToast } from '@/utils/clipboard';
 import { formatMessageTimestamp, getConversationTimestampModel } from '@/utils/messageTimestamp';
-const emit = defineEmits(['retry-steer', 'remove-steer', 'fork', 'rewind']);
+import type { ChatMessageAttachment, ChatMessageImage } from '@/api/chat/streamTypes';
+
+const emit = defineEmits<{
+    (e: 'retry-steer'): void;
+    (e: 'remove-steer'): void;
+    (e: 'fork', messageId: string): void;
+    (e: 'rewind', messageId: string): void;
+}>();
 
 const { t } = useI18n();
 
-const mentionTagClass = (item) => {
+const mentionTagClass = (item: MentionRequestItem): string => {
     if (item.type === 'kb') return item.kb_type === 'faq' ? 'faq-tag' : 'kb-tag';
     return `${item.type || 'file'}-tag`;
 };
 
-const mentionTagIcon = (item) => {
+const mentionTagIcon = (item: MentionRequestItem): string => {
     if (item.type === 'tag') return 'tag';
     if (item.type === 'mcp') return 'tools';
     if (item.type === 'skill') return SKILL_ICON;
     return 'file';
 };
 
-const props = defineProps({
-    steerFailed: { type: Boolean, default: false },
-    content: {
-        type: String,
-        required: false
-    },
-    mentioned_items: {
-        type: Array,
-        required: false,
-        default: () => []
-    },
-    images: {
-        type: Array,
-        required: false,
-        default: () => []
-    },
-    attachments: {
-        type: Array,
-        required: false,
-        default: () => []
-    },
-    channel: {
-        type: String,
-        required: false,
-        default: ''
-    },
-    embeddedMode: {
-        type: Boolean,
-        default: false
-    },
-    sessionId: {
-        type: String,
-        default: ''
-    },
-    messageId: {
-        type: String,
-        default: ''
-    },
-    createdAt: {
-        type: String,
-        default: ''
-    },
-    canFork: {
-        type: Boolean,
-        default: false
-    },
-    canRewind: {
-        type: Boolean,
-        default: false
+const props = withDefaults(
+    defineProps<{
+        steerFailed?: boolean;
+        content?: string;
+        mentioned_items?: MentionRequestItem[];
+        images?: ChatMessageImage[];
+        attachments?: ChatMessageAttachment[];
+        channel?: string;
+        embeddedMode?: boolean;
+        sessionId?: string;
+        messageId?: string;
+        createdAt?: string;
+        canFork?: boolean;
+        canRewind?: boolean;
+    }>(),
+    {
+        steerFailed: false,
+        mentioned_items: () => [],
+        images: () => [],
+        attachments: () => [],
+        channel: '',
+        embeddedMode: false,
+        sessionId: '',
+        messageId: '',
+        createdAt: '',
+        canFork: false,
+        canRewind: false,
     }
-});
+);
 
 const canFork = computed(() => props.canFork === true && !props.embeddedMode);
 const canRewind = computed(() => props.canRewind === true && !props.embeddedMode);
 const forkTooltip = computed(() => t('chat.branchFromHere'));
 const timestamp = computed(() => getConversationTimestampModel(props.createdAt));
 const fullTimestamp = computed(() => formatMessageTimestamp(props.createdAt));
-const handleCopy = () => copyWithToast(props.content, 'common.copySuccess', 'common.copyFailed');
+const handleCopy = () => copyWithToast(props.content || '', 'common.copySuccess', 'common.copyFailed');
 const rewindTooltip = computed(() => t('chat.rewind.tooltip'));
 const rewindConfirmOpen = ref(false);
 
 const attachmentPreviewDrawer = useChatAttachmentPreviewDrawer();
 
-const channelLabelMap = {
-    web: () => t('chat.channelWeb'),
-    api: () => t('chat.channelApi'),
-    im: () => t('chat.channelIm'),
-};
-
-const channelLabel = computed(() => {
-    if (!props.channel) return '';
-    const label = channelLabelMap[props.channel];
-    return typeof label === 'function' ? label() : (label || props.channel);
-});
-
-const channelClass = computed(() => props.channel ? `channel-${props.channel}` : '');
-
-const containerRef = ref(null);
+const containerRef = ref<HTMLElement | null>(null);
 const hasImages = computed(() => props.images && props.images.length > 0);
 const hasAttachments = computed(() => props.attachments && props.attachments.length > 0);
 
-const formatFileSize = (bytes) => {
+const formatFileSize = (bytes?: number): string => {
     if (!bytes) return '';
     if (bytes < 1024) return bytes + ' B';
     if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
     return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
 };
 
-const canPreviewAttachment = (attachment) => {
+const canPreviewAttachment = (attachment: ChatMessageAttachment): boolean => {
     return Boolean(props.sessionId) && isPreviewableAttachment(attachment);
 };
 
-const openAttachmentPreview = (attachment) => {
-    if (!canPreviewAttachment(attachment) || !attachmentPreviewDrawer) return;
+const openAttachmentPreview = (attachment: ChatMessageAttachment) => {
+    if (!canPreviewAttachment(attachment) || !attachmentPreviewDrawer || !attachment.id) return;
     attachmentPreviewDrawer.open({
         sessionId: props.sessionId,
         attachmentId: attachment.id,
@@ -220,8 +191,9 @@ onMounted(hydrateImages);
 const reviewImg = ref(false);
 const reviewUrl = ref('');
 
-const previewImage = (event) => {
-    const src = event.target?.src;
+const previewImage = (event: MouseEvent) => {
+    const target = event.target as HTMLImageElement | null;
+    const src = target?.src;
     if (src) {
         reviewUrl.value = src;
         reviewImg.value = true;

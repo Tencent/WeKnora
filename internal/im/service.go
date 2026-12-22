@@ -438,6 +438,9 @@ func formatQuotedContext(quote *QuotedMessage) string {
 // because webhook Accept-Language belongs to the IM platform, not the writer;
 // channels without an explicit locale use the deployment default.
 func withIMIdentity(ctx context.Context, channel *IMChannel, msg *IncomingMessage) context.Context {
+	ctx = types.WithModelActivity(ctx, types.ModelActivity{
+		Source: "im", ChannelID: channel.ID, AgentID: channel.AgentID,
+	})
 	tenantID := channel.TenantID
 	ctx = context.WithValue(ctx, types.TenantIDContextKey, tenantID)
 	ctx = context.WithValue(ctx, types.UserIDContextKey, fmt.Sprintf("system-%d", tenantID))
