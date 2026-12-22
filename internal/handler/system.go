@@ -2573,7 +2573,8 @@ func (h *SystemHandler) rescheduleExecutionWindowTasks(ctx context.Context, befo
 		logger.Warnf(ctx, "[System] reschedule execution-window tasks queues=%v: %v", queues, err)
 		return
 	}
-	logger.Infof(ctx, "[System] execution window changed; moved %d scheduled tasks to pending in queues %v", moved, queues)
+	logger.Infof(ctx, "[System] execution window changed; moved %d scheduled tasks to pending in queues %v",
+		moved, queues)
 }
 
 // UpdateSystemSettingRequest is the body for PUT /system/admin/settings/:key.
