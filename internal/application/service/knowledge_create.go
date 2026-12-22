@@ -159,7 +159,7 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 		return nil, werrors.NewValidationError("文件名包含非法字符")
 	}
 	if n, tooLong := types.NameTooLong(safeFilename); tooLong {
-		return nil, werrors.NewBadRequestError(fmt.Sprintf(
+		return nil, werrors.NewValidationError(fmt.Sprintf(
 			"文件名长度为 %d 个字符，最多 %d 个", n, types.MaxNameRunes))
 	}
 
@@ -367,7 +367,7 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 	}
 
 	if n, tooLong := types.NameTooLong(title); tooLong {
-		return nil, werrors.NewBadRequestError(fmt.Sprintf("标题长度为 %d 个字符，最多 %d 个", n, types.MaxNameRunes))
+		return nil, werrors.NewValidationError(fmt.Sprintf("标题长度为 %d 个字符，最多 %d 个", n, types.MaxNameRunes))
 	}
 	url := rawURL
 
@@ -630,10 +630,10 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 		displayName = fileURL
 	}
 	if n, tooLong := types.NameTooLong(displayName); tooLong {
-		return nil, werrors.NewBadRequestError(fmt.Sprintf("文件名长度为 %d 个字符，最多 %d 个", n, types.MaxNameRunes))
+		return nil, werrors.NewValidationError(fmt.Sprintf("文件名长度为 %d 个字符，最多 %d 个", n, types.MaxNameRunes))
 	}
 	if n, tooLong := types.NameTooLong(title); tooLong {
-		return nil, werrors.NewBadRequestError(fmt.Sprintf("标题长度为 %d 个字符，最多 %d 个", n, types.MaxNameRunes))
+		return nil, werrors.NewValidationError(fmt.Sprintf("标题长度为 %d 个字符，最多 %d 个", n, types.MaxNameRunes))
 	}
 
 	// Check for duplicate (by URL hash)

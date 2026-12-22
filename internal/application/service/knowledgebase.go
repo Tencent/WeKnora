@@ -611,11 +611,6 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 	}
 
 	logger.Infof(ctx, "Updating knowledge base, ID: %s, name: %s", id, name)
-	if n, tooLong := types.NameTooLong(name); tooLong {
-		return nil, apperrors.NewBadRequestError(fmt.Sprintf(
-			"name is %d characters; the maximum is %d", n, types.MaxNameRunes))
-	}
-
 	// Get existing knowledge base
 	kb, err := s.repo.GetKnowledgeBaseByID(ctx, id)
 	if err != nil {
@@ -623,6 +618,13 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 			"knowledge_base_id": id,
 		})
 		return nil, err
+	}
+
+	if name != kb.Name {
+		if n, tooLong := types.NameTooLong(name); tooLong {
+			return nil, apperrors.NewBadRequestError(fmt.Sprintf(
+				"name is %d characters; the maximum is %d", n, types.MaxNameRunes))
+		}
 	}
 
 	// PATCH carries forward untouched settings, including values saved before validation.

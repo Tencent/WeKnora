@@ -18,6 +18,62 @@ func requireNameRejected(t *testing.T, err error) {
 	require.Equal(t, http.StatusBadRequest, appErr.HTTPCode)
 }
 
+func TestExistingLongKnowledgeBaseNameRemainsEditable(t *testing.T) {
+	repo := newFakeKBRepo()
+	svc := newPR3KBService(repo, &fakeRegistry{registered: map[string]struct{}{}}, &fakeOwnership{})
+	name := strings.Repeat("文", 256)
+	repo.rows["legacy"] = &types.KnowledgeBase{ID: "legacy", TenantID: 1, Name: name}
+	updated, err := svc.UpdateKnowledgeBase(ctxWithTenant(1), "legacy", name, "new description", nil, nil)
+	require.NoError(t, err)
+	require.Equal(t, name, updated.Name)
+	require.Equal(t, "new description", updated.Description)
+}
+
+func TestKnowledgeTitleUpdateRejectsOversizedValue(t *testing.T) {
+	f := newDocumentWriteFixture(t)
+	err := f.svc.UpdateKnowledge(f.ctx, &types.Knowledge{ID: "doc", Title: strings.Repeat("文", 256)})
+	requireNameRejected(t, err)
+	require.Zero(t, f.repo.writes)
+	stored, err := f.repo.GetKnowledgeByID(f.ctx, 7, "doc")
+	require.NoError(t, err)
+	require.Equal(t, "original", stored.Title)
+	require.NoError(t, f.svc.UpdateKnowledge(f.ctx, &types.Knowledge{ID: "doc", Title: strings.Repeat("文", 255)}))
+}
+
+func TestUploadedNameLengthErrorIsPermanentItemValidation(t *testing.T) {
+	repo := &createKnowledgeFileRepoStub{}
+	files := &createKnowledgeFileServiceStub{}
+	svc := &knowledgeService{
+		repo:      repo,
+		kbService: &createKnowledgeFileKBServiceStub{kb: &types.KnowledgeBase{ID: "kb-1"}},
+		fileSvc:   files,
+	}
+	_, err := svc.CreateKnowledgeFromFile(newCreateKnowledgeFileContext(), "kb-1",
+		newMultipartFileHeader(t, strings.Repeat("文", 252)+".txt", "body"), nil, nil, "", nil, "notion", nil)
+	var appErr *apperrors.AppError
+	require.ErrorAs(t, err, &appErr)
+	require.Equal(t, apperrors.ErrValidation, appErr.Code)
+	require.Equal(t, http.StatusBadRequest, appErr.HTTPCode)
+	require.Zero(t, repo.createCalls)
+	require.Zero(t, files.saveCalls)
+	for _, streaming := range []bool{false, true} {
+		h := newIngestAckHarness(t, streaming)
+		h.sink.failure = err
+		require.NoError(t, h.svc.ProcessSync(context.Background(), h.task))
+		log := h.syncLogRepo.logs[h.syncLogID]
+		require.Equal(t, types.SyncLogStatusPartial, log.Status)
+		require.Equal(t, 2, log.ItemsCreated)
+		require.Equal(t, 1, log.ItemsFailed)
+		cursor, cursorErr := h.ds.ParseSyncCursor()
+		require.NoError(t, cursorErr)
+		require.Equal(t, 3, ingestAckOffset(cursor))
+		result, resultErr := log.ParseResult()
+		require.NoError(t, resultErr)
+		require.Len(t, result.Errors, 1)
+		require.Contains(t, result.Errors[0].Message, "length")
+	}
+}
+
 func TestKnowledgeBaseNameLengthIsCheckedInCharacters(t *testing.T) {
 	repo := newFakeKBRepo()
 	svc := newPR3KBService(repo, &fakeRegistry{registered: map[string]struct{}{}}, &fakeOwnership{})
