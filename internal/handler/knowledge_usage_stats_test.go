@@ -215,3 +215,26 @@ func TestGetKnowledgeUsageStatsSkipsDeletingAndFallsBackToFileName(t *testing.T)
 	require.Equal(t, "notitle.pdf", resp.Data.ZeroUsage[0].KnowledgeTitle,
 		"an empty title falls back to the file name")
 }
+
+func TestParseUsageStatsQueryUsesReportingTimezone(t *testing.T) {
+	t.Setenv(types.EnvUsageTimezone, "Asia/Shanghai")
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	seen := make(chan types.KnowledgeUsageQuery, 1)
+	router.GET("/p", func(c *gin.Context) {
+		q, err := parseUsageStatsQuery(c, 1, "kb")
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		seen <- q
+		c.Status(http.StatusOK)
+	})
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/p?from=2026-12-01&to=2026-12-02", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+	q := <-seen
+	require.Equal(t, "Asia/Shanghai", types.UsageLocationName(q.Location))
+	require.Equal(t, "2026-12-01", q.From.Format(types.UsageStatDateLayout))
+	require.Equal(t, "2026-12-02", q.To.Format(types.UsageStatDateLayout))
+}

@@ -18,8 +18,10 @@ type fakeUsageRepo struct {
 	zero     []*types.KnowledgeUsageStat
 	zeroN    int
 	docN     int
-	earliest string
-	err      error
+	earliest   string
+	overview   []*types.KnowledgeUsageKBOverview
+	workspaces []*types.KnowledgeUsageWorkspaceOption
+	err        error
 }
 
 func (f *fakeUsageRepo) BumpKnowledgeUsage(_ context.Context, row *types.KnowledgeUsageDaily) error {
@@ -45,6 +47,12 @@ func (f *fakeUsageRepo) CountLiveKnowledge(_ context.Context, _ uint64, _ string
 
 func (f *fakeUsageRepo) EarliestUsageDate(_ context.Context, _ uint64, _ string) (string, error) {
 	return f.earliest, f.err
+}
+
+func (f *fakeUsageRepo) ListKnowledgeUsageOverview(
+	_ context.Context, _, _ string,
+) ([]*types.KnowledgeUsageKBOverview, []*types.KnowledgeUsageWorkspaceOption, error) {
+	return f.overview, f.workspaces, f.err
 }
 
 func newTestUsageService(repo *fakeUsageRepo, at time.Time) *KnowledgeUsageService {
@@ -235,14 +243,6 @@ func TestStatsNormalisesInvertedRange(t *testing.T) {
 	require.Equal(t, "2026-12-09", resp.To)
 }
 
-// The UTC day bucketing must not depend on the caller's zone.
-func TestUsageStatDayUTC(t *testing.T) {
-	shanghai := time.FixedZone("CST", 8*3600)
-	// 2026-12-04 02:00 +08:00 is still 2026-12-03 in UTC.
-	in := time.Date(2026, 12, 4, 2, 0, 0, 0, shanghai)
-	require.Equal(t, "2026-12-03", types.UsageStatDayUTC(in).Format(types.UsageStatDateLayout))
-}
-
 // TestStatsReportsTrackingCoverage pins the cold-start guard. A window that
 // starts after counting began is fully tracked; one that reaches back past the
 // first recorded day is not, and zero_usage in that window proves nothing.
@@ -317,4 +317,122 @@ func TestRecordCitationsAttributesToTheKBOwner(t *testing.T) {
 		"an unresolvable KB falls back to the caller rather than being dropped")
 	require.Equal(t, 1, calls["shared"],
 		"the resolver runs once per KB, not once per document")
+}
+
+func TestUsageBucketsFollowReportingTimezone(t *testing.T) {
+	t.Setenv(types.EnvUsageTimezone, "Asia/Shanghai")
+	repo := &fakeUsageRepo{}
+	at := time.Date(2026, 12, 22, 17, 0, 0, 0, time.UTC) // 2026-12-23 01:00 CST
+	svc := newTestUsageService(repo, at)
+
+	svc.RecordRetrieval(context.Background(), 7, []*types.SearchResult{
+		searchResult("doc-1", "kb-1", "Doc One", 0.9),
+	})
+	require.Len(t, repo.bumped, 1)
+	require.Equal(t, "2026-12-23", repo.bumped[0].StatDate)
+
+	svc.RecordCitations(context.Background(), 7, []*types.SearchResult{
+		searchResult("doc-1", "kb-1", "Doc One", 0.9),
+	})
+	require.Len(t, repo.bumped, 2)
+	require.Equal(t, "2026-12-23", repo.bumped[1].StatDate)
+}
+
+func TestStatsReportsTimezone(t *testing.T) {
+	t.Setenv(types.EnvUsageTimezone, "Asia/Shanghai")
+	repo := &fakeUsageRepo{}
+	svc := newTestUsageService(repo, time.Now())
+	loc := types.UsageLocation()
+	from := time.Date(2026, 12, 1, 0, 0, 0, 0, loc)
+	to := time.Date(2026, 12, 2, 0, 0, 0, 0, loc)
+
+	resp, err := svc.Stats(context.Background(), types.KnowledgeUsageQuery{
+		TenantID: 1, KnowledgeBaseID: "kb", From: from, To: to, Location: loc,
+	})
+	require.NoError(t, err)
+	require.Equal(t, "Asia/Shanghai", resp.Timezone)
+	require.Equal(t, "2026-12-01", resp.From)
+	require.Equal(t, "2026-12-02", resp.To)
+}
+
+func TestOverviewAggregatesFiltersSortsAndPaginates(t *testing.T) {
+	t.Setenv(types.EnvUsageTimezone, "Asia/Shanghai")
+	loc := types.UsageLocation()
+	from := time.Date(2026, 12, 1, 0, 0, 0, 0, loc)
+	to := time.Date(2026, 12, 2, 0, 0, 0, 0, loc)
+	last := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	repo := &fakeUsageRepo{
+		overview: []*types.KnowledgeUsageKBOverview{
+			{TenantID: 1, TenantName: "Alpha", KnowledgeBaseID: "kb1", KnowledgeBaseName: "Ops",
+				DocumentTotal: 10, ZeroUsageTotal: 7, RetrieveRequests: 20, RetrieveChunkHits: 30,
+				CitedAnswers: 2, CitedChunks: 4, LastUsedAt: &last},
+			{TenantID: 2, TenantName: "Beta", KnowledgeBaseID: "kb2", KnowledgeBaseName: "Sales",
+				DocumentTotal: 5, ZeroUsageTotal: 1, RetrieveRequests: 50},
+			{TenantID: 1, TenantName: "Alpha", KnowledgeBaseID: "kb3", KnowledgeBaseName: "Empty",
+				DocumentTotal: 4, ZeroUsageTotal: 4},
+		},
+		workspaces: []*types.KnowledgeUsageWorkspaceOption{
+			{TenantID: 1, TenantName: "Alpha"}, {TenantID: 2, TenantName: "Beta"},
+		},
+	}
+	svc := newTestUsageService(repo, time.Now())
+
+	resp, err := svc.Overview(context.Background(), types.SystemKnowledgeUsageQuery{
+		From: from, To: to, Location: loc, Page: 1, PageSize: 2,
+	})
+	require.NoError(t, err)
+	require.Equal(t, "Asia/Shanghai", resp.Timezone)
+	require.Equal(t, "2026-12-01", resp.From)
+	require.Equal(t, "2026-12-02", resp.To)
+	require.Equal(t, 3, resp.Total)
+	require.Len(t, resp.Items, 2)
+	require.Equal(t, "kb2", resp.Items[0].KnowledgeBaseID, "default sort is retrievals desc")
+	require.Equal(t, "kb1", resp.Items[1].KnowledgeBaseID)
+	require.Equal(t, 2, resp.Summary.WorkspaceCount)
+	require.Equal(t, 3, resp.Summary.KnowledgeBaseCount)
+	require.Equal(t, 19, resp.Summary.DocumentTotal)
+	require.Equal(t, 7, resp.Summary.ActiveDocumentTotal)
+	require.Equal(t, 12, resp.Summary.ZeroUsageTotal)
+	require.Equal(t, 70, resp.Summary.RetrieveRequests)
+	require.Equal(t, 2, resp.Summary.CitedAnswers)
+	require.Len(t, resp.Workspaces, 2)
+	require.Equal(t, 3, resp.Items[1].ActiveDocumentTotal, "active = total - zero")
+
+	page2, err := svc.Overview(context.Background(), types.SystemKnowledgeUsageQuery{
+		From: from, To: to, Location: loc, Page: 2, PageSize: 2,
+	})
+	require.NoError(t, err)
+	require.Len(t, page2.Items, 1)
+	require.Equal(t, "kb3", page2.Items[0].KnowledgeBaseID)
+
+	filtered, err := svc.Overview(context.Background(), types.SystemKnowledgeUsageQuery{
+		From: from, To: to, Location: loc, TenantID: 2, Page: 1, PageSize: 20,
+	})
+	require.NoError(t, err)
+	require.Equal(t, 1, filtered.Total)
+	require.Equal(t, "kb2", filtered.Items[0].KnowledgeBaseID)
+	require.Equal(t, 1, filtered.Summary.WorkspaceCount)
+	require.Equal(t, 5, filtered.Summary.DocumentTotal)
+
+	searched, err := svc.Overview(context.Background(), types.SystemKnowledgeUsageQuery{
+		From: from, To: to, Location: loc, Search: "ops", Page: 1, PageSize: 20,
+	})
+	require.NoError(t, err)
+	require.Equal(t, 1, searched.Total)
+	require.Equal(t, "kb1", searched.Items[0].KnowledgeBaseID)
+
+	sorted, err := svc.Overview(context.Background(), types.SystemKnowledgeUsageQuery{
+		From: from, To: to, Location: loc, Sort: "zero_usage_total", Page: 1, PageSize: 20,
+	})
+	require.NoError(t, err)
+	require.Equal(t, []string{"kb1", "kb3", "kb2"}, []string{
+		sorted.Items[0].KnowledgeBaseID, sorted.Items[1].KnowledgeBaseID, sorted.Items[2].KnowledgeBaseID,
+	})
+}
+
+func TestUsageLocationResolvesTZWhenNoOverride(t *testing.T) {
+	t.Setenv(types.EnvUsageTimezone, "")
+	t.Setenv("TZ", "Asia/Shanghai")
+	loc := types.UsageLocation()
+	require.Equal(t, "Asia/Shanghai", types.UsageLocationName(loc))
 }

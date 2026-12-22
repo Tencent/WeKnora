@@ -1892,5 +1892,88 @@ export default {
       },
       description: 'Observe the image attributes and describe the image first, then decide from the attributes whether to run OCR, saving model calls and speeding up parsing. When the image is recognised as a photograph of a correctable page or label, it is straightened and cropped before recognition to improve OCR accuracy; if that fails, the original image is used.'
     }
+  },
+  knowledgeUsage: {
+    tab: 'Usage',
+    tabTip: 'See which documents in this knowledge base are actually used',
+    refresh: 'Refresh',
+    apply: 'Apply',
+    loading: 'Loading usage statistics…',
+    loadFailed: 'Failed to load usage statistics. Please try again.',
+    timezoneNote: 'Dates follow the {timezone} timezone',
+    rangeNote: '{from} to {to}',
+    metrics: {
+      documentTotal: 'Documents',
+      activeDocuments: 'Used documents',
+      zeroUsage: 'Zero-usage documents',
+      retrieveRequests: 'Retrievals',
+      citedAnswers: 'Cited answers'
+    },
+    filters: {
+      from: 'From',
+      to: 'To',
+      topLimit: 'Top list',
+      workspace: 'Workspace',
+      allWorkspaces: 'All workspaces',
+      search: 'Search',
+      searchPlaceholder: 'Knowledge base or workspace name',
+      sort: 'Sort by',
+      sortRetrieve: 'Retrievals',
+      sortCited: 'Cited answers',
+      sortZero: 'Zero-usage documents',
+      sortDocuments: 'Documents'
+    },
+    trend: {
+      title: 'Daily trend',
+      empty: 'No retrieval or citation activity in this window.',
+      timezone: 'Daily · {timezone}',
+      retrieveLegend: 'Retrievals',
+      citedLegend: 'Cited answers',
+      tooltip: '{date}: {retrieve} retrievals, {cite} cited answers'
+    },
+    top: {
+      title: 'Top used documents',
+      rank: '#',
+      document: 'Document',
+      retrieveRequests: 'Retrievals',
+      retrieveChunkHits: 'Chunk hits',
+      citedAnswers: 'Cited answers',
+      citedChunks: 'Cited chunks',
+      avgScore: 'Avg score',
+      lastUsed: 'Last used',
+      empty: 'No documents were retrieved or cited in this window.'
+    },
+    zero: {
+      title: 'Zero-usage documents',
+      document: 'Document',
+      empty: 'Every live document was used in this window.',
+      capped: 'Showing {shown} of {total} zero-usage documents.'
+    },
+    admin: {
+      title: 'Knowledge Usage',
+      description: 'See which knowledge bases and documents are actually used across workspaces: retrieval hits, answer citations and zero-usage documents.',
+      workspace: 'Workspace',
+      knowledgeBase: 'Knowledge base',
+      documents: 'Documents',
+      activeDocuments: 'Used documents',
+      zeroUsage: 'Zero-usage documents',
+      retrieveRequests: 'Retrievals',
+      citedAnswers: 'Cited answers',
+      lastUsed: 'Last used',
+      empty: 'No knowledge bases match these filters.',
+      page: 'Page {page} / {pages}',
+      prev: 'Previous',
+      next: 'Next',
+      back: 'Back to report',
+      summary: {
+        workspaces: 'Workspaces',
+        knowledgeBases: 'Knowledge bases',
+        documents: 'Documents',
+        activeDocuments: 'Used documents',
+        zeroUsage: 'Zero-usage documents',
+        retrieveRequests: 'Retrievals',
+        citedAnswers: 'Cited answers'
+      }
+    }
   }
 }

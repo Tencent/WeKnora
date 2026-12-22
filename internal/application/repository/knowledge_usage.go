@@ -2,6 +2,9 @@ package repository
 
 import (
 	"context"
+	"database/sql/driver"
+	"fmt"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -119,6 +122,7 @@ func (r *knowledgeUsageRepository) ListZeroUsageKnowledge(
 		Joins(`LEFT JOIN knowledge_usage_daily AS u
 			ON u.knowledge_id = k.id
 			AND u.tenant_id = k.tenant_id
+			AND u.knowledge_base_id = k.knowledge_base_id
 			AND u.stat_date >= ? AND u.stat_date <= ?`, fromDate, toDate).
 		Where("k.knowledge_base_id = ? AND k.tenant_id = ?", kbID, tenantID).
 		Where("k.deleted_at IS NULL AND k.parse_status <> ?", types.ParseStatusDeleting).
@@ -180,4 +184,175 @@ func (r *knowledgeUsageRepository) EarliestUsageDate(
 		return "", err
 	}
 	return rows[0], nil
+}
+
+// ListKnowledgeUsageOverview aggregates live knowledge bases for the platform
+// admin report. Three small queries (KB/tenant catalog, live document counts,
+// usage sums) are merged in Go so both PostgreSQL and SQLite keep identical
+// semantics without dialect-specific FILTER or FULL JOIN syntax.
+func (r *knowledgeUsageRepository) ListKnowledgeUsageOverview(
+	ctx context.Context, fromDate, toDate string,
+) ([]*types.KnowledgeUsageKBOverview, []*types.KnowledgeUsageWorkspaceOption, error) {
+	type kbRow struct {
+		TenantID          uint64
+		TenantName        string
+		KnowledgeBaseID   string
+		KnowledgeBaseName string
+	}
+	var kbRows []kbRow
+	if err := r.db.WithContext(ctx).
+		Table("knowledge_bases AS kb").
+		Select("kb.tenant_id AS tenant_id, kb.id AS knowledge_base_id, kb.name AS knowledge_base_name, COALESCE(t.name, '') AS tenant_name").
+		Joins("LEFT JOIN tenants AS t ON t.id = kb.tenant_id").
+		Where("kb.deleted_at IS NULL AND kb.is_temporary = ?", false).
+		Order("kb.tenant_id ASC, kb.name ASC, kb.id ASC").
+		Scan(&kbRows).Error; err != nil {
+		return nil, nil, err
+	}
+
+	type docRow struct {
+		TenantID        uint64
+		KnowledgeBaseID string
+		DocumentTotal   int64
+		ZeroUsageTotal  int64
+	}
+	var docRows []docRow
+	if err := r.db.WithContext(ctx).
+		Table("knowledges AS k").
+		Select("k.tenant_id AS tenant_id, k.knowledge_base_id AS knowledge_base_id, COUNT(*) AS document_total, " +
+			"SUM(CASE WHEN u.knowledge_id IS NULL THEN 1 ELSE 0 END) AS zero_usage_total").
+		Joins(`LEFT JOIN (
+			SELECT DISTINCT tenant_id, knowledge_base_id, knowledge_id
+			FROM knowledge_usage_daily
+			WHERE stat_date >= ? AND stat_date <= ?
+		) AS u ON u.tenant_id = k.tenant_id
+			AND u.knowledge_base_id = k.knowledge_base_id
+			AND u.knowledge_id = k.id`, fromDate, toDate).
+		Where("k.deleted_at IS NULL AND k.parse_status <> ?", types.ParseStatusDeleting).
+		Group("k.tenant_id, k.knowledge_base_id").
+		Scan(&docRows).Error; err != nil {
+		return nil, nil, err
+	}
+
+	type usageRow struct {
+		TenantID          uint64
+		KnowledgeBaseID   string
+		RetrieveRequests  int64
+		RetrieveChunkHits int64
+		CitedAnswers      int64
+		CitedChunks       int64
+		LastUsedAt        scannedUsageTime
+	}
+	var usageRows []usageRow
+	if err := r.db.WithContext(ctx).
+		Table("knowledge_usage_daily").
+		Select("tenant_id, knowledge_base_id, " +
+			"COALESCE(SUM(retrieve_requests), 0) AS retrieve_requests, " +
+			"COALESCE(SUM(retrieve_chunk_hits), 0) AS retrieve_chunk_hits, " +
+			"COALESCE(SUM(cited_answers), 0) AS cited_answers, " +
+			"COALESCE(SUM(cited_chunks), 0) AS cited_chunks, " +
+			"MAX(last_used_at) AS last_used_at").
+		Where("stat_date >= ? AND stat_date <= ?", fromDate, toDate).
+		Group("tenant_id, knowledge_base_id").
+		Scan(&usageRows).Error; err != nil {
+		return nil, nil, err
+	}
+
+	type kbKey struct {
+		TenantID uint64
+		KBID     string
+	}
+	docs := make(map[kbKey]docRow, len(docRows))
+	for _, row := range docRows {
+		docs[kbKey{row.TenantID, row.KnowledgeBaseID}] = row
+	}
+	usage := make(map[kbKey]usageRow, len(usageRows))
+	for _, row := range usageRows {
+		usage[kbKey{row.TenantID, row.KnowledgeBaseID}] = row
+	}
+
+	out := make([]*types.KnowledgeUsageKBOverview, 0, len(kbRows))
+	workspaces := make([]*types.KnowledgeUsageWorkspaceOption, 0)
+	seenWorkspace := make(map[uint64]struct{})
+	for _, kb := range kbRows {
+		key := kbKey{kb.TenantID, kb.KnowledgeBaseID}
+		item := &types.KnowledgeUsageKBOverview{
+			TenantID:          kb.TenantID,
+			TenantName:        kb.TenantName,
+			KnowledgeBaseID:   kb.KnowledgeBaseID,
+			KnowledgeBaseName: kb.KnowledgeBaseName,
+		}
+		if d, ok := docs[key]; ok {
+			item.DocumentTotal = int(d.DocumentTotal)
+			item.ZeroUsageTotal = int(d.ZeroUsageTotal)
+		}
+		if u, ok := usage[key]; ok {
+			item.RetrieveRequests = int(u.RetrieveRequests)
+			item.RetrieveChunkHits = int(u.RetrieveChunkHits)
+			item.CitedAnswers = int(u.CitedAnswers)
+			item.CitedChunks = int(u.CitedChunks)
+			if u.LastUsedAt.Valid {
+				at := u.LastUsedAt.Time
+				item.LastUsedAt = &at
+			}
+		}
+		if item.ZeroUsageTotal > item.DocumentTotal {
+			item.ZeroUsageTotal = item.DocumentTotal
+		}
+		out = append(out, item)
+		if _, ok := seenWorkspace[kb.TenantID]; !ok {
+			seenWorkspace[kb.TenantID] = struct{}{}
+			workspaces = append(workspaces, &types.KnowledgeUsageWorkspaceOption{
+				TenantID: kb.TenantID, TenantName: kb.TenantName,
+			})
+		}
+	}
+	return out, workspaces, nil
+}
+
+// scannedUsageTime accepts both PostgreSQL timestamptz (time.Time) and the
+// SQLite driver's string representation returned by an aggregate like
+// MAX(last_used_at), which has no declared column type to infer from.
+type scannedUsageTime struct {
+	Time  time.Time
+	Valid bool
+}
+
+func (t scannedUsageTime) Value() (driver.Value, error) {
+	if !t.Valid {
+		return nil, nil
+	}
+	return t.Time, nil
+}
+
+func (t *scannedUsageTime) Scan(value interface{}) error {
+	if value == nil {
+		t.Valid = false
+		return nil
+	}
+	switch v := value.(type) {
+	case time.Time:
+		t.Time, t.Valid = v, true
+		return nil
+	case string:
+		return t.parse(v)
+	case []byte:
+		return t.parse(string(v))
+	default:
+		return fmt.Errorf("knowledge usage: unsupported timestamp type %T", value)
+	}
+}
+
+func (t *scannedUsageTime) parse(raw string) error {
+	for _, layout := range []string{
+		time.RFC3339Nano, time.RFC3339,
+		"2006-01-02 15:04:05.999999999Z07:00", "2006-01-02 15:04:05Z07:00",
+		"2006-01-02 15:04:05.999999999", "2006-01-02 15:04:05",
+	} {
+		if parsed, err := time.Parse(layout, raw); err == nil {
+			t.Time, t.Valid = parsed, true
+			return nil
+		}
+	}
+	return fmt.Errorf("knowledge usage: unsupported timestamp %q", raw)
 }

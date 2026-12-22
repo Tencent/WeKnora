@@ -1995,7 +1995,7 @@ func (h *KnowledgeBaseHandler) ValidateImagePipelines(c *gin.Context) {
 
 // GetKnowledgeUsageStats godoc
 // @Summary      获取知识库文档使用统计
-// @Description  按天聚合的「文档是否真的被用上」报表：检索命中次数（含从未变成回答的检索）、被回答引用次数、平均相似度，以及窗口内零使用的文档清单。天数按 UTC 归档。
+// @Description  按天聚合的「文档是否真的被用上」报表：检索命中次数（含从未变成回答的检索）、被回答引用次数、平均相似度，以及窗口内零使用的文档清单。天数按部署时区归档，响应中的 timezone 字段返回时区名。
 // @Tags         知识库
 // @Produce      json
 // @Param        id   path      string  true  "知识库ID" extensions(x-agent=knowledge_base_id)
@@ -2075,16 +2075,18 @@ const (
 func parseUsageStatsQuery(
 	c *gin.Context, tenantID uint64, kbID string,
 ) (types.KnowledgeUsageQuery, error) {
-	today := types.UsageStatDayUTC(time.Now().UTC())
+	loc := types.UsageLocation()
+	today := types.UsageStatDay(time.Now(), loc)
 
 	q := types.KnowledgeUsageQuery{
 		TenantID:        tenantID,
 		KnowledgeBaseID: kbID,
 		To:              today,
+		Location:        loc,
 	}
 
 	if raw := strings.TrimSpace(c.Query("to")); raw != "" {
-		parsed, err := time.Parse(types.UsageStatDateLayout, raw)
+		parsed, err := time.ParseInLocation(types.UsageStatDateLayout, raw, loc)
 		if err != nil {
 			return q, apperrors.NewBadRequestError("to must be YYYY-MM-DD")
 		}
@@ -2094,7 +2096,7 @@ func parseUsageStatsQuery(
 	// `to=2025-01-01` alone is a request for the thirty days before that day,
 	// not an inverted range that would be rejected.
 	if raw := strings.TrimSpace(c.Query("from")); raw != "" {
-		parsed, err := time.Parse(types.UsageStatDateLayout, raw)
+		parsed, err := time.ParseInLocation(types.UsageStatDateLayout, raw, loc)
 		if err != nil {
 			return q, apperrors.NewBadRequestError("from must be YYYY-MM-DD")
 		}

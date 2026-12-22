@@ -30,6 +30,10 @@ type KnowledgeUsageRepository interface {
 	// empty string when the table holds no row for it yet. Reporting uses it to
 	// tell a caller whether the requested window predates tracking.
 	EarliestUsageDate(ctx context.Context, tenantID uint64, kbID string) (string, error)
+	// ListKnowledgeUsageOverview returns one aggregate per live knowledge base
+	// in the window, plus the workspace filter options. Deleted and temporary
+	// knowledge bases are excluded; empty live KBs are included with zero counts.
+	ListKnowledgeUsageOverview(ctx context.Context, fromDate, toDate string) ([]*types.KnowledgeUsageKBOverview, []*types.KnowledgeUsageWorkspaceOption, error)
 }
 
 // KnowledgeUsageRecorder records that a retrieval returned some documents.
@@ -62,4 +66,6 @@ type KnowledgeUsageService interface {
 	KnowledgeUsageCitationRecorder
 	// Stats reports the usage of one knowledge base over a date window.
 	Stats(ctx context.Context, q types.KnowledgeUsageQuery) (*types.KnowledgeUsageStatsResponse, error)
+	// Overview reports all live knowledge bases for the SystemAdmin report.
+	Overview(ctx context.Context, q types.SystemKnowledgeUsageQuery) (*types.SystemKnowledgeUsageOverviewResponse, error)
 }

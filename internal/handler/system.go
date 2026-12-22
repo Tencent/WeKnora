@@ -40,6 +40,8 @@ type runtimeKnowledgeCanceller interface {
 // SystemHandler handles system-related requests
 type SystemHandler struct {
 	documentProgress *service.DocumentProgressService
+	usageService     interfaces.KnowledgeUsageService
+	kbService        interfaces.KnowledgeBaseService
 	cfg              *config.Config
 	neo4jDriver      neo4j.Driver
 	documentReader   interfaces.DocumentReader
@@ -86,9 +88,13 @@ func NewSystemHandler(cfg *config.Config,
 	storageBackendRepo interfaces.StorageBackendRepository,
 	sandboxConfigSvc *service.TenantSandboxConfigService,
 	documentProgress *service.DocumentProgressService,
+	usageService interfaces.KnowledgeUsageService,
+	kbService interfaces.KnowledgeBaseService,
 ) *SystemHandler {
 	return &SystemHandler{
 		documentProgress:   documentProgress,
+		usageService:       usageService,
+		kbService:          kbService,
 		cfg:                cfg,
 		neo4jDriver:        neo4jDriver,
 		documentReader:     documentReader,

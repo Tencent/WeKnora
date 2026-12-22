@@ -199,3 +199,92 @@ func TestUsageCountsAgreeOnSoftDelete(t *testing.T) {
 
 	require.Equal(t, 1, docTotal-zeroTotal, "active = total - zero")
 }
+
+func newUsageOverviewDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	db := newUsageTestDB(t)
+	require.NoError(t, db.Exec(`
+		CREATE TABLE tenants (id INTEGER PRIMARY KEY, name TEXT NOT NULL, deleted_at DATETIME);
+		CREATE TABLE knowledge_bases (
+			id TEXT PRIMARY KEY,
+			tenant_id INTEGER NOT NULL,
+			name TEXT NOT NULL,
+			is_temporary BOOLEAN NOT NULL DEFAULT 0,
+			deleted_at DATETIME
+		);
+	`).Error)
+	return db
+}
+
+func TestListKnowledgeUsageOverviewAggregatesLiveKBs(t *testing.T) {
+	db := newUsageOverviewDB(t)
+	ctx := context.Background()
+	require.NoError(t, db.Exec(`
+		INSERT INTO tenants (id, name) VALUES (1, 'Alpha'), (2, 'Beta');
+		INSERT INTO knowledge_bases (id, tenant_id, name, is_temporary, deleted_at) VALUES
+			('kb1', 1, 'Ops', 0, NULL),
+			('kb2', 2, 'Sales', 0, NULL),
+			('kb-gone', 1, 'Gone', 0, CURRENT_TIMESTAMP),
+			('kb-temp', 1, 'Temp', 1, NULL),
+			('kb-empty', 2, 'Empty', 0, NULL);
+		INSERT INTO knowledges VALUES
+			('a', 1, 'kb1', 'Doc A', CURRENT_TIMESTAMP, NULL),
+			('b', 1, 'kb1', 'Doc B', CURRENT_TIMESTAMP, NULL),
+			('c', 1, 'kb1', 'Doc C', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+			('d', 2, 'kb2', 'Doc D', CURRENT_TIMESTAMP, NULL);
+	`).Error)
+
+	repo := NewKnowledgeUsageRepository(db)
+	mkRow := func(tenantID uint64, kbID, docID, date string, requests, cited int) *types.KnowledgeUsageDaily {
+		day, err := time.Parse(types.UsageStatDateLayout, date)
+		require.NoError(t, err)
+		row := types.NewKnowledgeUsageDaily(tenantID, kbID, docID, "Doc "+docID, day)
+		row.RetrieveRequests = requests
+		row.RetrieveChunkHits = requests * 2
+		row.CitedAnswers = cited
+		row.CitedChunks = cited
+		point := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+		row.FirstUsedAt, row.LastUsedAt = &point, &point
+		return row
+	}
+	require.NoError(t, repo.BumpKnowledgeUsage(ctx, mkRow(1, "kb1", "a", "2026-12-01", 2, 1)))
+	require.NoError(t, repo.BumpKnowledgeUsage(ctx, mkRow(1, "kb1", "c", "2026-12-01", 5, 2)))
+	require.NoError(t, repo.BumpKnowledgeUsage(ctx, mkRow(2, "kb2", "d", "2026-12-02", 1, 0)))
+	require.NoError(t, repo.BumpKnowledgeUsage(ctx, mkRow(1, "kb1", "a", "2026-11-30", 99, 99)))
+
+	rows, workspaces, err := repo.ListKnowledgeUsageOverview(ctx, "2026-12-01", "2026-12-02")
+	require.NoError(t, err)
+	byKB := map[string]*types.KnowledgeUsageKBOverview{}
+	for _, row := range rows {
+		byKB[row.KnowledgeBaseID] = row
+	}
+	require.Len(t, byKB, 3, "deleted and temporary KBs are excluded; empty live KB remains")
+	require.NotContains(t, byKB, "kb-gone")
+	require.NotContains(t, byKB, "kb-temp")
+
+	kb1 := byKB["kb1"]
+	require.Equal(t, uint64(1), kb1.TenantID)
+	require.Equal(t, "Alpha", kb1.TenantName)
+	require.Equal(t, "Ops", kb1.KnowledgeBaseName)
+	require.Equal(t, 2, kb1.DocumentTotal, "live docs a and b; deleted c excluded")
+	require.Equal(t, 1, kb1.ZeroUsageTotal, "b is unused")
+	require.Equal(t, 7, kb1.RetrieveRequests, "a + c in window; out-of-window excluded")
+	require.Equal(t, 14, kb1.RetrieveChunkHits)
+	require.Equal(t, 3, kb1.CitedAnswers)
+	require.Equal(t, 3, kb1.CitedChunks)
+	require.NotNil(t, kb1.LastUsedAt)
+
+	kb2 := byKB["kb2"]
+	require.Equal(t, 1, kb2.DocumentTotal)
+	require.Equal(t, 0, kb2.ZeroUsageTotal)
+	require.Equal(t, 1, kb2.RetrieveRequests)
+	require.Equal(t, "Beta", kb2.TenantName)
+
+	empty := byKB["kb-empty"]
+	require.Equal(t, 0, empty.DocumentTotal)
+	require.Equal(t, 0, empty.RetrieveRequests)
+
+	require.Len(t, workspaces, 2)
+	require.Equal(t, "Alpha", workspaces[0].TenantName)
+	require.Equal(t, uint64(1), workspaces[0].TenantID)
+}

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -69,7 +70,7 @@ func (s *KnowledgeUsageService) RecordRetrieval(
 		return
 	}
 	now := s.now()
-	day := types.UsageStatDayUTC(now)
+	day := types.UsageStatDay(now, types.UsageLocation())
 	for _, item := range items {
 		row := types.NewKnowledgeUsageDaily(
 			tenantID, item.KnowledgeBaseID, item.KnowledgeID, item.KnowledgeTitle, day,
@@ -102,7 +103,7 @@ func (s *KnowledgeUsageService) RecordCitations(
 		return
 	}
 	now := s.now()
-	day := types.UsageStatDayUTC(now)
+	day := types.UsageStatDay(now, types.UsageLocation())
 	ownerByKB := make(map[string]uint64, len(items))
 	for _, item := range items {
 		owner := tenantID
@@ -208,8 +209,12 @@ const (
 func (s *KnowledgeUsageService) Stats(
 	ctx context.Context, q types.KnowledgeUsageQuery,
 ) (*types.KnowledgeUsageStatsResponse, error) {
-	fromDay := types.UsageStatDayUTC(q.From)
-	toDay := types.UsageStatDayUTC(q.To)
+	loc := q.Location
+	if loc == nil {
+		loc = types.UsageLocation()
+	}
+	fromDay := types.UsageStatDay(q.From, loc)
+	toDay := types.UsageStatDay(q.To, loc)
 	if toDay.Before(fromDay) {
 		fromDay, toDay = toDay, fromDay
 	}
@@ -353,6 +358,7 @@ func (s *KnowledgeUsageService) Stats(
 		KnowledgeBaseID:     q.KnowledgeBaseID,
 		From:                fromStr,
 		To:                  toStr,
+		Timezone:            types.UsageLocationName(loc),
 		TrackingSince:       trackingSince,
 		TrackingComplete:    trackingComplete,
 		Top:                 top,
@@ -378,4 +384,155 @@ func sortUsageStats(stats []types.KnowledgeUsageStat) {
 		}
 		return a.KnowledgeID < b.KnowledgeID
 	})
+}
+
+const (
+	defaultSystemUsageDays     = 30
+	defaultSystemUsagePageSize = 20
+	maxSystemUsagePageSize     = 100
+)
+
+// Overview builds the platform-wide SystemAdmin knowledge usage report.
+func (s *KnowledgeUsageService) Overview(
+	ctx context.Context, q types.SystemKnowledgeUsageQuery,
+) (*types.SystemKnowledgeUsageOverviewResponse, error) {
+	loc := q.Location
+	if loc == nil {
+		loc = types.UsageLocation()
+	}
+	fromDay := q.From
+	toDay := q.To
+	if fromDay.IsZero() || toDay.IsZero() {
+		today := types.UsageStatDay(s.now(), loc)
+		toDay = today
+		fromDay = today.AddDate(0, 0, -(defaultSystemUsageDays - 1))
+	}
+	fromDay = types.UsageStatDay(fromDay, loc)
+	toDay = types.UsageStatDay(toDay, loc)
+	if toDay.Before(fromDay) {
+		fromDay, toDay = toDay, fromDay
+	}
+	fromStr := fromDay.Format(types.UsageStatDateLayout)
+	toStr := toDay.Format(types.UsageStatDateLayout)
+
+	rows, workspaceOptions, err := s.repo.ListKnowledgeUsageOverview(ctx, fromStr, toStr)
+	if err != nil {
+		return nil, err
+	}
+
+	search := strings.ToLower(strings.TrimSpace(q.Search))
+	items := make([]types.SystemKnowledgeUsageKBRow, 0, len(rows))
+	summary := types.SystemKnowledgeUsageSummary{}
+	workspaceSet := make(map[uint64]struct{})
+	for _, row := range rows {
+		if row == nil {
+			continue
+		}
+		if q.TenantID != 0 && row.TenantID != q.TenantID {
+			continue
+		}
+		if search != "" {
+			haystack := strings.ToLower(row.KnowledgeBaseName + "\x00" + row.TenantName)
+			if !strings.Contains(haystack, search) {
+				continue
+			}
+		}
+		active := row.DocumentTotal - row.ZeroUsageTotal
+		if active < 0 {
+			active = 0
+		}
+		item := types.SystemKnowledgeUsageKBRow{
+			TenantID:            row.TenantID,
+			TenantName:          row.TenantName,
+			KnowledgeBaseID:     row.KnowledgeBaseID,
+			KnowledgeBaseName:   row.KnowledgeBaseName,
+			DocumentTotal:       row.DocumentTotal,
+			ActiveDocumentTotal: active,
+			ZeroUsageTotal:      row.ZeroUsageTotal,
+			RetrieveRequests:    row.RetrieveRequests,
+			RetrieveChunkHits:   row.RetrieveChunkHits,
+			CitedAnswers:        row.CitedAnswers,
+			CitedChunks:         row.CitedChunks,
+			LastUsedAt:          row.LastUsedAt,
+		}
+		items = append(items, item)
+		summary.KnowledgeBaseCount++
+		summary.DocumentTotal += item.DocumentTotal
+		summary.ActiveDocumentTotal += item.ActiveDocumentTotal
+		summary.ZeroUsageTotal += item.ZeroUsageTotal
+		summary.RetrieveRequests += item.RetrieveRequests
+		summary.RetrieveChunkHits += item.RetrieveChunkHits
+		summary.CitedAnswers += item.CitedAnswers
+		summary.CitedChunks += item.CitedChunks
+		workspaceSet[item.TenantID] = struct{}{}
+	}
+	summary.WorkspaceCount = len(workspaceSet)
+
+	sort.SliceStable(items, func(i, j int) bool {
+		a, b := items[i], items[j]
+		var ai, bi int
+		switch q.Sort {
+		case "cited_answers":
+			ai, bi = a.CitedAnswers, b.CitedAnswers
+		case "zero_usage_total":
+			ai, bi = a.ZeroUsageTotal, b.ZeroUsageTotal
+		case "document_total":
+			ai, bi = a.DocumentTotal, b.DocumentTotal
+		default:
+			ai, bi = a.RetrieveRequests, b.RetrieveRequests
+		}
+		if ai != bi {
+			return ai > bi
+		}
+		if a.CitedAnswers != b.CitedAnswers {
+			return a.CitedAnswers > b.CitedAnswers
+		}
+		if a.KnowledgeBaseName != b.KnowledgeBaseName {
+			return a.KnowledgeBaseName < b.KnowledgeBaseName
+		}
+		return a.KnowledgeBaseID < b.KnowledgeBaseID
+	})
+
+	page := q.Page
+	if page < 1 {
+		page = 1
+	}
+	pageSize := q.PageSize
+	if pageSize <= 0 {
+		pageSize = defaultSystemUsagePageSize
+	}
+	if pageSize > maxSystemUsagePageSize {
+		pageSize = maxSystemUsagePageSize
+	}
+	total := len(items)
+	start := (page - 1) * pageSize
+	if start > total {
+		start = total
+	}
+	end := start + pageSize
+	if end > total {
+		end = total
+	}
+	paged := items[start:end]
+	if paged == nil {
+		paged = []types.SystemKnowledgeUsageKBRow{}
+	}
+
+	workspaces := make([]types.KnowledgeUsageWorkspaceOption, 0, len(workspaceOptions))
+	for _, option := range workspaceOptions {
+		if option != nil {
+			workspaces = append(workspaces, *option)
+		}
+	}
+	return &types.SystemKnowledgeUsageOverviewResponse{
+		Timezone:   types.UsageLocationName(loc),
+		From:       fromStr,
+		To:         toStr,
+		Summary:    summary,
+		Workspaces: workspaces,
+		Items:      paged,
+		Total:      total,
+		Page:       page,
+		PageSize:   pageSize,
+	}, nil
 }

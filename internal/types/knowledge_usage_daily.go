@@ -1,6 +1,8 @@
 package types
 
 import (
+	"os"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -41,10 +43,11 @@ type KnowledgeUsageDaily struct {
 	KnowledgeBaseID string `json:"knowledge_base_id" gorm:"type:varchar(36);not null"`
 	KnowledgeID     string `json:"knowledge_id"      gorm:"type:varchar(36);not null"`
 
-	// StatDate is the UTC day the counters belong to, as YYYY-MM-DD, and both
-	// dialects store it as VARCHAR(10)/TEXT. A PostgreSQL DATE column was
-	// rejected: it scans back as time.Time and reaches Go as
-	// "2026-12-01T00:00:00Z", which breaks the documented wire format.
+	// StatDate is the day the counters belong to in the deployment's reporting
+	// timezone, as YYYY-MM-DD, and both dialects store it as VARCHAR(10)/TEXT.
+	// A PostgreSQL DATE column was rejected: it scans back as time.Time and
+	// reaches Go as "2026-12-01T00:00:00Z", which breaks the documented wire
+	// format.
 	StatDate string `json:"stat_date" gorm:"type:varchar(10);not null"`
 	// KnowledgeTitle is a snapshot. A deleted document keeps its counters and
 	// still reads correctly in reports, which is the whole point of keeping
@@ -86,18 +89,48 @@ func NewKnowledgeUsageDaily(
 		TenantID:        tenantID,
 		KnowledgeBaseID: kbID,
 		KnowledgeID:     knowledgeID,
-		StatDate:        statDate.UTC().Format(UsageStatDateLayout),
+		StatDate:        statDate.Format(UsageStatDateLayout),
 		KnowledgeTitle:  title,
 	}
 }
 
-// UsageStatDayUTC truncates t to the UTC day the counters are bucketed into.
-//
-// UTC rather than the caller's zone: one row must not depend on which server
-// handled the request, and the reporting layer can shift the day for display.
-func UsageStatDayUTC(t time.Time) time.Time {
-	y, m, d := t.UTC().Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+// EnvUsageTimezone optionally pins the timezone usage days are bucketed and
+// reported in. Empty falls back to time.Local, which honors the process TZ
+// (the production deployment sets TZ=Asia/Shanghai).
+const EnvUsageTimezone = "WEKNORA_USAGE_TIMEZONE"
+
+// UsageLocation returns the deployment's reporting timezone for usage stats.
+func UsageLocation() *time.Location {
+	if name := strings.TrimSpace(os.Getenv(EnvUsageTimezone)); name != "" {
+		if loc, err := time.LoadLocation(name); err == nil {
+			return loc
+		}
+	}
+	return time.Local
+}
+
+// UsageLocationName returns a wire-friendly IANA timezone name for loc.
+func UsageLocationName(loc *time.Location) string {
+	if loc == nil {
+		loc = UsageLocation()
+	}
+	if name := loc.String(); name != "" && name != "Local" {
+		return name
+	}
+	if tz := strings.TrimSpace(os.Getenv("TZ")); tz != "" {
+		return tz
+	}
+	return "UTC"
+}
+
+// UsageStatDay buckets an instant into the calendar day of loc.
+func UsageStatDay(t time.Time, loc *time.Location) time.Time {
+	if loc == nil {
+		loc = UsageLocation()
+	}
+	local := t.In(loc)
+	y, m, d := local.Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, loc)
 }
 
 // RetrievalUsageItem is one document's contribution to a single retrieval,
@@ -118,12 +151,14 @@ type RetrievalUsageItem struct {
 }
 
 // KnowledgeUsageQuery selects the usage report for one knowledge base over a
-// date window. Both ends are inclusive and are stored as UTC days.
+// date window. Both ends are inclusive and are calendar days in Location
+// (falling back to UsageLocation).
 type KnowledgeUsageQuery struct {
 	TenantID        uint64
 	KnowledgeBaseID string
 	From            time.Time
 	To              time.Time
+	Location        *time.Location
 	// TopLimit caps the Top list. Zero means the service default.
 	TopLimit int
 	// ZeroUsageLimit caps the zero-usage list. Zero means the service default.
@@ -163,6 +198,7 @@ type KnowledgeUsageStatsResponse struct {
 	KnowledgeBaseID string `json:"knowledge_base_id" extensions:"x-agent,x-agent-response"`
 	From            string `json:"from" extensions:"x-agent,x-agent-response"`
 	To              string `json:"to" extensions:"x-agent,x-agent-response"`
+	Timezone        string `json:"timezone" extensions:"x-agent,x-agent-response"`
 
 	// TrackingSince is the earliest day this KB has a usage row for, empty when
 	// it has none yet. Callers must read it before drawing conclusions from

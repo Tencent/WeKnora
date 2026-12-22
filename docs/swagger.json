@@ -9884,7 +9884,7 @@
         },
         "/knowledge-bases/{id}/usage-stats": {
             "get": {
-                "description": "按天聚合的「文档是否真的被用上」报表：检索命中次数（含从未变成回答的检索）、被回答引用次数、平均相似度，以及窗口内零使用的文档清单。天数按 UTC 归档。",
+                "description": "按天聚合的「文档是否真的被用上」报表：检索命中次数（含从未变成回答的检索）、被回答引用次数、平均相似度，以及窗口内零使用的文档清单。天数按部署时区归档，响应中的 timezone 字段返回时区名。",
                 "produces": [
                     "application/json"
                 ],
@@ -21956,6 +21956,210 @@
                 ]
             }
         },
+        "/system/admin/knowledge-usage": {
+            "get": {
+                "description": "SystemAdmin view of per-knowledge-base document usage over a date window: retrieval hits, answer citations, active and zero-usage document counts, with workspace filter, search, sorting and pagination.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "System Admin"
+                ],
+                "summary": "Platform-wide knowledge usage report",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Start date YYYY-MM-DD in the deployment timezone (default 30 days before to)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "End date YYYY-MM-DD in the deployment timezone (default today)",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Workspace ID filter",
+                        "name": "tenant_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Alias of tenant_id",
+                        "name": "workspace_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Knowledge base or workspace name substring, at most 200 characters",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Sort column: retrieve_requests (default), cited_answers, zero_usage_total, document_total",
+                        "name": "sort",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 1,
+                        "description": "Page number, starting at 1",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "default": 20,
+                        "description": "Page size, 1-100",
+                        "name": "page_size",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageOverviewResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/system/admin/knowledge-usage/{kb_id}": {
+            "get": {
+                "description": "SystemAdmin drilldown: same per-knowledge-base report as the member endpoint, loaded without requiring workspace membership in the owning tenant.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "System Admin"
+                ],
+                "summary": "Platform-wide knowledge usage detail for one knowledge base",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Knowledge base ID",
+                        "name": "kb_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Start date YYYY-MM-DD in the deployment timezone",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "End date YYYY-MM-DD in the deployment timezone",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Top list size (default 50, max 500)",
+                        "name": "top_limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Alias of top_limit",
+                        "name": "top",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageDetailResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
         "/system/admin/list": {
             "get": {
                 "description": "Retrieve a paginated list of users with system administrator\nprivileges (SystemAdmin only). Supports `offset` (default 0)\nand `limit` (default 50, max 200) query parameters. Walks the\npartial-friendly idx_users_is_system_admin index.",
@@ -33938,6 +34142,11 @@
                     "x-agent": true,
                     "x-agent-response": true
                 },
+                "timezone": {
+                    "type": "string",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
                 "to": {
                     "type": "string",
                     "x-agent": true,
@@ -34016,6 +34225,17 @@
                     "type": "integer",
                     "x-agent": true,
                     "x-agent-response": true
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_types.KnowledgeUsageWorkspaceOption": {
+            "type": "object",
+            "properties": {
+                "tenant_id": {
+                    "type": "integer"
+                },
+                "tenant_name": {
+                    "type": "string"
                 }
             }
         },
@@ -38244,6 +38464,193 @@
                 "updated_at": {
                     "description": "Last update timestamp",
                     "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageDetailResponse": {
+            "type": "object",
+            "properties": {
+                "active_document_total": {
+                    "type": "integer",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "document_total": {
+                    "type": "integer",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "from": {
+                    "type": "string",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "knowledge_base_id": {
+                    "type": "string",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "knowledge_base_name": {
+                    "type": "string"
+                },
+                "tenant_id": {
+                    "type": "integer"
+                },
+                "tenant_name": {
+                    "type": "string"
+                },
+                "timezone": {
+                    "type": "string",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "to": {
+                    "type": "string",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "top": {
+                    "description": "Top lists the most-used documents in the window, ordered by\nRetrieveRequests then CitedAnswers.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageStat"
+                    },
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "trend": {
+                    "description": "Trend is the KB-wide daily series across the window.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageTrendPoint"
+                    },
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "zero_usage": {
+                    "description": "ZeroUsage lists live documents in the KB with no counters in the window,\ncapped so a large KB cannot blow up the response.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageStat"
+                    },
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "zero_usage_total": {
+                    "type": "integer",
+                    "x-agent": true,
+                    "x-agent-response": true
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageKBRow": {
+            "type": "object",
+            "properties": {
+                "active_document_total": {
+                    "type": "integer"
+                },
+                "cited_answers": {
+                    "type": "integer"
+                },
+                "cited_chunks": {
+                    "type": "integer"
+                },
+                "document_total": {
+                    "type": "integer"
+                },
+                "knowledge_base_id": {
+                    "type": "string"
+                },
+                "knowledge_base_name": {
+                    "type": "string"
+                },
+                "last_used_at": {
+                    "type": "string"
+                },
+                "retrieve_chunk_hits": {
+                    "type": "integer"
+                },
+                "retrieve_requests": {
+                    "type": "integer"
+                },
+                "tenant_id": {
+                    "type": "integer"
+                },
+                "tenant_name": {
+                    "type": "string"
+                },
+                "zero_usage_total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageOverviewResponse": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "type": "string"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageKBRow"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "page_size": {
+                    "type": "integer"
+                },
+                "summary": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageSummary"
+                },
+                "timezone": {
+                    "type": "string"
+                },
+                "to": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "workspaces": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageWorkspaceOption"
+                    }
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageSummary": {
+            "type": "object",
+            "properties": {
+                "active_document_total": {
+                    "type": "integer"
+                },
+                "cited_answers": {
+                    "type": "integer"
+                },
+                "cited_chunks": {
+                    "type": "integer"
+                },
+                "document_total": {
+                    "type": "integer"
+                },
+                "knowledge_base_count": {
+                    "type": "integer"
+                },
+                "retrieve_chunk_hits": {
+                    "type": "integer"
+                },
+                "retrieve_requests": {
+                    "type": "integer"
+                },
+                "workspace_count": {
+                    "type": "integer"
+                },
+                "zero_usage_total": {
+                    "type": "integer"
                 }
             }
         },

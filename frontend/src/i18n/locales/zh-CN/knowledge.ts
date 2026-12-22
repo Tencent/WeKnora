@@ -1892,5 +1892,88 @@ export default {
       },
       description: '先观察图片特征并进行图片描述，再根据图片特征决定是否调用OCR对图片进行识别，以节省模型调用次数并提升解析速度。当识别到图片为可校正的文档或标签页照片时，会在识别前自动摆正并裁剪页面，以提升 OCR 准确率；若校正失败则直接使用原图。'
     }
+  },
+  knowledgeUsage: {
+    tab: '使用统计',
+    tabTip: '查看该知识库中哪些文档真正被使用',
+    refresh: '刷新',
+    apply: '查询',
+    loading: '正在加载使用统计…',
+    loadFailed: '使用统计加载失败，请稍后重试。',
+    timezoneNote: '日期按 {timezone} 时区统计',
+    rangeNote: '{from} 至 {to}',
+    metrics: {
+      documentTotal: '文档总数',
+      activeDocuments: '有使用文档',
+      zeroUsage: '零使用文档',
+      retrieveRequests: '检索次数',
+      citedAnswers: '回答引用次数'
+    },
+    filters: {
+      from: '开始日期',
+      to: '结束日期',
+      topLimit: 'Top 条数',
+      workspace: '工作区',
+      allWorkspaces: '全部工作区',
+      search: '搜索',
+      searchPlaceholder: '知识库名称或工作区名称',
+      sort: '排序',
+      sortRetrieve: '检索次数',
+      sortCited: '引用次数',
+      sortZero: '零使用文档数',
+      sortDocuments: '文档总数'
+    },
+    trend: {
+      title: '每日趋势',
+      empty: '所选时间范围内没有检索或引用记录。',
+      timezone: '每日 · {timezone}',
+      retrieveLegend: '检索次数',
+      citedLegend: '回答引用次数',
+      tooltip: '{date}：检索 {retrieve} 次，引用 {cite} 次'
+    },
+    top: {
+      title: 'Top 使用文档',
+      rank: '#',
+      document: '文档',
+      retrieveRequests: '检索次数',
+      retrieveChunkHits: '命中分块数',
+      citedAnswers: '引用回答数',
+      citedChunks: '引用分块数',
+      avgScore: '平均相似度',
+      lastUsed: '最近使用',
+      empty: '所选时间范围内没有文档被检索或引用。'
+    },
+    zero: {
+      title: '零使用文档',
+      document: '文档',
+      empty: '所选时间范围内所有存活文档均被使用过。',
+      capped: '共 {total} 篇零使用文档，当前显示 {shown} 篇。'
+    },
+    admin: {
+      title: '知识使用统计',
+      description: '跨工作区查看知识库和文档的真实使用情况：检索命中、回答引用以及零使用文档。',
+      workspace: '工作区',
+      knowledgeBase: '知识库',
+      documents: '文档总数',
+      activeDocuments: '有使用文档',
+      zeroUsage: '零使用文档',
+      retrieveRequests: '检索次数',
+      citedAnswers: '引用次数',
+      lastUsed: '最近使用',
+      empty: '没有符合筛选条件的知识库。',
+      page: '第 {page} / {pages} 页',
+      prev: '上一页',
+      next: '下一页',
+      back: '返回报表',
+      summary: {
+        workspaces: '工作区数',
+        knowledgeBases: '知识库数',
+        documents: '文档总数',
+        activeDocuments: '有使用文档',
+        zeroUsage: '零使用文档',
+        retrieveRequests: '检索总次数',
+        citedAnswers: '引用总次数'
+      }
+    }
   }
 }

@@ -1892,5 +1892,88 @@ export default {
       },
       description: 'まず画像の特徴を観察して説明を生成し、その特徴に基づいて OCR を実行するかどうかを判断します。モデル呼び出しを節約し、解析速度を向上させます 画像が補正可能な書類やラベルの写真と判定された場合、認識前にページを傾き補正・トリミングして OCR 精度を高めます。補正に失敗した場合は元の画像を使用します。'
     }
+  },
+  knowledgeUsage: {
+    tab: '利用状況',
+    tabTip: 'このナレッジベースでどの文書が実際に使われているか確認',
+    refresh: '更新',
+    apply: '適用',
+    loading: '利用統計を読み込み中…',
+    loadFailed: '利用統計を読み込めませんでした。後でもう一度お試しください。',
+    timezoneNote: '日付は {timezone} タイムゾーンで集計されています',
+    rangeNote: '{from} ～ {to}',
+    metrics: {
+      documentTotal: '文書数',
+      activeDocuments: '利用された文書',
+      zeroUsage: '未利用文書',
+      retrieveRequests: '検索回数',
+      citedAnswers: '回答引用回数'
+    },
+    filters: {
+      from: '開始日',
+      to: '終了日',
+      topLimit: 'Top 件数',
+      workspace: 'ワークスペース',
+      allWorkspaces: 'すべてのワークスペース',
+      search: '検索',
+      searchPlaceholder: 'ナレッジベース名またはワークスペース名',
+      sort: '並び替え',
+      sortRetrieve: '検索回数',
+      sortCited: '引用回数',
+      sortZero: '未利用文書数',
+      sortDocuments: '文書数'
+    },
+    trend: {
+      title: '日別推移',
+      empty: '選択した期間に検索や引用の履歴はありません。',
+      timezone: '日別 · {timezone}',
+      retrieveLegend: '検索回数',
+      citedLegend: '回答引用回数',
+      tooltip: '{date}：検索 {retrieve} 回、引用 {cite} 回'
+    },
+    top: {
+      title: 'よく使われる文書',
+      rank: '#',
+      document: '文書',
+      retrieveRequests: '検索回数',
+      retrieveChunkHits: 'チャンクヒット数',
+      citedAnswers: '回答引用回数',
+      citedChunks: '引用チャンク数',
+      avgScore: '平均類似度',
+      lastUsed: '最終利用',
+      empty: '選択した期間に検索・引用された文書はありません。'
+    },
+    zero: {
+      title: '未利用文書',
+      document: '文書',
+      empty: '選択した期間にすべての有効な文書が利用されました。',
+      capped: '未利用文書 {total} 件中 {shown} 件を表示しています。'
+    },
+    admin: {
+      title: 'ナレッジ利用統計',
+      description: 'ワークスペースを横断して、ナレッジベースや文書が実際にどう使われているかを確認します：検索ヒット、回答引用、未利用文書。',
+      workspace: 'ワークスペース',
+      knowledgeBase: 'ナレッジベース',
+      documents: '文書数',
+      activeDocuments: '利用された文書',
+      zeroUsage: '未利用文書',
+      retrieveRequests: '検索回数',
+      citedAnswers: '引用回数',
+      lastUsed: '最終利用',
+      empty: '条件に一致するナレッジベースはありません。',
+      page: '{page} / {pages} ページ',
+      prev: '前へ',
+      next: '次へ',
+      back: 'レポートに戻る',
+      summary: {
+        workspaces: 'ワークスペース',
+        knowledgeBases: 'ナレッジベース',
+        documents: '文書数',
+        activeDocuments: '利用された文書',
+        zeroUsage: '未利用文書',
+        retrieveRequests: '総検索回数',
+        citedAnswers: '総引用回数'
+      }
+    }
   }
 }

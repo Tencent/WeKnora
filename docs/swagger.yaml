@@ -5992,6 +5992,10 @@ definitions:
         type: string
         x-agent: true
         x-agent-response: true
+      timezone:
+        type: string
+        x-agent: true
+        x-agent-response: true
       to:
         type: string
         x-agent: true
@@ -6071,6 +6075,13 @@ definitions:
         type: integer
         x-agent: true
         x-agent-response: true
+    type: object
+  github_com_Tencent_WeKnora_internal_types.KnowledgeUsageWorkspaceOption:
+    properties:
+      tenant_id:
+        type: integer
+      tenant_name:
+        type: string
     type: object
   github_com_Tencent_WeKnora_internal_types.ListJoinRequestsResponse:
     properties:
@@ -9424,6 +9435,141 @@ definitions:
       updated_at:
         description: Last update timestamp
         type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageDetailResponse:
+    properties:
+      active_document_total:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+      document_total:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+      from:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      knowledge_base_id:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      knowledge_base_name:
+        type: string
+      tenant_id:
+        type: integer
+      tenant_name:
+        type: string
+      timezone:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      to:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      top:
+        description: |-
+          Top lists the most-used documents in the window, ordered by
+          RetrieveRequests then CitedAnswers.
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageStat'
+        type: array
+        x-agent: true
+        x-agent-response: true
+      trend:
+        description: Trend is the KB-wide daily series across the window.
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageTrendPoint'
+        type: array
+        x-agent: true
+        x-agent-response: true
+      zero_usage:
+        description: |-
+          ZeroUsage lists live documents in the KB with no counters in the window,
+          capped so a large KB cannot blow up the response.
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageStat'
+        type: array
+        x-agent: true
+        x-agent-response: true
+      zero_usage_total:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+    type: object
+  github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageKBRow:
+    properties:
+      active_document_total:
+        type: integer
+      cited_answers:
+        type: integer
+      cited_chunks:
+        type: integer
+      document_total:
+        type: integer
+      knowledge_base_id:
+        type: string
+      knowledge_base_name:
+        type: string
+      last_used_at:
+        type: string
+      retrieve_chunk_hits:
+        type: integer
+      retrieve_requests:
+        type: integer
+      tenant_id:
+        type: integer
+      tenant_name:
+        type: string
+      zero_usage_total:
+        type: integer
+    type: object
+  github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageOverviewResponse:
+    properties:
+      from:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageKBRow'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      summary:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageSummary'
+      timezone:
+        type: string
+      to:
+        type: string
+      total:
+        type: integer
+      workspaces:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageWorkspaceOption'
+        type: array
+    type: object
+  github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageSummary:
+    properties:
+      active_document_total:
+        type: integer
+      cited_answers:
+        type: integer
+      cited_chunks:
+        type: integer
+      document_total:
+        type: integer
+      knowledge_base_count:
+        type: integer
+      retrieve_chunk_hits:
+        type: integer
+      retrieve_requests:
+        type: integer
+      workspace_count:
+        type: integer
+      zero_usage_total:
+        type: integer
     type: object
   github_com_Tencent_WeKnora_internal_types.SystemSetting:
     properties:
@@ -21930,8 +22076,8 @@ paths:
         left out is kept.
   /knowledge-bases/{id}/usage-stats:
     get:
-      description: 按天聚合的「文档是否真的被用上」报表：检索命中次数（含从未变成回答的检索）、被回答引用次数、平均相似度，以及窗口内零使用的文档清单。天数按
-        UTC 归档。
+      description: 按天聚合的「文档是否真的被用上」报表：检索命中次数（含从未变成回答的检索）、被回答引用次数、平均相似度，以及窗口内零使用的文档清单。天数按部署时区归档，响应中的
+        timezone 字段返回时区名。
       parameters:
       - description: 知识库ID
         in: path
@@ -29747,6 +29893,138 @@ paths:
       summary: 获取平台审计日志
       tags:
       - 审计日志
+  /system/admin/knowledge-usage:
+    get:
+      description: 'SystemAdmin view of per-knowledge-base document usage over a date
+        window: retrieval hits, answer citations, active and zero-usage document counts,
+        with workspace filter, search, sorting and pagination.'
+      parameters:
+      - description: Start date YYYY-MM-DD in the deployment timezone (default 30
+          days before to)
+        in: query
+        name: from
+        type: string
+      - description: End date YYYY-MM-DD in the deployment timezone (default today)
+        in: query
+        name: to
+        type: string
+      - description: Workspace ID filter
+        in: query
+        name: tenant_id
+        type: integer
+      - description: Alias of tenant_id
+        in: query
+        name: workspace_id
+        type: integer
+      - description: Knowledge base or workspace name substring, at most 200 characters
+        in: query
+        name: search
+        type: string
+      - description: 'Sort column: retrieve_requests (default), cited_answers, zero_usage_total,
+          document_total'
+        in: query
+        name: sort
+        type: string
+      - default: 1
+        description: Page number, starting at 1
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Page size, 1-100
+        in: query
+        name: page_size
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageOverviewResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - Bearer: []
+      summary: Platform-wide knowledge usage report
+      tags:
+      - System Admin
+  /system/admin/knowledge-usage/{kb_id}:
+    get:
+      description: 'SystemAdmin drilldown: same per-knowledge-base report as the member
+        endpoint, loaded without requiring workspace membership in the owning tenant.'
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: kb_id
+        required: true
+        type: string
+      - description: Start date YYYY-MM-DD in the deployment timezone
+        in: query
+        name: from
+        type: string
+      - description: End date YYYY-MM-DD in the deployment timezone
+        in: query
+        name: to
+        type: string
+      - description: Top list size (default 50, max 500)
+        in: query
+        name: top_limit
+        type: integer
+      - description: Alias of top_limit
+        in: query
+        name: top
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageDetailResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - Bearer: []
+      summary: Platform-wide knowledge usage detail for one knowledge base
+      tags:
+      - System Admin
   /system/admin/list:
     get:
       description: |-
