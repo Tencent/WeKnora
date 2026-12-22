@@ -255,13 +255,27 @@ func (a *Adapter) SendReply(ctx context.Context, incoming *im.IncomingMessage, r
 		return fmt.Errorf("missing recipient")
 	}
 
-	text := toWhatsAppText(im.FormatIMDisplayContent(reply.Content, im.StreamDisplayFinal))
-	for _, chunk := range splitText(text, maxTextLength) {
-		if err := a.sendText(ctx, incoming.UserID, chunk); err != nil {
-			return err
+	_, err := a.sendChunks(ctx, incoming.UserID, answerChunks(reply.Content))
+	return err
+}
+
+// answerChunks converts an answer to WhatsApp markup and splits it into
+// messages that fit the text body limit.
+func answerChunks(content string) []string {
+	text := toWhatsAppText(im.FormatIMDisplayContent(content, im.StreamDisplayFinal))
+	return splitText(text, maxTextLength)
+}
+
+// sendChunks sends the chunks in order and stops at the first failure. It
+// returns how many were delivered, so a caller can tell a clean failure from a
+// partially sent answer.
+func (a *Adapter) sendChunks(ctx context.Context, to string, chunks []string) (int, error) {
+	for i, chunk := range chunks {
+		if err := a.sendText(ctx, to, chunk); err != nil {
+			return i, err
 		}
 	}
-	return nil
+	return len(chunks), nil
 }
 
 // SupportsFullOutputProgress reports that StartStream gives immediate progress
@@ -329,11 +343,31 @@ func (a *Adapter) UpdateStreamContent(context.Context, *im.IncomingMessage, stri
 }
 
 // FinalizeStream sends the completed answer, which also clears the typing indicator.
+//
+// An error makes the IM service fall back to SendReply with the whole answer,
+// so one is returned only when nothing was delivered. Once part of a split
+// answer is out, the rest is retried once here instead: failing again is
+// logged, because the fallback would repeat the parts the user already has.
 func (a *Adapter) FinalizeStream(
 	ctx context.Context, incoming *im.IncomingMessage, streamID string, finalContent string,
 ) error {
 	a.stopTyping(streamID)
-	return a.SendReply(ctx, incoming, &im.ReplyMessage{Content: finalContent, IsFinal: true})
+	if incoming.UserID == "" {
+		return fmt.Errorf("missing recipient")
+	}
+
+	chunks := answerChunks(finalContent)
+	sent, err := a.sendChunks(ctx, incoming.UserID, chunks)
+	if err == nil || sent == 0 {
+		return err
+	}
+
+	resent, retryErr := a.sendChunks(ctx, incoming.UserID, chunks[sent:])
+	if retryErr != nil {
+		logger.Errorf(ctx, "[WhatsApp] Answer truncated after %d of %d messages: %v (first failure: %v)",
+			sent+resent, len(chunks), retryErr, err)
+	}
+	return nil
 }
 
 // EndStream stops the typing keep-alive; there is no platform-side stream to close.

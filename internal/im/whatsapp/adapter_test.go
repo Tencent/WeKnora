@@ -310,6 +310,55 @@ func TestStream_TypingIndicatorIsRefreshed(t *testing.T) {
 	}
 }
 
+// The IM service answers a FinalizeStream error by sending the whole answer
+// again through SendReply. That is only safe while nothing has been delivered.
+func TestFinalizeStream_PartialFailureDoesNotRepeatSentParts(t *testing.T) {
+	long := strings.Repeat("a", maxTextLength) + "\n" + strings.Repeat("b", 10)
+	incoming := &im.IncomingMessage{UserID: "33612345678", MessageID: "wamid.IN"}
+
+	// failAt lists the 1-based request numbers the Graph API rejects.
+	run := func(failAt ...int) (bodies []string, err error) {
+		a := newTestAdapter()
+		calls := 0
+		a.httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			calls++
+			for _, n := range failAt {
+				if n == calls {
+					return jsonResponse(http.StatusInternalServerError, `{"error":{"message":"boom","code":1}}`), nil
+				}
+			}
+			var body map[string]any
+			if decodeErr := json.NewDecoder(req.Body).Decode(&body); decodeErr != nil {
+				t.Fatal(decodeErr)
+			}
+			bodies = append(bodies, body["text"].(map[string]any)["body"].(string)[:1])
+			return jsonResponse(http.StatusOK, `{"messages":[{"id":"wamid.OUT"}]}`), nil
+		})}
+		return bodies, a.FinalizeStream(context.Background(), incoming, "wamid.IN", long)
+	}
+
+	// Nothing delivered: report the error so the service can fall back.
+	if bodies, err := run(1); err == nil || len(bodies) != 0 {
+		t.Errorf("first part failing: delivered %v, err = %v, want an error and nothing sent", bodies, err)
+	}
+
+	// Second part fails once: it is retried, and no error reaches the service.
+	if bodies, err := run(2); err != nil || strings.Join(bodies, "") != "ab" {
+		t.Errorf("second part failing once: delivered %v, err = %v, want [a b] and no error", bodies, err)
+	}
+
+	// Second part keeps failing: the answer is truncated, but still no error,
+	// since a fallback would send the first part a second time.
+	if bodies, err := run(2, 3); err != nil || strings.Join(bodies, "") != "a" {
+		t.Errorf("second part failing twice: delivered %v, err = %v, want [a] and no error", bodies, err)
+	}
+
+	a := newTestAdapter()
+	if err := a.FinalizeStream(context.Background(), &im.IncomingMessage{}, "x", "hi"); err == nil {
+		t.Error("missing recipient must be an error")
+	}
+}
+
 func TestSendReply_APIError(t *testing.T) {
 	a := newTestAdapter()
 	a.httpClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
