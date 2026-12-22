@@ -139,6 +139,7 @@ export default {
       updated: 'MCP service updated',
       createFailed: 'Failed to create MCP service',
       updateFailed: 'Failed to update MCP service',
+      conflict: 'This MCP service was changed elsewhere. Its latest dynamic headers are now shown; check them and save again.',
       oauthRequired: 'This server requires OAuth. Switched to OAuth 2.0 — save, then click "Authorize".',
       authorized: 'Authorization succeeded',
       authorizeFailed: 'Failed to start authorization',
@@ -151,6 +152,25 @@ export default {
       add: 'Add Header',
       keyPlaceholder: 'Header name',
       valuePlaceholder: 'Header value'
+    },
+    dynamicHeaders: {
+      label: 'Dynamic Headers (optional)',
+      desc: 'Adds a header to each tool call with the value of a session secret. The application that starts the conversation sets the value through the session secrets API; the model never sees it.',
+      add: 'Add Mapping',
+      headerPlaceholder: 'Header name, e.g. X-Scope-Token',
+      secretPlaceholder: 'Session secret name, e.g. scope_token',
+      required: 'Required',
+      clearedOnMove: 'Changing the URL or transport clears these mappings when you save. Save the new address first, then add the mappings again and save.',
+      errors: {
+        incomplete: 'Each dynamic header needs a header name and a session secret name',
+        invalidHeader: '"{header}" is not a valid header name',
+        invalidSecretName: 'Session secret name "{name}" may only use 1-64 lowercase letters, digits or underscores',
+        duplicate: 'Header "{header}" is mapped more than once',
+        reserved: 'Header "{header}" is reserved and cannot take a session secret',
+        staticConflict: 'Header "{header}" is already used by a custom header or the API key header of this service',
+        rejected: 'The server rejected the dynamic headers: {reason}',
+        tooMany: 'At most {max} dynamic headers are allowed'
+      }
     },
     codeImport: {
       toggle: 'Import from code',

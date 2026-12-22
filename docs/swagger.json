@@ -11197,7 +11197,7 @@
         },
         "/knowledge/{id}/preview": {
             "get": {
-                "description": "返回知识条目关联的原始文件，Content-Type 根据文件类型设置，用于浏览器内嵌预览",
+                "description": "返回用于浏览器预览的知识文件，TXT 内容统一为 UTF-8，Content-Type 根据文件类型设置",
                 "consumes": [
                     "application/json"
                 ],
@@ -44909,6 +44909,10 @@
                     "description": "启用或停用该服务",
                     "type": "boolean",
                     "x-agent": true
+                },
+                "expected_updated_at": {
+                    "description": "The updated_at the client last read. When set, the update fails with 409\nif the service has changed since, instead of overwriting that change.",
+                    "type": "string"
                 },
                 "headers": {
                     "type": "object",
