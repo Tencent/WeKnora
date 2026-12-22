@@ -408,8 +408,8 @@ import { useAssistantDataChange } from '@/utils/assistantDataChange'
 import { ref, computed, reactive, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { marked, Renderer, type Tokens } from 'marked'
-import { ensureLiteralSingleTildeOnGlobalMarked } from '@/utils/markedLiteralTilde'
+import { Renderer, type Tokens } from 'marked'
+import { renderWikiMarkdown } from '@/utils/wikiMarkdown'
 import { MessagePlugin } from 'tdesign-vue-next'
 import WikiDocumentRecovery from './WikiDocumentRecovery.vue'
 import WikiSidebar from './WikiSidebar.vue'
@@ -447,8 +447,6 @@ import {
 
 const route = useRoute()
 const assistant = useAssistantStore()
-
-ensureLiteralSingleTildeOnGlobalMarked()
 
 class WikiRenderer extends Renderer {
   override link(token: Tokens.Link): string {
@@ -656,16 +654,18 @@ function closeImagePreview() {
   imagePreviewUrl.value = ''
 }
 
+// Wiki content needs the same math rendering as chat and document preview,
+// see utils/wikiMarkdown.
 function renderMarkdown(content: string): string {
   // Pre-process wiki links [[slug|name]] to custom HTML tags
-  let preprocessed = content.replace(/\[\[([^\]]+)\]\]/g, (_, inner: string) => {
+  const preprocessed = content.replace(/\[\[([^\]]+)\]\]/g, (_, inner: string) => {
     const pipeIdx = inner.indexOf('|')
     const slug = pipeIdx > 0 ? inner.substring(0, pipeIdx).trim() : inner.trim()
     const display = pipeIdx > 0 ? inner.substring(pipeIdx + 1).trim() : slugDisplayName(slug)
     return `<a href="#" class="wiki-content-link" data-slug="${slug}">${display}</a>`
   })
 
-  const html = marked.parse(preprocessed, { breaks: true, async: false, renderer: wikiRenderer }) as string
+  const html = renderWikiMarkdown(preprocessed, wikiRenderer)
   return sanitizeMarkdownHTML(html)
 }
 
