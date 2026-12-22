@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -400,7 +401,9 @@ func (s *embedChannelService) chunkAllowedForEmbed(
 // pages must be readable under the channel scope instead. The page's KB must
 // be inside the channel scope (same rule as EmbedChunk), and GetPageBySlug is
 // not tenant-scoped while wiki slugs are only unique per KB, so the explicit
-// tenant re-check blocks cross-tenant KB/slug guessing.
+// tenant re-check blocks cross-tenant KB/slug guessing. Only published pages
+// are exposed: GetPageBySlug does not filter on status, and slugs are
+// readable enough to walk in_links/out_links to uncited draft or archived pages.
 func (s *embedChannelService) EmbedWikiPage(
 	ctx context.Context, ch *types.EmbedChannel, kbID, slug string,
 ) (*types.WikiPage, error) {
@@ -413,11 +416,20 @@ func (s *embedChannelService) EmbedWikiPage(
 		return nil, ErrEmbedWikiPageForbidden
 	}
 	page, err := s.wikiService.GetPageBySlug(ctx, kbID, slug)
-	if err != nil || page == nil {
+	if err != nil {
+		if errors.Is(err, repository.ErrWikiPageNotFound) {
+			return nil, ErrEmbedWikiPageNotFound
+		}
+		return nil, err
+	}
+	if page == nil {
 		return nil, ErrEmbedWikiPageNotFound
 	}
 	if ch == nil || page.TenantID != ch.TenantID {
 		return nil, ErrEmbedWikiPageForbidden
+	}
+	if page.Status != types.WikiPageStatusPublished {
+		return nil, ErrEmbedWikiPageNotFound
 	}
 	return page, nil
 }

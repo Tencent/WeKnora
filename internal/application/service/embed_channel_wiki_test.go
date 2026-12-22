@@ -13,9 +13,13 @@ import (
 type stubWikiForEmbed struct {
 	interfaces.WikiPageService
 	pages map[string]*types.WikiPage
+	err   error
 }
 
 func (s *stubWikiForEmbed) GetPageBySlug(_ context.Context, kbID, slug string) (*types.WikiPage, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
 	page, ok := s.pages[kbID+"/"+slug]
 	if !ok {
 		return nil, repository.ErrWikiPageNotFound
@@ -39,7 +43,10 @@ func TestEmbedWikiPageAllowedKB(t *testing.T) {
 			},
 		},
 		map[string]*types.WikiPage{
-			"kb-allowed/entity/acme": {ID: "page-1", TenantID: 5, KnowledgeBaseID: "kb-allowed", Slug: "entity/acme"},
+			"kb-allowed/entity/acme": {
+				ID: "page-1", TenantID: 5, KnowledgeBaseID: "kb-allowed", Slug: "entity/acme",
+				Status: types.WikiPageStatusPublished,
+			},
 		},
 	)
 	ch := &types.EmbedChannel{ID: "ch-1", TenantID: 5, AgentID: "agent-1"}
@@ -59,7 +66,10 @@ func TestEmbedWikiPageDefaultModeAllowed(t *testing.T) {
 			Config: types.CustomAgentConfig{KBSelectionMode: "all"},
 		},
 		map[string]*types.WikiPage{
-			"kb-1/entity/acme": {ID: "page-1", TenantID: 5, KnowledgeBaseID: "kb-1", Slug: "entity/acme"},
+			"kb-1/entity/acme": {
+				ID: "page-1", TenantID: 5, KnowledgeBaseID: "kb-1", Slug: "entity/acme",
+				Status: types.WikiPageStatusPublished,
+			},
 		},
 	)
 	ch := &types.EmbedChannel{ID: "ch-1", TenantID: 5, AgentID: "agent-1"}
@@ -78,7 +88,10 @@ func TestEmbedWikiPageKBNotAllowed(t *testing.T) {
 			},
 		},
 		map[string]*types.WikiPage{
-			"kb-other/entity/acme": {ID: "page-2", TenantID: 5, KnowledgeBaseID: "kb-other", Slug: "entity/acme"},
+			"kb-other/entity/acme": {
+				ID: "page-2", TenantID: 5, KnowledgeBaseID: "kb-other", Slug: "entity/acme",
+				Status: types.WikiPageStatusPublished,
+			},
 		},
 	)
 	ch := &types.EmbedChannel{ID: "ch-1", TenantID: 5, AgentID: "agent-1"}
@@ -97,7 +110,10 @@ func TestEmbedWikiPageCrossTenantDenied(t *testing.T) {
 			Config: types.CustomAgentConfig{KBSelectionMode: "all"},
 		},
 		map[string]*types.WikiPage{
-			"kb-1/entity/acme": {ID: "page-3", TenantID: 999, KnowledgeBaseID: "kb-1", Slug: "entity/acme"},
+			"kb-1/entity/acme": {
+				ID: "page-3", TenantID: 999, KnowledgeBaseID: "kb-1", Slug: "entity/acme",
+				Status: types.WikiPageStatusPublished,
+			},
 		},
 	)
 	ch := &types.EmbedChannel{ID: "ch-1", TenantID: 5, AgentID: "agent-1"}
@@ -128,5 +144,50 @@ func TestEmbedWikiPageNotFound(t *testing.T) {
 	_, err = svc.EmbedWikiPage(context.Background(), ch, "kb-1", "  ")
 	if !errors.Is(err, ErrEmbedWikiPageNotFound) {
 		t.Fatalf("blank slug: EmbedWikiPage() = %v, want ErrEmbedWikiPageNotFound", err)
+	}
+}
+
+func TestEmbedWikiPageHidesUnpublishedPages(t *testing.T) {
+	for _, status := range []string{
+		types.WikiPageStatusDraft,
+		types.WikiPageStatusArchived,
+		"",
+	} {
+		svc := newEmbedWikiService(
+			&types.CustomAgent{
+				Config: types.CustomAgentConfig{KBSelectionMode: "all"},
+			},
+			map[string]*types.WikiPage{
+				"kb-1/entity/acme": {
+					ID: "page-4", TenantID: 5, KnowledgeBaseID: "kb-1", Slug: "entity/acme",
+					Status: status,
+				},
+			},
+		)
+		ch := &types.EmbedChannel{ID: "ch-1", TenantID: 5, AgentID: "agent-1"}
+
+		page, err := svc.EmbedWikiPage(context.Background(), ch, "kb-1", "entity/acme")
+		if !errors.Is(err, ErrEmbedWikiPageNotFound) {
+			t.Fatalf("status %q: EmbedWikiPage() = (%#v, %v), want ErrEmbedWikiPageNotFound", status, page, err)
+		}
+	}
+}
+
+func TestEmbedWikiPagePropagatesLookupErrors(t *testing.T) {
+	dbErr := errors.New("database is down")
+	svc := &embedChannelService{
+		agentService: &stubAgentForEmbed{agent: &types.CustomAgent{
+			Config: types.CustomAgentConfig{KBSelectionMode: "all"},
+		}},
+		wikiService: &stubWikiForEmbed{err: dbErr},
+	}
+	ch := &types.EmbedChannel{ID: "ch-1", TenantID: 5, AgentID: "agent-1"}
+
+	_, err := svc.EmbedWikiPage(context.Background(), ch, "kb-1", "entity/acme")
+	if !errors.Is(err, dbErr) {
+		t.Fatalf("EmbedWikiPage() = %v, want wrapped %v", err, dbErr)
+	}
+	if errors.Is(err, ErrEmbedWikiPageNotFound) {
+		t.Fatalf("EmbedWikiPage() = %v, must not be translated to ErrEmbedWikiPageNotFound", err)
 	}
 }

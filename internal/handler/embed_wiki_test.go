@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -103,6 +104,25 @@ func TestGetEmbedWikiPageNotFound(t *testing.T) {
 	h.GetEmbedWikiPage(c)
 
 	if w.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, body = %s", w.Code, w.Body.String())
+	}
+}
+
+func TestGetEmbedWikiPageInternalError(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	ch := testEmbedChannel()
+	h := &EmbedChannelHandler{
+		embedSvc: &wikiEmbedSvc{
+			page: func(_ context.Context, _ *types.EmbedChannel, _, _ string) (*types.WikiPage, error) {
+				return nil, errors.New("database is down")
+			},
+		},
+	}
+
+	c, w := newEmbedWikiCtx(ch, "kb-1", "entity/acme")
+	h.GetEmbedWikiPage(c)
+
+	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, body = %s", w.Code, w.Body.String())
 	}
 }
