@@ -33,7 +33,7 @@ func TestTruncate(t *testing.T) {
 }
 
 // In a CJK locale go-runewidth measures the ellipsis as 2 columns
-// (East Asian ambiguous width, e.g. Windows console code page 936).
+// (East Asian ambiguous width, e.g. LANG=zh_CN.UTF-8).
 // Truncate still reserves exactly 1 column for it.
 func TestTruncateCJKLocaleEllipsisWidth(t *testing.T) {
 	old := runewidth.DefaultCondition.EastAsianWidth
