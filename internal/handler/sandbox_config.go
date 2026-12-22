@@ -5,6 +5,7 @@ import (
 	stderrors "errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -261,9 +262,6 @@ func sandboxRemoteAppError(remoteErr *sandbox.RemoteError) *apperrors.AppError {
 	if remoteErr.StatusCode != 0 {
 		details["status_code"] = remoteErr.StatusCode
 	}
-	if diag := strings.TrimSpace(sandbox.RemoteErrorDiagnostics(remoteErr)); diag != "" {
-		details["detail"] = diag
-	}
 
 	var appErr *apperrors.AppError
 	switch remoteErr.Kind {
@@ -292,6 +290,24 @@ func sandboxRemoteAppError(remoteErr *sandbox.RemoteError) *apperrors.AppError {
 	return appErr.WithDetails(details)
 }
 
+var (
+	sandboxRemoteBearerRE = regexp.MustCompile(`(?i)\bBearer\s+\S+`)
+	// Provider diagnostics can include quoted JSON fields, HTTP headers or
+	// query parameters. Consume the whole authorization value, including its scheme.
+	sandboxRemoteKVSecretRE = regexp.MustCompile(
+		`(?i)\b(api[_-]?key|x-api-key|(?:access|auth|next|refresh)[_-]?token|token|secret|password|authorization)` +
+			`["']?\s*([:=])\s*(?:"(?:\\.|[^"\\])*"|'[^']*'|(?:(?:Basic|Bearer)\s+)?\S+)`,
+	)
+	sandboxRemoteURLCredRE = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)([^/\s:@]+:[^/\s@]+)@`)
+)
+
+func redactSandboxRemoteErrorText(s string) string {
+	s = sandboxRemoteKVSecretRE.ReplaceAllString(s, "$1$2[REDACTED]")
+	s = sandboxRemoteBearerRE.ReplaceAllString(s, "Bearer [REDACTED]")
+	s = sandboxRemoteURLCredRE.ReplaceAllString(s, "${1}[REDACTED]@")
+	return s
+}
+
 func formatSandboxRemoteErrorMessage(remoteErr *sandbox.RemoteError) string {
 	prov := strings.TrimSpace(string(remoteErr.Provider))
 	if prov == "" {
@@ -311,9 +327,10 @@ func formatSandboxRemoteErrorMessage(remoteErr *sandbox.RemoteError) string {
 	}
 
 	detail := strings.Join(strings.Fields(remoteErr.Message), " ")
+	detail = redactSandboxRemoteErrorText(detail)
 	const maxDetailLen = 256
-	if len(detail) > maxDetailLen {
-		detail = detail[:maxDetailLen] + "..."
+	if runes := []rune(detail); len(runes) > maxDetailLen {
+		detail = string(runes[:maxDetailLen]) + "..."
 	}
 	if detail == "" {
 		return prefix

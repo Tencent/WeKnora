@@ -1030,6 +1030,172 @@ func TestE2BRemoteClientListTemplatesV2ErrorCarriesProviderStatus(t *testing.T) 
 	require.Contains(t, remoteErr.Message, "404 page not found")
 }
 
+func TestE2BRemoteClientListTemplatesV2RejectsDuplicateNextToken(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/templates" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"templates": []map[string]any{
+				{"templateID": "sdt-1", "name": "custom", "status": "ready"},
+			},
+			"nextToken": "same-token",
+		})
+	}))
+	t.Cleanup(server.Close)
+
+	client, err := NewE2BRemoteClient(&Config{
+		E2BAPIKey: "key-test", E2BAPIURL: server.URL, E2BSandboxTTL: time.Minute,
+	})
+	require.NoError(t, err)
+
+	_, err = client.ListTemplates(context.Background())
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "pagination loop")
+	require.NotContains(t, err.Error(), "same-token")
+}
+
+func TestE2BRemoteClientListTemplatesV2RejectsExceededPageLimit(t *testing.T) {
+	pageNum := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/templates" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		pageNum++
+		writeJSON(w, http.StatusOK, map[string]any{
+			"templates": []map[string]any{
+				{"templateID": fmt.Sprintf("sdt-%d", pageNum), "name": "custom", "status": "ready"},
+			},
+			"nextToken": fmt.Sprintf("tok-%d", pageNum),
+		})
+	}))
+	t.Cleanup(server.Close)
+
+	client, err := NewE2BRemoteClient(&Config{
+		E2BAPIKey: "key-test", E2BAPIURL: server.URL, E2BSandboxTTL: time.Minute,
+	})
+	require.NoError(t, err)
+
+	_, err = client.ListTemplates(context.Background())
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "exceeded max pagination limit")
+	require.Equal(t, maxE2BTemplateV2Pages, pageNum)
+}
+
+func TestE2BRemoteClientListTemplatesV2RejectsUnexpectedObjectPayload(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/templates" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"error": "not available",
+		})
+	}))
+	t.Cleanup(server.Close)
+
+	client, err := NewE2BRemoteClient(&Config{
+		E2BAPIKey: "key-test", E2BAPIURL: server.URL, E2BSandboxTTL: time.Minute,
+	})
+	require.NoError(t, err)
+
+	_, err = client.ListTemplates(context.Background())
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "missing templates/items field")
+}
+
+func TestE2BRemoteClientListTemplatesV2RejectsMissingTemplateID(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/templates" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"templates": []map[string]any{
+				{"name": "no-id-template", "status": "ready"},
+			},
+		})
+	}))
+	t.Cleanup(server.Close)
+
+	client, err := NewE2BRemoteClient(&Config{
+		E2BAPIKey: "key-test", E2BAPIURL: server.URL, E2BSandboxTTL: time.Minute,
+	})
+	require.NoError(t, err)
+
+	_, err = client.ListTemplates(context.Background())
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "missing template ID")
+}
+
+func TestE2BRemoteClientListTemplatesV2RejectsEmptyBody(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{name: "empty", body: ""},
+		{name: "whitespace", body: "   \n\t  "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/templates" {
+					w.WriteHeader(http.StatusNotFound)
+					return
+				}
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			t.Cleanup(server.Close)
+
+			client, err := NewE2BRemoteClient(&Config{
+				E2BAPIKey: "key-test", E2BAPIURL: server.URL, E2BSandboxTTL: time.Minute,
+			})
+			require.NoError(t, err)
+
+			_, err = client.ListTemplates(context.Background())
+			require.Error(t, err)
+			require.Contains(t, err.Error(), "empty body")
+		})
+	}
+}
+
+func TestE2BRemoteClientListTemplatesV2DistinguishesNullFromEmpty(t *testing.T) {
+	for _, body := range []string{`{"Templates":null}`, `{"items":null}`, `null`} {
+		_, _, err := decodeE2BTemplatesV2Page([]byte(body), "")
+		require.Error(t, err, body)
+	}
+	for _, body := range []string{`{"Templates":[]}`, `{"items":[]}`, `[]`} {
+		items, token, err := decodeE2BTemplatesV2Page([]byte(body), "cursor")
+		require.NoError(t, err, body)
+		require.Empty(t, items)
+		require.Equal(t, "cursor", token)
+	}
+}
+
+func TestE2BRemoteClientListTemplatesV2AcceptsEmptyTemplatesObject(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/templates" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"templates": []map[string]any{},
+		})
+	}))
+	t.Cleanup(server.Close)
+
+	client, err := NewE2BRemoteClient(&Config{
+		E2BAPIKey: "key-test", E2BAPIURL: server.URL, E2BSandboxTTL: time.Minute,
+	})
+	require.NoError(t, err)
+
+	templates, err := client.ListTemplates(context.Background())
+	require.NoError(t, err)
+	require.Empty(t, templates)
+}
+
 func TestE2BEnsureStandardTemplateIgnoresDesktopEnabled(t *testing.T) {
 	var startBody struct {
 		FromImage string `json:"fromImage"`

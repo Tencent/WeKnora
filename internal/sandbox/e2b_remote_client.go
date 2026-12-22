@@ -423,31 +423,33 @@ type e2bTemplatesV2Page struct {
 func decodeE2BTemplatesV2Page(body []byte, headerNextToken string) ([]e2b.TemplateDetail, string, error) {
 	trimmed := bytes.TrimSpace(body)
 	if len(trimmed) == 0 {
-		return nil, "", nil
+		return nil, "", fmt.Errorf("e2b: decode v2 templates response: empty body")
 	}
+	var page e2bTemplatesV2Page
 	if trimmed[0] == '[' {
-		var raw []e2bV2TemplateItem
-		if err := json.Unmarshal(trimmed, &raw); err != nil {
+		if err := json.Unmarshal(trimmed, &page.Templates); err != nil {
 			return nil, "", fmt.Errorf("e2b: decode v2 templates array: %w", err)
 		}
-		out := make([]e2b.TemplateDetail, 0, len(raw))
-		for _, item := range raw {
-			out = append(out, item.toTemplateDetail())
-		}
-		return out, strings.TrimSpace(headerNextToken), nil
-	}
-
-	var page e2bTemplatesV2Page
-	if err := json.Unmarshal(trimmed, &page); err != nil {
+	} else if err := json.Unmarshal(trimmed, &page); err != nil {
 		return nil, "", fmt.Errorf("e2b: decode v2 templates response: %w", err)
 	}
+	// A JSON [] yields a non-nil slice. Missing or null lists cannot
+	// establish that a catalog is empty and safe to provision into.
 	raw := page.Templates
-	if len(raw) == 0 {
+	if raw == nil {
 		raw = page.Items
 	}
+	if raw == nil {
+		return nil, "", errors.New("e2b: decode v2 templates response: missing templates/items field or null list")
+	}
 	out := make([]e2b.TemplateDetail, 0, len(raw))
-	for _, item := range raw {
-		out = append(out, item.toTemplateDetail())
+	for i, item := range raw {
+		detail := item.toTemplateDetail()
+		if detail.TemplateID == "" {
+			return nil, "", fmt.Errorf(
+				"e2b: decode v2 templates response: template at index %d missing template ID", i)
+		}
+		out = append(out, detail)
 	}
 	nextToken := strings.TrimSpace(page.NextToken)
 	if nextToken == "" {
@@ -510,15 +512,15 @@ func (c *E2BRemoteClient) listTemplatesV2(ctx context.Context) ([]e2b.TemplateDe
 		}
 		all = append(all, items...)
 		if token == "" {
-			break
+			return all, nil
 		}
 		if _, dup := seenTokens[token]; dup {
-			break
+			return nil, errors.New("e2b: v2 list templates pagination loop detected")
 		}
 		seenTokens[token] = struct{}{}
 		nextToken = token
 	}
-	return all, nil
+	return nil, fmt.Errorf("e2b: v2 list templates exceeded max pagination limit (%d pages)", maxE2BTemplateV2Pages)
 }
 
 // reconcileE2BTemplateStatus resolves the real build state of a template whose
