@@ -54,11 +54,27 @@ func scanMarkdownImageSpans(content string) []markdownImageSpan {
 }
 
 // findImageAltEnd returns the offset of the ']' that closes the alt text of
-// an image whose '!' sits before start, or -1 when there is none.
+// an image whose '!' sits before start, or -1 when there is none. Brackets in
+// the alt text are tracked by depth (and backslash escapes are skipped), so a
+// closing ']' that is not followed by '(' ends the label instead of scanning
+// ahead to a later link's '](' — otherwise plain text such as
+// "see ![note] and [link](u)" would be treated as one image and pruned away.
 func findImageAltEnd(content string, start int) int {
-	for i := start; i+1 < len(content); i++ {
-		if content[i] == ']' && content[i+1] == '(' && !isEscapedAt(content, i) {
-			return i
+	depth := 1
+	for i := start; i < len(content); i++ {
+		switch content[i] {
+		case '\\':
+			i++ // escaped byte: never a bracket boundary
+		case '[':
+			depth++
+		case ']':
+			depth--
+			if depth == 0 {
+				if i+1 < len(content) && content[i+1] == '(' {
+					return i
+				}
+				return -1
+			}
 		}
 	}
 	return -1

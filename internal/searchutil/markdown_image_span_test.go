@@ -81,6 +81,31 @@ func TestScanMarkdownImageSpans(t *testing.T) {
 			content: "![a](u1) tail (text)",
 			want:    []markdownImageSpan{{imageStart: 0, imageEnd: 8, targetStart: 5, targetEnd: 7}},
 		},
+		{
+			name:    "plain text before a link is not an image",
+			content: "see ![note] and [docs](u1) inline",
+			want:    nil,
+		},
+		{
+			name:    "earlier unclosed image marker does not swallow a later image",
+			content: "![note] and ![b](u2)",
+			want:    []markdownImageSpan{{imageStart: 12, imageEnd: 20, targetStart: 17, targetEnd: 19}},
+		},
+		{
+			name:    "balanced brackets in alt stay inside one image",
+			content: "![a [b] c](u1)",
+			want:    []markdownImageSpan{{imageStart: 0, imageEnd: 14, targetStart: 11, targetEnd: 13}},
+		},
+		{
+			name:    "escaped bracket in alt does not close the label",
+			content: `![a \] b](u1)`,
+			want:    []markdownImageSpan{{imageStart: 0, imageEnd: 13, targetStart: 10, targetEnd: 12}},
+		},
+		{
+			name:    "closing bracket not followed by target ends the search",
+			content: "![a] text ](u1)",
+			want:    nil,
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

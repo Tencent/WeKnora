@@ -68,6 +68,31 @@ func TestPruneMarkdownImagesOutsideRange(t *testing.T) {
 	}
 }
 
+func TestPruneMarkdownImagesByImageInfo_KeepsInlineTextBeforeLink(t *testing.T) {
+	const content = "see ![note] and [docs](u1) inline"
+
+	if urls := ImageURLsInContent(content); len(urls) != 0 {
+		t.Fatalf("ImageURLsInContent(%q) = %v, want none", content, urls)
+	}
+	if got := PruneMarkdownImagesByImageInfo(content, ""); got != content {
+		t.Fatalf("prune with no image_info = %q, want %q", got, content)
+	}
+	other, err := json.Marshal([]types.ImageInfo{{URL: "u2"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := PruneMarkdownImagesByImageInfo(content, string(other)); got != content {
+		t.Fatalf("prune with unrelated image_info = %q, want %q", got, content)
+	}
+	raw, err := json.Marshal([]types.ImageInfo{{URL: "u1", Caption: "cap"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := EnrichContentWithImageInfoForChat(content, string(raw)); got != content {
+		t.Fatalf("chat enrich = %q, want %q", got, content)
+	}
+}
+
 func TestPruneMarkdownImagesByImageInfoIgnoresShiftedOffsets(t *testing.T) {
 	content := "a manually inserted prefix that shifts every parser offset\n\n" +
 		"![p1](u1)\n\nbody\n\n![p2](u2)"
