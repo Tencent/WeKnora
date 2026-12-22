@@ -21,6 +21,64 @@ func (a *attachmentTestAdapter) DownloadFile(context.Context, *IncomingMessage) 
 	return io.NopCloser(bytes.NewReader(a.content)), a.fileName, nil
 }
 
+type quotedFileAdapter struct {
+	*attachmentTestAdapter
+	downloadID string
+	lookupErr  error
+}
+
+func (a *quotedFileAdapter) ResolveQuotedAttachment(_ context.Context, quote *QuotedMessage) (*IncomingMessage, error) {
+	if a.lookupErr != nil {
+		return nil, a.lookupErr
+	}
+	return &IncomingMessage{MessageType: MessageTypeFile, MessageID: quote.MessageID, FileKey: "file_1"}, nil
+}
+
+func (a *quotedFileAdapter) DownloadFile(ctx context.Context, msg *IncomingMessage) (io.ReadCloser, string, error) {
+	a.downloadID = msg.MessageID
+	return a.attachmentTestAdapter.DownloadFile(ctx, msg)
+}
+
+func TestPrepareIMAttachmentsQuotedFile(t *testing.T) {
+	adapter := &quotedFileAdapter{attachmentTestAdapter: &attachmentTestAdapter{
+		content: []byte("quarterly report"), fileName: "report.txt",
+	}}
+	msg := &IncomingMessage{
+		MessageType: MessageTypeText, MessageID: "reply", Content: "summarize",
+		Quote: &QuotedMessage{MessageID: "parent"},
+	}
+	files, _, save, err := (&Service{}).prepareIMAttachments(t.Context(), msg, adapter)
+	if err != nil || len(files) != 1 || files[0].Content != "quarterly report" {
+		t.Fatalf("quoted file missing from QA: files=%+v, err=%v", files, err)
+	}
+	if adapter.downloadID != "parent" || msg.MessageID != "reply" || msg.Content != "summarize" {
+		t.Fatalf("downloaded from %q, reply=%+v", adapter.downloadID, msg)
+	}
+	if save != nil || formatQuotedContext(msg.Quote) != "" {
+		t.Fatal("a quoted file should neither be re-imported nor described as unavailable")
+	}
+
+	// An @mention without a caption can still reference a usable attachment.
+	msg.Content = ""
+	files, _, _, err = (&Service{}).prepareIMAttachments(t.Context(), msg, adapter)
+	if err != nil || len(files) != 1 || msg.Content == "" {
+		t.Fatalf("bare mention lost its attachment: files=%+v, msg=%+v, err=%v", files, msg, err)
+	}
+
+	adapter.lookupErr = io.EOF
+	adapter.downloadID = ""
+	msg.Content = "summarize"
+	files, _, _, err = (&Service{}).prepareIMAttachments(t.Context(), msg, adapter)
+	if err != nil || len(files) != 0 || adapter.downloadID != "" ||
+		!strings.Contains(formatQuotedContext(msg.Quote), "无法读取") {
+		t.Fatalf("expected QA with a missing-quote hint, got files=%+v, quote=%+v, err=%v", files, msg.Quote, err)
+	}
+	msg.Content = ""
+	if _, _, _, err := (&Service{}).prepareIMAttachments(t.Context(), msg, adapter); err == nil {
+		t.Fatal("a bare mention of an unreadable attachment must not start QA with an empty question")
+	}
+}
+
 func TestFileMessageQAContent(t *testing.T) {
 	tests := []struct {
 		name string

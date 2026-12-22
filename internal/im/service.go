@@ -402,6 +402,9 @@ func formatQuotedContext(quote *QuotedMessage) string {
 	if quote == nil {
 		return ""
 	}
+	if quote.Unavailable {
+		return "无法读取用户引用的消息。若问题依赖该消息，请告知用户并请其直接发送文件、图片或文字。不要猜测引用内容。"
+	}
 	// Non-text quote: generate instruction, not content placeholder.
 	if quote.NonTextType != "" {
 		label := nonTextTypeLabel[quote.NonTextType]
@@ -624,13 +627,50 @@ type imDownloadedAttachment struct {
 	content  []byte
 }
 
+func quotedAttachmentResolver(msg *IncomingMessage, adapter Adapter) QuotedAttachmentResolver {
+	if msg.MessageType != MessageTypeText || msg.Quote == nil {
+		return nil
+	}
+	resolver, _ := adapter.(QuotedAttachmentResolver)
+	return resolver
+}
+
 // prepareIMAttachments downloads an IM attachment and exposes its parsed text
 // (and, for images, a bounded data URI) to the QA pipeline. This is separate
 // from the optional background knowledge-base save.
 func (s *Service) prepareIMAttachments(ctx context.Context, msg *IncomingMessage, adapter Adapter) (types.MessageAttachments, []string, *imDownloadedAttachment, error) {
-	if msg.MessageType != MessageTypeFile && msg.MessageType != MessageTypeImage {
+	if msg.MessageType == MessageTypeFile || msg.MessageType == MessageTypeImage {
+		return s.readIMAttachment(ctx, msg, adapter)
+	}
+	resolver := quotedAttachmentResolver(msg, adapter)
+	if resolver == nil {
 		return nil, nil, nil, nil
 	}
+	// Resolve only after deduplication, command dispatch and admission to the QA queue.
+	parent, err := resolver.ResolveQuotedAttachment(ctx, msg.Quote)
+	if err != nil {
+		// The bot may lack message history access. Keep the user's own question usable.
+		logger.Warnf(ctx, "[IM] cannot resolve quoted message: %v", err)
+		msg.Quote.Unavailable = true
+	}
+	if err != nil || parent == nil {
+		if strings.TrimSpace(msg.Content) == "" {
+			// An @mention alone has no question to fall back to. Send the attachment error.
+			return nil, nil, nil, fmt.Errorf("no readable attachment in quoted message")
+		}
+		return nil, nil, nil, nil
+	}
+	if strings.TrimSpace(msg.Content) == "" {
+		msg.Content = "请查看我引用的附件，并告知我接下来可以如何处理。"
+	}
+	// A reference is useful for this turn, but is not a new knowledge-base upload.
+	files, images, _, err := s.readIMAttachment(ctx, parent, adapter)
+	return files, images, nil, err
+}
+
+func (s *Service) readIMAttachment(
+	ctx context.Context, msg *IncomingMessage, adapter Adapter,
+) (types.MessageAttachments, []string, *imDownloadedAttachment, error) {
 	if msg.FileSize > maxIMAttachmentBytes {
 		return nil, nil, nil, fmt.Errorf("attachment exceeds the %d MiB limit", maxIMAttachmentBytes>>20)
 	}
@@ -1779,7 +1819,8 @@ func (s *Service) HandleMessage(ctx context.Context, msg *IncomingMessage, chann
 	// platforms deliver unsupported rich message shapes with no normalized text;
 	// allowing those through makes the model infer an unrelated intent from an
 	// empty query (for example, rewriting it as a greeting).
-	if hint, empty := emptyIncomingMessageReply(msg); empty {
+	// A bare @mention may still reference a file. The worker checks it before QA.
+	if hint, empty := emptyIncomingMessageReply(msg); empty && quotedAttachmentResolver(msg, adapter) == nil {
 		logger.Infof(ctx, "[IM] Skipping QA for message without content: type=%s raw_type=%s",
 			msg.MessageType, msg.Extra["raw_msgtype"])
 		if err := adapter.SendReply(ctx, msg, &ReplyMessage{

@@ -473,6 +473,7 @@ func (a *Adapter) ParseCallback(c *gin.Context) (*im.IncomingMessage, error) {
 			Content:     strings.TrimSpace(content),
 			MessageID:   msg.MessageID,
 			ThreadID:    threadID,
+			Quote:       quotedParent(msg.ParentID, msg.ChatID),
 		}, nil
 
 	case "file":

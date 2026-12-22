@@ -57,6 +57,10 @@ IM 集成将智能体接入企业微信、飞书、钉钉、Slack、Telegram 等
 
 `knowledge_base_id` 只决定是否将附件额外保存到知识库，必须是渠道所在空间的知识库（受限 API key 还要求在其知识库白名单内），否则创建或更新渠道时返回 400。配置后，保存任务在后台执行，不影响当前 QA 回复，也不会额外发送“已入库”或“解析完成”消息。解析文本最多保留前 500 行且不超过 32 KiB，触及任一限制时模型会得到通用截断提示。附件无法读取、平台不支持下载或文件超过 32 MiB 时，机器人会提示用户改用文字描述或重新发送。
 
+在飞书或 Lark 群聊中，可引用文件或图片消息并 @机器人提问。只 @机器人时，机器人会查看附件并说明可以提供哪些帮助。Webhook 和长连接均支持。机器人仅读取直接引用的附件用于本轮问答，不会因引用再次将文件保存到知识库。
+
+应用需要 `im:message:readonly` 或 `im:message` 权限来[获取原消息](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/im-v1/message/get)，并且机器人需要能访问该会话。如果缺少权限或原消息已撤回，请直接发送附件。
+
 ## 回复中的图片外链（resource:// 改写）
 
 答案里引用知识库图片时，正文中是 `resource://` 或 `local://` / `minio://` 等内部引用，IM 客户端无法直接拉取。`rewriteStorageURLs`（`internal/im/service.go`）在发送前把它们换成可访问的 http(s) URL：

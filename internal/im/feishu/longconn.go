@@ -281,6 +281,7 @@ func convertTextEvent(
 		ChatType:    chatType,
 		Content:     strings.TrimSpace(content),
 		MessageID:   messageID,
+		Quote:       quotedParent(ptrStr(msg.ParentId), ptrStr(msg.ChatId)),
 	}
 }
 
