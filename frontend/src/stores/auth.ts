@@ -305,6 +305,20 @@ export const useAuthStore = defineStore('auth', () => {
   ) => {
     memberships.value = Array.isArray(list) ? list : []
     localStorage.setItem('weknora_memberships', JSON.stringify(memberships.value))
+    // Keep the selected-tenant display cache in sync with the authoritative
+    // membership list. currentTenantName and the bottom-left menu prefer
+    // selectedTenantName, so after renaming a space (or any other membership
+    // refresh) a stale cache kept showing the old name until the user
+    // manually switched spaces again.
+    if (selectedTenantId.value !== null && selectedTenantId.value !== undefined) {
+      const current = memberships.value.find(
+        (m) => String(m.tenant_id) === String(selectedTenantId.value)
+      )
+      if (current?.tenant_name && current.tenant_name !== selectedTenantName.value) {
+        selectedTenantName.value = current.tenant_name
+        localStorage.setItem('weknora_selected_tenant_name', current.tenant_name)
+      }
+    }
   }
 
   // setPendingInvitationCount is the explicit setter used by the
