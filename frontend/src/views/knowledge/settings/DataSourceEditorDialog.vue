@@ -1096,7 +1096,9 @@ const connectorDefs = computed<ConnectorDef[]>(() => [
   ...(sharePointEnabled.value || form.value.type === 'sharepoint' ? [{
     type: 'sharepoint', available: true,
     docUrl: 'https://learn.microsoft.com/graph/permissions-selected-overview',
-    permissionDocUrl: '', permissionPageUrl: '', requiredPermissions: ['Sites.Selected'],
+    permissionDocUrl: '',
+    permissionPageUrl: 'https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/AppsListBlade',
+    requiredPermissions: ['Sites.Selected'],
     fields: [
       { key: 'site_url', labelKey: 'datasource.sharepoint.site', placeholder: 'https://contoso.sharepoint.com/sites/engineering', hintKey: 'datasource.sharepoint.siteHint' },
       { key: 'tenant_id', labelKey: 'datasource.sharepoint.tenant', placeholder: '' },
@@ -3549,6 +3551,8 @@ const drawerConfirmText = computed(() => {
 .ds-setup-step__desc {
   display: block;
   color: var(--td-text-color-secondary);
+  /* Connector guides may list several auth modes separated by \n. */
+  white-space: pre-line;
 }
 
 .ds-perm-tag {

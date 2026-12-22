@@ -346,6 +346,8 @@ test('Nextcloud configuration, picker and sync errors are localized and survive 
     'sharepoint.syncDeletions', 'sharepoint.deletionHint', 'sharepoint.deletionUnavailable',
     'sharepoint.secret', 'sharepoint.hint', 'sharepoint.oauthMethod', 'sharepoint.oauthApp',
     'sharepoint.oauthUser', 'sharepoint.oauthConnect', 'sharepoint.oauthFailed', 'noResourcesDesc_sharepoint', ...[1, 2, 3].map(step => `guideStep${step}_sharepoint`),
+    'prereqBarText_sharepoint', 'prereqOpenConsole_sharepoint',
+    ...[1, 2, 3].flatMap(step => [`prereqStep${step}Brief_sharepoint`, `prereqStep${step}Desc_sharepoint`]),
     'connector.nextcloud', 'connectorDesc.nextcloud', 'nextcloud.baseUrl', 'nextcloud.baseUrlHint',
     'nextcloud.username', 'nextcloud.appPassword', 'nextcloud.appPasswordHint', 'nextcloud.selectionRequired',
     'nextcloud.includeExtensions', 'nextcloud.excludeExtensions', 'nextcloud.extensionsHint',
