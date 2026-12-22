@@ -24,6 +24,11 @@ const flush = async () => {
   await nextTick()
 }
 
+const DEFAULT_EXTENSION_GROUPS = [
+  { key: 'document', extensions: ['pdf', 'docx', 'md'] },
+  { key: 'image', extensions: ['png', 'jpg'] },
+]
+
 async function fixture({
   configured = true,
   create = false,
@@ -41,6 +46,7 @@ async function fixture({
   connectorTypes = [{ type: "sharepoint", capabilities: ['delegated_oauth'] }],
   prefill = null,
   previewResults = [],
+  extensionGroups = DEFAULT_EXTENSION_GROUPS,
 }: {
   configured?: boolean
   create?: boolean
@@ -59,12 +65,17 @@ async function fixture({
   connectorTypes?: any[]
   prefill?: { type: string; siteUrl?: string } | null
   previewResults?: any[]
+  extensionGroups?: any
 } = {}) {
   const calls: Array<{ method: string; args: any[] }> = []
   const warnings: string[] = []
   let storedToken = configured ? 'expired-token' : ''
   const api = {
     async getConnectorTypes() { if (typesGate) await typesGate; return connectorTypes },
+    async getSharePointExtensions() {
+      if (extensionGroups instanceof Error) throw extensionGroups
+      return extensionGroups
+    },
     async beginSharePointAuthorization(payload: any) {
       calls.push({ method: 'oauthBegin', args: [payload] })
       return { url: 'https://login.microsoftonline.com/authorize', ticket: 'ticket', state: 'fixture-state' }
@@ -1298,9 +1309,9 @@ test('SharePoint uses a secret and keeps extension filters separate from credent
     assert.equal(f.vm.form.sync_deletions, false)
     assert.equal(f.vm.sharePointExtensionMode, 'include_extensions')
     f.vm.form.config.settings.include_extensions = 'pdf'
-    f.vm.selectSharePointExtensionMode('exclude_extensions')
+    f.vm.sharePointExtensionScope = 'exclude'
     assert.deepEqual(JSON.parse(JSON.stringify(f.vm.form.config.settings)), { exclude_extensions: 'pdf' })
-    f.vm.selectSharePointExtensionMode('include_extensions')
+    f.vm.sharePointExtensionScope = 'include'
     assert.equal(f.vm.form.config.settings.exclude_extensions, undefined)
     f.vm.step = 2
     await f.vm.loadResources()
@@ -1320,6 +1331,69 @@ test('SharePoint uses a secret and keeps extension filters separate from credent
   } finally { f.close() }
 })
 
+test('SharePoint extension filter groups options and keeps the stored string', async () => {
+  const f = await fixture({ create: true })
+  try {
+    await flush()
+    const def = f.vm.connectorDefs.find((d: any) => d.type === 'sharepoint')
+    f.vm.selectType(def)
+    await flush()
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(f.vm.sharePointExtensionGroups)),
+      [
+        { key: 'document', extensions: ['pdf', 'docx', 'md'] },
+        { key: 'image', extensions: ['png', 'jpg'] },
+      ],
+    )
+
+    // The multi-select edits bare extensions; the config keeps ".pdf, .png".
+    f.vm.sharePointExtensionValues = ['.pdf', '.png']
+    assert.equal(f.vm.form.config.settings.include_extensions, '.pdf, .png')
+    assert.deepEqual(JSON.parse(JSON.stringify(f.vm.sharePointExtensionValues)), ['.pdf', '.png'])
+
+    // Duplicates and aliases collapse to one canonical entry.
+    f.vm.sharePointExtensionValues = ['.PDF', '.docx', '.pdf']
+    assert.equal(f.vm.form.config.settings.include_extensions, '.pdf, .docx')
+
+    // Unstorable tokens never reach the config.
+    f.vm.sharePointExtensionValues = ['.pdf', 'bad*ext']
+    assert.equal(f.vm.form.config.settings.include_extensions, '.pdf')
+
+    // Switching the scope moves the single list and drops the other key.
+    f.vm.form.config.settings.include_extensions = '.pdf, docx'
+    f.vm.sharePointExtensionScope = 'exclude'
+    assert.deepEqual(JSON.parse(JSON.stringify(f.vm.form.config.settings)), { exclude_extensions: '.pdf, docx' })
+    assert.deepEqual(JSON.parse(JSON.stringify(f.vm.sharePointExtensionValues)), ['.pdf', '.docx'])
+    f.vm.sharePointExtensionScope = 'include'
+    assert.deepEqual(JSON.parse(JSON.stringify(f.vm.form.config.settings)), { include_extensions: '.pdf, docx' })
+
+    // An empty list is the only way to sync every supported format.
+    f.vm.sharePointExtensionValues = []
+    assert.deepEqual(JSON.parse(JSON.stringify(f.vm.form.config.settings)), { include_extensions: '' })
+    assert.equal(f.vm.sharePointExtensionScope, 'include')
+
+    // Formats already saved in a source are still listed, and flagged.
+    f.vm.form.config.settings.include_extensions = '.pdf, mdx'
+    assert.deepEqual(JSON.parse(JSON.stringify(f.vm.sharePointExtensionValues)), ['.pdf', '.mdx'])
+    assert.deepEqual(JSON.parse(JSON.stringify(f.vm.sharePointUnsupportedExtensions)), ['.mdx'])
+  } finally { f.close() }
+})
+
+test('SharePoint extension filter falls back to the built-in list when metadata fails', async () => {
+  const f = await fixture({ create: true, extensionGroups: new Error('extensions unavailable') })
+  try {
+    await flush()
+    const def = f.vm.connectorDefs.find((d: any) => d.type === 'sharepoint')
+    f.vm.selectType(def)
+    await flush()
+    const groups = JSON.parse(JSON.stringify(f.vm.sharePointExtensionGroups))
+    assert.deepEqual(groups.map((g: any) => g.key), ['document', 'spreadsheet', 'presentation', 'image', 'audio'])
+    assert.ok(groups[0].extensions.includes('pdf'))
+    f.vm.sharePointExtensionValues = ['.pdf']
+    assert.equal(f.vm.form.config.settings.include_extensions, '.pdf')
+    assert.deepEqual(JSON.parse(JSON.stringify(f.vm.sharePointUnsupportedExtensions)), [])
+  } finally { f.close() }
+})
 
 test('Microsoft authorization accepts the opener callback and reuses the authorized draft', async () => {
   const listeners = new Set<(message: object) => void>()
@@ -1571,7 +1645,7 @@ test('SharePoint requires an explicit choice when an old source has both extensi
     assert.equal(f.vm.validateStep1Fields(), false)
     await f.vm.handleSubmit()
     assert.ok(!f.calls.some(c => c.method === 'updateDataSource'))
-    f.vm.selectSharePointExtensionMode('exclude_extensions')
+    f.vm.sharePointExtensionScope = 'exclude'
     assert.equal(f.vm.validateStep1Fields(), true)
     await f.vm.handleSubmit()
     const saved = f.calls.find(c => c.method === 'updateDataSource')!.args[1]

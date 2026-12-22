@@ -4,8 +4,25 @@ import (
 	"net/http"
 
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/utils"
 	"github.com/gin-gonic/gin"
 )
+
+// GetSharePointExtensions lists every extension the import pipeline accepts,
+// grouped for the SharePoint filter picker. Static metadata: no tenant data and
+// no credentials are involved, so it is a plain read.
+// @Summary Get the selectable SharePoint extension groups
+// @Description Lists the importable extensions grouped for the SharePoint extension picker
+// @Tags DataSource
+// @Produce json
+// @Success 200 {object} object{success=bool,data=[]utils.ImportExtensionGroup}
+// @Router /datasource/sharepoint/extensions [get]
+func (h *DataSourceHandler) GetSharePointExtensions(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data":    utils.SupportedImportExtensionGroups(),
+	})
+}
 
 type sharePointPreviewRequest struct {
 	ResourceIDs []string       `json:"resource_ids" binding:"required,min=1,max=1000"`

@@ -326,6 +326,8 @@ func RegisterDataSourceRoutes(
 	{
 		// Get available connector types — Viewer+
 		ds.GET("/types", g.Viewer(), handler.GetAvailableConnectors)
+		// Selectable extension groups for the SharePoint filter picker — Viewer+
+		ds.GET("/sharepoint/extensions", g.Viewer(), handler.GetSharePointExtensions)
 
 		// Validate credentials without persistence (for "Test Connection" button) — Admin+
 		ds.POST("/sharepoint-oauth/begin", g.Admin(), handler.BeginSharePointAuthorization)

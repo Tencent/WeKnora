@@ -602,25 +602,6 @@ definitions:
       url:
         type: string
     type: object
-  github_com_Tencent_WeKnora_internal_types.ResourcePreview:
-    properties:
-      filtered:
-        type: integer
-      invalid:
-        type: integer
-      matched:
-        type: integer
-      samples:
-        items:
-          type: string
-        type: array
-      scanned:
-        type: integer
-      truncated:
-        type: boolean
-      unsupported:
-        type: integer
-    type: object
   github_com_Tencent_WeKnora_internal_errors.AppError:
     properties:
       code:
@@ -8043,6 +8024,25 @@ definitions:
             type: object
         type: object
     type: object
+  github_com_Tencent_WeKnora_internal_types.ResourcePreview:
+    properties:
+      filtered:
+        type: integer
+      invalid:
+        type: integer
+      matched:
+        type: integer
+      samples:
+        items:
+          type: string
+        type: array
+      scanned:
+        type: integer
+      truncated:
+        type: boolean
+      unsupported:
+        type: integer
+    type: object
   github_com_Tencent_WeKnora_internal_types.RetrievalConfig:
     properties:
       embedding_top_k:
@@ -11347,6 +11347,15 @@ definitions:
       total_pages:
         type: integer
         x-agent: true
+    type: object
+  github_com_Tencent_WeKnora_internal_utils.ImportExtensionGroup:
+    properties:
+      extensions:
+        items:
+          type: string
+        type: array
+      key:
+        type: string
     type: object
   gorm.DeletedAt:
     properties:
@@ -18749,6 +18758,27 @@ paths:
               type: string
             type: object
       summary: Finish SharePoint OAuth
+      tags:
+      - DataSource
+  /datasource/sharepoint/extensions:
+    get:
+      description: Lists the importable extensions grouped for the SharePoint extension
+        picker
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/github_com_Tencent_WeKnora_internal_utils.ImportExtensionGroup'
+                type: array
+              success:
+                type: boolean
+            type: object
+      summary: Get the selectable SharePoint extension groups
       tags:
       - DataSource
   /datasource/types:

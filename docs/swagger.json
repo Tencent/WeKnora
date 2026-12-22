@@ -4112,6 +4112,37 @@
                 }
             }
         },
+        "/datasource/sharepoint/extensions": {
+            "get": {
+                "description": "Lists the importable extensions grouped for the SharePoint extension picker",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "DataSource"
+                ],
+                "summary": "Get the selectable SharePoint extension groups",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_utils.ImportExtensionGroup"
+                                    }
+                                },
+                                "success": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/datasource/types": {
             "get": {
                 "description": "Get list of available data source connectors",
@@ -27164,35 +27195,6 @@
                 }
             }
         },
-        "github_com_Tencent_WeKnora_internal_types.ResourcePreview": {
-            "type": "object",
-            "properties": {
-                "filtered": {
-                    "type": "integer"
-                },
-                "invalid": {
-                    "type": "integer"
-                },
-                "matched": {
-                    "type": "integer"
-                },
-                "samples": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "scanned": {
-                    "type": "integer"
-                },
-                "truncated": {
-                    "type": "boolean"
-                },
-                "unsupported": {
-                    "type": "integer"
-                }
-            }
-        },
         "github_com_Tencent_WeKnora_internal_errors.AppError": {
             "type": "object",
             "properties": {
@@ -36636,6 +36638,35 @@
                 }
             }
         },
+        "github_com_Tencent_WeKnora_internal_types.ResourcePreview": {
+            "type": "object",
+            "properties": {
+                "filtered": {
+                    "type": "integer"
+                },
+                "invalid": {
+                    "type": "integer"
+                },
+                "matched": {
+                    "type": "integer"
+                },
+                "samples": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "scanned": {
+                    "type": "integer"
+                },
+                "truncated": {
+                    "type": "boolean"
+                },
+                "unsupported": {
+                    "type": "integer"
+                }
+            }
+        },
         "github_com_Tencent_WeKnora_internal_types.RetrievalConfig": {
             "type": "object",
             "properties": {
@@ -40720,6 +40751,20 @@
                 "total_pages": {
                     "type": "integer",
                     "x-agent": true
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_utils.ImportExtensionGroup": {
+            "type": "object",
+            "properties": {
+                "extensions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "key": {
+                    "type": "string"
                 }
             }
         },

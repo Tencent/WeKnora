@@ -8,6 +8,8 @@ import {
   beginSharePointAuthorization,
   finishSharePointAuthorization,
   previewSharePoint,
+  getSharePointExtensions,
+  type SharePointExtensionGroup,
   type SharePointPreview,
   getDataSource,
   updateDataSource,
@@ -251,6 +253,7 @@ const form = ref({
 })
 
 type SharePointExtensionMode = 'include_extensions' | 'exclude_extensions'
+type SharePointExtensionScope = 'include' | 'exclude'
 
 // Keep the selected field as the only source of truth for draft, preview and save.
 // Older configurations can contain both lists. Never silently broaden their scope.
@@ -260,15 +263,189 @@ const sharePointExtensionMode = computed<SharePointExtensionMode | ''>(() => {
   return 'exclude_extensions' in settings ? 'exclude_extensions' : 'include_extensions'
 })
 
-function selectSharePointExtensionMode(mode: SharePointExtensionMode) {
-  const settings = form.value.config.settings
-  const current = sharePointExtensionMode.value
-  if (current === mode) return
-  const value = settings[current || mode] ?? ''
-  delete settings.include_extensions
-  delete settings.exclude_extensions
-  settings[mode] = value
+
+// --- SharePoint extension filter ---
+// Two plain selects: one picks the rule, one picks the formats from the grouped
+// list the backend exposes. The stored config stays the comma-separated string
+// the connector understands. The built-in list mirrors
+// internal/utils/import_filetypes.go so an older backend still renders options.
+const SHAREPOINT_EXTENSION_FALLBACK_GROUPS: SharePointExtensionGroup[] = [
+  { key: 'document', extensions: ['pdf', 'docx', 'doc', 'docm', 'wps', 'odt', 'rtf', 'epub', 'xmind', 'md', 'markdown', 'txt', 'html', 'htm', 'mhtml'] },
+  { key: 'spreadsheet', extensions: ['xlsx', 'xls', 'xlsm', 'et', 'ods', 'csv', 'json'] },
+  { key: 'presentation', extensions: ['pptx', 'ppt', 'pptm', 'dps', 'odp'] },
+  { key: 'image', extensions: ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'tiff', 'webp'] },
+  { key: 'audio', extensions: ['mp3', 'wav', 'm4a', 'flac', 'ogg'] },
+]
+const sharePointExtensionGroups = ref<SharePointExtensionGroup[]>(SHAREPOINT_EXTENSION_FALLBACK_GROUPS)
+const sharePointExtensionPattern = /^[a-z0-9]{1,32}$/
+const sharePointExtensionLimit = 100
+let sharePointExtensionSource = false
+
+async function loadSharePointExtensions() {
+  if (sharePointExtensionSource) return
+  sharePointExtensionSource = true
+  try {
+    const groups = await getSharePointExtensions()
+    if (!Array.isArray(groups)) return
+    const parsed = groups
+      .filter((group: any) => group && typeof group.key === 'string' && Array.isArray(group.extensions))
+      .map((group: any) => ({
+        key: group.key,
+        extensions: group.extensions
+          .map((ext: any) => String(ext ?? '').trim().toLowerCase())
+          .filter((ext: string) => sharePointExtensionPattern.test(ext)),
+      }))
+      .filter((group: SharePointExtensionGroup) => group.extensions.length > 0)
+    if (parsed.length > 0) sharePointExtensionGroups.value = parsed
+  } catch {
+    // Keep the built-in list.
+  }
 }
+
+watch(() => form.value.type, (type) => {
+  if (type === 'sharepoint') void loadSharePointExtensions()
+}, { immediate: true })
+
+function sharePointExtensionToken(raw: string): string {
+  return String(raw ?? '').trim().toLowerCase().replace(/^\./, '').trim()
+}
+
+// Options and stored values share the ".pdf" form, so a value saved by an
+// earlier version renders exactly like a picked one.
+const sharePointExtensionValues = computed<string[]>({
+  get: () => {
+    const mode = sharePointExtensionMode.value
+    if (!mode) return []
+    const raw = form.value.config.settings[mode]
+    const values = Array.isArray(raw) ? raw : [raw]
+    const seen = new Set<string>()
+    const out: string[] = []
+    for (const value of values as Array<string | number>) {
+      for (const part of String(value ?? '').split(/[,，;\s]+/)) {
+        const ext = sharePointExtensionToken(part)
+        if (!ext || seen.has(ext) || !sharePointExtensionPattern.test(ext)) continue
+        seen.add(ext)
+        out.push(`.${ext}`)
+      }
+    }
+    return out
+  },
+  set: (values) => {
+    const mode = sharePointExtensionMode.value
+    if (!mode) return
+    const seen = new Set<string>()
+    const kept: string[] = []
+    for (const value of values ?? []) {
+      const ext = sharePointExtensionToken(value)
+      if (!ext || seen.has(ext) || !sharePointExtensionPattern.test(ext)) continue
+      if (kept.length >= sharePointExtensionLimit) break
+      seen.add(ext)
+      kept.push(`.${ext}`)
+    }
+    form.value.config.settings[mode] = kept.join(', ')
+  },
+})
+
+// Values saved by an earlier version may no longer be offered by the picker.
+const sharePointUnsupportedExtensions = computed(() => {
+  const supported = new Set(sharePointExtensionGroups.value.flatMap(group => group.extensions))
+  return sharePointExtensionValues.value.filter(value => !supported.has(sharePointExtensionToken(value)))
+})
+
+// The select drives which single list is edited, so rule and list stay one pair.
+// An empty list means no filter; both keys set is a legacy config needing a pick.
+const sharePointExtensionScope = computed<SharePointExtensionScope | 'legacy'>({
+  get: () => {
+    if (!sharePointExtensionMode.value) return 'legacy'
+    return sharePointExtensionMode.value === 'exclude_extensions' ? 'exclude' : 'include'
+  },
+  set: (scope) => {
+    if (scope === 'legacy') return
+    const settings = form.value.config.settings
+    const current = sharePointExtensionMode.value
+    const target = scope === 'exclude' ? 'exclude_extensions' : 'include_extensions'
+    // Legacy configs (both keys set) keep the value of the key the user picked.
+    const carried = current ? (settings[current] ?? '') : (settings[target] ?? '')
+    delete settings.include_extensions
+    delete settings.exclude_extensions
+    settings[target] = carried
+  },
+})
+
+const sharePointExtensionPlaceholder = computed(() => (
+  sharePointExtensionScope.value === 'exclude'
+    ? t('datasource.sharepoint.extensionsPlaceholderExclude')
+    : t('datasource.sharepoint.extensionsPlaceholderInclude')
+))
+
+// Tags collapse only once the field is actually full: measure each tag and
+// keep as many as fit next to the "+N" chip and the typing area.
+const sharePointExtensionRowRef = ref<HTMLElement | null>(null)
+const sharePointExtensionMeasureRef = ref<HTMLElement | null>(null)
+const sharePointExtensionVisibleCount = ref(3)
+const sharePointExtensionTagGap = 4
+const sharePointExtensionMoreWidth = 38
+const sharePointExtensionTypingRoom = 26
+
+function measureSharePointExtensionCapacity() {
+  const values = sharePointExtensionValues.value
+  if (values.length === 0) {
+    sharePointExtensionVisibleCount.value = 1
+    return
+  }
+  const field = sharePointExtensionRowRef.value?.querySelector('.sharepoint-extension-formats') as HTMLElement | null
+  const measure = sharePointExtensionMeasureRef.value
+  if (!field || !measure) return
+  // The prefix shrinks to its content once tags collapse, so the room left for
+  // tags comes from the input box itself: width minus padding and the arrow.
+  const input = field.querySelector('.t-input') as HTMLElement | null
+  if (!input) return
+  const style = getComputedStyle(input)
+  const suffix = input.querySelector('.t-input__suffix') as HTMLElement | null
+  const available = input.clientWidth
+    - parseFloat(style.paddingLeft || '0')
+    - parseFloat(style.paddingRight || '0')
+    - (suffix ? suffix.getBoundingClientRect().width : 0)
+  const tags = Array.from(measure.children) as HTMLElement[]
+  if (tags.length !== values.length) return
+  const widths = tags.map(el => el.getBoundingClientRect().width)
+  if (available <= 0 || widths.some(width => width <= 0)) return
+  let used = 0
+  let fit = 0
+  for (let i = 0; i < widths.length; i++) {
+    const next = used + widths[i] + sharePointExtensionTagGap
+    const remaining = widths.length - i - 1
+    const reserve = remaining > 0
+      ? sharePointExtensionMoreWidth + sharePointExtensionTypingRoom
+      : 0
+    if (next + reserve > available) break
+    used = next
+    fit = i + 1
+  }
+  sharePointExtensionVisibleCount.value = Math.min(values.length, Math.max(1, fit))
+}
+
+watch(
+  [sharePointExtensionValues, () => sharePointExtensionRowRef.value],
+  () => { void nextTick(measureSharePointExtensionCapacity) },
+  { immediate: true },
+)
+
+let sharePointExtensionObserver: ResizeObserver | undefined
+
+watch(sharePointExtensionRowRef, (el, previous) => {
+  if (!sharePointExtensionObserver && typeof ResizeObserver !== 'undefined') {
+    sharePointExtensionObserver = new ResizeObserver(() => measureSharePointExtensionCapacity())
+  }
+  if (previous) sharePointExtensionObserver?.unobserve(previous)
+  if (el) sharePointExtensionObserver?.observe(el)
+  if (el) void nextTick(measureSharePointExtensionCapacity)
+}, { immediate: true })
+
+onBeforeUnmount(() => {
+  sharePointExtensionObserver?.disconnect()
+  sharePointExtensionObserver = undefined
+})
 
 // Yuque folder layout. The key lives in the raw settings bag, and a data source
 // created before this control existed carries no folder_mode at all — the
@@ -2691,33 +2868,67 @@ const drawerConfirmText = computed(() => {
     </template>
 
     <section v-if="step === 1 && form.type === 'sharepoint'" class="setting-drawer__section">
-      <h4 id="sharepoint-extensions-label" class="setting-drawer__section-title">{{ t('datasource.sharepoint.extensions') }}</h4>
-      <div class="option-group sharepoint-extension-options" role="radiogroup" aria-labelledby="sharepoint-extensions-label">
-        <button
-          v-for="mode in (['include_extensions', 'exclude_extensions'] as const)"
-          :key="mode"
-          type="button"
-          class="option-pill"
-          role="radio"
-          :class="{ 'is-active': sharePointExtensionMode === mode }"
-          :aria-checked="sharePointExtensionMode === mode"
-          @click="selectSharePointExtensionMode(mode)"
+      <h4 class="setting-drawer__section-title">{{ t('datasource.sharepoint.extensions') }}</h4>
+      <div
+        ref="sharePointExtensionRowRef"
+        class="sharepoint-extension-row"
+        :class="{ 'is-legacy': sharePointExtensionScope === 'legacy' }"
+      >
+        <t-select
+          v-model="sharePointExtensionScope"
+          class="sharepoint-extension-scope"
+          :aria-label="t('datasource.sharepoint.extensionRule')"
+          :title="t('datasource.sharepoint.extensionRule')"
         >
-          {{ mode === 'include_extensions' ? t('datasource.sharepoint.includeOnly') : t('datasource.sharepoint.exclude') }}
-        </button>
+          <t-option value="include" :label="t('datasource.sharepoint.includeOnly')" />
+          <t-option value="exclude" :label="t('datasource.sharepoint.exclude')" />
+        </t-select>
+        <t-select
+          v-if="sharePointExtensionScope !== 'legacy'"
+          v-model="sharePointExtensionValues"
+          class="sharepoint-extension-formats"
+          multiple
+          filterable
+          clearable
+          :min-collapsed-num="sharePointExtensionVisibleCount"
+          :placeholder="sharePointExtensionPlaceholder"
+          :aria-label="t('datasource.sharepoint.extensionFormats')"
+          :title="t('datasource.sharepoint.extensionFormats')"
+        >
+          <t-option-group
+            v-for="group in sharePointExtensionGroups"
+            :key="group.key"
+            :label="t(`datasource.sharepoint.extensionGroup_${group.key}`, group.key)"
+          >
+            <t-option
+              v-for="ext in group.extensions"
+              :key="ext"
+              :value="`.${ext}`"
+              :label="`.${ext}`"
+            />
+          </t-option-group>
+        </t-select>
       </div>
-      <template v-if="sharePointExtensionMode">
-        <t-input
-          v-model="form.config.settings[sharePointExtensionMode]"
-          aria-labelledby="sharepoint-extensions-label"
-          aria-describedby="sharepoint-extensions-hint"
-          placeholder=".pdf, .docx"
-        />
-        <p id="sharepoint-extensions-hint" class="form-desc">{{ t('datasource.sharepoint.hint') }}</p>
-      </template>
-      <p v-else class="form-desc" role="alert">
+      <div ref="sharePointExtensionMeasureRef" class="sharepoint-extension-measure" aria-hidden="true">
+        <t-tag
+          v-for="tag in sharePointExtensionValues"
+          :key="tag"
+          variant="dark"
+          theme="default"
+          closable
+          class="sharepoint-extension-measure__tag"
+        >
+          {{ tag }}
+        </t-tag>
+      </div>
+      <p v-if="sharePointExtensionScope === 'legacy'" class="form-desc" role="alert">
         {{ t('datasource.sharepoint.chooseLegacyFilter', {
           include: form.config.settings.include_extensions, exclude: form.config.settings.exclude_extensions,
+        }) }}
+      </p>
+      <p v-else-if="sharePointUnsupportedExtensions.length > 0" class="form-desc sharepoint-extension-warning">
+        {{ t('datasource.sharepoint.extensionUnsupported', {
+          extensions: sharePointUnsupportedExtensions.join(', '),
         }) }}
       </p>
     </section>
@@ -4450,10 +4661,6 @@ const drawerConfirmText = computed(() => {
 }
 
 /* --- Step 3: sync strategy option pills --- */
-.sharepoint-extension-options {
-  margin-bottom: 8px;
-}
-
 .option-group {
   display: inline-flex;
   align-items: center;
@@ -4498,6 +4705,50 @@ const drawerConfirmText = computed(() => {
   border-color: var(--td-component-stroke);
   color: var(--td-text-color-primary);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.sharepoint-extension-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* TDesign selects default to 100% width; a fixed basis keeps the pair aligned. */
+.sharepoint-extension-scope {
+  flex: 0 0 132px;
+  width: 132px;
+  min-width: 0;
+}
+
+/* A legacy source has no format list yet: the rule select takes the row. */
+.sharepoint-extension-row.is-legacy .sharepoint-extension-scope {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+.sharepoint-extension-formats {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sharepoint-extension-measure {
+  position: absolute;
+  top: 0;
+  left: -9999px;
+  display: flex;
+  flex-wrap: nowrap;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.sharepoint-extension-measure__tag {
+  flex: none;
+  margin-right: 4px;
+}
+
+.sharepoint-extension-warning {
+  color: var(--td-warning-color);
 }
 
 .gitlab-project-list {

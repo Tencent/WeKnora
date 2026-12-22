@@ -217,6 +217,18 @@ export async function previewSharePoint(id: string, resourceIds: string[], setti
   return (result.data ?? result) as SharePointPreview
 }
 
+export interface SharePointExtensionGroup {
+  key: string
+  extensions: string[]
+}
+
+// Selectable extension groups for the SharePoint extension picker. Static
+// metadata: no credentials or saved source required.
+export async function getSharePointExtensions() {
+  const result: any = await get('/api/v1/datasource/sharepoint/extensions')
+  return (result?.data ?? result) as SharePointExtensionGroup[]
+}
+
 interface SharePointAuthorizationRequest {
   knowledge_base_id: string
   data_source_id?: string
