@@ -267,10 +267,13 @@ func DeriveParentChildConfigs(base SplitterConfig, parentSize, childSize int) (p
 }
 
 // mergeBreadcrumbs combines the parent and child heading breadcrumbs into a
-// single ContextHeader. When the child re-runs heading detection on parent
-// content, its first breadcrumb line typically duplicates the parent's last
-// line (the parent's leading heading sits at the top of the child's input);
-// drop that duplicate so the embedding context isn't redundant.
+// single ContextHeader. Child splitting starts from the middle of a parent in
+// the common case, so the child's own heading path has to be reconciled with
+// the parent's path by heading level: a child heading replaces the parent
+// heading at that level (and any deeper stale heading), while headings the
+// child inherited unchanged are deduplicated. This keeps a cross-heading
+// parent from leaking its starting sibling heading into child chunks under a
+// later sibling.
 func mergeBreadcrumbs(parent, child string) string {
 	if parent == "" {
 		return child
@@ -280,14 +283,61 @@ func mergeBreadcrumbs(parent, child string) string {
 	}
 	parentLines := strings.Split(parent, "\n")
 	childLines := strings.Split(child, "\n")
-	if len(parentLines) > 0 && len(childLines) > 0 &&
-		strings.TrimSpace(parentLines[len(parentLines)-1]) == strings.TrimSpace(childLines[0]) {
-		childLines = childLines[1:]
+	merged := append([]string(nil), parentLines...)
+
+	for _, rawChild := range childLines {
+		childLine := strings.TrimSpace(rawChild)
+		level := breadcrumbHeadingLevel(childLine)
+		if level == 0 {
+			if len(merged) == 0 || strings.TrimSpace(merged[len(merged)-1]) != childLine {
+				merged = append(merged, rawChild)
+			}
+			continue
+		}
+
+		// If the child path still contains an inherited heading, keep it and
+		// discard any stale deeper parent headings before appending the next
+		// child heading.
+		matched := -1
+		for i, line := range merged {
+			if strings.TrimSpace(line) == childLine {
+				matched = i
+				break
+			}
+		}
+		if matched >= 0 {
+			merged = merged[:matched+1]
+			continue
+		}
+
+		// A new heading at this level replaces the parent's heading at the
+		// same level and everything below it.
+		cut := len(merged)
+		for i, line := range merged {
+			if lvl := breadcrumbHeadingLevel(strings.TrimSpace(line)); lvl >= level {
+				cut = i
+				break
+			}
+		}
+		merged = append(merged[:cut], rawChild)
 	}
-	if len(childLines) == 0 {
+	if len(merged) == 0 {
 		return parent
 	}
-	return parent + "\n" + strings.Join(childLines, "\n")
+	return strings.Join(merged, "\n")
+}
+
+// breadcrumbHeadingLevel returns the Markdown heading level (1-6) of a
+// breadcrumb line, or 0 if the line is not a heading.
+func breadcrumbHeadingLevel(line string) int {
+	level := 0
+	for level < len(line) && line[level] == '#' {
+		level++
+	}
+	if level == 0 || level > 6 || level == len(line) || line[level] != ' ' {
+		return 0
+	}
+	return level
 }
 
 // resolveChainWithProfile returns the strategy chain to attempt and, when
