@@ -336,6 +336,57 @@ func TestBatchIndexRetriesTransientEmbeddingErrors(t *testing.T) {
 	}
 }
 
+func TestIsServiceWidePermanentEmbeddingError(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"nil", nil, false},
+		{"401 unauthorized", &api.HTTPError{StatusCode: http.StatusUnauthorized}, true},
+		{"403 forbidden", &api.HTTPError{StatusCode: http.StatusForbidden}, true},
+		{"404 not found", &api.HTTPError{StatusCode: http.StatusNotFound}, true},
+		{"410 gone", &api.HTTPError{StatusCode: http.StatusGone}, true},
+		{"400 bad request", &api.HTTPError{StatusCode: http.StatusBadRequest}, false},
+		{"422 unprocessable", &api.HTTPError{StatusCode: http.StatusUnprocessableEntity}, false},
+		{"429 retryable", &api.HTTPError{StatusCode: http.StatusTooManyRequests}, false},
+		{"503 retryable", &api.HTTPError{StatusCode: http.StatusServiceUnavailable}, false},
+		{
+			"wrapped 401",
+			fmt.Errorf("%w: %w", ErrPermanentEmbedding, &api.HTTPError{StatusCode: http.StatusUnauthorized}),
+			true,
+		},
+		{
+			"wrapped 400",
+			fmt.Errorf("%w: %w", ErrPermanentEmbedding, &api.HTTPError{StatusCode: http.StatusBadRequest}),
+			false,
+		},
+		{
+			"ollama 401 authorization error",
+			fmt.Errorf("ollama: %w", ollamaapi.AuthorizationError{
+				StatusCode: http.StatusUnauthorized,
+				Status:     "401 Unauthorized",
+			}),
+			true,
+		},
+		{
+			"ollama 400 status error",
+			fmt.Errorf("ollama: %w", ollamaapi.StatusError{
+				StatusCode:   http.StatusBadRequest,
+				ErrorMessage: "bad input",
+			}),
+			false,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := IsServiceWidePermanentEmbeddingError(tc.err); got != tc.want {
+				t.Fatalf("IsServiceWidePermanentEmbeddingError(%v) = %v, want %v", tc.err, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestIndexWrapsPermanentEmbeddingErrors(t *testing.T) {
 	service := &KeywordsVectorHybridRetrieveEngineService{indexRepository: &saveOnlyRepository{}}
 	row := &types.IndexInfo{Content: "hello", SourceID: "source-1"}

@@ -88,10 +88,9 @@ func (r *reembedTenantLookup) GetTenantByID(_ context.Context, id uint64) (*type
 
 type reembedEngineFake struct {
 	interfaces.RetrieveEngineService
-	batchCalls    int
-	deleteCalls   int
-	failPermanent error
-	failTransient error
+	batchCalls  int
+	deleteCalls int
+	batchErrs   []error
 }
 
 func (e *reembedEngineFake) EngineType() types.RetrieverEngineType {
@@ -116,14 +115,10 @@ func (e *reembedEngineFake) DeleteByChunkIDList(context.Context, []string, int, 
 func (e *reembedEngineFake) BatchIndex(
 	_ context.Context, _ embedding.Embedder, _ []*types.IndexInfo, _ []types.RetrieverType,
 ) error {
+	call := e.batchCalls
 	e.batchCalls++
-	if e.failPermanent != nil {
-		err := e.failPermanent
-		e.failPermanent = nil
-		return err
-	}
-	if e.failTransient != nil {
-		return e.failTransient
+	if call < len(e.batchErrs) {
+		return e.batchErrs[call]
 	}
 	return nil
 }
@@ -140,7 +135,7 @@ func (r reembedEngineRegistry) GetRetrieveEngineService(
 }
 
 func newReembedPermanentFixture(
-	t *testing.T, permanent *api.HTTPError,
+	t *testing.T, batchErrs ...error,
 ) (*knowledgeService, *reembedEngineFake, *asynq.Task) {
 	t.Helper()
 	knowledge := func(id string) *types.Knowledge {
@@ -156,10 +151,7 @@ func newReembedPermanentFixture(
 			ChunkType: types.ChunkTypeText, Content: "body", IsEnabled: true,
 		}
 	}
-	engine := &reembedEngineFake{}
-	if permanent != nil {
-		engine.failPermanent = fmt.Errorf("%w: %w", retriever.ErrPermanentEmbedding, permanent)
-	}
+	engine := &reembedEngineFake{batchErrs: batchErrs}
 	kb := &types.KnowledgeBase{
 		ID: "kb", TenantID: 7, Name: "kb",
 		Type:             types.KnowledgeBaseTypeDocument,
@@ -195,26 +187,79 @@ func newReembedPermanentFixture(
 	return svc, engine, asynq.NewTask(types.TypeKnowledgeListReembed, payload)
 }
 
-func TestReembedTaskSkipsRetryOnPermanentEmbeddingError(t *testing.T) {
-	svc, engine, task := newReembedPermanentFixture(t, &api.HTTPError{
-		StatusCode: http.StatusGone, Body: "model retired",
+func permanentEmbeddingFailure(statusCode int, body string) error {
+	return fmt.Errorf("%w: %w", retriever.ErrPermanentEmbedding, &api.HTTPError{
+		StatusCode: statusCode, Body: body,
 	})
+}
+
+func TestReembedTaskStopsOnServiceWidePermanentEmbeddingError(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+	}{
+		{"401 unauthorized", http.StatusUnauthorized},
+		{"403 forbidden", http.StatusForbidden},
+		{"404 model missing", http.StatusNotFound},
+		{"410 model retired", http.StatusGone},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, engine, task := newReembedPermanentFixture(t,
+				permanentEmbeddingFailure(tc.status, tc.name))
+
+			err := svc.ProcessKnowledgeListReembed(context.Background(), task)
+
+			require.ErrorIs(t, err, retriever.ErrPermanentEmbedding)
+			require.ErrorIs(t, err, asynq.SkipRetry)
+			require.Equal(t, 1, engine.batchCalls,
+				"a provider-wide permanent failure must stop the task before the next knowledge")
+		})
+	}
+}
+
+func TestReembedTaskContinuesAfterRequestSpecificPermanentEmbeddingError(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+	}{
+		{"400 bad request", http.StatusBadRequest},
+		{"422 unprocessable", http.StatusUnprocessableEntity},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, engine, task := newReembedPermanentFixture(t,
+				permanentEmbeddingFailure(tc.status, tc.name))
+
+			err := svc.ProcessKnowledgeListReembed(context.Background(), task)
+
+			require.ErrorIs(t, err, retriever.ErrPermanentEmbedding)
+			require.ErrorIs(t, err, asynq.SkipRetry)
+			require.Equal(t, 2, engine.batchCalls,
+				"a request-specific permanent failure must not skip the remaining knowledge")
+		})
+	}
+}
+
+func TestReembedTaskRetriesWhenAnyFailureIsTransient(t *testing.T) {
+	transient := errors.New("vector store timeout")
+	svc, engine, task := newReembedPermanentFixture(t,
+		permanentEmbeddingFailure(http.StatusBadRequest, "content rejected"), transient)
 
 	err := svc.ProcessKnowledgeListReembed(context.Background(), task)
 
 	require.ErrorIs(t, err, retriever.ErrPermanentEmbedding)
-	require.ErrorIs(t, err, asynq.SkipRetry)
-	require.Equal(t, 1, engine.batchCalls,
-		"a permanent embedding failure must stop the task before the next knowledge")
+	require.ErrorIs(t, err, transient)
+	require.NotErrorIs(t, err, asynq.SkipRetry)
+	require.Equal(t, 2, engine.batchCalls,
+		"remaining knowledge is processed and transient failures keep the task retryable")
 }
 
 func TestReembedTaskStillRetriesTransientFailures(t *testing.T) {
-	svc, engine, task := newReembedPermanentFixture(t, nil)
-	engine.failTransient = errors.New("vector store timeout")
+	transient := errors.New("vector store timeout")
+	svc, engine, task := newReembedPermanentFixture(t, transient, transient)
 
 	err := svc.ProcessKnowledgeListReembed(context.Background(), task)
 
-	require.ErrorIs(t, err, engine.failTransient)
+	require.ErrorIs(t, err, transient)
 	require.NotErrorIs(t, err, asynq.SkipRetry)
 	require.Equal(t, 2, engine.batchCalls,
 		"transient failures keep processing the remaining knowledge")

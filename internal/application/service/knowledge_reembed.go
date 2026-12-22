@@ -51,28 +51,30 @@ func (s *knowledgeService) ProcessKnowledgeListReembed(ctx context.Context, t *a
 	ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenant)
 
 	failures := make([]error, 0)
-	permanent := false
+	permanentFailures := 0
 	for _, id := range ids {
 		if err := s.reembedKnowledge(ctx, id); err != nil {
 			failures = append(failures, fmt.Errorf("knowledge %s: %w", secutils.SanitizeForLog(id), err))
-			if errors.Is(err, retriever.ErrPermanentEmbedding) {
-				// The embedding provider rejected the request with a
-				// non-retryable client error, so every remaining knowledge
-				// in this task would fail the same way. Stop here and drop
-				// the task instead of replaying the whole list against a
-				// model that cannot answer, mirroring the FAQ import and
-				// document indexing handling of permanent embedding errors.
-				permanent = true
+			if !errors.Is(err, retriever.ErrPermanentEmbedding) {
+				continue
+			}
+			permanentFailures++
+			if retriever.IsServiceWidePermanentEmbeddingError(err) {
+				// The provider rejected the request with an error that
+				// affects every knowledge entry (bad credentials, missing or
+				// retired model). Stop here instead of replaying the rest of
+				// the list against a provider that cannot answer.
 				break
 			}
 		}
 	}
 	logger.Infof(ctx, "Knowledge list re-embed task finished: %d knowledge, %d failed", len(ids), len(failures))
-	// Re-embedding is idempotent, so a transiently failed task is left for
-	// asynq to retry as a whole instead of being marked non-retryable. A
-	// permanent embedding failure stops the retries: replaying cannot
-	// succeed until the model configuration changes.
-	if permanent {
+	// Re-embedding is idempotent, so a task with any transient failure is
+	// left for asynq to retry as a whole. Skip retries only when every
+	// failure is a permanent embedding error: 400/422 may reject a single
+	// knowledge entry while the remaining entries are processed normally,
+	// and replaying the task cannot succeed until the model or input changes.
+	if len(failures) > 0 && permanentFailures == len(failures) {
 		return fmt.Errorf("%w: %w", asynq.SkipRetry, errors.Join(failures...))
 	}
 	return errors.Join(failures...)
