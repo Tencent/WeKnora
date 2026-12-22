@@ -73,43 +73,32 @@ func (n *Neo4jRepository) addGraph(ctx context.Context, namespace types.NameSpac
 	defer session.Close(ctx)
 
 	_, err := session.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
+		labels := n.Labels(namespace)
 		// Node import query
 		node_import_query := `
 			UNWIND $data AS row
 			WITH row ORDER BY row.name ASC, row.knowledge_id ASC
 			CALL apoc.merge.node(row.labels, {name: row.name, kg: row.knowledge_id}, row.props, {}) YIELD node
-			SET node.chunks = apoc.coll.union(node.chunks, row.chunks)
+			CALL apoc.lock.nodes([node])
+			FOREACH (_ IN CASE WHEN row.implicit THEN [] ELSE [1] END |
+				SET node.chunks = apoc.coll.union(node.chunks, row.chunks)
+			)
 			RETURN distinct 'done' AS result
 		`
 		nodeData := []map[string]interface{}{}
+		nodeNames := make(map[string]struct{}, len(graph.Node))
 		for _, node := range graph.Node {
 			if node == nil {
 				continue
 			}
+			nodeNames[node.Name] = struct{}{}
 			nodeData = append(nodeData, map[string]interface{}{
 				"name":         node.Name,
 				"knowledge_id": namespace.Knowledge,
 				"props":        map[string][]string{"attributes": node.Attributes},
 				"chunks":       node.Chunks,
-				"labels":       n.Labels(namespace),
+				"labels":       labels,
 			})
-		}
-		// Neo4j serializes merges that touch the same entities. Concurrent
-		// chunks receive model output in different orders, so A-then-B and
-		// B-then-A transactions can deadlock. Sort by merge identity to use
-		// one lock order across all workers.
-		sort.Slice(nodeData, func(i, j int) bool {
-			return nodeData[i]["name"].(string) < nodeData[j]["name"].(string)
-		})
-
-		// Keep driver errors recognizable by ExecuteWrite's bounded retry.
-		// Consume also catches failures reported while pulling the result.
-		result, err := tx.Run(ctx, node_import_query, map[string]interface{}{"data": nodeData})
-		if err != nil {
-			return nil, fmt.Errorf("failed to create nodes: %w", err)
-		}
-		if _, err = result.Consume(ctx); err != nil {
-			return nil, fmt.Errorf("failed to create nodes: %w", err)
 		}
 
 		// Relationship import query
@@ -138,19 +127,45 @@ func (n *Neo4jRepository) addGraph(ctx context.Context, namespace types.NameSpac
 			if rel == nil {
 				continue
 			}
+			// Lock every endpoint in the node phase, including endpoints that
+			// carry no chunk evidence in this graph. Otherwise a transaction
+			// can hold z from the node phase and request a while another holds a.
+			for _, name := range [2]string{rel.Node1, rel.Node2} {
+				if _, exists := nodeNames[name]; exists {
+					continue
+				}
+				nodeNames[name] = struct{}{}
+				nodeData = append(nodeData, map[string]interface{}{
+					"name":         name,
+					"knowledge_id": namespace.Knowledge,
+					"props":        map[string]interface{}{},
+					"labels":       labels,
+					"implicit":     true,
+				})
+			}
 			relData = append(relData, map[string]interface{}{
 				"source":        rel.Node1,
 				"target":        rel.Node2,
 				"knowledge_id":  namespace.Knowledge,
 				"type":          rel.Type,
-				"source_labels": n.Labels(namespace),
-				"target_labels": n.Labels(namespace),
+				"source_labels": labels,
+				"target_labels": labels,
 			})
 		}
-		// The relationship statement locks source then target before merging
-		// the edge. Sort the full identity tuple so every worker sees the same
-		// endpoint and edge lock order regardless of model output order.
+		sort.Slice(nodeData, func(i, j int) bool {
+			return nodeData[i]["name"].(string) < nodeData[j]["name"].(string)
+		})
 		sortRelationRowsForLockOrder(relData)
+
+		// Keep driver errors recognizable by ExecuteWrite's bounded retry.
+		// Consume also catches failures reported while pulling the result.
+		result, err := tx.Run(ctx, node_import_query, map[string]interface{}{"data": nodeData})
+		if err != nil {
+			return nil, fmt.Errorf("failed to create nodes: %w", err)
+		}
+		if _, err = result.Consume(ctx); err != nil {
+			return nil, fmt.Errorf("failed to create nodes: %w", err)
+		}
 
 		result, err = tx.Run(ctx, rel_import_query, map[string]interface{}{"data": relData})
 		if err != nil {
