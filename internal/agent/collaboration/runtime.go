@@ -99,10 +99,25 @@ func New(store *Store, run Runner) *Runtime {
 
 // Spawn idempotently enqueues a new child task in the parent group.
 func (r *Runtime) Spawn(ctx context.Context, s Scope, key, name, agentID, config, query string) (string, error) {
-	if key == "" || len(key) > 512 || len(config) > 65536 || len(agentID) > 64 || !taskName.MatchString(name) ||
-		strings.TrimSpace(query) == "" ||
-		len(query) > 16000 {
-		return "", errors.New("invalid task name, request id or task (maximum 16000 bytes)")
+	if key == "" || len(key) > 512 {
+		return "", fmt.Errorf("invalid request id (maximum 512 bytes, got %d)", len(key))
+	}
+	if len(config) > 65536 {
+		return "", fmt.Errorf(
+			"configuration snapshot is too large: %d bytes (maximum 65536 bytes)", len(config),
+		)
+	}
+	if len(agentID) > 64 {
+		return "", fmt.Errorf("invalid agent id (maximum 64 bytes, got %d)", len(agentID))
+	}
+	if !taskName.MatchString(name) {
+		return "", errors.New("invalid task name")
+	}
+	if strings.TrimSpace(query) == "" {
+		return "", errors.New("task is empty")
+	}
+	if len(query) > 16000 {
+		return "", fmt.Errorf("task is too large: %d bytes (maximum 16000 bytes)", len(query))
 	}
 	id, runID, session := uuid.NewString(), uuid.NewString(), uuid.NewString()
 	err := r.Store.Change(ctx, s, func(g *Group) error {
