@@ -82,6 +82,10 @@
                 </template>
               </ResultItem>
             </template>
+            <button v-if="remainingIn('chunks', flatChunkItems.length, totalChunks) > 0" type="button"
+              class="cmdk-show-more" @click="expandGroup('chunks')">
+              {{ t('commandPalette.showMore', { count: remainingIn('chunks', flatChunkItems.length, totalChunks) }) }}
+            </button>
           </ResultGroup>
 
           <!-- Messages -->
@@ -100,30 +104,46 @@
                 </template>
               </ResultItem>
             </template>
+            <button v-if="remainingIn('messages', flatMessageItems.length, totalMessages) > 0" type="button"
+              class="cmdk-show-more" @click="expandGroup('messages')">
+              {{ t('commandPalette.showMore', { count: remainingIn('messages', flatMessageItems.length, totalMessages) }) }}
+            </button>
           </ResultGroup>
 
           <!-- KB name matches -->
           <ResultGroup v-if="isGroupVisible('kbs') && kbMatches.length" :label="t('commandPalette.group.kbs')">
-            <ResultItem v-for="(kb, i) in kbMatches" :key="'k-' + kb.id" :index="flatIndexFor('kbs', i)"
+            <ResultItem v-for="(kb, i) in visibleKbMatches" :key="'k-' + kb.id" :index="flatIndexFor('kbs', i)"
               :selected="selectedIndex === flatIndexFor('kbs', i)" :shortcut="shortcutFor(flatIndexFor('kbs', i))"
               icon-name="folder" :title="kb.name" @primary="openKb(kb.id)" @hover="selectItemAt($event)" />
+            <button v-if="remainingIn('kbs', visibleKbMatches.length, kbMatches.length) > 0" type="button"
+              class="cmdk-show-more" @click="expandGroup('kbs')">
+              {{ t('commandPalette.showMore', { count: remainingIn('kbs', visibleKbMatches.length, kbMatches.length) }) }}
+            </button>
           </ResultGroup>
 
           <!-- Agent matches -->
           <ResultGroup v-if="isGroupVisible('agents') && agentMatches.length" :label="t('commandPalette.group.agents')">
-            <ResultItem v-for="(a, i) in agentMatches" :key="'a-' + a.id" :index="flatIndexFor('agents', i)"
+            <ResultItem v-for="(a, i) in visibleAgentMatches" :key="'a-' + a.id" :index="flatIndexFor('agents', i)"
               :selected="selectedIndex === flatIndexFor('agents', i)" :shortcut="shortcutFor(flatIndexFor('agents', i))"
               icon-name="user-circle" :title="a.name" :subtitle="a.description" @primary="openAgent(a.id)"
               @hover="selectItemAt($event)" />
+            <button v-if="remainingIn('agents', visibleAgentMatches.length, agentMatches.length) > 0" type="button"
+              class="cmdk-show-more" @click="expandGroup('agents')">
+              {{ t('commandPalette.showMore', { count: remainingIn('agents', visibleAgentMatches.length, agentMatches.length) }) }}
+            </button>
           </ResultGroup>
 
           <!-- Session (chat) title matches -->
           <ResultGroup v-if="isGroupVisible('sessions') && sessionMatches.length"
             :label="t('commandPalette.group.sessionsByTitle')">
-            <ResultItem v-for="(s, i) in sessionMatches" :key="'s-' + s.id" :index="flatIndexFor('sessions', i)"
+            <ResultItem v-for="(s, i) in visibleSessionMatches" :key="'s-' + s.id" :index="flatIndexFor('sessions', i)"
               :selected="selectedIndex === flatIndexFor('sessions', i)"
               :shortcut="shortcutFor(flatIndexFor('sessions', i))" icon-name="chat" :title="s.title"
               @primary="openSession(s.id)" @hover="selectItemAt($event)" />
+            <button v-if="remainingIn('sessions', visibleSessionMatches.length, sessionMatches.length) > 0" type="button"
+              class="cmdk-show-more" @click="expandGroup('sessions')">
+              {{ t('commandPalette.showMore', { count: remainingIn('sessions', visibleSessionMatches.length, sessionMatches.length) }) }}
+            </button>
           </ResultGroup>
 
           <!-- Commands matching the query -->
@@ -208,9 +228,22 @@ const deploymentCapabilities = useDeploymentCapabilitiesStore()
 const { open, initialQuery, recentQueries } = storeToRefs(commandPaletteStore)
 const { startChat } = useStartChat()
 
-// Per-group display caps — keep the palette compact.
+// Per-group display caps — keep the palette compact. Each capped group gets
+// an inline "show more" row so the hidden results stay reachable.
 const CHUNK_LIMIT = 5
 const MSG_LIMIT = 4
+const KB_LIMIT = 4
+const AGENT_LIMIT = 5
+const SESSION_LIMIT = 5
+
+// "Show more" state per group, reset when the palette closes.
+const expandedGroups = ref<Record<string, boolean>>({})
+const isExpanded = (group: string): boolean => !!expandedGroups.value[group]
+const expandGroup = (group: string): void => {
+  expandedGroups.value = { ...expandedGroups.value, [group]: true }
+}
+const remainingIn = (group: string, shown: number, total: number): number =>
+  isExpanded(group) ? 0 : Math.max(0, total - shown)
 
 // Active KB scope: when the palette opens on a KB detail page, we default to
 // searching within that KB. The user can remove the chip to expand scope.
@@ -255,10 +288,11 @@ interface FlatMsgItem { kind: 'msg'; group: CmdkMsgGroup; msg: MessageSearchGrou
 
 const flatChunkItems = computed<FlatChunkItem[]>(() => {
   const out: FlatChunkItem[] = []
+  const cap = isExpanded('chunks') ? Number.POSITIVE_INFINITY : CHUNK_LIMIT
   for (const f of fileGroups.value) {
     for (const c of f.chunks) {
       out.push({ kind: 'chunk', file: f, chunk: c })
-      if (out.length >= CHUNK_LIMIT) return out
+      if (out.length >= cap) return out
     }
   }
   return out
@@ -266,14 +300,24 @@ const flatChunkItems = computed<FlatChunkItem[]>(() => {
 
 const flatMessageItems = computed<FlatMsgItem[]>(() => {
   const out: FlatMsgItem[] = []
+  const cap = isExpanded('messages') ? Number.POSITIVE_INFINITY : MSG_LIMIT
   for (const g of messageGroups.value) {
     for (const m of g.items) {
       out.push({ kind: 'msg', group: g, msg: m })
-      if (out.length >= MSG_LIMIT) return out
+      if (out.length >= cap) return out
     }
   }
   return out
 })
+
+// Name/title matches come back uncapped from useSearch; apply the display
+// caps here so the rendered rows and the keyboard-nav list stay identical.
+const visibleKbMatches = computed(() =>
+  isExpanded('kbs') ? kbMatches.value : kbMatches.value.slice(0, KB_LIMIT))
+const visibleAgentMatches = computed(() =>
+  isExpanded('agents') ? agentMatches.value : agentMatches.value.slice(0, AGENT_LIMIT))
+const visibleSessionMatches = computed(() =>
+  isExpanded('sessions') ? sessionMatches.value : sessionMatches.value.slice(0, SESSION_LIMIT))
 
 // ─── Commands ───
 // All palette commands live in a shared module so quick-action (empty state)
@@ -318,9 +362,9 @@ const groupSizes = computed<Record<string, number>>(() => ({
   commands: query.value.trim() ? filteredCommands.value.length : allCommands.value.length,
   chunks: flatChunkItems.value.length,
   messages: flatMessageItems.value.length,
-  kbs: kbMatches.value.length,
-  agents: agentMatches.value.length,
-  sessions: sessionMatches.value.length,
+  kbs: visibleKbMatches.value.length,
+  agents: visibleAgentMatches.value.length,
+  sessions: visibleSessionMatches.value.length,
 }))
 
 const flatIndexFor = (group: string, localIndex: number): number => {
@@ -376,15 +420,15 @@ const flatItems = computed<FlatItem[]>(() => {
         })
       })
     } else if (g === 'kbs') {
-      kbMatches.value.forEach((kb) => {
+      visibleKbMatches.value.forEach((kb) => {
         out.push({ key: `kb:${kb.id}`, group: g, run: () => openKb(kb.id) })
       })
     } else if (g === 'agents') {
-      agentMatches.value.forEach((a) => {
+      visibleAgentMatches.value.forEach((a) => {
         out.push({ key: `agent:${a.id}`, group: g, run: () => openAgent(a.id) })
       })
     } else if (g === 'sessions') {
-      sessionMatches.value.forEach((s) => {
+      visibleSessionMatches.value.forEach((s) => {
         out.push({ key: `session:${s.id}`, group: g, run: () => openSession(s.id) })
       })
     }
@@ -589,6 +633,7 @@ const onInputKeyDown = (e: KeyboardEvent) => {
 
 const handleClose = () => {
   settingsVisible.value = false
+  expandedGroups.value = {}
   commandPaletteStore.closePalette()
 }
 
@@ -899,6 +944,23 @@ onUnmounted(() => {
   background: var(--td-bg-color-secondarycontainer);
   color: var(--td-text-color-secondary);
   border-radius: 3px;
+}
+
+.cmdk-show-more {
+  display: block;
+  width: 100%;
+  padding: 6px 12px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+  font-size: var(--app-text-xs, 12px);
+  color: var(--td-text-color-secondary);
+
+  &:hover {
+    color: var(--td-text-color-primary);
+    background: var(--td-bg-color-secondarycontainer);
+  }
 }
 </style>
 

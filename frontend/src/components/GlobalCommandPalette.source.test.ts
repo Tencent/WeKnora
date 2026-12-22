@@ -22,7 +22,7 @@ type Host = {
   querySelector(): null
 }
 
-async function fixture(options: { kbId?: string; unsupported?: boolean; missingKb?: boolean } = {}) {
+async function fixture(options: { kbId?: string; unsupported?: boolean; missingKb?: boolean; kbMatches?: any[] } = {}) {
   const route = reactive({ fullPath: '/platform/creatChat', params: { kbId: options.kbId || '' } })
   const pushed: unknown[] = [], requests: string[] = [], recent: string[] = [], events: any[] = [], chats: unknown[][] = []
   const store = reactive({
@@ -39,7 +39,7 @@ async function fixture(options: { kbId?: string; unsupported?: boolean; missingK
   const query = ref('travel')
   const search = {
     query, loading: ref(false), hasSearched: ref(true), searchFailures: ref([]), retrySearch() {},
-    fileGroups: ref([group]), messageGroups: ref([]), kbMatches: ref([]), knowledgeBases: ref([]),
+    fileGroups: ref([group]), messageGroups: ref([]), kbMatches: ref(options.kbMatches || []), knowledgeBases: ref([]),
     agentMatches: ref([]), sessionMatches: ref([]), totalChunks: ref(2), totalMessages: ref(0), clearResults() {},
   }
   let preview: any = null
@@ -154,7 +154,9 @@ async function fixture(options: { kbId?: string; unsupported?: boolean; missingK
     await flush()
   }
   const open = async () => { store.initialQuery = 'travel'; store.open = true; await flush() }
-  return { store, route, requests, pushed, recent, events, chats, find, click, key, open, preview: () => preview, hasDrawer: () => descendants(root).some(el => el.tag === 'drawer'), dispose: () => app.unmount() }
+  const results = () => descendants(root).filter(el => el.tag === 'result')
+  const showMoreButton = () => descendants(root).find(el => el.tag === 'button' && String(el.props.class || '').includes('cmdk-show-more'))
+  return { store, route, requests, pushed, recent, events, chats, find, click, key, open, results, showMoreButton, preview: () => preview, hasDrawer: () => descendants(root).some(el => el.tag === 'drawer'), dispose: () => app.unmount() }
 }
 
 test('mouse and keyboard open different chunks of the same document using current source evidence', async t => {
@@ -230,4 +232,20 @@ test('a result without a knowledge base closes the palette without opening a sou
   assert.equal(f.hasDrawer(), false)
   assert.equal(f.requests.length, 0)
   assert.deepEqual(f.pushed, [])
+})
+
+test('a capped group shows a show-more row that reveals the rest', async t => {
+  const kbMatches = Array.from({ length: 7 }, (_, i) => ({ id: `kb-${i + 1}`, name: `KB ${i + 1}` }))
+  const f = await fixture({ kbMatches })
+  t.after(f.dispose)
+
+  // The fixture contributes 2 chunk rows; KBs render capped at KB_LIMIT.
+  assert.equal(f.results().length, 2 + 4)
+  const more = f.showMoreButton()
+  assert.ok(more, 'expected a show-more row for the capped kbs group')
+
+  more!.props.onClick()
+  await flush()
+  assert.equal(f.results().length, 2 + 7)
+  assert.equal(f.showMoreButton(), undefined)
 })
