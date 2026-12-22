@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
@@ -177,6 +178,26 @@ func TestResourceCatalogReusesLiveAccessGrant(t *testing.T) {
 	resource, err := catalog.ResolveAccessGrant(ctx, second)
 	require.NoError(t, err)
 	require.Equal(t, uint64(9), resource.TenantID)
+}
+
+func TestDerivedGrantTokenSeparatesLifetimes(t *testing.T) {
+	t.Setenv("SYSTEM_SIGNING_KEY", "")
+	t.Setenv("SYSTEM_AES_KEY", "weknora-test-aes-key-32bytes!!!")
+	synctest.Test(t, func(t *testing.T) {
+		// These durations share a window start at the synctest clock's epoch.
+		first, _, ok := derivedGrantToken("resource-1", 2*time.Hour)
+		require.True(t, ok)
+		second, _, ok := derivedGrantToken("resource-1", 4*time.Hour)
+		require.True(t, ok)
+		require.NotEqual(t, first, second, "aligned windows with different durations must not share a token")
+
+		first, _, ok = derivedGrantToken("resource-1", 500*time.Millisecond)
+		require.True(t, ok)
+		time.Sleep(500 * time.Millisecond)
+		second, _, ok = derivedGrantToken("resource-1", 500*time.Millisecond)
+		require.True(t, ok)
+		require.NotEqual(t, first, second, "a later subsecond window must not recreate an expired token")
+	})
 }
 
 // Two resources must never share a grant.

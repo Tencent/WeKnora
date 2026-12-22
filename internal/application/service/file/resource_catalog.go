@@ -254,13 +254,33 @@ func (s *resourceCatalogFileService) GetFileURL(ctx context.Context, filePath st
 		return "", err
 	}
 	if isResource && s.externalURL != "" {
-		token, grantErr := s.catalog.CreateAccessGrant(ctx, filePath, 2*time.Hour)
+		ttl, err := resourceGrantTTL()
+		if err != nil {
+			return "", err
+		}
+		token, grantErr := s.catalog.CreateAccessGrant(ctx, filePath, ttl)
 		if grantErr != nil {
 			return "", grantErr
 		}
 		return s.externalURL + "/r/" + token, nil
 	}
 	return s.inner.GetFileURL(ctx, physical)
+}
+
+func resourceGrantTTL() (time.Duration, error) {
+	const env = "WEKNORA_RESOURCE_GRANT_TTL"
+	value := strings.TrimSpace(os.Getenv(env))
+	if value == "" {
+		return 2 * time.Hour, nil
+	}
+	ttl, err := time.ParseDuration(value)
+	if err != nil {
+		return 0, fmt.Errorf("invalid %s: expected a positive Go duration (e.g. 168h): %w", env, err)
+	}
+	if ttl <= 0 {
+		return 0, fmt.Errorf("invalid %s: duration must be positive, got %q", env, value)
+	}
+	return ttl, nil
 }
 
 func (s *resourceCatalogFileService) DeleteFile(ctx context.Context, filePath string) error {
