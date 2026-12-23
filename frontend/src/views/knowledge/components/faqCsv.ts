@@ -113,7 +113,7 @@ function parseArray(raw: string, field: MultiField, index: number, question: str
 
 export function parseFAQCsv(text: string) {
   // Read the raw header before Papa can rename duplicate keys. A quoted newline is part of a cell.
-  const result = Papa.parse<string[]>(text, { header: false, skipEmptyLines: true })
+  const result = Papa.parse<string[]>(text, { header: false, skipEmptyLines: 'greedy' })
   const [first = [], ...rows] = result.data
   const keys = first.map(normalizeKey)
   const v2 = keys.some(name => name.startsWith('weknora_faq_') || /(?:similar_questions|negative_questions|answers)_json$/.test(name))
@@ -129,7 +129,7 @@ export function parseFAQCsv(text: string) {
       const prefix = text.replace(/^\uFEFF/, '').slice(0, error.index - 1)
       const { delimiter, linebreak } = result.meta
       const before = Papa.parse<string[]>(prefix + '?', {
-        delimiter, skipEmptyLines: true, newline: linebreak === '\r\n' || linebreak === '\r' ? linebreak : '\n',
+        delimiter, skipEmptyLines: 'greedy', newline: linebreak === '\r\n' || linebreak === '\r' ? linebreak : '\n',
       }).data
       const record = before.length - 1
       const column = keys[before[record].length - 1]

@@ -116,12 +116,12 @@ test('duplicate legacy columns cannot overwrite the cell that needs review', () 
 
 test('quote diagnostics count nonempty CSV records, preserving newlines inside quoted fields', () => {
   for (const line of ['\r\n', '\n']) {
-    for (const prefix of ['', '\ufeff' + line + line]) {
+    for (const prefix of ['', '\ufeff' + line + line, ',,,,,,,' + line]) {
       const text = prefix + [
         header, '财务##开票,首问,[],[],"[""A""]",TRUE,FALSE,FALSE', '',
         '财务,出错的第二条,[],[],"未闭合',
       ].join(line)
-      for (const variant of [text, text.replace('首问', '"首' + line + '问"')]) {
+      for (const variant of [text, text.replace('首问', '"首' + line + '问"'), text.replace('财务,出错', ', , , , , , ,' + line + '财务,出错')]) {
         assert.throws(() => parseFAQCsv(variant), (err: unknown) => {
           assert.ok(err instanceof CsvError)
           assert.equal(err.record, 2)

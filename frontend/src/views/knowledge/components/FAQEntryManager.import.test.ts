@@ -408,6 +408,29 @@ test('a pending task blocks a second upload and retains the ID without any previ
   assert.deepEqual([...f.saved.values()], ['import-id'])
 })
 
+for (const format of ['legacy', 'v2']) {
+  test(`${format} CSV ignores cleared spreadsheet rows but rejects incomplete records`, async t => {
+    const f = fixture()
+    t.after(f.close)
+    const header = format === 'v2' ? faqCsv.encodeFAQCsv([]).slice(1)
+      : '分类,问题,相似问题,反例问题,机器人回答,是否全部回复,是否停用,是否禁止被推荐'
+    const row = (question: string) => format === 'v2'
+      ? `财务,${question},[],[],"[""A""]",,,`
+      : `财务,${question},,,A,,,`
+    const start = [header, row('Q1'), ',,,,,,,', ' ,  , , , , , , ']
+    await f.vm.processFile(csvFile([...start, '财务,Q2,,,,,,'].join('\r\n')))
+    assert.match(f.vm.validationError, /Record 2 · Q2/)
+    await f.vm.handleImport()
+    assert.equal(f.requests.length, 0)
+
+    await f.vm.processFile(csvFile([...start, row('Q2')].join('\r\n')))
+    assert.equal(f.vm.importState.preview.length, 2)
+    await f.vm.handleImport()
+    assert.equal(f.requests.length, 1)
+    assert.deepEqual(f.requests[0][1].entries.map((e: faqCsv.FAQEntryPayload) => e.standard_question), ['Q1', 'Q2'])
+  })
+}
+
 test('legacy column conflicts and malformed v2 quotes block append and replace before POST', async t => {
   const f = fixture()
   t.after(f.close)
