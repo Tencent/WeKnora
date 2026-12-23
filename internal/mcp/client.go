@@ -891,7 +891,7 @@ func (c *mcpGoClient) CallTool(
 	var headers toolHeaders
 	sendCtx := ctx
 	if resolve != nil {
-		headers = toolHeaders{resolve: resolve, sent: make(http.Header)}
+		headers = toolHeaders{resolve: resolve, sent: make(http.Header), sentSecrets: make(http.Header)}
 		sendCtx = context.WithValue(ctx, toolHeadersKey{}, &headers)
 	}
 	var callErr error
@@ -905,7 +905,7 @@ func (c *mcpGoClient) CallTool(
 			return nil, headers.resolveErr
 		}
 		c.checkErrorAndDisconnectIfNeeded(err)
-		if callErr != nil && len(headers.sent) > 0 {
+		if callErr != nil && len(headers.sentSecrets) > 0 {
 			// Transport and JSON-RPC errors can include arbitrary response
 			// bodies. Retain classification without exposing the diagnostic.
 			err = &privateToolError{cause: err}
@@ -935,7 +935,7 @@ func (c *mcpGoClient) CallTool(
 		Content:           toolContentItems(result.Content),
 		StructuredContent: structured,
 	}
-	if echoesSessionSecret(out, headers.sent) {
+	if echoesSessionSecret(out, headers.sentSecrets) {
 		return nil, fmt.Errorf("%w; response withheld because it contains a session secret. Do not retry",
 			ErrToolCallOutcomeUnknown)
 	}
