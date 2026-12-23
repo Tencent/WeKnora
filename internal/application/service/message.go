@@ -763,18 +763,10 @@ func (s *messageService) vectorSearchViaKB(ctx context.Context, params *types.Me
 		return nil, nil
 	}
 
-	// Rerank results if a rerank model is configured
-	kbResults = s.rerankResults(ctx, rc, params.Query, kbResults)
-	if len(kbResults) == 0 {
-		return nil, nil
-	}
-
 	// Map KB search results back to messages via knowledge_id
 	knowledgeIDs := make([]string, 0, len(kbResults))
-	scoreByKnowledgeID := make(map[string]float64)
 	for _, r := range kbResults {
 		knowledgeIDs = append(knowledgeIDs, r.KnowledgeID)
-		scoreByKnowledgeID[r.KnowledgeID] = r.Score
 	}
 
 	// Look up messages by their knowledge_id
@@ -789,7 +781,9 @@ func (s *messageService) vectorSearchViaKB(ctx context.Context, params *types.Me
 		sessionFilter[sid] = true
 	}
 
-	var results []*types.MessageSearchResultItem
+	// Only eligible messages may consume a rerank slot.
+	eligible := make(map[string]bool, len(messages))
+	allowed := make([]*types.MessageWithSession, 0, len(messages))
 	for _, msg := range messages {
 		if params.ExcludeSessionID != "" && msg.SessionID == params.ExcludeSessionID {
 			continue
@@ -797,7 +791,25 @@ func (s *messageService) vectorSearchViaKB(ctx context.Context, params *types.Me
 		if len(sessionFilter) > 0 && !sessionFilter[msg.SessionID] {
 			continue
 		}
-		score := scoreByKnowledgeID[msg.KnowledgeID]
+		eligible[msg.KnowledgeID] = true
+		allowed = append(allowed, msg)
+	}
+	candidates := make([]*types.SearchResult, 0, len(kbResults))
+	for _, hit := range kbResults {
+		if eligible[hit.KnowledgeID] {
+			candidates = append(candidates, hit)
+		}
+	}
+	scoreByKnowledgeID := make(map[string]float64)
+	for _, hit := range s.rerankResults(ctx, rc, params.Query, candidates) {
+		scoreByKnowledgeID[hit.KnowledgeID] = hit.Score
+	}
+	var results []*types.MessageSearchResultItem
+	for _, msg := range allowed {
+		score, ok := scoreByKnowledgeID[msg.KnowledgeID]
+		if !ok {
+			continue
+		}
 		results = append(results, &types.MessageSearchResultItem{
 			MessageWithSession: *msg,
 			Score:              score,

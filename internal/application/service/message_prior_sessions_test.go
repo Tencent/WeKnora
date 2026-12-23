@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/models/rerank"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/stretchr/testify/require"
@@ -89,6 +90,9 @@ func TestSearchConversationsSkipsCurrentSessionBeforeLimit(t *testing.T) {
 		},
 	})
 	service.kbService = priorSessionKB{}
+	service.modelService = priorSessionModel{}
+	tenant, _ := types.TenantInfoFromContext(ctx)
+	tenant.RetrievalConfig = &types.RetrievalConfig{RerankModelID: "rank", RerankTopK: 1}
 	vector, err := service.SearchMessages(ctx, &types.MessageSearchParams{
 		Query: "launch", Mode: types.MessageSearchModeVector, OwnerID: owner, Limit: 1, ExcludeSessionID: active.ID,
 	})
@@ -110,4 +114,17 @@ func TestSearchConversationsSkipsCurrentSessionBeforeLimit(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, hybrid.Output, "Friday at noon")
 	require.Equal(t, 1, hybrid.Data["matches"])
+}
+
+type priorSessionModel struct{ interfaces.ModelService }
+
+func (priorSessionModel) GetRerankModel(context.Context, string) (rerank.Reranker, error) {
+	return priorSessionRanker{}, nil
+}
+
+type priorSessionRanker struct{ rerank.Reranker }
+
+func (priorSessionRanker) Rerank(_ context.Context, _ string, _ []string) ([]rerank.RankResult, error) {
+	// Keep the first hit. An active-session hit must not occupy this slot.
+	return []rerank.RankResult{{Index: 0, RelevanceScore: 1}}, nil
 }
