@@ -3,6 +3,7 @@ package ima
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -218,7 +219,7 @@ func (c *Connector) FetchAll(
 //     external_id match triggers
 //     delete-and-recreate)
 //   - logical_key unchanged, media_id unchanged      → skip
-//   - logical_key present last sync, absent this sync → IsDeleted tombstone
+//   - logical_key present last sync, absent from a complete listing → IsDeleted tombstone
 //
 // LIMITATION: IMA still exposes no per-item updated_at, so an in-place edit
 // that keeps the SAME media_id (same file bytes replaced under the hood by
@@ -241,7 +242,8 @@ func (c *Connector) FetchIncremental(
 	}
 
 	items, newCursor, err := c.walk(ctx, config, resourceIDs, prev, true)
-	if err != nil {
+	// Partial fetches still return a cursor for the items we could sync.
+	if newCursor == nil {
 		return nil, nil, err
 	}
 
@@ -252,7 +254,7 @@ func (c *Connector) FetchIncremental(
 	return items, &types.SyncCursor{
 		LastSyncTime:    newCursor.LastSyncTime,
 		ConnectorCursor: cursorMap,
-	}, nil
+	}, err
 }
 
 // walk is the shared implementation for FetchAll / FetchIncremental.
@@ -275,10 +277,14 @@ func (c *Connector) walk(
 		KBLogical:    make(map[string]map[string]string),
 	}
 	var out []types.FetchedItem
+	var warnings []string
 
 	for _, kbID := range resourceIDs {
 		files, folderPath, err := listAllKBFiles(ctx, cli, kbID)
-		if err != nil {
+		var partial *datasource.PartialFetchError
+		if errors.As(err, &partial) {
+			warnings = append(warnings, partial.Details...)
+		} else if err != nil {
 			return nil, nil, fmt.Errorf("list KB %s: %w", kbID, err)
 		}
 
@@ -339,8 +345,14 @@ func (c *Connector) walk(
 		// from the listing, so neither a same-name replacement (media_id churns
 		// but logical_key stays) nor a failed download fires a spurious delete.
 		deleted := 0
-		for prevKey := range prevSet {
+		for prevKey, prevMediaID := range prevSet {
 			if _, still := present[prevKey]; !still {
+				if partial != nil {
+					// An unreadable folder could hide any of these keys. Keep
+					// their revisions until a complete listing confirms removal.
+					syncedLogical[prevKey] = prevMediaID
+					continue
+				}
 				out = append(out, types.FetchedItem{
 					ExternalID:       prevKey,
 					IsDeleted:        true,
@@ -355,7 +367,10 @@ func (c *Connector) walk(
 	}
 
 	if !incremental {
-		return out, nil, nil
+		newCursor = nil
+	}
+	if len(warnings) > 0 {
+		return out, newCursor, &datasource.PartialFetchError{Details: warnings}
 	}
 	return out, newCursor, nil
 }
@@ -377,6 +392,7 @@ func listAllKBFiles(
 ) ([]walkedFile, map[string]string, error) {
 	folderPath := map[string]string{}
 	var out []walkedFile
+	var warnings []string
 
 	// BFS/DFS over folders. Start from root (empty folder_id).
 	type todo struct {
@@ -398,13 +414,14 @@ func listAllKBFiles(
 			}
 			for i, raw := range resp.KnowledgeList {
 				var ki knowledgeInfo
-				// Skipping an unreadable file or folder would turn a partial
-				// listing into deletions when compared with the previous cursor.
-				if err := json.Unmarshal(raw, &ki); err != nil {
-					return nil, nil, fmt.Errorf("get_knowledge_list: page %d, item %d: %w", page, i+1, err)
+				err := json.Unmarshal(raw, &ki)
+				if err == nil && ki.MediaID == "" {
+					err = errors.New("missing media_id")
 				}
-				if ki.MediaID == "" {
-					return nil, nil, fmt.Errorf("get_knowledge_list: missing media_id on page %d, item %d", page, i+1)
+				if err != nil {
+					warnings = append(warnings, fmt.Sprintf("KB %s: get_knowledge_list: page %d, item %d: %v",
+						kbID, page, i+1, err))
+					continue
 				}
 				if ki.MediaType == mediaTypeFolder {
 					// List entries identify folders by media_type. Their full
@@ -437,6 +454,9 @@ func listAllKBFiles(
 			}
 			cursor = next
 		}
+	}
+	if len(warnings) > 0 {
+		return out, folderPath, &datasource.PartialFetchError{Details: warnings}
 	}
 	return out, folderPath, nil
 }
