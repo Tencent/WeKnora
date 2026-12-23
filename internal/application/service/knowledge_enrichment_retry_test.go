@@ -291,12 +291,36 @@ func TestSummaryGenerationRetryReindexesWithoutCallingLLM(t *testing.T) {
 	require.Equal(t, summaryReply, saved.Description)
 }
 
-// Reuse is limited to a retry of the same task: a fresh delivery generates
-// again even when an earlier summary is stored.
+// An admin re-running the archived task after fixing a rejected embedding key
+// starts again at retry count zero. The run still reuses the saved summary
+// and only writes the missing index entry.
+func TestSummaryGenerationManualRerunAfterPermanentFailureReusesSummary(t *testing.T) {
+	f := newEnrichmentFixture(t, summaryReply, &rejectingEmbedder{rejection: unauthorizedEmbedding})
+	require.ErrorIs(t, f.runSummary(0), asynq.SkipRetry)
+
+	h := f.harness
+	h.svc.modelService = enrichmentModels{
+		reparseModelCatalog: h.models, chatModel: f.chatModel, embedder: h.models.models[h.kb.EmbeddingModelID],
+	}
+	require.NoError(t, h.db.Model(f.knowledge).UpdateColumn("pending_subtasks_count", 1).Error)
+
+	require.NoError(t, f.runSummary(0))
+
+	require.Equal(t, 1, f.chatModel.calls(), "the rerun must not regenerate the summary")
+	summaries := f.summaryChunks(t)
+	require.Len(t, summaries, 1, "the rerun must not add a second summary chunk")
+	require.Len(t, f.indexedSourceIDs(t, summaries[0].ID), 1)
+}
+
+// A new summary task starts from "pending", as post-processing and summary
+// refresh set it before queuing, so it generates again even when an earlier
+// summary is stored.
 func TestSummaryGenerationFreshDeliveryRegenerates(t *testing.T) {
 	f := newEnrichmentFixture(t, summaryReply, nil)
 	require.NoError(t, f.runSummary(0))
-	require.NoError(t, f.harness.db.Model(f.knowledge).UpdateColumn("pending_subtasks_count", 1).Error)
+	require.NoError(t, f.harness.db.Model(f.knowledge).Updates(map[string]any{
+		"pending_subtasks_count": 1, "summary_status": types.SummaryStatusPending,
+	}).Error)
 
 	require.NoError(t, f.runSummary(0))
 

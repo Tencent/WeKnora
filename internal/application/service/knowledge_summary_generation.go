@@ -210,20 +210,6 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 		}
 	}
 
-	// Remember whether an earlier run of this task already published the
-	// summary before the status below is overwritten.
-	previousSummaryStatus := knowledge.SummaryStatus
-
-	// Update summary status to processing
-	knowledge.SummaryStatus = types.SummaryStatusProcessing
-	knowledge.UpdatedAt = time.Now()
-	if err := s.saveSummaryState(ctx, knowledge); err != nil {
-		if errors.Is(err, ErrSummaryRefreshStale) {
-			return nil
-		}
-		return err
-	}
-
 	// Helper function to mark summary as failed
 	markSummaryFailed := func() {
 		knowledge.SummaryStatus = types.SummaryStatusFailed
@@ -279,7 +265,12 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 	// failed while indexing it. Retry only the index write: calling the LLM
 	// again would bill the same summary once more and add another summary
 	// chunk next to the one already saved.
-	if isTaskRedelivery(ctx) && previousSummaryStatus == types.SummaryStatusCompleted && kb.NeedsEmbeddingModel() {
+	//
+	// "completed" alone identifies that case: every path that queues a new
+	// summary task resets summary_status to "pending" first. The retry count
+	// is not checked, because an admin re-running an archived task (for
+	// example after fixing a rejected embedding key) starts again at zero.
+	if knowledge.SummaryStatus == types.SummaryStatusCompleted && kb.NeedsEmbeddingModel() {
 		// ListChunksByKnowledgeID is text-only, so summary chunks need their own read.
 		savedSummaryChunks, err := s.chunkRepo.ListChunksByKnowledgeIDAndTypes(
 			ctx, payload.TenantID, payload.KnowledgeID, []types.ChunkType{types.ChunkTypeSummary},
@@ -310,6 +301,18 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 			summaryOut["status"] = "completed"
 			return nil
 		}
+	}
+
+	// Mark the summary as processing only now that it has to be generated.
+	// Writing it earlier would overwrite "completed" and, if a read above
+	// failed, hide the saved summary from the next retry.
+	knowledge.SummaryStatus = types.SummaryStatusProcessing
+	knowledge.UpdatedAt = time.Now()
+	if err := s.saveSummaryState(ctx, knowledge); err != nil {
+		if errors.Is(err, ErrSummaryRefreshStale) {
+			return nil
+		}
+		return err
 	}
 
 	summaryMetadataVersion := string(knowledge.CustomMetadata)
