@@ -57,7 +57,7 @@ func (s *ChunkExtractService) loadGraphWriteCheckpoint(
 	return saved.Graph
 }
 
-func isNeo4jWriteDeadlock(err error) bool {
+func isRetryableGraphWriteError(err error) bool {
 	attempts := []error{err}
 	var retryLimit *neo4j.TransactionExecutionLimit
 	if errors.As(err, &retryLimit) {
@@ -65,8 +65,12 @@ func isNeo4jWriteDeadlock(err error) bool {
 		attempts = retryLimit.Errors
 	}
 	for _, attempt := range attempts {
+		var connectivityErr *neo4j.ConnectivityError
+		if errors.Is(attempt, context.DeadlineExceeded) || errors.As(attempt, &connectivityErr) {
+			return true
+		}
 		var dbErr *neo4j.Neo4jError
-		if errors.As(attempt, &dbErr) && dbErr.Code == "Neo.TransientError.Transaction.DeadlockDetected" {
+		if errors.As(attempt, &dbErr) && dbErr.IsRetriableTransient() {
 			return true
 		}
 	}
@@ -77,7 +81,7 @@ func (s *ChunkExtractService) saveGraphWriteCheckpoint(
 	ctx context.Context, task *asynq.Task, source graphWriteCheckpoint, graph *types.GraphData, writeErr error,
 ) {
 	writer := task.ResultWriter()
-	if writer == nil || s.taskInspector == nil || isFinalAsynqAttempt(ctx) || !isNeo4jWriteDeadlock(writeErr) {
+	if writer == nil || s.taskInspector == nil || isFinalAsynqAttempt(ctx) || !isRetryableGraphWriteError(writeErr) {
 		return
 	}
 	source.Graph = &types.GraphData{Node: graph.Node, Relation: graph.Relation}

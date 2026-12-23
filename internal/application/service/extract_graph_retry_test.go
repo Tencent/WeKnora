@@ -62,7 +62,7 @@ type graphWriteRetryScenario struct {
 	wantExtractions  int
 }
 
-func TestChunkExtractRetryReusesGraphAfterDeadlock(t *testing.T) {
+func TestChunkExtractRetryReusesGraphAfterRetryableWriteFailure(t *testing.T) {
 	deadlock := &neo4j.Neo4jError{Code: "Neo.TransientError.Transaction.DeadlockDetected"}
 	unavailable := &neo4j.Neo4jError{Code: "Neo.TransientError.General.DatabaseUnavailable"}
 	refreshQuestions := func(chunk *types.Chunk) {
@@ -70,6 +70,16 @@ func TestChunkExtractRetryReusesGraphAfterDeadlock(t *testing.T) {
 		chunk.UpdatedAt = chunk.UpdatedAt.Add(time.Second)
 	}
 	for _, scenario := range []graphWriteRetryScenario{
+		{name: "write timeout", writeErr: context.DeadlineExceeded, wantExtractions: 1},
+		{name: "write cancelled", writeErr: context.Canceled, wantExtractions: 2},
+		{
+			name: "connection lost", wantExtractions: 1,
+			writeErr: fmt.Errorf("write nodes: %w", &neo4j.ConnectivityError{Inner: fmt.Errorf("connection lost")}),
+		},
+		{
+			name: "invalid graph", wantExtractions: 2,
+			writeErr: &neo4j.Neo4jError{Code: "Neo.ClientError.Statement.TypeError"},
+		},
 		{name: "same revision", writeErr: deadlock, wantExtractions: 1},
 		{
 			name: "driver retries exhausted after deadlock",
@@ -80,11 +90,11 @@ func TestChunkExtractRetryReusesGraphAfterDeadlock(t *testing.T) {
 			wantExtractions: 1,
 		},
 		{
-			name: "driver retries exhausted without deadlock",
+			name: "driver retries exhausted while unavailable",
 			writeErr: &neo4j.TransactionExecutionLimit{
 				Cause: "transaction retry timeout", Errors: []error{unavailable},
 			},
-			wantExtractions: 2,
+			wantExtractions: 1,
 		},
 		{
 			name: "generated questions updated between attempts", writeErr: deadlock,
