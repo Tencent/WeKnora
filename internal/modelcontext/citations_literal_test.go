@@ -200,13 +200,21 @@ func TestCodeProtectionSurvivesFullRegistryPipeline(t *testing.T) {
 		},
 		{
 			name: "unmatched backtick ends at a blank line",
-			in:   "The ` key is on the left.\n\nSales grew 5% <ref id=\"chunk://1\"/> and chunk://1.",
-			want: "The ` key is on the left.\n\nSales grew 5% <kb doc=\"Doc\" chunk_id=\"chunk-1\" /> and <kb doc=\"Doc\" chunk_id=\"chunk-1\" />.",
+			in: "The ` key is on the left.\n\n" +
+				"Sales grew 5% <ref id=\"chunk://1\"/> and chunk://1.",
+			want: "The ` key is on the left.\n\n" +
+				"Sales grew 5% <kb doc=\"Doc\" chunk_id=\"chunk-1\" /> and " +
+				"<kb doc=\"Doc\" chunk_id=\"chunk-1\" />.",
 		},
 		{
 			name: "unmatched backtick ends at a fence",
-			in:   "The ` key is on the left.\n```html\n<ref id=\"chunk://1\"/>\nchunk://1 url://1\n```\nAfter <ref id=\"chunk://1\"/> and chunk://1.",
-			want: "The ` key is on the left.\n```html\n<ref id=\"chunk://1\"/>\nchunk://1 url://1\n```\nAfter <kb doc=\"Doc\" chunk_id=\"chunk-1\" /> and <kb doc=\"Doc\" chunk_id=\"chunk-1\" />.",
+			in: "The ` key is on the left.\n```html\n" +
+				"<ref id=\"chunk://1\"/>\nchunk://1 url://1\n```\n" +
+				"After <ref id=\"chunk://1\"/> and chunk://1.",
+			want: "The ` key is on the left.\n```html\n" +
+				"<ref id=\"chunk://1\"/>\nchunk://1 url://1\n```\n" +
+				"After <kb doc=\"Doc\" chunk_id=\"chunk-1\" /> and " +
+				"<kb doc=\"Doc\" chunk_id=\"chunk-1\" />.",
 		},
 		{
 			name: "crlf blank line ends an unmatched backtick",
