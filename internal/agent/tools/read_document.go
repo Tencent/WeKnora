@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
@@ -90,10 +91,18 @@ type ReadDocumentInput struct {
 // ReadDocumentTool reads document metadata and chunks by page, by chunk
 // handle, or by an in-document text search.
 type ReadDocumentTool struct {
+	documentACL documentaclnative.RetrievalAuthorization
+	requireACL  bool
 	BaseTool
 	knowledgeService interfaces.KnowledgeService
 	chunkService     interfaces.ChunkService
 	searchTargets    types.SearchTargets
+}
+
+// WithDocumentACL enables the extension for registered Agent tools.
+func (t *ReadDocumentTool) WithDocumentACL(auth documentaclnative.RetrievalAuthorization) *ReadDocumentTool {
+	t.documentACL, t.requireACL = auth, true
+	return t
 }
 
 // NewReadDocumentTool creates a new read_document tool.
@@ -119,7 +128,7 @@ type readChunkRow struct {
 }
 
 // Execute resolves the id, then dispatches to page, chunk or query reading.
-func (t *ReadDocumentTool) Execute(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
+func (t *ReadDocumentTool) Execute(ctx context.Context, args json.RawMessage) (result *types.ToolResult, err error) {
 	var input ReadDocumentInput
 	if err := json.Unmarshal(args, &input); err != nil {
 		return &types.ToolResult{Success: false, Error: fmt.Sprintf("Failed to parse args: %v", err)}, err
@@ -159,6 +168,32 @@ func (t *ReadDocumentTool) Execute(ctx context.Context, args json.RawMessage) (*
 	knowledge, chunk, err := t.resolveTarget(ctx, id)
 	if err != nil {
 		return &types.ToolResult{Success: false, Error: err.Error()}, err
+	}
+
+	if t.requireACL {
+		if t.documentACL == nil || knowledge == nil ||
+			(chunk != nil && (chunk.KnowledgeID != knowledge.ID || chunk.KnowledgeBaseID != knowledge.KnowledgeBaseID ||
+				chunk.TenantID != knowledge.TenantID)) {
+			return nil, documentaclnative.ErrRetrievalUnavailable
+		}
+		allowed := func() bool {
+			ok, checkErr := t.documentACL.Check(ctx, knowledge.KnowledgeBaseID, knowledge.ID)
+			return checkErr == nil && ok
+		}
+		if !allowed() {
+			return nil, documentaclnative.ErrRetrievalUnavailable
+		}
+		defer func() {
+			if !allowed() {
+				result, err = nil, documentaclnative.ErrRetrievalUnavailable
+				return
+			}
+			if result != nil {
+				result.DocumentSources = []types.ToolDocumentSource{{
+					KnowledgeBaseID: knowledge.KnowledgeBaseID, KnowledgeID: knowledge.ID,
+				}}
+			}
+		}()
 	}
 
 	var matchers []*regexp.Regexp
@@ -238,12 +273,23 @@ func (t *ReadDocumentTool) tenantFor(knowledge *types.Knowledge) uint64 {
 func (t *ReadDocumentTool) listChunks(
 	ctx context.Context, knowledge *types.Knowledge, page, pageSize int,
 ) ([]*types.Chunk, int64, error) {
-	enabled := true
-	chunks, total, err := t.chunkService.GetRepository().ListPagedChunksByKnowledgeID(
-		ctx, t.tenantFor(knowledge), knowledge.ID,
+	repo, ok := t.chunkService.GetRepository().(interface {
+		ListReadableDocumentChunks(
+			context.Context,
+			uint64,
+			string,
+			string,
+			*types.Pagination,
+			[]types.ChunkType,
+		) ([]*types.Chunk, int64, error)
+	})
+	if !ok {
+		return nil, 0, fmt.Errorf("chunk repository does not support document-scoped pagination")
+	}
+	chunks, total, err := repo.ListReadableDocumentChunks(
+		ctx, t.tenantFor(knowledge), knowledge.KnowledgeBaseID, knowledge.ID,
 		&types.Pagination{Page: page, PageSize: pageSize},
 		[]types.ChunkType{types.ChunkTypeText, types.ChunkTypeFAQ},
-		nil, "", "", "", "", &enabled,
 	)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to list chunks: %w", err)
@@ -355,8 +401,29 @@ func (t *ReadDocumentTool) readAroundChunk(
 		// Neighbours are resolved by chunk_index, not by list position:
 		// parent, summary and image chunks share the index sequence, so a
 		// position computed from ChunkIndex would drift away from the focus.
-		neighbours, err := t.chunkService.GetRepository().ListChunkNeighbors(
-			ctx, t.tenantFor(knowledge), knowledge.ID, focus.ChunkIndex, contextChunks, contextChunks,
+		repo, ok := t.chunkService.GetRepository().(interface {
+			ListDocumentChunkNeighbors(
+				context.Context,
+				uint64,
+				string,
+				string,
+				int,
+				int,
+				int,
+				[]types.ChunkType,
+			) ([]*types.Chunk, error)
+		})
+		if !ok {
+			return nil, fmt.Errorf("chunk repository does not support document-scoped neighbours")
+		}
+		neighbours, err := repo.ListDocumentChunkNeighbors(
+			ctx,
+			t.tenantFor(knowledge),
+			knowledge.KnowledgeBaseID,
+			knowledge.ID,
+			focus.ChunkIndex,
+			contextChunks,
+			contextChunks,
 			[]types.ChunkType{types.ChunkTypeText, types.ChunkTypeFAQ},
 		)
 		if err != nil {

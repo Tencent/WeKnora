@@ -42,13 +42,25 @@ func (s *cancelAfterFirstReadStream) GetEvents(
 
 func TestHandleAgentEventsForSSE_DrainsCompletionAfterTurnContextCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	h := &Handler{streamManager: &cancelAfterFirstReadStream{
-		cancel: cancel,
-		events: []interfaces.StreamEvent{
-			{ID: "answer-1", Type: types.ResponseTypeAnswer, Content: "你好", Done: true},
-			{ID: "complete-1", Type: types.ResponseTypeComplete, Done: true},
+	h := &Handler{
+		toolDocumentAccess: func(ctx context.Context, kb, doc string) (bool, error) {
+			return kb == "fixture-kb" && doc == "fixture-doc", ctx.Err()
 		},
-	}}
+		streamManager: &cancelAfterFirstReadStream{
+			cancel: cancel,
+			events: []interfaces.StreamEvent{
+				{ID: "answer-1", Type: types.ResponseTypeAnswer, Content: "你好", Done: true},
+				{
+					ID: "tool-result", Type: types.ResponseTypeToolResult, Content: "authorized metadata",
+					Data: map[string]interface{}{"tool_name": "read_document", "success": true},
+					DocumentSources: []types.ToolDocumentSource{
+						{KnowledgeBaseID: "fixture-kb", KnowledgeID: "fixture-doc"},
+					},
+				},
+				{ID: "complete-1", Type: types.ResponseTypeComplete, Done: true},
+			},
+		},
+	}
 	c, recorder := newTestGinContext(t, "")
 
 	done := make(chan struct{})
@@ -66,5 +78,6 @@ func TestHandleAgentEventsForSSE_DrainsCompletionAfterTurnContextCanceled(t *tes
 
 	body := recorder.Body.String()
 	require.Contains(t, body, "你好")
+	require.Contains(t, body, "authorized metadata")
 	assert.Contains(t, body, `"response_type":"complete"`)
 }

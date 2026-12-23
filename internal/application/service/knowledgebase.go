@@ -383,6 +383,19 @@ func (s *knowledgeBaseService) GetKnowledgeBasesByIDsOnly(ctx context.Context, i
 	return kbs, nil
 }
 
+// ErrDocumentCount hides ACL and database details from API responses.
+var ErrDocumentCount = errors.New("文档数量查询失败，请稍后重试")
+
+func fillReadableCount(ctx context.Context, repo interfaces.KnowledgeRepository, tenantID uint64, kb *types.KnowledgeBase) error {
+	count, err := repo.CountReadableKnowledgeByKnowledgeBaseID(ctx, tenantID, kb.ID)
+	if err != nil {
+		logger.Errorf(ctx, "Document count for KB %s failed: %v", kb.ID, err)
+		return ErrDocumentCount
+	}
+	kb.KnowledgeCount = count
+	return nil
+}
+
 // ListKnowledgeBases returns all knowledge bases for a tenant
 func (s *knowledgeBaseService) ListKnowledgeBases(ctx context.Context) ([]*types.KnowledgeBase, error) {
 	tenantID := types.MustTenantIDFromContext(ctx)
@@ -406,11 +419,8 @@ func (s *knowledgeBaseService) ListKnowledgeBases(ctx context.Context) ([]*types
 		// Get knowledge count
 		switch kb.Type {
 		case types.KnowledgeBaseTypeDocument:
-			knowledgeCount, err := s.kgRepo.CountKnowledgeByKnowledgeBaseID(ctx, tenantID, kb.ID)
-			if err != nil {
-				logger.Warnf(ctx, "Failed to get knowledge count for knowledge base %s: %v", kb.ID, err)
-			} else {
-				kb.KnowledgeCount = knowledgeCount
+			if err := fillReadableCount(ctx, s.kgRepo, tenantID, kb); err != nil {
+				return nil, err
 			}
 		case types.KnowledgeBaseTypeFAQ:
 			// Get chunk count
@@ -460,8 +470,8 @@ func (s *knowledgeBaseService) ListKnowledgeBasesByTenantID(ctx context.Context,
 		kb.EnsureDefaults()
 		switch kb.Type {
 		case types.KnowledgeBaseTypeDocument:
-			if cnt, err := s.kgRepo.CountKnowledgeByKnowledgeBaseID(ctx, tenantID, kb.ID); err == nil {
-				kb.KnowledgeCount = cnt
+			if err := fillReadableCount(ctx, s.kgRepo, tenantID, kb); err != nil {
+				return nil, err
 			}
 		case types.KnowledgeBaseTypeFAQ:
 			if cnt, err := s.chunkRepo.CountChunksByKnowledgeBaseID(ctx, tenantID, kb.ID); err == nil {
@@ -494,8 +504,8 @@ func (s *knowledgeBaseService) FillKnowledgeBaseCounts(ctx context.Context, kb *
 	kb.EnsureDefaults()
 	switch kb.Type {
 	case types.KnowledgeBaseTypeDocument:
-		if cnt, err := s.kgRepo.CountKnowledgeByKnowledgeBaseID(ctx, tenantID, kb.ID); err == nil {
-			kb.KnowledgeCount = cnt
+		if err := fillReadableCount(ctx, s.kgRepo, tenantID, kb); err != nil {
+			return err
 		}
 	case types.KnowledgeBaseTypeFAQ:
 		if cnt, err := s.chunkRepo.CountChunksByKnowledgeBaseID(ctx, tenantID, kb.ID); err == nil {
@@ -617,6 +627,9 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 		return nil, err
 	}
 
+	if kb.IsTemporary {
+		return nil, apperrors.NewForbiddenError("System-managed knowledge base cannot be modified")
+	}
 	// PATCH carries forward untouched settings, including values saved before validation.
 	if config != nil && config.ChunkingConfig.ChunkSize != kb.ChunkingConfig.ChunkSize {
 		if err := ValidateChunkSize(config.ChunkingConfig.ChunkSize); err != nil {
@@ -1485,6 +1498,13 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 	if sourceKB == nil || sourceKB.ID != srcKB || sourceKB.TenantID != tenantID {
 		return nil, nil, access.ErrForbidden
 	}
+	documentACL, err := requireKnowledgeBaseCopyACL(s.repo)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := documentACL.RequireUnrestrictedKnowledgeBaseCopy(ctx, tenantID, sourceKB.ID); err != nil {
+		return nil, nil, cloneScopeError(err)
+	}
 	sourceCopy := *sourceKB
 	sourceKB = &sourceCopy
 	sourceKB.EnsureDefaults()
@@ -1498,6 +1518,9 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 		targetKB.EnsureDefaults()
 		if err := access.RequireKBTransfer(ctx, sourceKB, targetKB, access.KBTransferClone); err != nil {
 			return nil, nil, err
+		}
+		if err := documentACL.RequireUnrestrictedKnowledgeBaseCopy(ctx, tenantID, targetKB.ID); err != nil {
+			return nil, nil, cloneScopeError(err)
 		}
 		tenant, _ := ctx.Value(types.TenantInfoContextKey).(*types.Tenant)
 		if err := access.ValidateKBTransferCompatibility(sourceKB,
@@ -1559,6 +1582,31 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 		}
 	}
 	return sourceKB, targetKB, nil
+}
+
+// knowledgeBaseCopyACL is required only by knowledge-base copy operations.
+type knowledgeBaseCopyACL interface {
+	AcquireKnowledgeBaseCopyGuard(
+		ctx context.Context,
+		tenantID uint64,
+		source, target string,
+	) (release func(), err error)
+	RequireUnrestrictedKnowledgeBaseCopy(ctx context.Context, tenantID uint64, kbID string) error
+}
+
+func requireKnowledgeBaseCopyACL(repo interfaces.KnowledgeBaseRepository) (knowledgeBaseCopyACL, error) {
+	guard, ok := repo.(knowledgeBaseCopyACL)
+	if !ok {
+		return nil, fmt.Errorf("document ACL unavailable for knowledge base copy: %w", asynq.SkipRetry)
+	}
+	return guard, nil
+}
+
+func cloneScopeError(err error) error {
+	if errors.Is(err, repository.ErrRestrictedKnowledgeBaseCopy) {
+		return fmt.Errorf("%w: %w", err, asynq.SkipRetry)
+	}
+	return err
 }
 
 // DuplicateKnowledgeBase creates a new KB from the source KB's settings only.

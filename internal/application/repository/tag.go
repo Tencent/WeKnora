@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
@@ -188,15 +189,33 @@ func (r *knowledgeTagRepository) BatchCountReferences(
 		result[tagID] = types.TagReferenceCounts{}
 	}
 
-	// Count knowledge references in a single query
-	var knowledgeCounts []tagCountResult
-	if err := r.db.WithContext(ctx).
+	knowledgeQuery := r.db.WithContext(ctx).
 		Table("knowledge_tag_relations AS ktr").
 		Select("ktr.tag_id, COUNT(*) as count").
 		Joins("JOIN knowledges AS k ON ktr.knowledge_id = k.id AND k.deleted_at IS NULL AND k.tenant_id = ? AND k.knowledge_base_id = ?", tenantID, kbID).
 		Where("ktr.tag_id IN (?)", tagIDs).
-		Group("ktr.tag_id").
-		Find(&knowledgeCounts).Error; err != nil {
+		Group("ktr.tag_id")
+	chunkQuery := r.db.WithContext(ctx).
+		Model(&types.Chunk{}).
+		Select("tag_id, COUNT(*) as count").
+		Where("tenant_id = ? AND knowledge_base_id = ? AND tag_id IN (?)", tenantID, kbID, tagIDs).
+		Group("tag_id")
+
+	ids, scoped, err := documentaclnative.OptionalListScopeIDs(ctx, tenantID, kbID)
+	if err != nil {
+		return nil, err
+	}
+	if scoped {
+		if len(ids) == 0 {
+			return result, nil
+		}
+		visibleIDs := aclKnowledgeIDValues(r.db, ids)
+		knowledgeQuery = knowledgeQuery.Where("k.id IN (?)", visibleIDs)
+		chunkQuery = chunkQuery.Where("knowledge_id IN (?)", visibleIDs)
+	}
+
+	var knowledgeCounts []tagCountResult
+	if err := knowledgeQuery.Find(&knowledgeCounts).Error; err != nil {
 		return nil, err
 	}
 	for _, kc := range knowledgeCounts {
@@ -205,14 +224,8 @@ func (r *knowledgeTagRepository) BatchCountReferences(
 		result[kc.TagID] = counts
 	}
 
-	// Count chunk references in a single query
 	var chunkCounts []tagCountResult
-	if err := r.db.WithContext(ctx).
-		Model(&types.Chunk{}).
-		Select("tag_id, COUNT(*) as count").
-		Where("tenant_id = ? AND knowledge_base_id = ? AND tag_id IN (?)", tenantID, kbID, tagIDs).
-		Group("tag_id").
-		Find(&chunkCounts).Error; err != nil {
+	if err := chunkQuery.Find(&chunkCounts).Error; err != nil {
 		return nil, err
 	}
 	for _, cc := range chunkCounts {

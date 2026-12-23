@@ -347,6 +347,8 @@ type KnowledgeRepository interface {
 	// CompleteProcessingWithoutSubtasks atomically completes a still-processing
 	// document that has no enrichment tasks, without overriding cancel/delete.
 	CompleteProcessingWithoutSubtasks(ctx context.Context, id string, attempt int) (bool, error)
+	// CountReadableKnowledgeByKnowledgeBaseID counts visible documents for an already authorized KB.
+	CountReadableKnowledgeByKnowledgeBaseID(ctx context.Context, tenantID uint64, kbID string) (int64, error)
 	// CountKnowledgeByKnowledgeBaseID counts the number of knowledge items in a knowledge base.
 	CountKnowledgeByKnowledgeBaseID(ctx context.Context, tenantID uint64, kbID string) (int64, error)
 	// CountAllKnowledgeByKnowledgeBaseID includes entries still marked deleting.

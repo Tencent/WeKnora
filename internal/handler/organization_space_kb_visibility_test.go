@@ -130,7 +130,7 @@ CREATE TABLE IF NOT EXISTS tenant_disabled_shared_agents (
 // chunk counts; the values are irrelevant to visibility.
 type spaceVisibilityKGRepo struct{ interfaces.KnowledgeRepository }
 
-func (spaceVisibilityKGRepo) CountKnowledgeByKnowledgeBaseID(context.Context, uint64, string) (int64, error) {
+func (spaceVisibilityKGRepo) CountReadableKnowledgeByKnowledgeBaseID(context.Context, uint64, string) (int64, error) {
 	return 0, nil
 }
 

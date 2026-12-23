@@ -22,12 +22,13 @@ import (
 // and serves one checkpoint lookup.
 type historyRepo struct {
 	interfaces.MessageRepository
-	rows          []*types.Message
-	checkpoint    *types.Message
-	checkpointErr error
-	updates       []string
-	pages         int
-	llmPages      int
+	rows            []*types.Message
+	checkpoint      *types.Message
+	checkpointErr   error
+	updates         []string
+	savedCheckpoint *types.ContextCheckpoint
+	pages           int
+	llmPages        int
 }
 
 func (r *historyRepo) ListMessagesBySessionBeforeCursor(
@@ -67,6 +68,7 @@ func (r *historyRepo) UpdateMessageContextCheckpoint(
 	_ context.Context, sessionID, messageID string, checkpoint *types.ContextCheckpoint,
 ) error {
 	r.updates = append(r.updates, sessionID+"/"+messageID+"/"+checkpoint.Summary)
+	r.savedCheckpoint = checkpoint
 	return nil
 }
 
@@ -357,9 +359,81 @@ func TestLoadAgentHistoryIgnoresAnEmptyCheckpoint(t *testing.T) {
 
 func TestMessageCheckpointSinkWritesThroughTheSession(t *testing.T) {
 	repo := &historyRepo{}
-	sink := messageCheckpointSink{repo: repo, sessionID: "s1"}
+	sink := messageCheckpointSink{repo: repo, sessionID: "s1", documentFree: true}
 
 	require.NoError(t, sink.SaveContextCheckpoint(context.Background(), "a2",
 		&types.ContextCheckpoint{Summary: "sum"}))
 	assert.Equal(t, []string{"s1/a2/sum"}, repo.updates)
+	require.True(t, repo.savedCheckpoint.DocumentFree)
+
+	nativeSink := messageCheckpointSink{repo: repo, sessionID: "s1"}
+	require.NoError(
+		t,
+		nativeSink.SaveContextCheckpoint(t.Context(), "a2", &types.ContextCheckpoint{Summary: "native summary"}),
+	)
+	require.False(t, repo.savedCheckpoint.DocumentFree)
+}
+
+func TestLoadAgentHistoryResumesFromDocumentFreeCheckpoint(t *testing.T) {
+	rows := storedTurns(2)
+	proof := &types.MessageDocumentProvenance{
+		Version: types.MessageDocumentSourceVersion,
+		Sources: []types.ToolDocumentSource{},
+	}
+	rows[1].ExecutionContext.DocumentProvenance = proof
+	rows[3].ExecutionContext.DocumentProvenance = proof
+	repo := &historyRepo{rows: rows, checkpoint: checkpointOn(rows[1], "verified conversation summary")}
+	repo.checkpoint.ContextCheckpoint.DocumentFree = true
+	auth := &agentHistoryAuthorization{allowed: func(p *types.MessageDocumentProvenance) bool {
+		return p == proof
+	}}
+
+	got, _, err := loadAgentHistory(t.Context(), repo, "s1", unlimitedBudget, true, auth)
+
+	require.NoError(t, err)
+	require.Len(t, got, 3)
+	require.Contains(t, got[0].Content, "verified conversation summary")
+	require.Equal(t, []string{"question 2", "answer 2"}, contents(got[1:]))
+	require.Empty(t, auth.sources)
+}
+
+func TestLoadAgentHistoryReplaysOnlyVerifiedTurns(t *testing.T) {
+	ctx := context.Background()
+	rows := storedTurns(4)
+	granted := types.ToolDocumentSource{KnowledgeBaseID: "kb", KnowledgeID: "granted"}
+	revoked := types.ToolDocumentSource{KnowledgeBaseID: "kb", KnowledgeID: "revoked"}
+	for i, source := range []types.ToolDocumentSource{granted, revoked} {
+		rows[2*i+1].ExecutionContext.DocumentProvenance = &types.MessageDocumentProvenance{
+			Version: types.MessageDocumentSourceVersion,
+			Sources: []types.ToolDocumentSource{source},
+		}
+	}
+	rows[5].ExecutionContext.DocumentProvenance = &types.MessageDocumentProvenance{
+		Version: types.MessageDocumentSourceVersion,
+		Sources: []types.ToolDocumentSource{},
+	}
+	excerpts := []string{"authorized excerpt", "revoked excerpt", "document-free excerpt", "legacy excerpt"}
+	for i, excerpt := range excerpts {
+		rows[2*i+1].AgentSteps = types.AgentSteps{{ToolCalls: []types.ToolCall{{
+			ID: fmt.Sprintf("search-%d", i), Name: agenttools.ToolSearchConversations,
+			Result: &types.ToolResult{Success: true, Output: excerpt},
+		}}}}
+	}
+	repo := &historyRepo{rows: rows, checkpoint: checkpointOn(rows[7], "opaque checkpoint")}
+	auth := &agentHistoryAuthorization{allowed: func(proof *types.MessageDocumentProvenance) bool {
+		return proof != nil && (len(proof.Sources) == 0 || len(proof.Sources) == 1 && proof.Sources[0] == granted)
+	}}
+
+	got, _, err := loadAgentHistory(ctx, repo, "s1", unlimitedBudget, false, auth)
+
+	require.NoError(t, err)
+	var replayed []string
+	for _, message := range got {
+		if message.Role == "tool" {
+			replayed = append(replayed, message.Content)
+		}
+	}
+	require.Equal(t, []string{"authorized excerpt", "document-free excerpt"}, replayed)
+	require.Equal(t, []string{"question 1", "question 3"}, questions(got))
+	require.Equal(t, []types.ToolDocumentSource{granted}, auth.sources)
 }

@@ -19,10 +19,12 @@ import (
 // Contains query-answer pairs and associated knowledge references
 // Used for tracking conversation context and history
 type History struct {
-	Query               string     // User query text
-	Answer              string     // System response text
-	CreateAt            time.Time  // When this history entry was created
-	KnowledgeReferences References // Knowledge references used in the answer
+	DocumentProvenance  *MessageDocumentProvenance `json:"-"`
+	HasUnverifiedInput  bool                       `json:"-"`
+	Query               string                     // User query text
+	Answer              string                     // System response text
+	CreateAt            time.Time                  // When this history entry was created
+	KnowledgeReferences References                 // Knowledge references used in the answer
 }
 
 // MentionedItem represents a mentioned knowledge base or file
@@ -569,21 +571,32 @@ type Message struct {
 	DeletedAt gorm.DeletedAt `json:"deleted_at"            gorm:"index"`
 }
 
+// MessageDocumentSourceVersion records complete model document provenance.
+const MessageDocumentSourceVersion = 1
+
+// MessageDocumentProvenance records the verified document inputs used for an answer.
+type MessageDocumentProvenance struct {
+	Version int                  `json:"version"`
+	Sources []ToolDocumentSource `json:"sources"`
+}
+
 // MessageExecutionContext is a message-level snapshot of the non-secret
 // request state used by derived experiences such as follow-up suggestions.
 type MessageExecutionContext struct {
-	AgentConfigHash       string                    `json:"agent_config_hash,omitempty"`
-	QuestionSuggestions   *QuestionSuggestionConfig `json:"question_suggestions,omitempty"`
-	KnowledgeBaseIDs      []string                  `json:"knowledge_base_ids,omitempty"`
-	KnowledgeIDs          []string                  `json:"knowledge_ids,omitempty"`
-	TagIDs                []string                  `json:"tag_ids,omitempty"`
-	TagScopes             []TagScope                `json:"tag_scopes,omitempty"`
-	MCPServiceIDs         []string                  `json:"mcp_service_ids,omitempty"`
-	SkillNames            []string                  `json:"skill_names,omitempty"`
-	LocalBrowserEnabled   bool                      `json:"local_browser_enabled,omitempty"`
-	WebSearchEnabled      bool                      `json:"web_search_enabled"`
-	Locale                string                    `json:"locale,omitempty"`
-	SuggestionAttribution *SuggestionAttribution    `json:"suggestion_attribution,omitempty"`
+	// A missing proof is different from a declared empty document set.
+	DocumentProvenance    *MessageDocumentProvenance `json:"document_provenance,omitempty"`
+	AgentConfigHash       string                     `json:"agent_config_hash,omitempty"`
+	QuestionSuggestions   *QuestionSuggestionConfig  `json:"question_suggestions,omitempty"`
+	KnowledgeBaseIDs      []string                   `json:"knowledge_base_ids,omitempty"`
+	KnowledgeIDs          []string                   `json:"knowledge_ids,omitempty"`
+	TagIDs                []string                   `json:"tag_ids,omitempty"`
+	TagScopes             []TagScope                 `json:"tag_scopes,omitempty"`
+	MCPServiceIDs         []string                   `json:"mcp_service_ids,omitempty"`
+	SkillNames            []string                   `json:"skill_names,omitempty"`
+	LocalBrowserEnabled   bool                       `json:"local_browser_enabled,omitempty"`
+	WebSearchEnabled      bool                       `json:"web_search_enabled"`
+	Locale                string                     `json:"locale,omitempty"`
+	SuggestionAttribution *SuggestionAttribution     `json:"suggestion_attribution,omitempty"`
 	// LangfuseTraceparent is the W3C traceparent of the originating chat
 	// request. Follow-up suggestion generation often runs on a later HTTP
 	// call (or after the SSE handler has already finished the root span);
@@ -728,6 +741,8 @@ type MessageSearchResultItem struct {
 // Messages sharing the same request_id are grouped together so that the user query
 // and assistant answer are displayed side by side.
 type MessageSearchGroupItem struct {
+	// DocumentSources are private authorization inputs for Agent recall.
+	DocumentSources []ToolDocumentSource `json:"-"`
 	// The request_id that groups Q&A together
 	RequestID string `json:"request_id" extensions:"x-agent"`
 	// Session info

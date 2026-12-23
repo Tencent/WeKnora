@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -172,6 +173,12 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 		splitter = agenttools.NewThinkStreamSplitter()
 	}
 	if err != nil {
+		if errors.Is(err, errAgentDocumentAccess) && answerStreamed {
+			_ = e.eventBus.Emit(ctx, event.Event{
+				ID: answerID, Type: event.EventAgentFinalAnswer, SessionID: sessionID,
+				Data: event.AgentFinalAnswerData{Replace: true},
+			})
+		}
 		logger.Errorf(ctx, "[Agent][FinalAnswer] Final answer generation failed: %v", err)
 		common.PipelineError(ctx, "Agent", "final_answer_stream_failed", map[string]interface{}{
 			"session_id": sessionID,
@@ -192,6 +199,9 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 	}
 	_, tail := splitter.Flush()
 	truncated := isLengthFinishReason(llmResult.FinishReason)
+	if truncated || llmResult.FinishReason == "content_filter" {
+		e.answerSourcesKnown = false
+	}
 	_ = e.eventBus.Emit(ctx, event.Event{
 		ID: answerID, Type: event.EventAgentFinalAnswer, SessionID: sessionID,
 		Data: event.AgentFinalAnswerData{Content: terminalContent + tail, Done: true, Truncated: truncated},
@@ -281,6 +291,9 @@ func (e *AgentEngine) synthesizeFinalAnswer(
 	}
 
 	if err := e.streamFinalAnswerToEventBus(ctx, query, state, sessionID, messages); err != nil {
+		if errors.Is(err, errAgentDocumentAccess) {
+			return err
+		}
 		logger.Errorf(ctx, "Failed to synthesize final answer: %v", err)
 		common.PipelineError(ctx, "Agent", "final_answer_failed", map[string]interface{}{
 			"error": err.Error(),
@@ -325,15 +338,16 @@ func (e *AgentEngine) emitCompletionEvent(
 	}
 
 	data := event.AgentCompleteData{
-		Artifacts:       e.collaborationArtifacts(),
-		ToolLoopStop:    state.ToolLoopStop,
-		FinalAnswer:     state.FinalAnswer,
-		KnowledgeRefs:   knowledgeRefsInterface,
-		AgentSteps:      steps,
-		Usage:           turnUsage(state),
-		TotalSteps:      len(state.RoundSteps),
-		TotalDurationMs: time.Since(startTime).Milliseconds(),
-		MessageID:       messageID, // Include message ID for proper message update
+		Artifacts:          e.collaborationArtifacts(),
+		DocumentProvenance: e.answerDocumentProvenance(ctx, state, steps),
+		ToolLoopStop:       state.ToolLoopStop,
+		FinalAnswer:        state.FinalAnswer,
+		KnowledgeRefs:      knowledgeRefsInterface,
+		AgentSteps:         steps,
+		Usage:              turnUsage(state),
+		TotalSteps:         len(state.RoundSteps),
+		TotalDurationMs:    time.Since(startTime).Milliseconds(),
+		MessageID:          messageID, // Include message ID for proper message update
 	}
 	// The turn's usage is aggregated only from calls made through this chat
 	// model (each round and the final answer), so it is the model the usage

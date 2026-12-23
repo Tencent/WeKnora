@@ -119,13 +119,14 @@ type PageContextMCPService struct {
 // PageContextMessage is the chat message the user pointed the assistant at,
 // with excerpts of the exchange it belongs to.
 type PageContextMessage struct {
-	SessionID  string
-	MessageID  string
-	Role       string
-	AgentID    string
-	Question   string
-	Answer     string
-	References []*PageContextReference
+	DocumentSources []types.ToolDocumentSource
+	SessionID       string
+	MessageID       string
+	Role            string
+	AgentID         string
+	Question        string
+	Answer          string
+	References      []*PageContextReference
 }
 
 // PageContextReference is one source a chat answer cited.
@@ -209,6 +210,8 @@ func AvailablePlaceholders() []PlaceholderDefinition {
 	return result
 }
 
+const promptRecentDocumentLimit = 2
+
 // formatKnowledgeBaseList formats knowledge base information as XML for the prompt
 func formatKnowledgeBaseList(kbInfos []*KnowledgeBaseInfo) string {
 	if len(kbInfos) == 0 {
@@ -235,7 +238,7 @@ func formatKnowledgeBaseList(kbInfos []*KnowledgeBaseInfo) string {
 		if len(kb.RecentDocs) > 0 {
 			b.WriteString("<recent_documents>\n")
 			for j, doc := range kb.RecentDocs {
-				if j >= 2 {
+				if j >= promptRecentDocumentLimit {
 					break
 				}
 				name := doc.Title

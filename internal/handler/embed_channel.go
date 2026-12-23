@@ -2,6 +2,7 @@ package handler
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -401,6 +402,20 @@ func (h *EmbedChannelHandler) GetEmbedConfig(c *gin.Context) {
 }
 
 func (h *EmbedChannelHandler) GetEmbedChunk(c *gin.Context) {
+	h.getEmbedChunk(c, nil)
+}
+
+// EmbedChunkWithACL rechecks the source document before serving an Embed chunk.
+func (h *EmbedChannelHandler) EmbedChunkWithACL(
+	check func(context.Context, uint64, string, string) (bool, error),
+) gin.HandlerFunc {
+	return func(c *gin.Context) { h.getEmbedChunk(c, check) }
+}
+
+func (h *EmbedChannelHandler) getEmbedChunk(
+	c *gin.Context,
+	check func(context.Context, uint64, string, string) (bool, error),
+) {
 	ch, ok := middleware.EmbedChannelFromContext(c.Request.Context())
 	if !ok {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
@@ -423,6 +438,17 @@ func (h *EmbedChannelHandler) GetEmbedChunk(c *gin.Context) {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load chunk"})
 		}
 		return
+	}
+	if check != nil {
+		allowed, err := check(c.Request.Context(), ch.TenantID, chunk.KnowledgeBaseID, chunk.KnowledgeID)
+		if err != nil {
+			c.Status(http.StatusServiceUnavailable)
+			return
+		}
+		if !allowed {
+			c.JSON(http.StatusForbidden, gin.H{"error": "chunk not accessible"})
+			return
+		}
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": chunk})
 }

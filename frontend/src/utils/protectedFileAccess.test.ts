@@ -42,6 +42,18 @@ test('knowledge-base access routes through the KB-scoped proxy', () => {
   )
 })
 
+test('document access routes through the document ACL proxy', () => {
+  const request = buildProtectedFileRequest(RESOURCE, { mode: 'document', knowledgeId: 'doc 1' })
+  assert.equal(request?.url, `/api/v1/knowledge/doc%201/files?file_path=${encodeURIComponent(RESOURCE)}`)
+  assert.equal(isProtectedFileProxyPath('/api/v1/knowledge/doc-1/files'), true)
+  assert.equal(buildProtectedFileRequest(RESOURCE, { mode: 'document', knowledgeId: '  ' }), null)
+})
+
+test('embed context keeps its own authentication plane for a document override', () => {
+  setDefaultProtectedFileAccess({ mode: 'embed', channelId: 'ch-1', token: 'tok-1' })
+  assert.deepEqual(resolveProtectedFileAccess({ mode: 'document', knowledgeId: 'doc-1' }), { mode: 'embed', channelId: 'ch-1', token: 'tok-1' })
+})
+
 test('message access routes through the session-message-scoped proxy', () => {
   const request = buildProtectedFileRequest(RESOURCE, {
     mode: 'message',

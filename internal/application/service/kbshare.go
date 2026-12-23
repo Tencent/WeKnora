@@ -312,11 +312,8 @@ func (s *kbShareService) ListSharedKnowledgeBases(ctx context.Context, tenantID 
 		kb := share.KnowledgeBase
 		switch kb.Type {
 		case types.KnowledgeBaseTypeDocument:
-			knowledgeCount, err := s.kgRepo.CountKnowledgeByKnowledgeBaseID(ctx, share.SourceTenantID, kb.ID)
-			if err != nil {
-				logger.Warnf(ctx, "Failed to get knowledge count for shared KB %s: %v", kb.ID, err)
-			} else {
-				kb.KnowledgeCount = knowledgeCount
+			if err := fillReadableCount(ctx, s.kgRepo, share.SourceTenantID, kb); err != nil {
+				return nil, err
 			}
 		case types.KnowledgeBaseTypeFAQ:
 			chunkCount, err := s.chunkRepo.CountChunksByKnowledgeBaseID(ctx, share.SourceTenantID, kb.ID)
@@ -388,8 +385,8 @@ func (s *kbShareService) ListSharedKnowledgeBasesInOrganization(ctx context.Cont
 		kb := share.KnowledgeBase
 		switch kb.Type {
 		case types.KnowledgeBaseTypeDocument:
-			if count, err := s.kgRepo.CountKnowledgeByKnowledgeBaseID(ctx, share.SourceTenantID, kb.ID); err == nil {
-				kb.KnowledgeCount = count
+			if err := fillReadableCount(ctx, s.kgRepo, share.SourceTenantID, kb); err != nil {
+				return nil, err
 			}
 		case types.KnowledgeBaseTypeFAQ:
 			if count, err := s.chunkRepo.CountChunksByKnowledgeBaseID(ctx, share.SourceTenantID, kb.ID); err == nil {

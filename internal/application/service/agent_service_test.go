@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -680,6 +681,13 @@ func TestRegisterOperationToolsHonorsSuperuserBypass(t *testing.T) {
 	}
 }
 
+type fixtureDocumentACL struct{ ids []string }
+
+func (f fixtureDocumentACL) Scope(context.Context, string) ([]string, error) { return f.ids, nil }
+func (f fixtureDocumentACL) Check(_ context.Context, _, id string) (bool, error) {
+	return slices.Contains(f.ids, id), nil
+}
+
 func TestGetKnowledgeBaseInfos_SharedKnowledgeBaseUsesSourceTenant(t *testing.T) {
 	const (
 		receiverTenantID = uint64(7)
@@ -690,6 +698,7 @@ func TestGetKnowledgeBaseInfos_SharedKnowledgeBaseUsesSourceTenant(t *testing.T)
 		knowledges: []*types.Knowledge{
 			{
 				ID:              "shared-doc",
+				TenantID:        sourceTenantID,
 				KnowledgeBaseID: "shared-kb",
 				Title:           "shared document",
 				ParseStatus:     types.ParseStatusCompleted,
@@ -698,6 +707,7 @@ func TestGetKnowledgeBaseInfos_SharedKnowledgeBaseUsesSourceTenant(t *testing.T)
 		},
 	}
 	service := &agentService{
+		documentACL: fixtureDocumentACL{ids: []string{"shared-doc"}},
 		knowledgeBaseService: &fakeAgentKnowledgeBaseService{
 			kb: &types.KnowledgeBase{
 				ID:       "shared-kb",
@@ -880,6 +890,7 @@ func TestGetKnowledgeBaseInfos_ExcludesUnprocessedDocuments(t *testing.T) {
 		knowledges: []*types.Knowledge{
 			{
 				ID:              "doc-processing",
+				TenantID:        1,
 				KnowledgeBaseID: "kb-1",
 				Title:           "still parsing",
 				FileName:        "processing.pdf",
@@ -889,6 +900,7 @@ func TestGetKnowledgeBaseInfos_ExcludesUnprocessedDocuments(t *testing.T) {
 			},
 			{
 				ID:              "doc-completed",
+				TenantID:        1,
 				KnowledgeBaseID: "kb-1",
 				Title:           "ready document",
 				FileName:        "ready.pdf",
@@ -899,6 +911,7 @@ func TestGetKnowledgeBaseInfos_ExcludesUnprocessedDocuments(t *testing.T) {
 		},
 	}
 	service := &agentService{
+		documentACL: fixtureDocumentACL{ids: []string{"doc-processing", "doc-completed"}},
 		knowledgeBaseService: &fakeAgentKnowledgeBaseService{
 			kb: &types.KnowledgeBase{
 				ID:       "kb-1",
@@ -910,7 +923,12 @@ func TestGetKnowledgeBaseInfos_ExcludesUnprocessedDocuments(t *testing.T) {
 		knowledgeService: knowledgeService,
 	}
 
-	infos, err := service.getKnowledgeBaseInfos(context.Background(), []string{"kb-1"}, nil, nil)
+	infos, err := service.getKnowledgeBaseInfos(
+		context.WithValue(context.Background(), types.TenantIDContextKey, uint64(1)),
+		[]string{"kb-1"},
+		nil,
+		nil,
+	)
 
 	require.NoError(t, err)
 	require.Len(t, infos, 1)

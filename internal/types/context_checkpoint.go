@@ -22,6 +22,8 @@ type ContextCheckpoint struct {
 	// Degraded marks a raw archive kept because the summarizer failed. The
 	// next compaction folds it in as the previous summary.
 	Degraded bool `json:"degraded,omitempty"`
+	// DocumentFree marks a summary made from verified document-free turns.
+	DocumentFree bool `json:"document_free,omitempty"`
 }
 
 // Value implements the driver.Valuer interface for database serialization.

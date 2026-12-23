@@ -3,7 +3,12 @@ package service
 import (
 	"context"
 	"testing"
+	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/service/chat_pipeline"
+	documentaclnative "github.com/Tencent/WeKnora/internal/documentacl/native"
+	documentaclservice "github.com/Tencent/WeKnora/internal/documentacl/service"
+	documentaclstore "github.com/Tencent/WeKnora/internal/documentacl/store"
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/models/asr"
 	"github.com/Tencent/WeKnora/internal/models/chat"
@@ -13,6 +18,8 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
 )
 
 type captureChatModel struct {
@@ -162,6 +169,10 @@ func TestHandleModelFallback_IncludesHistoryMessages(t *testing.T) {
 				{
 					Query:  "先介绍一下 WeKnora",
 					Answer: "WeKnora 是一个知识库问答系统。",
+					DocumentProvenance: &types.MessageDocumentProvenance{
+						Version: types.MessageDocumentSourceVersion,
+						Sources: []types.ToolDocumentSource{},
+					},
 				},
 			},
 		},
@@ -184,4 +195,32 @@ func TestHandleModelFallback_IncludesHistoryMessages(t *testing.T) {
 	assert.Equal(t, "WeKnora 是一个知识库问答系统。", chatModel.lastMessages[2].Content)
 	assert.Equal(t, "user", chatModel.lastMessages[3].Role)
 	assert.Contains(t, chatModel.lastMessages[3].Content, "现在还能继续讲吗？")
+}
+
+func TestNativeSQLiteRetrievalProgressKeepsRewriteWithLegacyHistory(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	connection, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, connection.Close()) })
+	nativeDB, err := documentaclstore.ForNativeSQLite(db)
+	require.NoError(t, err)
+	authorizer := documentaclservice.New(documentaclstore.New(nativeDB), time.Now)
+	checker := documentaclnative.NewContentAccess(nil, authorizer, nil)
+	svc := &sessionService{eventManager: chatpipeline.NewEventManagerWithDocumentACL(checker)}
+
+	bus := event.NewEventBus()
+	var call event.AgentToolCallData
+	bus.On(event.EventAgentToolCall, func(_ context.Context, evt event.Event) error {
+		call = evt.Data.(event.AgentToolCallData)
+		return nil
+	})
+	turn := &types.ChatManage{
+		PipelineRequest: types.PipelineRequest{SessionID: "session", Query: "original question"},
+		PipelineContext: types.PipelineContext{EventBus: bus.AsEventBusInterface()},
+		PipelineState:   types.PipelineState{RewriteQuery: "rewritten question", History: []*types.History{{}}},
+	}
+	require.NoError(t, svc.KnowledgeQAByEvent(t.Context(), turn, []types.EventType{types.CHUNK_SEARCH_PARALLEL}))
+	require.Equal(t, "knowledge_search", call.ToolName)
+	require.Equal(t, "rewritten question", call.Arguments["query"])
 }

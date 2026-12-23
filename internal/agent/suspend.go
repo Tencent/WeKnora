@@ -2,10 +2,12 @@ package agent
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"sync"
 
 	"github.com/Tencent/WeKnora/internal/agent/collaboration"
@@ -44,6 +46,11 @@ type RunSnapshot struct {
 	ImageURLs []string        `json:"image_urls,omitempty"`
 	// UserMessages holds the raw text referenced by UserMessagesBefore.
 	UserMessages map[string]string `json:"user_messages,omitempty"`
+
+	// A populated empty slice identifies snapshots captured with the guard.
+	// A missing value is a legacy snapshot with no verified document sources.
+	DocumentSources    []types.ToolDocumentSource `json:"document_sources"`
+	AnswerSourcesKnown bool                       `json:"answer_sources_known,omitempty"`
 
 	CompletedSteps []types.AgentStep     `json:"completed_steps"`
 	KnowledgeRefs  []*types.SearchResult `json:"knowledge_refs,omitempty"`
@@ -158,6 +165,25 @@ func (e *AgentEngine) SetRunMode(mode types.RunMode) {
 func (e *AgentEngine) beginTurn(query string, imageURLs []string, state *types.AgentState) {
 	e.progress.mu.Lock()
 	defer e.progress.mu.Unlock()
+	clear(e.documentSources)
+	historical := e.historicalDocuments
+	if e.pageContext != nil && e.pageContext.Message != nil {
+		historical = append(slices.Clone(historical), e.pageContext.Message.DocumentSources...)
+	}
+	if len(historical) > 0 {
+		if e.documentSources == nil {
+			e.documentSources = make(map[types.ToolDocumentSource]struct{})
+		}
+		for _, source := range historical {
+			e.documentSources[source] = struct{}{}
+		}
+	}
+	e.answerSourcesKnown = e.recordAnswerSources && e.checkDocumentAccess != nil &&
+		len(imageURLs) == 0 && e.memoryPrompt == "" &&
+		(e.collaboration == nil || e.collaboration.Child == nil)
+	if e.answerSourcesKnown {
+		e.recordPromptDocumentSources()
+	}
 	e.progress.query, e.progress.imageURLs, e.progress.state = query, imageURLs, state
 	e.progress.userMessages = make(map[string]string)
 	e.progress.collaborationDeliveries = nil
@@ -200,7 +226,7 @@ func (e *AgentEngine) RestrictSuspensionToCollaboration() {
 
 // snapshotFunc returns the ToolExecContext.Snapshot hook for call i, or nil
 // when this call cannot suspend the run.
-func (e *AgentEngine) snapshotFunc(i int, toolName string) func() ([]byte, int, error) {
+func (e *AgentEngine) snapshotFunc(ctx context.Context, i int, toolName string) func() ([]byte, int, error) {
 	if !e.suspendable || (e.collaborationOnlySuspension && toolName != "wait_agent") {
 		return nil
 	}
@@ -208,6 +234,22 @@ func (e *AgentEngine) snapshotFunc(i int, toolName string) func() ([]byte, int, 
 		snap, err := e.snapshot(i)
 		if err != nil {
 			return nil, 0, err
+		}
+		// A pending tool result can have finished in parallel but not been
+		// published yet. Apply the same check before capturing the result.
+		calls := snap.PendingRound.Step.ToolCalls
+		for i, call := range calls {
+			calls[i] = e.authorizeToolOutcome(ctx, call)
+		}
+		// Completed steps may have already influenced later reasoning. Do
+		// not serialize the turn if their recorded source access changed.
+		if err := e.checkModelDocuments(ctx); err != nil {
+			return nil, 0, err
+		}
+		snap.DocumentSources = e.snapshotDocumentSources(calls)
+		snap.AnswerSourcesKnown = e.answerSourcesKnown && len(snap.CollaborationDeliveries) == 0
+		for _, call := range calls {
+			snap.AnswerSourcesKnown = snap.AnswerSourcesKnown && knownAnswerToolInputs(call)
 		}
 		data, err := json.Marshal(snap)
 		if err != nil {

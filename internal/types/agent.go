@@ -388,8 +388,17 @@ type Cleanable interface {
 	Cleanup(ctx context.Context)
 }
 
+// ToolDocumentSource identifies a document supplied by a native tool.
+type ToolDocumentSource struct {
+	KnowledgeBaseID string
+	KnowledgeID     string
+}
+
 // ToolResult represents the result of a tool execution
 type ToolResult struct {
+	// DocumentSources are server-owned authorization inputs for this live result.
+	DocumentSources []ToolDocumentSource `json:"-"`
+
 	// ShellOutputDigest excludes timing and transient IDs from otherwise identical shell output.
 	ShellOutputDigest *[sha256.Size]byte `json:"-"`
 	// WaitPending means a blocking wait elapsed while external work was still pending.

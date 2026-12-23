@@ -60,6 +60,7 @@ export function itemPhase(item: UploadItem): ItemPhase {
   switch (item.parseStatus) {
     // finalizing means the document is already searchable; summary / question /
     // graph enrichment keeps running in the background.
+    case 'acl-uploaded':
     case 'finalizing':
     case 'completed':
       return 'ready'
@@ -88,6 +89,8 @@ export interface UploadSummary {
   uploading: number
   parsing: number
   ready: number
+  /** Accepted uploads whose parse status is unavailable through the document ACL. */
+  accepted: number
   failed: number
   duplicate: number
   cancelled: number
@@ -119,6 +122,7 @@ export function summarizeItems(items: readonly UploadItem[]): UploadSummary {
     uploading: 0,
     parsing: 0,
     ready: 0,
+    accepted: 0,
     failed: 0,
     duplicate: 0,
     cancelled: 0,
@@ -136,6 +140,7 @@ export function summarizeItems(items: readonly UploadItem[]): UploadSummary {
 
   for (const item of items) {
     const phase = itemPhase(item)
+    if (phase === 'ready' && item.parseStatus === 'acl-uploaded') summary.accepted++
     switch (phase) {
       case 'waiting':
         summary.waiting++

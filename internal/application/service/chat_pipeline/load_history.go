@@ -9,6 +9,7 @@ import (
 )
 
 type PluginLoadHistory struct {
+	documentACL    modelDocumentChecker
 	messageService interfaces.MessageService
 	config         *config.Config
 }
@@ -18,6 +19,7 @@ func NewPluginLoadHistory(eventManager *EventManager,
 	config *config.Config,
 ) *PluginLoadHistory {
 	res := &PluginLoadHistory{
+		documentACL:    eventManager.documentACL,
 		messageService: messageService,
 		config:         config,
 	}
@@ -60,12 +62,12 @@ func (p *PluginLoadHistory) OnEvent(ctx context.Context,
 		return next()
 	}
 
-	chatManage.History = historyList
+	chatManage.History = filterAuthorizedHistory(ctx, historyList, p.documentACL)
 	chatManage.HistoryLoaded = true
 
 	pipelineInfo(ctx, "LoadHistory", "output", map[string]interface{}{
 		"session_id":     chatManage.SessionID,
-		"history_rounds": len(historyList),
+		"history_rounds": len(chatManage.History),
 		"max_rounds":     maxRounds,
 	})
 
