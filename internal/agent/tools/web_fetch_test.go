@@ -450,9 +450,18 @@ func TestWebFetchRestoresExactSnapshotAfterEviction(t *testing.T) {
 	}
 	const u = "https://example.com/0"
 	fetcher.contents[u] = "网页已经发生变化"
-	result, err := tool.Execute(t.Context(), webFetchArgs(WebFetchItem{URL: u, Offset: 4}))
+	// A transient read failure must leave the same continuation usable.
+	continuation := webFetchArgs(WebFetchItem{URL: u, Offset: 4})
+	store.fail = true
+	result, err := tool.Execute(t.Context(), continuation)
 	require.NoError(t, err)
-	require.True(t, result.Success)
+	require.False(t, result.Success)
+	require.Contains(t, result.Output, "snapshot_expired")
+
+	store.fail = false
+	result, err = tool.Execute(t.Context(), continuation)
+	require.NoError(t, err)
+	require.True(t, result.Success, result.Output)
 	require.Equal(t, "abcdef", result.Data["results"].([]map[string]interface{})[0]["raw_content"])
 	require.Equal(t, 1, fetcher.callCount[u])
 	require.Len(t, tool.pages, webPageCacheLimit)

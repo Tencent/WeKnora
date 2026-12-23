@@ -77,7 +77,7 @@ type WebFetchTool struct {
 	inflight        map[string]*pageFlight
 	source          WebPageSource
 	order           []string
-	saved           map[string]string
+	saved           map[string]savedWebPage
 	failures        map[string]error
 	failureOrder    []string
 	stragglerBudget time.Duration
@@ -92,7 +92,7 @@ func NewWebFetchTool(pageFetcher interfaces.WebFetcher) *WebFetchTool {
 	return &WebFetchTool{
 		BaseTool: webFetchTool, fetcher: pageFetcher,
 		pages: make(map[string]webPageSnapshot), inflight: make(map[string]*pageFlight),
-		saved: make(map[string]string), failures: make(map[string]error),
+		saved: make(map[string]savedWebPage), failures: make(map[string]error),
 		stragglerBudget: defaultWebFetchStragglerBudget,
 	}
 }
@@ -107,6 +107,11 @@ type webPageSnapshot struct {
 	content      string
 	path         string
 	storageError string
+}
+
+type savedWebPage struct {
+	path       string
+	readFailed bool
 }
 
 type pageFlight struct {
@@ -136,7 +141,13 @@ func (t *WebFetchTool) readPage(ctx context.Context, rawURL string, offset int) 
 	}
 	wait := t.inflight[rawURL]
 	if wait == nil {
-		path := t.saved[rawURL]
+		saved := t.saved[rawURL]
+		path := saved.path
+		// A storage error may be transient. Continuations retry the saved
+		// path, while a restart at zero can fetch a fresh page.
+		if offset == 0 && saved.readFailed {
+			path = ""
+		}
 		if offset > 0 && path == "" {
 			t.mu.Unlock()
 			return webPageSnapshot{}, snapshotExpiredError()
@@ -193,14 +204,15 @@ func (t *WebFetchTool) completeStore(ctx context.Context, rawURL, path string, f
 				t.pages[rawURL] = flight.page
 				t.order = append(t.order, rawURL)
 				if flight.page.path != "" {
-					t.saved[rawURL] = flight.page.path
+					t.saved[rawURL] = savedWebPage{path: flight.page.path}
+				} else {
+					// An unsaved restart supersedes the previous snapshot too.
+					delete(t.saved, rawURL)
 				}
 			} else if _, ok := flight.err.(*webfetch.FetchError); ok {
 				code, retryable, _ := webfetch.ErrorDetails(flight.err)
-				if code == webfetch.ErrorSnapshotExpired {
-					// Let an offset-zero retry fetch a fresh page. Continuations
-					// without a saved path still fail instead of mixing snapshots.
-					delete(t.saved, rawURL)
+				if code == webfetch.ErrorSnapshotExpired && path != "" {
+					t.saved[rawURL] = savedWebPage{path: path, readFailed: true}
 				} else if !retryable {
 					if len(t.failureOrder) >= 128 {
 						delete(t.failures, t.failureOrder[0])
