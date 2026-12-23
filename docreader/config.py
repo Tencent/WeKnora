@@ -77,7 +77,9 @@ def _mask_proxy_credentials(v: str) -> str:
     host = parts.hostname or ""
     if port is not None:
         host = f"{host}:{port}"
-    netloc = f"{parts.username}:***@{host}" if parts.username else f":***@{host}"
+    # Some providers put an API key in the username with no password.
+    username = (parts.username or "") if parts.password else "***"
+    netloc = f"{username}:***@{host}"
     masked = urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
     # urlunsplit prefixes the netloc with `//`; the bare form we parsed did not
     # have one, so drop it again.

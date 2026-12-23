@@ -135,6 +135,14 @@ class ProxySecretDumpTest(unittest.TestCase):
             dumped["DOCREADER_EXTERNAL_HTTPS_PROXY"], "http://bob:***@secure.local:8443"
         )
 
+    def test_dump_hides_api_key_username_without_password(self):
+        key = "DOCREADER_EXTERNAL_HTTP_PROXY"
+        for separator in (":", ""):
+            raw = f"http://test-api-key{separator}@proxy.local:8011"
+            with self.subTest(separator=separator), patch.dict(self.ENV, {key: raw}):
+                self.assertEqual(self._dumped()[key], "http://***:***@proxy.local:8011")
+                self.assertEqual(self._dumped(mask_secrets=False)[key], raw)
+
     def test_dump_can_still_return_the_raw_values_on_request(self):
         dumped = self._dumped(mask_secrets=False)
 
