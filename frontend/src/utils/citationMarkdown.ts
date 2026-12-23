@@ -6,7 +6,9 @@ const KB_TAG_ATTR_RE = /<kb\b([^>]*?)\s*\/?>/g
 const WEB_TAG_ATTR_RE = /<web\b([^>]*?)\s*\/?>/g
 
 const ATTRIBUTE_REGEX = /([\w-]+)\s*=\s*"([^"]*)"/g
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+// Real chunk IDs are either legacy UUIDs or workspace-prefixed 36-hex IDs;
+// anything else is a context index emitted by the model and needs resolving.
+const CHUNK_ID_RE = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{36})$/i
 
 /**
  * Hide a citation tag while the typewriter has only emitted part of it.
@@ -88,7 +90,7 @@ export function resolveCitationChunkId(
   refs?: CitationKnowledgeRef[] | null,
 ): string {
   const raw = String(rawChunkId || '').trim()
-  if (!raw || UUID_RE.test(raw)) return raw
+  if (!raw || CHUNK_ID_RE.test(raw)) return raw
 
   const list = (refs || []).filter((r) => r && r.chunk_type !== 'web_search')
   if (!list.length) return raw

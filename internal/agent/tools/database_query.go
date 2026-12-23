@@ -145,7 +145,7 @@ func (t *DatabaseQueryTool) Execute(ctx context.Context, args json.RawMessage) (
 
 	// Validate and secure the SQL query
 	logger.Debugf(ctx, "[Tool][DatabaseQuery] Validating and securing SQL...")
-	securedSQL, err := t.validateAndSecureSQL(input.SQL, tenantID)
+	securedSQL, err := t.validateAndSecureSQL(ctx, input.SQL, tenantID)
 	if err != nil {
 		logger.Errorf(ctx, "[Tool][DatabaseQuery] SQL validation failed: %v", err)
 		return &types.ToolResult{
@@ -248,21 +248,55 @@ func (t *DatabaseQueryTool) Execute(ctx context.Context, args json.RawMessage) (
 	}, nil
 }
 
+// scopedWorkspacesUseDedicatedStore reports whether any workspace that owns
+// rows in the Agent's knowledge scope keeps its chunks in a dedicated store.
+// Chunks live in the primary DB only for workspaces on the primary DB, so a
+// query over chunks would silently return no rows for such a scope (both when
+// the caller owns a dedicated store and when it reads a shared KB whose source
+// workspace does). metadata tables stay queryable either way.
+func (t *DatabaseQueryTool) scopedWorkspacesUseDedicatedStore(
+	ctx context.Context, callerTenantID uint64, scopes []utils.SearchScope,
+) bool {
+	if t.db == nil {
+		return false
+	}
+	owners := make([]uint64, 0, len(scopes))
+	for _, scope := range scopes {
+		owner := scope.TenantID
+		if owner == 0 {
+			owner = callerTenantID
+		}
+		owners = append(owners, owner)
+	}
+	var dedicated []uint64
+	if err := t.db.WithContext(ctx).Model(&types.Tenant{}).
+		Where("id IN ? AND data_store_mode = ?", owners, types.DataStoreDedicated).
+		Pluck("id", &dedicated).Error; err != nil {
+		return false
+	}
+	return len(dedicated) > 0
+}
+
 // validateAndSecureSQL validates the SQL query and injects tenant_id conditions
-func (t *DatabaseQueryTool) validateAndSecureSQL(sqlQuery string, tenantID uint64) (string, error) {
+func (t *DatabaseQueryTool) validateAndSecureSQL(
+	ctx context.Context, sqlQuery string, tenantID uint64,
+) (string, error) {
 	searchScopes := searchScopesFromTargets(t.searchTargets)
 	if len(searchScopes) == 0 {
 		return "", fmt.Errorf("no effective Agent knowledge scope is available")
 	}
-	securedSQL, validationResult, err := utils.ValidateAndSecureSQL(
-		sqlQuery,
+	options := []utils.SQLValidationOption{
 		utils.WithSecurityDefaults(tenantID),
 		utils.WithSoftDeleteFilter("knowledge_bases", "knowledges", "chunks"),
 		utils.WithHiddenKBFilter(),
 		utils.WithChunkEnabledFilter(),
 		utils.WithInjectionRiskCheck(),
 		utils.WithSearchScopes(searchScopes),
-	)
+	}
+	if t.scopedWorkspacesUseDedicatedStore(ctx, tenantID, searchScopes) {
+		options = append(options, utils.WithAllowedTables("knowledge_bases", "knowledges"))
+	}
+	securedSQL, validationResult, err := utils.ValidateAndSecureSQL(sqlQuery, options...)
 	if err != nil {
 		return "", err
 	}

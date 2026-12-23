@@ -209,6 +209,12 @@ func (g *rbacGuards) AdminOrSystemAdmin() gin.HandlerFunc {
 	return middleware.RequireRoleOrSystemAdmin(types.TenantRoleAdmin, g.cfg)
 }
 
+// AdminOrSystemAdminEnforced is the always-enforced variant used by
+// operations that outlive the RBAC rollout window's "log but allow" mode.
+func (g *rbacGuards) AdminOrSystemAdminEnforced() gin.HandlerFunc {
+	return middleware.RequireAdminOrSystemAdminEnforced(g.cfg)
+}
+
 func (g *rbacGuards) Owner() gin.HandlerFunc {
 	return middleware.RequireRole(types.TenantRoleOwner, g.cfg)
 }
@@ -526,6 +532,20 @@ func (g *rbacGuards) CrossTenant() gin.HandlerFunc {
 // handler.
 func (g *rbacGuards) PathTenantMatch() gin.HandlerFunc {
 	return middleware.RequirePathTenantMatch(g.cfg)
+}
+
+// PathTenantMatchOrSystemAdmin keeps a platform system administrator's ability
+// to address any workspace by URL; ordinary admins stay confined to their
+// active tenant by RequirePathTenantMatch.
+func (g *rbacGuards) PathTenantMatchOrSystemAdmin() gin.HandlerFunc {
+	match := g.PathTenantMatch()
+	return func(c *gin.Context) {
+		if types.IsSystemAdminFromContext(c.Request.Context()) {
+			c.Next()
+			return
+		}
+		match(c)
+	}
 }
 
 // KB-access guards — orthogonal to the role-and-ownership matrix

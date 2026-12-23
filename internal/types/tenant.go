@@ -82,6 +82,15 @@ func GetDefaultRetrieverEngines() []RetrieverEngineParams {
 	return result
 }
 
+// Terminal values of Tenant.DataStoreMode. A NULL value means the workspace
+// is undecided; both constants are immutable once written, which is what makes
+// the connection-pool cache and the prefixed chunk ID routing key correct
+// without cross-process invalidation.
+const (
+	DataStorePrimary   = "primary"
+	DataStoreDedicated = "dedicated"
+)
+
 // Tenant represents the tenant
 type Tenant struct {
 	// ID
@@ -112,6 +121,23 @@ type Tenant struct {
 	StorageEngineConfig *StorageEngineConfig `yaml:"storage_engine_config" json:"storage_engine_config" gorm:"type:jsonb"`
 	// DefaultStorageBackendID is the workspace default concrete storage instance.
 	DefaultStorageBackendID *string `yaml:"default_storage_backend_id" json:"default_storage_backend_id,omitempty" gorm:"column:default_storage_backend_id;type:varchar(36)"`
+	// WorkspaceStoreConfig binds an optional workspace-owned PostgreSQL instance for
+	// the knowledge content plane (chunks, chunk_revisions, chunk_images,
+	// embeddings). Addr == "" means unbound and the app's default DB connection
+	// is used. Password/APIKey are AES-GCM encrypted at rest by
+	// ConnectionConfig.Value/Scan, so the raw config is deliberately excluded
+	// from JSON responses.
+	//
+	// Binding is one-way and only allowed while the workspace has no knowledge
+	// base: chunk IDs encode the owning workspace, so rows can never move
+	// between stores. See internal/chunkid.
+	WorkspaceStoreConfig ConnectionConfig `yaml:"workspace_store_config" json:"-" gorm:"type:jsonb"`
+
+	// DataStoreMode is the terminal, one-way decision about where this
+	// workspace's knowledge content is stored. A NULL/undecided workspace has
+	// never created a knowledge base and is the only one that may bind a
+	// dedicated store. Once set, primary or dedicated never changes.
+	DataStoreMode *string `yaml:"data_store_mode" json:"-" gorm:"column:data_store_mode;type:varchar(16)"`
 	// Chat history config: knowledge base configuration for indexing and searching chat messages via vector search
 	ChatHistoryConfig *ChatHistoryConfig `yaml:"chat_history_config" json:"chat_history_config" gorm:"type:jsonb"`
 	// Retrieval config: global search/retrieval parameters shared by knowledge search and message search

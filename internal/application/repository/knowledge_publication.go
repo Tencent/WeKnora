@@ -92,12 +92,50 @@ func lockCurrentAttempt(tx *gorm.DB, id string, attempt int) (bool, error) {
 	return latest == attempt, err
 }
 
+// withChunkTx wraps the whole publication callback in a chunk-DB transaction
+// when the workspace owns a dedicated workspace store. Applying it to the entire
+// callback matters: chunk writes and main-DB writes are interleaved (quota,
+// parse status, task handoff), so committing the chunk transaction early would
+// leave orphan rows when a later main-DB statement fails. The chunk transaction
+// commits after every statement in apply succeeds and before the outer main-DB
+// commit; the main-DB row lock is held throughout, so publishers stay serial.
+// Unbound workspaces receive the main transaction as chunkTx: no behaviour change.
+func (r *knowledgeRepository) withChunkTx(
+	ctx context.Context, tx *gorm.DB, tenantID uint64, apply func(*gorm.DB) error,
+) error {
+	if r.router == nil {
+		return apply(tx)
+	}
+	db, dedicated, err := r.router.Dedicated(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	if !dedicated {
+		return apply(tx)
+	}
+	return db.WithContext(ctx).Transaction(apply)
+}
+
+// withPublicationTx is the single entry point for publication transactions.
+// It hands the callback both the main-DB transaction (metadata, quota, task
+// handoff) and the chunk-DB transaction (or the same tx when unbound), so a
+// caller only needs to pick the right handle per statement.
+func (r *knowledgeRepository) withPublicationTx(
+	ctx context.Context, tenantID uint64, apply func(*gorm.DB, *gorm.DB) error,
+) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return r.withChunkTx(ctx, tx, tenantID, func(chunkTx *gorm.DB) error {
+			return apply(tx, chunkTx)
+		})
+	})
+}
+
 // withParseOwner serializes with new roots, cancel, deletion and other deliveries.
 // A duplicate worker must not regress finalizing or a published processing row.
 func (r *knowledgeRepository) withParseOwner(ctx context.Context, k *types.Knowledge, attempt int,
-	apply func(*gorm.DB, *types.Knowledge) error,
+	apply func(*gorm.DB, *gorm.DB, *types.Knowledge) error,
 ) error {
-	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return r.withPublicationTx(ctx, k.TenantID, func(tx, chunkTx *gorm.DB) error {
 		valid, err := lockCurrentAttempt(tx, k.ID, attempt)
 		if err != nil || !valid {
 			return err
@@ -128,7 +166,7 @@ func (r *knowledgeRepository) withParseOwner(ctx context.Context, k *types.Knowl
 		if count > 0 {
 			return nil
 		}
-		return apply(tx, &current)
+		return apply(tx, chunkTx, &current)
 	})
 }
 
@@ -231,7 +269,7 @@ func (r *knowledgeRepository) FailExhaustedParse(
 
 // FailPendingParse does not downgrade a delivery that actually reached a worker.
 func (r *knowledgeRepository) FailPendingParse(ctx context.Context, k *types.Knowledge, attempt int) error {
-	return r.withParseOwner(ctx, k, attempt, func(tx *gorm.DB, current *types.Knowledge) error {
+	return r.withParseOwner(ctx, k, attempt, func(tx, chunkTx *gorm.DB, current *types.Knowledge) error {
 		return tx.Model(current).Where("parse_status = ?", types.ParseStatusPending).Updates(map[string]any{
 			"parse_status": types.ParseStatusFailed, "error_message": common.CleanInvalidUTF8(k.ErrorMessage),
 		}).Error
@@ -256,7 +294,7 @@ func (r *knowledgeRepository) InstallFileSource(
 	if root.KnowledgeID != k.ID {
 		return retired, errors.New("parse root does not belong to replaced document")
 	}
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := r.withPublicationTx(ctx, k.TenantID, func(tx, chunkTx *gorm.DB) error {
 		spans := knowledgeSpanRepository{db: tx}
 		if err := spans.CreateRoot(ctx, root, k); err != nil {
 			return err
@@ -292,12 +330,12 @@ func (r *knowledgeRepository) InstallFileSource(
 		if res.RowsAffected != 1 {
 			return errors.New("source changed during file replacement")
 		}
-		if err := tx.Model(&types.Chunk{}).
+		if err := chunkTx.Model(&types.Chunk{}).
 			Where("tenant_id = ? AND knowledge_id = ? AND image_info <> ''", k.TenantID, k.ID).
 			Pluck("image_info", &retired.ImageInfo).Error; err != nil {
 			return err
 		}
-		if err := retireIndexChunks(ctx, tx, k, &retired.ChunkIDs); err != nil {
+		if err := retireIndexChunks(ctx, chunkTx, k, &retired.ChunkIDs); err != nil {
 			return err
 		}
 		if err := applyIndexStorageDelta(tx, k.TenantID, -current.StorageSize); err != nil {
@@ -339,12 +377,12 @@ func (r *knowledgeRepository) RestoreFileSource(
 	})
 }
 
-func retireIndexChunks(ctx context.Context, tx *gorm.DB, k *types.Knowledge, ids *[]string) error {
-	if err := tx.Model(&types.Chunk{}).Where("tenant_id = ? AND knowledge_id = ?", k.TenantID, k.ID).
+func retireIndexChunks(ctx context.Context, chunkTx *gorm.DB, k *types.Knowledge, ids *[]string) error {
+	if err := chunkTx.Model(&types.Chunk{}).Where("tenant_id = ? AND knowledge_id = ?", k.TenantID, k.ID).
 		Pluck("id", ids).Error; err != nil {
 		return err
 	}
-	return (&chunkRepository{db: tx}).DeleteChunksByKnowledgeID(ctx, k.TenantID, k.ID)
+	return (&chunkRepository{db: chunkTx}).DeleteChunksByKnowledgeID(ctx, k.TenantID, k.ID)
 }
 
 func applyIndexStorageDelta(tx *gorm.DB, tenantID uint64, delta int64) error {
@@ -427,7 +465,7 @@ func (r *knowledgeRepository) SaveAttemptSummary(
 	ctx context.Context, k *types.Knowledge, attempt int, create *types.Chunk, updates []*types.Chunk,
 ) (bool, error) {
 	saved := false
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := r.withPublicationTx(ctx, k.TenantID, func(tx, chunkTx *gorm.DB) error {
 		valid, err := lockDeliveryAttempt(tx, k.ID, attempt)
 		if err != nil || !valid {
 			return err
@@ -446,13 +484,13 @@ func (r *knowledgeRepository) SaveAttemptSummary(
 				create.KnowledgeBaseID != k.KnowledgeBaseID || create.ChunkType != types.ChunkTypeSummary {
 				return errors.New("summary chunk does not belong to published document")
 			}
-			if err := (&chunkRepository{db: tx}).CreateChunks(ctx, []*types.Chunk{create}); err != nil {
+			if err := (&chunkRepository{db: chunkTx}).CreateChunks(ctx, []*types.Chunk{create}); err != nil {
 				return err
 			}
 		}
 		for _, c := range updates {
 			// Save would insert a missing chunk, reviving a retired summary.
-			res := tx.Model(&types.Chunk{}).
+			res := chunkTx.Model(&types.Chunk{}).
 				Where("tenant_id = ? AND knowledge_base_id = ?", k.TenantID, k.KnowledgeBaseID).
 				Where("knowledge_id = ?", k.ID).
 				Where("id = ? AND chunk_type = ?", c.ID, types.ChunkTypeSummary).
@@ -483,7 +521,7 @@ func (r *knowledgeRepository) SaveParseProgress(
 		defer r.lockLiteImages(k.ID)()
 	}
 	saved := false
-	err := r.withParseOwner(ctx, k, attempt, func(tx *gorm.DB, current *types.Knowledge) error {
+	err := r.withParseOwner(ctx, k, attempt, func(tx, chunkTx *gorm.DB, current *types.Knowledge) error {
 		values := map[string]any{
 			"parse_status": k.ParseStatus, "error_message": common.CleanInvalidUTF8(k.ErrorMessage),
 			"updated_at": time.Now().UTC(),
@@ -520,7 +558,7 @@ func (r *knowledgeRepository) PublishKnowledgeIndex(
 	downloadedPath string,
 ) (IndexPublication, error) {
 	var result IndexPublication
-	err := r.withParseOwner(ctx, k, attempt, func(tx *gorm.DB, current *types.Knowledge) error {
+	err := r.withParseOwner(ctx, k, attempt, func(tx, chunkTx *gorm.DB, current *types.Knowledge) error {
 		if current.ParseStatus != types.ParseStatusProcessing {
 			return nil
 		}
@@ -530,10 +568,10 @@ func (r *knowledgeRepository) PublishKnowledgeIndex(
 				return errors.New("chunk does not belong to published document")
 			}
 		}
-		if err := retireIndexChunks(ctx, tx, k, &result.Retired); err != nil {
+		if err := retireIndexChunks(ctx, chunkTx, k, &result.Retired); err != nil {
 			return err
 		}
-		repo := chunkRepository{db: tx}
+		repo := chunkRepository{db: chunkTx}
 		// Superseded-row GC compares replacement.created_at to old.deleted_at.
 		now := time.Now().UTC()
 		for _, c := range chunks {
@@ -749,7 +787,7 @@ func (r *knowledgeRepository) ReleaseImage(ctx context.Context, p types.ImageMul
 // A pre-upgrade image may be halfway through OCR when a new parse starts.
 // Check its source again under the publication lock, including older payloads
 // that carry no attempt. Their original fan-in still lives in Redis.
-func lockImageAttempt(tx *gorm.DB, p types.ImageMultimodalPayload) (bool, error) {
+func lockImageAttempt(tx, chunkTx *gorm.DB, p types.ImageMultimodalPayload) (bool, error) {
 	if p.PendingOpID != 0 {
 		return lockCurrentAttempt(tx, p.KnowledgeID, p.Attempt)
 	}
@@ -766,7 +804,7 @@ func lockImageAttempt(tx *gorm.DB, p types.ImageMultimodalPayload) (bool, error)
 		return allowed, err
 	}
 	var parents int64
-	err = tx.Model(&types.Chunk{}).
+	err = chunkTx.Model(&types.Chunk{}).
 		Where("id = ? AND knowledge_id = ? AND knowledge_base_id = ? AND tenant_id = ?",
 			p.ChunkID, p.KnowledgeID, p.KnowledgeBaseID, p.TenantID).Count(&parents).Error
 	return parents == 1, err
@@ -781,8 +819,8 @@ func (r *knowledgeRepository) FinishImage(
 ) (*types.TaskPendingOp, bool, error) {
 	var ready *types.TaskPendingOp
 	applied := false
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		valid, err := lockImageAttempt(tx, p)
+	err := r.withPublicationTx(ctx, p.TenantID, func(tx, chunkTx *gorm.DB) error {
+		valid, err := lockImageAttempt(tx, chunkTx, p)
 		if err != nil || !valid {
 			return err
 		}
@@ -810,7 +848,7 @@ func (r *knowledgeRepository) FinishImage(
 			}
 		}
 		if len(chunks) > 0 {
-			if err := (&chunkRepository{db: tx}).CreateChunks(ctx, chunks); err != nil {
+			if err := (&chunkRepository{db: chunkTx}).CreateChunks(ctx, chunks); err != nil {
 				return err
 			}
 		}
@@ -853,7 +891,7 @@ func (r *knowledgeRepository) PublishTableChunks(
 	chunks []*types.Chunk,
 ) (bool, error) {
 	applied := false
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := r.withPublicationTx(ctx, k.TenantID, func(tx, chunkTx *gorm.DB) error {
 		valid, err := lockDeliveryAttempt(tx, k.ID, attempt)
 		if err != nil || !valid {
 			return err
@@ -876,7 +914,7 @@ func (r *knowledgeRepository) PublishTableChunks(
 			return err
 		}
 		var count int64
-		if err := tx.Model(&types.Chunk{}).
+		if err := chunkTx.Model(&types.Chunk{}).
 			Where("tenant_id = ? AND knowledge_id = ? AND chunk_type IN ?", k.TenantID, k.ID,
 				[]types.ChunkType{
 					types.ChunkTypeTableSummary,
@@ -893,7 +931,7 @@ func (r *knowledgeRepository) PublishTableChunks(
 				return errors.New("table chunk does not belong to published document")
 			}
 		}
-		if err := (&chunkRepository{db: tx}).CreateChunks(ctx, chunks); err != nil {
+		if err := (&chunkRepository{db: chunkTx}).CreateChunks(ctx, chunks); err != nil {
 			return err
 		}
 		applied = true
