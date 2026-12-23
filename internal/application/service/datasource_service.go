@@ -1294,7 +1294,7 @@ func (s *DataSourceService) applyFetchedItem(
 			recordSyncError(result, types.SyncItemError{
 				Title:   itemLabel,
 				Code:    "invalid_item_name",
-				Message: "File name or folder path contains invalid characters",
+				Message: "File name or folder path contains invalid characters or exceeds the length limit",
 			})
 			return true, nil
 		case errors.As(err, &quotaErr):
