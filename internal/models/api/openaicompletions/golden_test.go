@@ -596,6 +596,34 @@ func TestChatStream_Sequence(t *testing.T) {
 	assert.Equal(t, 4, last.Usage.CacheReadTokens)
 }
 
+func TestChat_NonStreamSSEResponse(t *testing.T) {
+	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+		_, hasStream := body["stream"]
+		assert.False(t, hasStream, "non-streaming request must not enable stream")
+		w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+		_, _ = w.Write([]byte(streamFixture))
+	}))
+	defer server.Close()
+
+	c := New(Config{
+		Endpoint: api.Endpoint{BaseURL: server.URL, Model: "m"}, Settings: api.DefaultOpenAICompletions(),
+	})
+	resp, err := c.Chat(context.Background(), []api.Message{{Role: "user", Content: "hi"}}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "Hello", resp.Content)
+	assert.Equal(t, "think", resp.ReasoningContent)
+	assert.Equal(t, "tool_calls", resp.FinishReason)
+	require.Len(t, resp.ToolCalls, 1)
+	assert.Equal(t, "search", resp.ToolCalls[0].Function.Name)
+	assert.Equal(t, `{"q":"x"}`, resp.ToolCalls[0].Function.Arguments)
+	assert.Equal(t, 12, resp.Usage.PromptTokens)
+	assert.Equal(t, 7, resp.Usage.CompletionTokens)
+	assert.Equal(t, 4, resp.Usage.CacheReadTokens)
+}
+
 func TestSplitThinkTags(t *testing.T) {
 	answer, reasoning := splitThinkTags("<think>a</think>b")
 	assert.Equal(t, "b", answer)
