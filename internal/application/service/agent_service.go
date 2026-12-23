@@ -1498,7 +1498,13 @@ func (s *agentService) registerTools(
 	allowedTools = dedupStrings(allowedTools)
 
 	// logger.Infof(ctx, "Registering tools: %v, webSearchEnabled: %v", allowedTools, config.WebSearchEnabled)
-	// Register each allowed tool
+	// The schema reader and the query tool use the same per-turn snapshot.
+	var tableLoader *tools.TableLoader
+	if slices.Contains(allowedTools, tools.ToolQueryTable) {
+		tableLoader = tools.NewTableLoader(
+			s.knowledgeBaseService, s.tenantService, s.fileService, s.duckdb, sessionID, s.storageResolver,
+		)
+	}
 	for _, toolName := range allowedTools {
 		if !tools.ToolCapabilityRequirements[toolName].SatisfiedBy(scopeCaps) {
 			logger.Infof(ctx, "Skipping %s because its knowledge base requirements are not met", toolName)
@@ -1562,14 +1568,13 @@ func (s *agentService) registerTools(
 			logger.Infof(ctx, "Registered web_fetch tool for session: %s, providerID: %s",
 				sessionID, config.WebSearchProviderID)
 
-		case tools.ToolDataAnalysis:
-			toolToRegister = tools.NewDataAnalysisTool(s.knowledgeBaseService, s.knowledgeService, s.tenantService, s.fileService, s.duckdb, sessionID, s.storageResolver).
-				WithSearchTargets(config.SearchTargets)
-			logger.Infof(ctx, "Registered data_analysis tool for session: %s", sessionID)
+		case tools.ToolQueryTable:
+			toolToRegister = tools.NewQueryTableTool(tableLoader, s.knowledgeService, config.SearchTargets)
+			logger.Infof(ctx, "Registered query_table tool for session: %s", sessionID)
 
 		case tools.ToolDataSchema:
 			toolToRegister = tools.NewDataSchemaTool(s.knowledgeService, s.chunkService.GetRepository()).
-				WithSearchTargets(config.SearchTargets)
+				WithSearchTargets(config.SearchTargets).WithTableLoader(tableLoader)
 			logger.Infof(ctx, "Registered data_schema tool")
 
 		// Wiki tools — only registered when wiki KBs are detected

@@ -82,6 +82,7 @@ var ToolCapabilityRequirements = map[string]ToolRequirement{
 	"database_query":        {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
 	// Retired names keep their requirement so a stored allowlist that has not
 	// been normalized yet still derives the same KB filter.
+	LegacyToolDataAnalysis:  {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
 	"knowledge_search":      {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
 	"grep_chunks":           {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
 	"list_knowledge_chunks": {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
@@ -100,8 +101,8 @@ var ToolCapabilityRequirements = map[string]ToolRequirement{
 	"wiki_update_issue":    {AllOf: []KBCapability{CapWiki}},
 
 	// ---- Data analysis (reads table summary/column chunks from RAG ingest) ----
-	"data_analysis": {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
-	"data_schema":   {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
+	"query_table": {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
+	"data_schema": {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
 }
 
 // documentReaderRequirement: document readers work on stored chunks, which

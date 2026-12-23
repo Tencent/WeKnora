@@ -59,7 +59,8 @@ var imToolNameLabels = map[string]string{
 	"write_sandbox_file":      "写入沙箱文件",
 	"edit_sandbox_file":       "编辑沙箱文件",
 	"shell_exec":              "执行沙箱命令",
-	"data_analysis":           "数据分析",
+	"data_analysis":           "数据分析", // Historical tool calls.
+	"query_table":             "数据分析",
 	"data_schema":             "数据结构",
 	"database_query":          "数据库查询",
 }
