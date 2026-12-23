@@ -267,9 +267,9 @@ class PreprocessRunner:
         self._lock = threading.Lock()
         self._workers = set()
 
-    def _start_worker(self):
+    def _start_worker(self, context, deadline):
         if os.name == "nt":
-            return self._start_worker_over_tcp()
+            return self._start_worker_over_tcp(context, deadline)
 
         parent, child = socket.socketpair()
         env = os.environ.copy()
@@ -298,7 +298,7 @@ class PreprocessRunner:
         finally:
             child.close()
 
-    def _start_worker_over_tcp(self):
+    def _start_worker_over_tcp(self, context, deadline):
         listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         listener.bind(("127.0.0.1", 0))
         listener.listen(1)
@@ -332,38 +332,40 @@ class PreprocessRunner:
                     env=env,
                     cwd=Path(__file__).resolve().parent.parent,
                 )
-                deadline = time.monotonic() + self.limits.timeout_seconds
-                while True:
-                    if time.monotonic() >= deadline:
-                        raise TimeoutError("Preprocessing worker did not connect")
-                    try:
-                        connection, _ = listener.accept()
-                    except TimeoutError:
-                        continue
-                    connection.settimeout(1)
-                    try:
-                        greeting = bytearray()
-                        while b"\n" not in greeting and len(greeting) < 128:
-                            part = connection.recv(128 - len(greeting))
-                            if not part:
-                                break
-                            greeting.extend(part)
-                    except TimeoutError:
-                        greeting = bytearray()
-                    connection.settimeout(None)
-                    fields = greeting.rstrip(b"\r\n").decode("ascii", "replace").split()
-                    if len(fields) == 2 and hmac.compare_digest(fields[0], token):
-                        # Do not let the ready frame coalesce with the
-                        # authentication greeting in the same TCP read.
-                        connection.sendall(b"ok\n")
-                        worker = _Worker(
-                            process,
-                            _Channel(connection),
-                            supervised_pid=int(fields[1]),
-                        )
+            while True:
+                self._check_request(context, deadline)
+                try:
+                    connection, _ = listener.accept()
+                except TimeoutError:
+                    continue
+                connection.settimeout(1)
+                try:
+                    greeting = bytearray()
+                    while b"\n" not in greeting and len(greeting) < 128:
+                        part = connection.recv(128 - len(greeting))
+                        if not part:
+                            break
+                        greeting.extend(part)
+                except TimeoutError:
+                    greeting = bytearray()
+                connection.settimeout(None)
+                fields = greeting.rstrip(b"\r\n").decode("ascii", "replace").split()
+                if len(fields) == 2 and hmac.compare_digest(fields[0], token):
+                    # Do not let the ready frame coalesce with the
+                    # authentication greeting in the same TCP read.
+                    connection.sendall(b"ok\n")
+                    worker = _Worker(
+                        process,
+                        _Channel(connection),
+                        supervised_pid=int(fields[1]),
+                    )
+                    with self._lock:
+                        if self._closed.is_set():
+                            connection.close()
+                            raise _Stopped("cancelled")
                         self._workers.add(worker)
-                        return worker
-                    connection.close()
+                    return worker
+                connection.close()
         except BaseException:
             if process is not None:
                 process.kill()
@@ -440,7 +442,7 @@ class PreprocessRunner:
                     raise _Stopped("worker_failed")
                 worker = None
             if worker is None:
-                worker = self._start_worker()
+                worker = self._start_worker(context, deadline)
             check = self._supervisor(worker, context, deadline)
             if not worker.ready:
                 if worker.connection.recv_bytes(check=check) != b"ready":
@@ -448,8 +450,9 @@ class PreprocessRunner:
                 worker.ready = True
             worker.connection.send_bytes(image, check=check)
             response = PreprocessImageResponse.FromString(worker.connection.recv_bytes(check=check))
-            self._check_worker(worker)
-            reusable = response.status not in ("memory_limit", "failed")
+            if response.status not in ("memory_limit", "failed"):
+                self._check_worker(worker)
+                reusable = True
             return response
         except _Stopped as exc:
             logger.info("PreprocessImage: fallback (%s)", exc)

@@ -87,6 +87,42 @@ class RunnerTest(unittest.TestCase):
         self.addCleanup(runner.close)
         return runner
 
+    def test_terminal_response_keeps_worker_status(self):
+        for status in ("failed", "memory_limit"):
+            runner = self.runner()
+            worker = unittest.mock.Mock(ready=True)
+            worker.process.poll.return_value = None
+            worker.connection.recv_bytes.return_value = pb.PreprocessImageResponse(
+                status=status, fallback_needed=True,
+            ).SerializeToString()
+            runner._idle.get_nowait()
+            runner._idle.put_nowait(worker)
+            with patch.object(runner, "_check_worker", side_effect=OSError("exited")):
+                self.assertEqual(runner.run(b"image", None).status, status)
+            worker.stop.assert_called_once()
+
+    @unittest.skipUnless(os.name == "nt", "Windows TCP worker startup")
+    def test_cancel_during_accept_releases_slot_and_pool_lock(self):
+        runner = self.runner(timeout_seconds=4)
+        context = RequestContext()
+        waiting = threading.Event()
+
+        def stalled_accept():
+            waiting.set()
+            time.sleep(0.01)
+            raise TimeoutError
+
+        with patch("docreader.preprocess.socket.socket.accept", side_effect=stalled_accept):
+            future = self.pool.submit(runner.run, b"{}", context)
+            self.assertTrue(waiting.wait(2))
+            available = runner._lock.acquire(timeout=0.3)
+            if available:
+                runner._lock.release()
+            context.cancelled.set()
+            self.assertTrue(available)
+            self.assertEqual(future.result(timeout=2).status, "cancelled")
+        self.assertEqual(runner.run(b"{}", None).status, "ok")
+
     def blocking_command(self, **extra):
         started = Path(self.temp.name) / "started"
         release = Path(self.temp.name) / "release"
