@@ -1622,6 +1622,7 @@
         "source": "https://learn.microsoft.com/azure/ai-foundry/openai/how-to/reasoning"
       }
     ],
+    "bullmodel": [],
     "deepseek": [
       {
         "id": "deepseek-v4-pro",
