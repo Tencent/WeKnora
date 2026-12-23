@@ -11,11 +11,13 @@ import (
 	"time"
 	"unicode"
 
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	qualitystore "github.com/Tencent/WeKnora/internal/application/repository/quality"
 	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
-	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 // ErrWikiPageNotFound is returned when a wiki page is not found
@@ -228,6 +230,9 @@ func (r *wikiPageRepository) UpdateWithRevision(
 	ctx context.Context, page *types.WikiPage, rev *types.WikiPageRevision,
 ) error {
 	write := func(tx *gorm.DB) error {
+		if err := qualitystore.CheckEdit(ctx, tx); err != nil {
+			return err
+		}
 		// 进度路径已先锁定回执和页面；在同一事务内再核对本次模型读取的快照。
 		// 普通写入仍由外层短事务保护，不能让快照检查与正文保存分离。
 		if err := checkWikiPageWriteSnapshot(tx, page); err != nil {

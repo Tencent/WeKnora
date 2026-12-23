@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 
+	"github.com/Tencent/WeKnora/internal/retrieval"
+
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/modelcontext"
 	"github.com/Tencent/WeKnora/internal/models/chat"
@@ -63,6 +65,7 @@ func prepareMessagesWithModelContext(
 		})
 	}
 	registry.RegisterSearchResults(knowledgeResults)
+	retrieval.Rows(ctx, "context_prepared", knowledgeResults)
 	var contextParts []string
 	if len(knowledgeRows) > 0 {
 		data := map[string]interface{}{

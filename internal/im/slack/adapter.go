@@ -309,6 +309,7 @@ func (a *Adapter) EndStream(ctx context.Context, incoming *im.IncomingMessage, s
 	_, _, _, err := a.api.UpdateMessageContext(ctx, state.channel, state.ts, slack.MsgOptionText(fullContent, false))
 	if err != nil {
 		logger.Warnf(ctx, "[Slack] Failed to end stream: %v", err)
+		return err
 	}
 
 	logger.Infof(ctx, "[Slack] Streaming ended: stream_id=%s", streamID)

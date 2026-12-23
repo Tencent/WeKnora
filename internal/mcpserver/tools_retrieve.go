@@ -7,9 +7,12 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/Tencent/WeKnora/internal/retrieval"
+
+	"github.com/mark3labs/mcp-go/mcp"
+
 	"github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/types"
-	"github.com/mark3labs/mcp-go/mcp"
 )
 
 const (
@@ -210,7 +213,7 @@ func (s *Server) runSearchKnowledgeWithFilter(
 		callArgs["limit"] = limit
 	}
 	args, _ := json.Marshal(callArgs)
-	res, execErr := tool.Execute(ctx, args)
+	res, execErr := tool.Execute(retrieval.WithProfile(ctx, retrieval.MCPTool), args)
 	return toolResultFromAgentTool(res, execErr), nil
 }
 

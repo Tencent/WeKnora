@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
+
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -189,9 +191,13 @@ func (s *knowledgeBaseService) HybridSearch(ctx context.Context,
 ) ([]*types.SearchResult, error) {
 	// Normalize once, before anything reads MatchCount. params is a value
 	// copy, so this stays local to the call.
+	ctx = trace.Branch(ctx)
 	params.MatchCount = normalizedMatchCount(params.MatchCount)
 
 	chunks, err := s.hybridSearchCandidates(ctx, id, params)
+	if err != nil {
+		trace.Mark(ctx, "hybrid", "failed", 1, 0)
+	}
 	if err != nil || len(chunks) == 0 {
 		return nil, err
 	}

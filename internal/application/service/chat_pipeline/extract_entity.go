@@ -12,6 +12,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/chat"
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
@@ -78,6 +79,7 @@ func (p *PluginExtractEntity) OnEvent(ctx context.Context,
 
 	model, err := p.modelService.GetChatModel(chatManage.ChatModelContext(ctx), chatManage.ChatModelID)
 	if err != nil {
+		trace.Mark(ctx, "graph_extract", "degraded", 1, 0)
 		logger.Errorf(ctx, "Failed to get model, session_id: %s, error: %v", chatManage.SessionID, err)
 		return next()
 	}
@@ -85,6 +87,7 @@ func (p *PluginExtractEntity) OnEvent(ctx context.Context,
 	// Batch retrieve all knowledge bases
 	kbs, err := p.knowledgeBaseRepo.GetKnowledgeBaseByIDs(ctx, allKBIDs)
 	if err != nil {
+		trace.Mark(ctx, "graph_extract", "degraded", 1, 0)
 		logger.Errorf(ctx, "failed to get knowledge bases: %v", err)
 		return next()
 	}
@@ -115,6 +118,7 @@ func (p *PluginExtractEntity) OnEvent(ctx context.Context,
 	extractor := NewExtractor(model, template)
 	graph, err := extractor.Extract(ctx, query)
 	if err != nil {
+		trace.Mark(ctx, "graph_extract", "degraded", 1, 0)
 		logger.Errorf(ctx, "Failed to extract entities, session_id: %s, error: %v", chatManage.SessionID, err)
 		return next()
 	}

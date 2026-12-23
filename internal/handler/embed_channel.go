@@ -11,7 +11,11 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
+
 	"github.com/Tencent/WeKnora/internal/application/service"
+	"github.com/Tencent/WeKnora/internal/application/service/quality"
 	"github.com/Tencent/WeKnora/internal/embedpolicy"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/handler/session"
@@ -21,12 +25,11 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
-	"github.com/gin-gonic/gin"
-	"github.com/redis/go-redis/v9"
 )
 
 // EmbedChannelHandler manages web embed channel CRUD and public embed endpoints.
 type EmbedChannelHandler struct {
+	quality           *quality.Service
 	embedSvc          interfaces.EmbedChannelService
 	sessionService    interfaces.SessionService
 	sessionHandler    *session.Handler
@@ -394,6 +397,7 @@ func (h *EmbedChannelHandler) GetEmbedConfig(c *gin.Context) {
 		return
 	}
 	cfg := h.embedSvc.PublicConfig(ctx, ch)
+	cfg.Feedback = h.quality != nil && quality.FeaturesFor(ch.TenantID).Embed
 	if boundVisitorID := types.EmbedBoundVisitorIDFromContext(ctx); boundVisitorID != "" {
 		cfg.VisitorID = boundVisitorID
 	}

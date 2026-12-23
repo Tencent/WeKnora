@@ -6,10 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Tencent/WeKnora/internal/types"
-	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/alicebob/miniredis/v2"
 	"github.com/hibiken/asynq"
+
+	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
 
 type stubTaskKnowledge struct{ interfaces.KnowledgeService }
@@ -104,6 +105,7 @@ func TestRunAsynqServerStartsNonBlockingProcessesTasksAndShutsDownViaCleaner(t *
 		KnowledgePostProcess: stubTaskHandler{},
 		KnowledgeAutoTag:     stubTaskHandler{},
 		KnowledgeBaseProfile: stubTaskHandler{},
+		QualityEvaluate:      stubTaskHandler{},
 		WikiIngest:           stubTaskHandler{},
 		TemporaryDocument:    stubTaskTempDoc{},
 		MemoryService:        memHandler,
@@ -218,6 +220,7 @@ func TestShutdownAsynqServersDrainsPoolsInParallel(t *testing.T) {
 		KnowledgePostProcess: stubTaskHandler{},
 		KnowledgeAutoTag:     stubTaskHandler{},
 		KnowledgeBaseProfile: stubTaskHandler{},
+		QualityEvaluate:      stubTaskHandler{},
 		WikiIngest:           stubTaskHandler{},
 		TemporaryDocument:    stubTaskTempDoc{},
 		MemoryService:        blockingHandler,

@@ -12,6 +12,10 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
+
+	"github.com/Tencent/WeKnora/internal/retrieval"
+
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/rerank"
@@ -122,6 +126,19 @@ type SearchKnowledgeTool struct {
 	// contextImages attaches the images of results found by an image's own
 	// vector, for a model that can see them; see WithContextImages.
 	contextImages bool
+	// Only set on a dedicated read-only probe instance. Never persisted in tool arguments.
+	probe    *types.RetrievalConfig
+	observed func([]*types.SearchResult)
+}
+
+// WithProbe binds overrides and a result observer to this isolated tool instance.
+func (t *SearchKnowledgeTool) WithProbe(
+	cfg types.RetrievalConfig,
+	observe func([]*types.SearchResult),
+) *SearchKnowledgeTool {
+	t.probe = &cfg
+	t.observed = observe
+	return t
 }
 
 // WithContextImages attaches to the result the images of the results that
@@ -227,6 +244,7 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 		}, fmt.Errorf("no search targets available")
 	}
 
+	ctx = trace.Begin(ctx, retrieval.Profile(ctx, retrieval.AgentTool), query)
 	kbIDs := searchTargets.GetAllKnowledgeBaseIDs()
 	kbList, err := t.knowledgeBaseService.GetKnowledgeBasesByIDsOnly(ctx, kbIDs)
 	if err != nil {
@@ -248,6 +266,16 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 		retrievalLimit = searchKnowledgeMaxLimit
 	}
 	topK, vectorThreshold, keywordThreshold := t.retrievalParams(retrievalLimit)
+	if trace.Enabled(ctx) {
+		retrieval.ObserveScope(ctx, t.searchTargets, []any{
+			mode, limit, topK, vectorThreshold,
+			keywordThreshold, t.rerankThreshold(),
+		})
+		retrieval.ObserveScope(ctx, searchTargets, []any{
+			mode, limit, topK, vectorThreshold,
+			keywordThreshold, t.rerankThreshold(),
+		})
+	}
 	logger.Infof(ctx,
 		"[Tool][SearchKnowledge] query=%q mode=%s limit=%d top_k=%d targets=%d kbs=%d",
 		query, mode, limit, topK, len(searchTargets), len(kbIDs))
@@ -256,6 +284,15 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 		kbModes, searchTargets, kbList, topK, vectorThreshold, keywordThreshold, kbTypeMap)
 	// A hybrid search that ran keyword-only is reported like any other mode
 	// fallback, so an empty result is not read as "no semantic match".
+	if len(embedFallbacks) > 0 {
+		if kbModes == nil {
+			kbModes = make(map[string]kbSearchMode)
+		}
+		trace.Mark(ctx, "mode_fallback", "degraded", len(searchTargets), len(embedFallbacks))
+	}
+	if len(searchFailures) > 0 {
+		trace.Mark(ctx, "tool_search", "partial", searchCalls, searchCalls-len(searchFailures))
+	}
 	for kbID, reason := range embedFallbacks {
 		kbModes[kbID] = kbSearchMode{mode: SearchModeKeyword, fallback: true, reason: reason}
 	}
@@ -269,6 +306,7 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 	}
 
 	deduplicated := t.deduplicateResultsForRerank(allResults)
+	traceToolCut(ctx, "dedup", "duplicate", allResults, deduplicated, 0)
 
 	ranked := deduplicated
 	rerankRejected := 0
@@ -290,11 +328,13 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 	ranked, keptOutside := splitKeptOutsideTopK(ranked)
 	if len(ranked) > 0 {
 		if selected := selectMMR(ctx, ranked, min(len(ranked), retrievalLimit)); len(selected) > 0 {
+			traceToolCut(ctx, "tool_mmr", "mmr_not_selected", ranked, selected, retrievalLimit)
 			ranked = selected
 		}
 	}
 
 	final := t.deduplicateResults(ranked)
+	traceToolCut(ctx, "tool_dedup", "duplicate", ranked, final, 0)
 	sort.Slice(final, func(i, j int) bool {
 		if final[i].Score != final[j].Score {
 			return final[i].Score > final[j].Score
@@ -306,6 +346,7 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 		keptOutside = t.matchingPattern(ctx, keptOutside)
 	}
 	if len(final) > limit {
+		traceToolCut(ctx, "tool_limit", "outside_top_k", final, final[:limit], limit)
 		final = final[:limit]
 	}
 	if len(keptOutside) > 0 {
@@ -330,10 +371,19 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 	}
 
 	result, omitted := t.formatWithinBudget(ctx, final, kbIDs, query, mode)
+	traceToolCut(ctx, "tool_output", "omitted_for_budget", final, final[:len(final)-omitted], limit)
 	if omitted > 0 {
 		result.Data["omitted_for_budget"] = omitted
 	}
-	t.attachContextImages(ctx, result, final[:len(final)-omitted])
+	shown := final[:len(final)-omitted]
+	if t.observed != nil {
+		rows := make([]*types.SearchResult, 0, len(shown))
+		for _, hit := range shown {
+			rows = append(rows, hit.SearchResult)
+		}
+		t.observed(rows)
+	}
+	t.attachContextImages(ctx, result, shown)
 	if len(searchFailures) > 0 {
 		result.Data["partial_failures"] = searchFailures
 	}
@@ -345,6 +395,22 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 		result.Output = emptySearchStatement(query, result.Data, len(kbIDs))
 	}
 	return result, nil
+}
+
+func traceToolCut(ctx context.Context, kind, reason string, before, after []*searchResultWithMeta, limit int) {
+	if !trace.Enabled(ctx) {
+		return
+	}
+	unwrap := func(rows []*searchResultWithMeta) []*types.SearchResult {
+		out := make([]*types.SearchResult, 0, len(rows))
+		for _, row := range rows {
+			if row != nil {
+				out = append(out, row.SearchResult)
+			}
+		}
+		return out
+	}
+	retrieval.Cut(ctx, kind, reason, unwrap(before), unwrap(after), limit)
 }
 
 // splitKeptOutsideTopK separates the results kept outside the rerank top-k
@@ -557,6 +623,9 @@ func annotateModeFallback(data map[string]interface{}, requested string, kbModes
 // retrievalParams resolves the candidate pool size and recall thresholds from
 // the global configuration, with hard-coded fallbacks.
 func (t *SearchKnowledgeTool) retrievalParams(limit int) (topK int, vectorThreshold, keywordThreshold float64) {
+	if p := t.probe; p != nil {
+		return max(p.EmbeddingTopK, limit), p.VectorThreshold, p.KeywordThreshold
+	}
 	if t.config != nil && t.config.Conversation != nil {
 		topK = t.config.Conversation.EmbeddingTopK
 		vectorThreshold = t.config.Conversation.VectorThreshold
@@ -592,6 +661,28 @@ func (t *SearchKnowledgeTool) concurrentSearchByTargets(
 	vectorThreshold, keywordThreshold float64,
 	kbTypeMap map[string]string,
 ) (_ []*searchResultWithMeta, failures []string, calls int, embedFallbacks map[string]string) {
+	if retrieval.Enabled(ctx, retrieval.Profile(ctx, retrieval.AgentTool)) {
+		modes := make(map[string]string, len(kbModes))
+		for id, m := range kbModes {
+			modes[id] = m.mode
+		}
+		batch := (retrieval.Engine{Backend: t.knowledgeBaseService}).Retrieve(ctx, retrieval.Request{
+			Query: query, Targets: searchTargets, Bases: kbList, Mode: mode, Modes: modes,
+			Params: types.SearchParams{
+				MatchCount:      topK,
+				VectorThreshold: vectorThreshold, KeywordThreshold: keywordThreshold,
+			},
+		})
+		rows := make([]*searchResultWithMeta, 0, len(batch.Hits))
+		for _, hit := range batch.Hits {
+			id := hit.Row.KnowledgeBaseID
+			rows = append(rows, &searchResultWithMeta{
+				SearchResult: hit.Row, SourceQuery: query, QueryType: hit.Mode,
+				KnowledgeBaseID: id, KnowledgeBaseType: kbTypeMap[id],
+			})
+		}
+		return rows, batch.Failures, batch.Calls, batch.Fallbacks
+	}
 	// Filter out non-searchable KBs (wiki-only / graph-only). Feeding a
 	// wiki-only KB into HybridSearch causes spurious "model ID cannot be
 	// empty" errors because such KBs have no EmbeddingModelID configured.
@@ -907,6 +998,9 @@ func faqMetadataFromResult(result *types.SearchResult) (*types.FAQChunkMetadata,
 }
 
 func (t *SearchKnowledgeTool) rerankThreshold() float64 {
+	if t.probe != nil {
+		return t.probe.RerankThreshold
+	}
 	if t.config != nil && t.config.Conversation != nil && t.config.Conversation.RerankThreshold > 0 {
 		return t.config.Conversation.RerankThreshold
 	}

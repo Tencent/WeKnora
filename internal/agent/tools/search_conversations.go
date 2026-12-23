@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
@@ -133,6 +134,7 @@ func (t *SearchConversationsTool) Execute(
 		limit = searchConversationsMaxResults
 	}
 
+	trace.Personal(ctx)
 	result, err := t.messageService.SearchMessages(ctx, &types.MessageSearchParams{
 		Query: query,
 		Mode:  types.MessageSearchModeHybrid,

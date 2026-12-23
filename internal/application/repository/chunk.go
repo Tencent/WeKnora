@@ -7,11 +7,13 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
+
+	qualitystore "github.com/Tencent/WeKnora/internal/application/repository/quality"
 	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
-	"gorm.io/gorm"
 )
 
 var ErrChunkRevisionConflict = errors.New("chunk revision conflict")
@@ -458,6 +460,9 @@ func (r *chunkRepository) SaveChunkRevision(
 	ctx context.Context, chunk *types.Chunk, revision *types.ChunkRevision, expectedRevision int,
 ) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := qualitystore.CheckEdit(ctx, tx); err != nil {
+			return err
+		}
 		imageText := chunk.ChunkType == types.ChunkTypeImageOCR || chunk.ChunkType == types.ChunkTypeImageCaption
 		if imageText {
 			if err := syncEditedImageCopies(tx, chunk, expectedRevision); err != nil {

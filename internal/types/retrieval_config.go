@@ -3,6 +3,7 @@ package types
 import (
 	"database/sql/driver"
 	"encoding/json"
+	"fmt"
 )
 
 // RetrievalConfig holds the global retrieval/search configuration for a tenant.
@@ -124,9 +125,14 @@ func (c *RetrievalConfig) Scan(value interface{}) error {
 	if value == nil {
 		return nil
 	}
-	b, ok := value.([]byte)
-	if !ok {
-		return nil
+	var b []byte
+	switch v := value.(type) {
+	case string:
+		b = []byte(v)
+	case []byte:
+		b = v
+	default:
+		return fmt.Errorf("invalid retrieval config storage type %T", v)
 	}
 	return json.Unmarshal(b, c)
 }

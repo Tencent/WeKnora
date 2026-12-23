@@ -3,6 +3,9 @@ package chatpipeline
 import (
 	"context"
 
+	"github.com/Tencent/WeKnora/internal/retrieval"
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
+
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -90,6 +93,12 @@ func (p *PluginSearchParallel) ActivationEvents() []types.EventType {
 func (p *PluginSearchParallel) OnEvent(ctx context.Context,
 	eventType types.EventType, chatManage *types.ChatManage, next func() *PluginError,
 ) *PluginError {
+	// History is intentionally absent on branch clones. Classify the original turn first.
+	if len(chatManage.History) > 0 || chatManage.MemoryPrompt != "" || len(chatManage.UsedMemories) > 0 ||
+		chatManage.QuotedContext != "" || chatManage.ImageDescription != "" ||
+		chatManage.WebSearchEnabled || len(chatManage.Attachments) > 0 || len(chatManage.Images) > 0 {
+		trace.Personal(ctx)
+	}
 	// Intent-based skip: query-understand step determined KB retrieval is unnecessary
 	if !chatManage.NeedsRetrieval() {
 		pipelineInfo(ctx, "SearchParallel", "skip", map[string]interface{}{
@@ -132,6 +141,7 @@ func (p *PluginSearchParallel) OnEvent(ctx context.Context,
 			Name: "entity_search",
 			Run: func() *PluginError {
 				if len(chatManage.Entity) == 0 {
+					trace.Mark(ctx, "graph", "skipped", 0, 0)
 					pipelineInfo(ctx, "SearchParallel", "entity_search_skip", map[string]interface{}{
 						"reason": "no_entities",
 					})
@@ -152,9 +162,21 @@ func (p *PluginSearchParallel) OnEvent(ctx context.Context,
 
 	errs := RunParallel(tasks...)
 
+	if len(chatManage.Entity) > 0 {
+		status := "ok"
+		if entityCM.GraphDegraded {
+			status = "degraded"
+		}
+		retrieval.RowsWithStatus(ctx, "graph", status, entityCM.SearchResult)
+	}
+	if len(errs) > 0 {
+		trace.Mark(ctx, "parallel", "partial", len(tasks), len(tasks)-len(errs))
+	}
 	// Merge results from both searches
 	chatManage.SearchResult = append(chunkCM.SearchResult, entityCM.SearchResult...)
+	before := chatManage.SearchResult
 	chatManage.SearchResult = removeDuplicateResults(chatManage.SearchResult)
+	retrieval.Cut(ctx, "dedup", "duplicate", before, chatManage.SearchResult, 0)
 
 	for name, err := range errs {
 		logger.Warnf(ctx, "[SearchParallel] %s error: %v", name, err.Err)

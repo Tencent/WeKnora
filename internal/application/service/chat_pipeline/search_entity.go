@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/searchutil"
@@ -85,6 +86,7 @@ func (p *PluginSearchEntity) OnEvent(ctx context.Context,
 	var allNodes []*types.GraphNode
 	var allRelations []*types.GraphRelation
 
+	var failed atomic.Bool
 	for namespace := range namespaces {
 		// A whole-KB query already includes its explicitly selected files.
 		if namespace.Knowledge != "" && namespaces[types.NameSpace{KnowledgeBase: namespace.KnowledgeBase}] {
@@ -93,6 +95,7 @@ func (p *PluginSearchEntity) OnEvent(ctx context.Context,
 		group.Go(func() error {
 			graph, err := p.graphRepo.SearchNode(ctx, namespace, entity)
 			if err != nil {
+				failed.Store(true)
 				logger.Errorf(
 					ctx,
 					"Failed to search entity in KB %s, knowledge %s: %v",
@@ -114,6 +117,7 @@ func (p *PluginSearchEntity) OnEvent(ctx context.Context,
 	}
 
 	_ = group.Wait()
+	chatManage.GraphDegraded = failed.Load()
 
 	// Merge graph data
 	chatManage.GraphResult = &types.GraphData{
@@ -133,6 +137,7 @@ func (p *PluginSearchEntity) OnEvent(ctx context.Context,
 	// be stale. Recheck its current document and physical tag scope below.
 	listed, err := p.chunkRepo.ListChunksByIDOnly(ctx, chunkIDs)
 	if err != nil {
+		chatManage.GraphDegraded = true
 		logger.Errorf(ctx, "Failed to list chunks, session_id: %s, error: %v", chatManage.SessionID, err)
 		return next()
 	}
@@ -147,6 +152,7 @@ func (p *PluginSearchEntity) OnEvent(ctx context.Context,
 	}
 	knowledges, err := p.knowledgeRepo.GetKnowledgeBatchByIDOnly(ctx, knowledgeIDs)
 	if err != nil {
+		chatManage.GraphDegraded = true
 		logger.Errorf(ctx, "Failed to list knowledge, session_id: %s, error: %v", chatManage.SessionID, err)
 		return next()
 	}

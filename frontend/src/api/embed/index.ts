@@ -27,6 +27,7 @@ export interface EmbedChannel {
 }
 
 export interface EmbedChannelPublicConfig {
+  feedback?: boolean
   channel_id: string
   name: string
   display_title?: string
@@ -345,7 +346,7 @@ export function safeEmbedVisitorHeader(visitorId?: string): string {
   return visitor
 }
 
-function embedSessionHeaders(token: string, sessionSig: string, visitorId?: string): Record<string, string> {
+export function embedSessionHeaders(token: string, sessionSig: string, visitorId?: string): Record<string, string> {
   const headers: Record<string, string> = {
     Authorization: `Embed ${token}`,
     'X-Embed-Session': sessionSig,

@@ -9,12 +9,15 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
+
+	"golang.org/x/sync/errgroup"
+
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
-	"golang.org/x/sync/errgroup"
 )
 
 // Default fan-out limits. Tuned for current production sizing: at most 4
@@ -135,6 +138,7 @@ func (s *knowledgeBaseService) retrieveFromStores(
 // image rules (filterImageHits), refilling the document vector and keyword
 // pools when they contain unpublished chunks or stale image rows.
 func retrieveGroup(ctx context.Context, g *storeGroup) ([]*types.RetrieveResult, error) {
+	ctx = trace.Branch(ctx)
 	params := paramsWithTopK(g)
 	res, err := retrieveObservedImagePool(ctx, g, params, "initial")
 	res, err = retainPartialResults(ctx, g, res, err)

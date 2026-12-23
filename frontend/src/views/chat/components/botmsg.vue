@@ -23,7 +23,11 @@
                     :can-rewind="canRewind"
                     @fork="emit('fork', $event)"
                     @rewind="emit('rewind', $event)"
-                    @render-complete-change="emit('render-complete-change', $event)" />
+                    @render-complete-change="emit('render-complete-change', $event)">
+                    <template v-if="$slots['toolbar-extra']" #toolbar-extra>
+                        <slot name="toolbar-extra" />
+                    </template>
+                </AgentStreamDisplay>
             </div>
             <template v-else>
                 <!-- A plain answer has no timeline to put the memory row on, so
@@ -40,7 +44,11 @@
                     :can-rewind="canRewind"
                     @fork="emit('fork', $event)"
                     @rewind="emit('rewind', $event)"
-                    @render-complete-change="emit('render-complete-change', $event)" />
+                    @render-complete-change="emit('render-complete-change', $event)">
+                    <template v-if="$slots['toolbar-extra']" #toolbar-extra>
+                        <slot name="toolbar-extra" />
+                    </template>
+                </AgentStreamDisplay>
             </template>
             <deepThink :deepSession="session" v-if="session.showThink && !session.isAgentMode"></deepThink>
         </div>
@@ -119,6 +127,7 @@
                     </t-button>
                 </t-tooltip>
                 <ChatRequestInfoButton v-if="showRequestInfo" :session="session" :session-id="sessionId" />
+                <slot name="toolbar-extra" />
                 <transition name="follow-up-toolbar-loading">
                     <span v-if="followUpLoading" class="answer-toolbar__follow-up-loading" role="status"
                         aria-live="polite">
@@ -129,6 +138,10 @@
             </div>
             <div v-if="isImgLoading" class="img_loading"><t-loading size="small"></t-loading><span>{{
                 $t('common.loading') }}</span></div>
+        </div>
+        <div v-if="!session.isAgentMode && answerFullyRendered && $slots['toolbar-extra'] && (session.hideContent || !(content || session.content))"
+            class="answer-toolbar">
+            <slot name="toolbar-extra" />
         </div>
         <picturePreview :reviewImg="reviewImg" :reviewUrl="reviewUrl" @closePreImg="closePreImg"></picturePreview>
         <Teleport to="body">

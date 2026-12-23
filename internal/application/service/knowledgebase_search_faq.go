@@ -2,13 +2,13 @@ package service
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
-	"slices"
 )
 
 // applyFAQPostProcessing handles FAQ-specific post-processing: iterative retrieval
@@ -68,6 +68,7 @@ func (s *knowledgeBaseService) applyFAQPostProcessing(
 		}
 	}
 	result := s.filterByNegativeQuestions(ctx, chunks, params.QueryText, faqKBIDs)
+	traceFAQ(ctx, chunks, result)
 	logger.Infof(ctx, "Result count after negative question filtering: %d", len(result))
 	return result, nil
 }
@@ -194,6 +195,7 @@ func (s *knowledgeBaseService) iterativeRetrieveWithDeduplication(ctx context.Co
 			}
 			uniqueChunks = append(uniqueChunks, result)
 		}
+		traceFAQ(ctx, fused, uniqueChunks)
 
 		logger.Infof(
 			ctx,

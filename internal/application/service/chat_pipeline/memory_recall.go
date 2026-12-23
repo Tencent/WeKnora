@@ -3,6 +3,8 @@ package chatpipeline
 import (
 	"context"
 
+	"github.com/Tencent/WeKnora/internal/retrieval/trace"
+
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -77,6 +79,9 @@ func (p *PluginMemoryRecall) OnEvent(ctx context.Context,
 		return next()
 	}
 
+	if recall.Prompt != "" || len(recall.Items) != 0 {
+		trace.Personal(ctx)
+	}
 	chatManage.MemoryPrompt = recall.Prompt
 	chatManage.UsedMemories = types.UsedMemoriesFromItems(recall.Items)
 	emitMemoryRecalled(ctx, chatManage.EventBus, chatManage.SessionID, chatManage.UsedMemories)
