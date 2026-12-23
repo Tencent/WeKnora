@@ -760,7 +760,8 @@ definitions:
           type: string
         type: object
       dynamic_headers:
-        description: DynamicHeaders lists header and session secret names, never values.
+        description: DynamicHeaders lists header and source names (session secrets
+          or built-in values), never values.
         items:
           $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader'
         type: array
@@ -12959,7 +12960,8 @@ definitions:
           type: string
         type: object
       dynamic_headers:
-        description: Session secrets sent as request headers on tool calls
+        description: Session secrets and built-in caller values sent as request headers
+          on tool calls
         items:
           $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader'
         type: array

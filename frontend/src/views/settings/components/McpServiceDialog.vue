@@ -613,6 +613,7 @@ const hasBuiltinDynamicHeaders = computed(() =>
 // Switching the source starts the value over: a secret name means nothing as
 // a built-in value, and the server accepts "required" on secrets only.
 const setDynamicHeaderSource = (item: MCPDynamicHeader, source: MCPDynamicHeader['source']) => {
+  if (item.source === source) return
   item.source = source
   item.name = source === 'builtin' ? DEFAULT_BUILTIN_VALUE : ''
   item.required = false
@@ -1563,11 +1564,11 @@ const handleClose = () => {
 }
 
 .dynamic-header-name {
-  flex: 0 0 30%;
+  flex: 0 0 28%;
 }
 
 .dynamic-header-source {
-  flex: 0 0 120px;
+  flex: 0 0 144px;
 }
 
 .dynamic-header-notice {

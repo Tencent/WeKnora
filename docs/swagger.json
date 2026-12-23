@@ -27212,7 +27212,7 @@
                     }
                 },
                 "dynamic_headers": {
-                    "description": "DynamicHeaders lists header and session secret names, never values.",
+                    "description": "DynamicHeaders lists header and source names (session secrets or built-in values), never values.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader"
@@ -42773,7 +42773,7 @@
                     }
                 },
                 "dynamic_headers": {
-                    "description": "Session secrets sent as request headers on tool calls",
+                    "description": "Session secrets and built-in caller values sent as request headers on tool calls",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader"

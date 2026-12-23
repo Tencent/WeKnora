@@ -807,6 +807,8 @@ test('switching a row to a built-in value picks a value and drops required', asy
     f.vm.setDynamicHeaderSource(row, 'builtin')
     assert.deepEqual(plain(row), { header: 'X-Caller-Type', source: 'builtin', name: 'principal.id', required: false })
     row.name = 'principal.type'
+    f.vm.setDynamicHeaderSource(row, 'builtin')
+    assert.deepEqual(plain(row), { header: 'X-Caller-Type', source: 'builtin', name: 'principal.type', required: false })
     assert.equal(f.vm.hasBuiltinDynamicHeaders, true)
     await f.vm.saveConnection()
     assert.deepEqual(sentDynamicHeaders(f), [{ header: 'X-Caller-Type', source: 'builtin', name: 'principal.type', required: false }])

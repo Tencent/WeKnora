@@ -15,8 +15,8 @@ import (
 )
 
 // ToolHeaders are the headers one tools/call attempt adds. Secrets holds the
-// subset whose values are session secrets; only those are looked for in the
-// result, since a tool may well return the caller's own ID.
+// subset whose values are session secrets; only those trigger result echo
+// checks and upstream error hiding, since a tool may report the caller's own ID.
 type ToolHeaders struct {
 	Header  http.Header
 	Secrets http.Header
@@ -195,7 +195,7 @@ func builtinHeaderValue(ctx context.Context, name, serviceID, sessionID string) 
 	case types.MCPBuiltinPrincipalID:
 		return principal.ID
 	case types.MCPBuiltinActingVia:
-		return principal.ActingVia
+		return types.ActingViaFromContext(ctx)
 	case types.MCPBuiltinConversationID:
 		return conversationID(serviceID, sessionID)
 	}

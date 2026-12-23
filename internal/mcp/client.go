@@ -905,7 +905,7 @@ func (c *mcpGoClient) CallTool(
 			return nil, headers.resolveErr
 		}
 		c.checkErrorAndDisconnectIfNeeded(err)
-		if callErr != nil && len(headers.sent) > 0 {
+		if callErr != nil && len(headers.sentSecrets) > 0 {
 			// Transport and JSON-RPC errors can include arbitrary response
 			// bodies. Retain classification without exposing the diagnostic.
 			err = &privateToolError{cause: err}

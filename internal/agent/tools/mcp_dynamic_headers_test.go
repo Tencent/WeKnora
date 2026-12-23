@@ -590,6 +590,63 @@ func TestMCPToolKeepsResultThatEchoesABuiltinValue(t *testing.T) {
 		"requested by catalog-user")
 }
 
+// Built-in values are not secrets, so upstream error details stay visible
+// unless the attempt also sent a session secret.
+func TestMCPToolKeepsUpstreamErrorWithoutSessionSecrets(t *testing.T) {
+	for name, tc := range map[string]struct {
+		secrets      sessionSecretsFake
+		withheld     bool
+		expectDetail string
+	}{
+		"builtin only": {
+			secrets:      sessionSecretsFake{},
+			withheld:     false,
+			expectDetail: "missing project_id for catalog-user",
+		},
+		"builtin with unset optional secret": {
+			secrets:      sessionSecretsFake{},
+			withheld:     false,
+			expectDetail: "missing project_id for catalog-user",
+		},
+		"builtin with sent optional secret": {
+			secrets:  sessionSecretsFake{"incident-a": {"scope_token": "secret-canary"}},
+			withheld: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			peer := newScopedMCPPeer(t)
+			peer.rejectFirst = func(w http.ResponseWriter, token string) {
+				http.Error(w, "missing project_id for "+token, http.StatusBadRequest)
+			}
+			manager := newScopedManager(t, tc.secrets)
+			svc := scopedService("incidents", peer.url, false)
+			svc.AuthConfig.DynamicHeaders = []types.MCPDynamicHeader{{
+				Header: "X-Scope-Token", Source: types.MCPDynamicHeaderSourceBuiltin,
+				Name: types.MCPBuiltinPrincipalID,
+			}}
+			if name != "builtin only" {
+				svc.AuthConfig.DynamicHeaders = append(svc.AuthConfig.DynamicHeaders, types.MCPDynamicHeader{
+					Header: "X-Optional-Secret", Source: types.MCPDynamicHeaderSourceSessionSecret,
+					Name: "scope_token",
+				})
+			}
+
+			result, err := NewMCPTool(svc, &types.MCPTool{Name: "get_incident"}, manager, &retryApprovalGate{}, 0).
+				Execute(scopedCallContext("incident-a"), json.RawMessage(`{}`))
+			require.NoError(t, err)
+			require.False(t, result.Success)
+			if tc.withheld {
+				require.Contains(t, result.Error, "upstream details withheld")
+				require.NotContains(t, result.Error, "missing project_id")
+				require.NotContains(t, result.Error, "secret-canary")
+			} else {
+				require.Contains(t, result.Error, tc.expectDetail)
+				require.NotContains(t, result.Error, "upstream details withheld")
+			}
+		})
+	}
+}
+
 func TestMCPToolSendsAConversationIDPerSessionAndService(t *testing.T) {
 	peer := newScopedMCPPeer(t)
 	manager := newScopedManager(t, sessionSecretsFake{})
