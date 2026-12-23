@@ -50,6 +50,18 @@ test('replaceIncompleteImageWithPlaceholder hides an unfinished streaming image'
   )
 })
 
+test('image placeholders disappear when a reply finishes or stops mid-image', () => {
+  const options = { renderer: createChatMarkdownRenderer(), escapeMarkdown: String, sanitizeHtml: String }
+  for (const source of ['Markdown 图片以 ![ 开头，后面是描述', '图示 ![图](https://example.org/im']) {
+    const streaming = renderChatMarkdown(source, { ...options, streaming: true })
+    assert.match(streaming, /class="streaming-image-loading"/)
+    const settled = renderChatMarkdown(source, { ...options, streaming: false })
+    assert.doesNotMatch(settled, /streaming-image-loading/)
+    assert.equal(settled.replace(/<[^>]+>/g, '').trim(), source)
+    assert.equal(renderChatMarkdown(source, options), settled)
+  }
+})
+
 test('image placeholders follow the outer label and never expose a partial URL', () => {
   const prefix = '前文 `![` ![第一张](https://example.org/first.png) '
   for (const label of ['架构图 [v2]', '`config` 示例', '右括号 \\] 示例', '右括号 \\) 示例']) {
@@ -237,6 +249,25 @@ test('wiki aliases preserve GFM table columns and agent citation targets', () =>
     assert.match(html, /data-slug="guide\/setup">配置说明<\/a><\/td>\s*<td>2026<\/td>/)
     assert.ok(html.includes(`data-slug="articles/${uuid}">Wiki</a>`))
     assert.ok(html.includes(`data-chunk-id="${uuid}"`))
+  }
+})
+
+test('paired backticks in wiki aliases preserve prose links and table columns', () => {
+  const link = '[[concept/use-state|`useState`]]'
+  const source = [
+    '参见 ' + link, '',
+    '| 函数 | 版本 |', '| --- | --- |', `| ${link} | 2026 |`, '',
+    '``' + link + '``', '', '```md', link, '```',
+  ].join('\n')
+  for (const streaming of [true, false]) {
+    const html = renderEmphasisSample(source, streaming)
+    assert.equal(html.match(/data-slug="concept\/use-state">`useState`<\/a>/g)?.length, 2)
+    assert.match(html, /<td><a [^>]+>`useState`<\/a><\/td>\s*<td>2026<\/td>/)
+    assert.ok(html.includes(`<code>${link}</code>`))
+    assert.ok(html.includes(`<code class="language-md">${link}\n</code>`))
+  }
+  for (const literal of ['[[concept/`use-state`|说明]]', '[[concept/use-state|`useState]]', '\\' + link]) {
+    assert.doesNotMatch(renderEmphasisSample(literal), /citation-wiki/)
   }
 })
 

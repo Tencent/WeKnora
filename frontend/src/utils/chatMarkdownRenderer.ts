@@ -249,7 +249,7 @@ export function stripTrailingStreamingHorizontalRule(content: string): string {
 // Only the final inline block can still grow. Let marked descend into quotes
 // and list items and decide whether the tail is prose, code, or other structure.
 function streamingTail(text: string): Token | undefined {
-  let token = chatMarked.lexer(text).at(-1)
+  let token = streamingChatMarked.lexer(text).at(-1)
   while (token?.type === 'blockquote' || token?.type === 'list' || token?.type === 'list_item') {
     const child: Token | undefined =
       token.type === 'list'
@@ -422,13 +422,16 @@ const incompleteImage: MarkedExtension = {
   }],
 }
 
-const chatMarked = new Marked(
+const chatExtensions: MarkedExtension[] = [
   { breaks: true, gfm: true },
   literalSingleTildeExtension,
   markedKatex({ throwOnError: false, nonStandard: true }),
   chatEmphasis,
-  incompleteImage,
-)
+]
+
+// A stopped or replayed answer must display unfinished image syntax literally.
+const chatMarked = new Marked(...chatExtensions)
+const streamingChatMarked = new Marked(...chatExtensions, incompleteImage)
 
 /**
  * Hide a trailing list/underline marker that has no content after it yet.
@@ -593,7 +596,8 @@ export function renderChatMarkdown(rawMarkdown: unknown, options: RenderChatMark
   const { content: markdownWithPlaceholders, htmlSnippets, rawSnippets } =
     extractCitationHtmlPlaceholders(preparedMarkdown, options.knowledgeReferences)
   const escapedMarkdown = options.escapeMarkdown(markdownWithPlaceholders)
-  const html = chatMarked.parse(escapedMarkdown, {
+  const parser = options.streaming ? streamingChatMarked : chatMarked
+  const html = parser.parse(escapedMarkdown, {
     renderer: options.renderer,
     breaks: true,
     async: false,
