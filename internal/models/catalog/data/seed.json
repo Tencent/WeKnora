@@ -1091,7 +1091,28 @@
         "source": "https://learn.microsoft.com/azure/ai-foundry/openai/how-to/reasoning"
       }
     ],
-    "bullmodel": [],
+    "bullmodel": [
+      {
+        "match": "gpt-5*",
+        "reasoning": true,
+        "source": "https://platform.openai.com/docs/guides/reasoning"
+      },
+      {
+        "match": "o1*",
+        "reasoning": true,
+        "source": "https://platform.openai.com/docs/guides/reasoning"
+      },
+      {
+        "match": "o3*",
+        "reasoning": true,
+        "source": "https://platform.openai.com/docs/guides/reasoning"
+      },
+      {
+        "match": "o4*",
+        "reasoning": true,
+        "source": "https://platform.openai.com/docs/guides/reasoning"
+      }
+    ],
     "deepseek": [
       {
         "id": "deepseek-v4-pro",

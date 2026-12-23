@@ -3,7 +3,13 @@
 // Facts (https://www.bullmodel.com and the issue's verified endpoint):
 //   - chat completions and embeddings share https://api.bullmodel.com/v1;
 //   - authentication is a standard Authorization: Bearer <API_KEY>;
-//   - GET /v1/models provides dynamic model discovery.
+//   - GET /v1/models provides dynamic model discovery;
+//   - the gateway exposes OpenAI-compatible chat and embeddings parameters:
+//     thinking is graded with `reasoning_effort` (`none`, low through max),
+//     embeddings accept `encoding_format` and `dimensions`, and the output
+//     cap defaults to `max_tokens` for its mixed upstream catalog. OpenAI
+//     reasoning families override the cap to `max_completion_tokens` and drop
+//     sampling parameters in the model catalog entries below.
 package providers
 
 import (
@@ -42,6 +48,22 @@ func newBullModelProvider() *Definition {
 		ModelTypes: []types.ModelType{
 			types.ModelTypeKnowledgeQA,
 			types.ModelTypeEmbedding,
+		},
+		Compat: VendorCompat{
+			Embeddings: api.EmbeddingsCompat{
+				SendEncodingFormat: api.Ptr(true),
+				DimensionsField:    api.Ptr("dimensions"),
+			},
+			OpenAICompletions: api.OpenAICompletionsCompat{
+				MaxTokensField:          api.Ptr("max_tokens"),
+				ThinkingFormat:          api.Ptr(api.ThinkingFormatOpenAI),
+				SupportsReasoningEffort: api.Ptr(true),
+			},
+		},
+		ThinkingLevels: api.ThinkingLevelMap{
+			api.ReasoningOff:   api.StringPtr("none"),
+			api.ReasoningXHigh: api.StringPtr("xhigh"),
+			api.ReasoningMax:   api.StringPtr("max"),
 		},
 	}
 }
