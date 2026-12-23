@@ -79,9 +79,10 @@ func (smartOcrPipeline) Fields() []types.ImageFieldDef {
 	return []types.ImageFieldDef{
 		smartPreprocessField,
 		smartOcrOnUnobservedField,
-		// Image-text cross-reference: the observation round writes the caption,
-		// so the switch belongs beside the other standing controls and its window
-		// size joins the advanced run below.
+		// Image-text cross-reference: the caption that accompanies the
+		// observation uses the caption prompt, so the switch belongs beside the
+		// other standing controls and its window size joins the advanced run
+		// below.
 		types.ImageContextEnabledField,
 		// The thinking switches are action-level fields, declared by the actions
 		// themselves and carried in here by reference — this pipeline schedules
