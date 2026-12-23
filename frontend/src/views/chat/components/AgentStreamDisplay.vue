@@ -306,8 +306,9 @@
             <div class="action-card">
               <div class="action-header no-results">
                 <div class="action-title">
-                  <ChatTimelineIcon class="action-title-icon" name="check-circle" />
-                  <span class="action-name">{{ t(wasUserStopped ? 'input.messages.stopSuccess' : 'common.finish') }}</span>
+                  <ChatTimelineIcon class="action-title-icon" :name="truncatedAnswer ? 'minus-circle' : 'check-circle'" />
+                  <span v-if="truncatedAnswer" class="action-name">{{ t('chat.truncatedLabel') }}</span>
+                  <span v-else class="action-name">{{ t(wasUserStopped ? 'input.messages.stopSuccess' : 'common.finish') }}</span>
                 </div>
               </div>
             </div>
@@ -516,6 +517,14 @@
                 <PageEditCard v-for="edit in pinnedPageEdits" :key="edit.tool_call_id" :fill="edit.tool_data"
                   :tool-call-id="edit.tool_call_id" />
               </div>
+              <details v-if="answerFullyRendered && event === truncatedAnswer" class="answer-limit">
+                <summary>
+                  <t-icon name="error-circle" aria-hidden="true" />
+                  {{ t('chat.truncatedSummary') }}
+                  <t-icon name="chevron-down" aria-hidden="true" />
+                </summary>
+                <p>{{ t('chat.truncatedHint') }}</p>
+              </details>
               <div v-if="answerFullyRendered && event.done && event.content && event.content.trim()"
                 class="answer-toolbar" :class="{ 'answer-toolbar--persistent': hasArtifacts || artifactsCollecting }">
                 <t-tooltip v-if="canFork" :content="forkTooltip">
@@ -567,11 +576,6 @@
                   <span v-if="hasArtifacts" class="answer-toolbar__artifact-count" aria-hidden="true">{{ artifactCount }}</span>
                 </span>
                 <t-tooltip v-if="!embeddedMode && event.is_fallback" :content="$t('chat.fallbackHint')" placement="top">
-                  <t-button size="small" variant="outline" shape="round" class="fallback-icon-btn">
-                    <ChatActionIcon name="info-circle" />
-                  </t-button>
-                </t-tooltip>
-                <t-tooltip v-if="!embeddedMode && event.truncated" :content="$t('chat.truncatedHint')" placement="top">
                   <t-button size="small" variant="outline" shape="round" class="fallback-icon-btn">
                     <ChatActionIcon name="info-circle" />
                   </t-button>
@@ -2456,6 +2460,13 @@ const pinnedAnswerEvent = computed(() => {
   return null;
 });
 
+// Use the same terminal answer for the timeline and the limit notice.
+const truncatedAnswer = computed(() => {
+  const answer = pinnedAnswerEvent.value;
+  if (wasUserStopped.value || !answer?.done || answer.superseded || answer.intermediate_answer) return null;
+  return answer.truncated === true && answer.content?.trim() ? answer : null;
+});
+
 const pinnedPageLinks = computed(() => {
   if (!pinnedAnswerEvent.value) return [];
   return eventStream.value.filter(isPageLinkEvent);
@@ -3741,6 +3752,33 @@ const handleAddToKnowledge = (answerEvent: any) => {
 
   .answer-toolbar {
     margin-top: 10px;
+  }
+
+  .answer-limit {
+    margin-top: 12px;
+    color: var(--td-text-color-secondary);
+    font-size: var(--app-text-md);
+    line-height: 1.6;
+
+    summary {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: fit-content;
+      min-height: 32px;
+      border-radius: var(--app-radius-sm);
+      list-style: none;
+      cursor: pointer;
+
+      &::-webkit-details-marker { display: none; }
+      &:hover { color: var(--td-text-color-primary); }
+      &:focus-visible { outline: 2px solid var(--td-brand-color); outline-offset: 2px; }
+    }
+
+    .t-icon { flex-shrink: 0; }
+    .t-icon:first-child { color: var(--td-warning-color-7); font-size: var(--app-text-xl); }
+    &[open] .t-icon:last-child { transform: rotate(180deg); }
+    p { margin: 4px 0 0 22px; }
   }
 
   .answer-page-links {

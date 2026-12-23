@@ -209,7 +209,9 @@ export default {
     questionMinimapAttachmentPlaceholder: '（附件）',
     referenceChunkCount: '{count}個片段',
     fallbackHint: '未從知識庫中檢索到相關內容，以上為模型直接回答',
-    truncatedHint: '回答在模型單次輸出上限處被截斷，以上為截斷前已生成的內容',
+    truncatedHint: '模型的單次輸出或上下文長度已達上限。可嘗試精簡輸入或分段提問。',
+    truncatedLabel: '回答未完成',
+    truncatedSummary: '回答未完成，已達長度上限',
     branchFromHere: '從這裡分支出新對話',
     branchFromReply: '從這則回答繼續分支',
     rewind: {
