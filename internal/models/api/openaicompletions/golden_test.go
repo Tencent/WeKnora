@@ -806,3 +806,41 @@ func TestChatStream_EOFWithoutFinishReasonIsIncomplete(t *testing.T) {
 		})
 	}
 }
+
+func TestChatStream_GLMNetworkErrorIsIncomplete(t *testing.T) {
+	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte(`data: {"choices":[{"delta":{"content":"partial"}}]}
+
+data: {"choices":[{"delta":{},"finish_reason":"network_error"}]}
+
+data: {"choices":[],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}
+
+data: [DONE]
+
+`))
+	}))
+	defer server.Close()
+
+	c := newClient(t, func(cfg *Config) {
+		cfg.Endpoint.BaseURL = server.URL
+		cfg.Endpoint.Client = server.Client()
+	})
+	ch, err := c.ChatStream(t.Context(), []api.Message{{Role: "user", Content: "hi"}}, nil)
+	require.NoError(t, err)
+	var text strings.Builder
+	var ends []types.StreamResponse
+	for chunk := range ch {
+		require.Equal(t, types.ResponseTypeAnswer, chunk.ResponseType)
+		text.WriteString(chunk.Content)
+		if chunk.Done {
+			ends = append(ends, chunk)
+		}
+	}
+	require.Equal(t, "partial", text.String())
+	require.Len(t, ends, 1)
+	require.Equal(t, types.FinishReasonIncomplete, ends[0].FinishReason)
+	require.NotNil(t, ends[0].Usage)
+	require.Equal(t, 5, ends[0].Usage.TotalTokens)
+}
