@@ -1,12 +1,15 @@
 package tools
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"sort"
 	"strings"
 	"sync"
@@ -972,6 +975,23 @@ func (t *MCPCallTool) Execute(ctx context.Context, raw json.RawMessage) (*types.
 	return t.registry.execute(ctx, tool, args)
 }
 
+func unmarshalJSONObjectUseNumber(raw []byte) (map[string]any, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var obj map[string]any
+	if err := dec.Decode(&obj); err != nil {
+		return nil, err
+	}
+	var trailing interface{}
+	if err := dec.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			return nil, errors.New("trailing JSON content")
+		}
+		return nil, err
+	}
+	return obj, nil
+}
+
 // MCPCallTarget separates UI/audit identity from the model's proxy call. The
 // original call name, arguments, ID and provider metadata remain replayable.
 func (r *ToolRegistry) MCPCallTarget(ctx context.Context, name string, raw json.RawMessage) *types.ToolCallTarget {
@@ -983,8 +1003,8 @@ func (r *ToolRegistry) MCPCallTarget(ctx context.Context, name string, raw json.
 		if direct.catalog.authorize(ctx) != nil {
 			return nil
 		}
-		var args map[string]any
-		if json.Unmarshal(raw, &args) != nil {
+		args, err := unmarshalJSONObjectUseNumber(raw)
+		if err != nil {
 			return nil
 		}
 		return &types.ToolCallTarget{
@@ -1010,8 +1030,8 @@ func (r *ToolRegistry) MCPCallTarget(ctx context.Context, name string, raw json.
 		// until describe has returned this exact schema reference.
 		return nil
 	}
-	var input map[string]any
-	if json.Unmarshal(args, &input) != nil {
+	input, err := unmarshalJSONObjectUseNumber(args)
+	if err != nil {
 		return nil
 	}
 	return &types.ToolCallTarget{

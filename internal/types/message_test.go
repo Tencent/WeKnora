@@ -161,3 +161,62 @@ func TestMessageArtifacts_ValueNil(t *testing.T) {
 		t.Fatalf("Value(nil slice) = %q, want []", b)
 	}
 }
+
+func TestAgentSteps_ValueScanPreservesLargeJSONNumbers(t *testing.T) {
+	original := AgentSteps{{
+		ToolCalls: []ToolCall{{
+			ID:   "call-1",
+			Name: "mcp_orders_get",
+			Args: map[string]any{
+				"order_id": json.Number("9007199254740993"),
+				"nested":   map[string]any{"snowflake_id": json.Number("1902345678901234567")},
+			},
+			Target: &ToolCallTarget{
+				Name: "mcp_orders_get",
+				Args: map[string]any{"order_id": json.Number("9007199254740993")},
+			},
+		}},
+	}}
+
+	raw, err := original.Value()
+	if err != nil {
+		t.Fatalf("Value() error = %v", err)
+	}
+	rawBytes, ok := raw.([]byte)
+	if !ok {
+		t.Fatalf("Value() returned %T, want []byte", raw)
+	}
+
+	for _, tc := range []struct {
+		name string
+		src  any
+	}{
+		{name: "bytes", src: rawBytes},
+		{name: "string", src: string(rawBytes)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var restored AgentSteps
+			if err := restored.Scan(tc.src); err != nil {
+				t.Fatalf("Scan(%s) error = %v", tc.name, err)
+			}
+			argsJSON, err := json.Marshal(restored[0].ToolCalls[0].Args)
+			if err != nil {
+				t.Fatalf("Marshal(Args) error = %v", err)
+			}
+			got := string(argsJSON)
+			if !bytes.Contains(argsJSON, []byte(`"order_id":9007199254740993`)) {
+				t.Fatalf("Args lost order_id precision: %s", got)
+			}
+			if !bytes.Contains(argsJSON, []byte(`"snowflake_id":1902345678901234567`)) {
+				t.Fatalf("Args lost snowflake_id precision: %s", got)
+			}
+			targetJSON, err := json.Marshal(restored[0].ToolCalls[0].Target.Args)
+			if err != nil {
+				t.Fatalf("Marshal(Target.Args) error = %v", err)
+			}
+			if !bytes.Contains(targetJSON, []byte(`"order_id":9007199254740993`)) {
+				t.Fatalf("Target.Args lost order_id precision: %s", string(targetJSON))
+			}
+		})
+	}
+}

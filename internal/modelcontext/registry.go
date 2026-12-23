@@ -14,8 +14,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
+	"math/big"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/models/api"
@@ -150,6 +153,9 @@ func (r *Registry) DecodeToolCalls(toolCalls []types.LLMToolCall) {
 
 // decodeJSONUseNumber parses one complete JSON value while retaining exact
 // number literals as json.Number instead of rounding them through float64.
+// Whole numbers written with decimal or exponent notation that fit in int64 are
+// normalized to integer form to match the legacy float64 round-trip for nested
+// integer fields in tools such as web_fetch and run_operation.
 func decodeJSONUseNumber(raw string) (interface{}, error) {
 	dec := json.NewDecoder(strings.NewReader(raw))
 	dec.UseNumber()
@@ -164,7 +170,51 @@ func decodeJSONUseNumber(raw string) (interface{}, error) {
 		}
 		return nil, err
 	}
-	return value, nil
+	return normalizeJSONNumbers(value), nil
+}
+
+func normalizeJSONNumbers(value interface{}) interface{} {
+	switch typed := value.(type) {
+	case json.Number:
+		return normalizeWholeJSONNumber(typed)
+	case []interface{}:
+		for i := range typed {
+			typed[i] = normalizeJSONNumbers(typed[i])
+		}
+	case map[string]interface{}:
+		for k, v := range typed {
+			typed[k] = normalizeJSONNumbers(v)
+		}
+	}
+	return value
+}
+
+func normalizeWholeJSONNumber(number json.Number) json.Number {
+	raw := number.String()
+	if !strings.ContainsAny(raw, ".eE") {
+		return number
+	}
+	// Reject clearly fractional, non-finite, or out-of-range magnitudes before
+	// allocating a big.Rat (in particular, tiny exponents such as 1e-400).
+	f, err := number.Float64()
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || math.Trunc(f) != f {
+		return number
+	}
+	if f == 0 {
+		mantissa, _, _ := strings.Cut(strings.ToLower(raw), "e")
+		if strings.ContainsAny(mantissa, "123456789") {
+			return number
+		}
+		return json.Number("0")
+	}
+	if math.Abs(f) > 1e19 {
+		return number
+	}
+	exact, ok := new(big.Rat).SetString(raw)
+	if !ok || !exact.IsInt() || !exact.Num().IsInt64() {
+		return number
+	}
+	return json.Number(strconv.FormatInt(exact.Num().Int64(), 10))
 }
 
 func jsonEquivalent(left, right string) bool {

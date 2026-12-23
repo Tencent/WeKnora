@@ -730,3 +730,28 @@ func TestWriteSettingsAndChatPageContext(t *testing.T) {
 	writePageContext(&out, &PageContextInfo{})
 	assert.Empty(t, out.String())
 }
+
+func TestRunToolCallAndReplayPreservesJSONNumberPrecision(t *testing.T) {
+	engine := newTestEngine(t, &mockChat{})
+	engine.toolRegistry.RegisterTool(newCountingTool("orders_get"))
+
+	rawArgs := `{"order_id":9007199254740993,"amount":0.12345678901234567890}`
+	calls := []types.LLMToolCall{{
+		ID: "call-1",
+		Function: types.FunctionCall{
+			Name:      "orders_get",
+			Arguments: rawArgs,
+		},
+	}}
+	engine.modelContext.DecodeToolCalls(calls)
+	executed := engine.runToolCall(context.Background(), calls[0], 0, 1, 1, "session", "message")
+	require.NotNil(t, executed.Result)
+	require.True(t, executed.Result.Success)
+
+	replayed := engine.modelContext.EncodeMessages(
+		engine.appendToolResults(nil, types.AgentStep{ToolCalls: []types.ToolCall{executed}}),
+	)
+	require.Len(t, replayed, 2)
+	require.Contains(t, replayed[0].ToolCalls[0].Function.Arguments, `"order_id":9007199254740993`)
+	require.Contains(t, replayed[0].ToolCalls[0].Function.Arguments, `"amount":0.12345678901234567890`)
+}

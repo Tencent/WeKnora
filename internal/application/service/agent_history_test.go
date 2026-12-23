@@ -570,3 +570,27 @@ func TestBuildTurnBodyMessages_ReplaysExplicitBoundariesAndIntermediateAnswers(t
 		{Role: "assistant", Content: "final"},
 	}, got)
 }
+
+func TestBuildAssistantHistoryPreservesLargeJSONNumbersAfterScan(t *testing.T) {
+	original := types.AgentSteps{{
+		ToolCalls: []types.ToolCall{{
+			ID:   "call-1",
+			Name: "mcp_orders_get",
+			Args: map[string]any{
+				"order_id": json.Number("9007199254740993"),
+			},
+			Result: &types.ToolResult{Success: true, Output: "ok"},
+		}},
+	}}
+	raw, err := original.Value()
+	require.NoError(t, err)
+	var restored types.AgentSteps
+	require.NoError(t, restored.Scan(raw))
+
+	msg := &types.Message{Role: "assistant", AgentSteps: restored}
+	history := buildAssistantHistoryMessages(msg)
+	require.Len(t, history, 2)
+	require.Len(t, history[0].ToolCalls, 1)
+	require.Contains(t, history[0].ToolCalls[0].Function.Arguments, `"order_id":9007199254740993`)
+	require.NotContains(t, history[0].ToolCalls[0].Function.Arguments, "9007199254740992")
+}
