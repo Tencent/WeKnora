@@ -543,6 +543,18 @@ data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":7,"prompt_to
 data: [DONE]
 `
 
+type testUsageObserver struct {
+	observations int
+	measured     types.TokenUsage
+}
+
+func (o *testUsageObserver) Observe(u types.TokenUsage) {
+	o.observations++
+	o.measured.Accumulate(u)
+}
+
+func (o *testUsageObserver) Retry(error) error { return nil }
+
 func TestChatStream_Sequence(t *testing.T) {
 	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -611,7 +623,9 @@ func TestChat_NonStreamSSEResponse(t *testing.T) {
 	c := New(Config{
 		Endpoint: api.Endpoint{BaseURL: server.URL, Model: "m"}, Settings: api.DefaultOpenAICompletions(),
 	})
-	resp, err := c.Chat(context.Background(), []api.Message{{Role: "user", Content: "hi"}}, nil)
+	observer := &testUsageObserver{}
+	ctx := api.WithUsageObserver(context.Background(), observer)
+	resp, err := c.Chat(ctx, []api.Message{{Role: "user", Content: "hi"}}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "Hello", resp.Content)
 	assert.Equal(t, "think", resp.ReasoningContent)
@@ -622,6 +636,49 @@ func TestChat_NonStreamSSEResponse(t *testing.T) {
 	assert.Equal(t, 12, resp.Usage.PromptTokens)
 	assert.Equal(t, 7, resp.Usage.CompletionTokens)
 	assert.Equal(t, 4, resp.Usage.CacheReadTokens)
+	assert.Equal(t, 1, observer.observations, "stream fallback must meter usage exactly once")
+	assert.Equal(t, 12, observer.measured.PromptTokens)
+	assert.Equal(t, 7, observer.measured.CompletionTokens)
+}
+
+func TestChat_NonStreamSSEInlineThinking(t *testing.T) {
+	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte(
+			"data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"<think>分析</think>答案\"}}]}\n\n" +
+				"data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n" +
+				"data: [DONE]\n\n",
+		))
+	}))
+	defer server.Close()
+
+	c := New(Config{
+		Endpoint: api.Endpoint{BaseURL: server.URL, Model: "m"}, Settings: api.DefaultOpenAICompletions(),
+	})
+	resp, err := c.Chat(context.Background(), []api.Message{{Role: "user", Content: "hi"}}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "答案", resp.Content)
+	assert.Equal(t, "分析", resp.ReasoningContent)
+}
+
+func TestChat_SSEHeaderWithJSONBody(t *testing.T) {
+	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte(
+			`{"choices":[{"index":0,"message":{"role":"assistant","content":"plain"},` +
+				`"finish_reason":"stop"}]}`,
+		))
+	}))
+	defer server.Close()
+
+	c := New(Config{
+		Endpoint: api.Endpoint{BaseURL: server.URL, Model: "m"}, Settings: api.DefaultOpenAICompletions(),
+	})
+	resp, err := c.Chat(context.Background(), []api.Message{{Role: "user", Content: "hi"}}, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "plain", resp.Content)
 }
 
 func TestSplitThinkTags(t *testing.T) {

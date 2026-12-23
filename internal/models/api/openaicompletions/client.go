@@ -93,7 +93,9 @@ func (c *Client) Chat(ctx context.Context, messages []api.Message, opts *api.Opt
 		return nil, fmt.Errorf("read response: %w", err)
 	}
 	var result *types.ChatResponse
-	if strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
+	sseFallback := strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") &&
+		!isJSONResponse(raw)
+	if sseFallback {
 		// Some proxies answer non-stream calls with SSE; consume it fully.
 		result, err = c.collectStream(ctx, bytes.NewReader(raw), opts)
 	} else {
@@ -102,8 +104,15 @@ func (c *Client) Chat(ctx context.Context, messages []api.Message, opts *api.Opt
 	if err != nil {
 		return nil, err
 	}
-	api.LogUsage(ctx, c.cfg.Endpoint.Model, &result.Usage)
+	if !sseFallback {
+		api.LogUsage(ctx, c.cfg.Endpoint.Model, &result.Usage)
+	}
 	return result, nil
+}
+
+func isJSONResponse(raw []byte) bool {
+	trimmed := bytes.TrimSpace(raw)
+	return len(trimmed) > 0 && trimmed[0] == '{'
 }
 
 // collectStream folds an SSE body into one ChatResponse when a proxy answers
@@ -143,8 +152,12 @@ func (c *Client) collectStream(
 			}
 		}
 	}
-	result.Content = content.String()
+	answer, inlineReasoning := splitThinkTags(content.String())
+	result.Content = answer
 	result.ReasoningContent = reasoning.String()
+	if result.ReasoningContent == "" {
+		result.ReasoningContent = inlineReasoning
+	}
 	return result, nil
 }
 
