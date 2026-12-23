@@ -107,8 +107,8 @@ func MergeAgentConfig(base *sdk.AgentConfig, ov AgentConfigFlags) *sdk.AgentConf
 	return &out
 }
 
-// GenerateAgentSkeleton writes a commented YAML template with every
-// AgentConfig field at its zero value to w. Used by
+// GenerateAgentSkeleton writes a commented YAML template listing every
+// AgentConfig field to w, at its zero value except temperature (0.7). Used by
 // `agent create --generate-skeleton` so users get a ready-to-edit
 // starting point without authoring the full schema from memory.
 func GenerateAgentSkeleton(w io.Writer) error {
