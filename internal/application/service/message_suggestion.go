@@ -47,6 +47,7 @@ type suggestionConversationTurn struct {
 
 type messageSuggestionService struct {
 	repo                 interfaces.MessageSuggestionRepository
+	chunkRepo            interfaces.ChunkRepository
 	messageService       interfaces.MessageService
 	knowledgeService     interfaces.KnowledgeService
 	knowledgeBaseService interfaces.KnowledgeBaseService
@@ -56,6 +57,7 @@ type messageSuggestionService struct {
 
 func NewMessageSuggestionService(
 	repo interfaces.MessageSuggestionRepository,
+	chunkRepo interfaces.ChunkRepository,
 	messageService interfaces.MessageService,
 	knowledgeService interfaces.KnowledgeService,
 	knowledgeBaseService interfaces.KnowledgeBaseService,
@@ -64,6 +66,7 @@ func NewMessageSuggestionService(
 ) interfaces.MessageSuggestionService {
 	return &messageSuggestionService{
 		repo:                 repo,
+		chunkRepo:            chunkRepo,
 		messageService:       messageService,
 		knowledgeService:     knowledgeService,
 		knowledgeBaseService: knowledgeBaseService,
@@ -594,8 +597,17 @@ func (s *messageSuggestionService) buildGenerationContext(
 		return suggestionGenerationContext{}, err
 	}
 	result := buildSuggestionGenerationContext(messages, current, maxTurns)
-	if len(followUpDocumentTargets(ctx)) > 0 && current.RequestID == "" {
-		result.CurrentQuery = ""
+	if len(followUpDocumentTargets(ctx)) > 0 {
+		if current.RequestID == "" {
+			result.CurrentQuery = ""
+		}
+		if result.Evidence == "" {
+			refs, err := s.scopedAgentSuggestionReferences(ctx, current)
+			if err != nil {
+				return suggestionGenerationContext{}, err
+			}
+			result.Evidence, result.ActualKnowledgeIDs = formatSuggestionEvidence(refs)
+		}
 	}
 	return result, nil
 }
@@ -732,7 +744,11 @@ func buildSuggestionEvidence(current *types.Message) (string, []string) {
 	if current == nil || len(current.KnowledgeReferences) == 0 {
 		return "", nil
 	}
-	refs := append(types.References(nil), current.KnowledgeReferences...)
+	return formatSuggestionEvidence(current.KnowledgeReferences)
+}
+
+func formatSuggestionEvidence(input types.References) (string, []string) {
+	refs := append(types.References(nil), input...)
 	sort.SliceStable(refs, func(i, j int) bool {
 		if refs[i] == nil {
 			return false

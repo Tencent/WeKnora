@@ -13,7 +13,7 @@ import (
 
 type followUpDocumentTargetsKey struct{}
 
-const documentFollowUpHashPrefix = "doc-v1:"
+const documentFollowUpHashPrefix = "doc-v2:"
 
 func followUpDocumentTargets(ctx context.Context) types.SearchTargets {
 	targets, _ := ctx.Value(followUpDocumentTargetsKey{}).(types.SearchTargets)
@@ -59,7 +59,8 @@ func (s *messageSuggestionService) authorizeFollowUp(
 func (s *messageSuggestionService) authorizeFollowUpSet(ctx context.Context, set *types.MessageSuggestionSet) error {
 	scope, hasKey := types.TenantAPIKeyScopeFromContext(ctx)
 	restricted := hasKey && scope.IsKnowledgeBaseRestricted()
-	if !restricted && !strings.HasPrefix(set.ConfigHash, documentFollowUpHashPrefix) {
+	if !restricted && !strings.HasPrefix(set.ConfigHash, "doc-v1:") &&
+		!strings.HasPrefix(set.ConfigHash, documentFollowUpHashPrefix) {
 		return nil
 	}
 	message, err := s.messageService.GetMessage(ctx, set.SessionID, set.AssistantMessageID)

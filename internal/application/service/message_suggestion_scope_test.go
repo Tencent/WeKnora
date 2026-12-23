@@ -2,9 +2,11 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
+	agenttools "github.com/Tencent/WeKnora/internal/agent/tools"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -67,6 +69,7 @@ func (c *scopedFollowUpCache) AcquireGeneration(
 	if c.set != nil {
 		return c.set, false, nil
 	}
+	candidate.ID = "generated-set"
 	return candidate, true, nil
 }
 
@@ -361,4 +364,83 @@ func TestRestrictedFollowUpsQueryOnlyVerifiedDocumentsAndKeepStarterGuard(t *tes
 	var appErr *apperrors.AppError
 	require.ErrorAs(t, err, &appErr)
 	require.Equal(t, apperrors.ErrForbidden, appErr.Code)
+}
+
+type followUpReadChunkRepo struct {
+	interfaces.ChunkRepository
+	t *testing.T
+}
+
+func (r followUpReadChunkRepo) ListChunksByID(_ context.Context, tenant uint64, ids []string) ([]*types.Chunk, error) {
+	require.EqualValues(r.t, 7, tenant)
+	require.Equal(r.t, []string{"read-chunk"}, ids)
+	return []*types.Chunk{{
+		ID: "read-chunk", TenantID: 7, IsEnabled: true, KnowledgeID: "allowed-doc",
+		KnowledgeBaseID: "allowed-kb", Content: "Approved evidence",
+	}}, nil
+}
+
+func TestRestrictedAgentFollowUpsUsePersistedToolEvidence(t *testing.T) {
+	search := func(docID string, success bool) types.ToolCall {
+		return types.ToolCall{Name: agenttools.ToolSearchKnowledge, Result: &types.ToolResult{
+			Success: success, Data: map[string]any{
+				"display_type": "search_results",
+				"results": []map[string]any{{
+					"chunk_id": "search-chunk", "knowledge_id": docID, "knowledge_base_id": "allowed-kb",
+					"content": "Approved evidence", "score": 0.9,
+				}},
+			},
+		}}
+	}
+	read := types.ToolCall{Name: agenttools.ToolReadDocument, Result: &types.ToolResult{
+		Success: true, Data: map[string]any{
+			"display_type": "knowledge_chunks_list", "knowledge_id": "allowed-doc", "knowledge_base_id": "allowed-kb",
+			"chunk_ids": []string{"read-chunk"}, "chunks": []map[string]any{{"content": "Not stored"}},
+		},
+	}}
+	for _, tc := range []struct {
+		name   string
+		call   types.ToolCall
+		result string
+	}{
+		{"search result", search("allowed-doc", true), types.SuggestionStatusReady},
+		{"saved read result", read, types.SuggestionStatusReady},
+		{"no selected evidence", search("sibling-doc", true), types.SuggestionStatusSuppressed},
+		{"failed search", search("allowed-doc", false), types.SuggestionStatusSuppressed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			message := scopedFollowUpMessage(types.SuggestionModeGenerated)
+			message.KnowledgeReferences = nil
+			stored := agenttools.SanitizeAgentStepsForStorage([]types.AgentStep{{ToolCalls: []types.ToolCall{tc.call}}})
+			data, err := json.Marshal(stored)
+			require.NoError(t, err)
+			require.NotContains(t, string(data), "Not stored")
+			require.NoError(t, json.Unmarshal(data, &message.AgentSteps))
+			cache := &scopedFollowUpCache{}
+			svc := &messageSuggestionService{
+				repo: cache,
+				messageService: scopedFollowUpMessages{message: message, recent: []*types.Message{
+					{ID: "query", RequestID: message.RequestID, Role: "user", Content: "Current question"}, message,
+				}},
+				chunkRepo:            followUpReadChunkRepo{t: t},
+				knowledgeService:     scopedFollowUpKnowledge{knowledgeBaseID: "allowed-kb"},
+				knowledgeBaseService: scopedFollowUpKBs(),
+			}
+			if tc.result == types.SuggestionStatusReady {
+				// Deliberately absent in negative cases: any model call there fails.
+				svc.modelService = scopedFollowUpModels{model: scopedFollowUpModel{t: t}}
+			}
+			ctx := scopedFollowUpContext(99, "allowed-kb")
+			set, err := svc.EnsureFollowUps(ctx, message.SessionID, message.ID, false)
+			require.NoError(t, err)
+			require.Equal(t, tc.result, set.Status)
+			if tc.result == types.SuggestionStatusSuppressed {
+				require.Equal(t, "no_candidates", set.SuppressionReason)
+				return
+			}
+			require.Len(t, set.Questions, 1)
+			question := set.Questions[0]
+			require.Equal(t, []string{"allowed-doc"}, question.KnowledgeIDs)
+		})
+	}
 }

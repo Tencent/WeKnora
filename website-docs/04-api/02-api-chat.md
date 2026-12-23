@@ -343,7 +343,7 @@ Handler: `internal/handler/message_suggestion.go`
 
 用途：读取某助手消息的追问建议。
 
-响应：200 `{"success":true,"data":{MessageSuggestionSet}}`（`status(generating/ready/suppressed/failed),questions:[{id,text,category,source,knowledge_base_ids}],allow_regenerate,...`）
+响应：200 `{"success":true,"data":{MessageSuggestionSet}}`（`status(generating/ready/suppressed/failed),questions:[{id,text,category,source,knowledge_base_ids,knowledge_ids}],allow_regenerate,...`）
 
 ```bash
 curl $BASE/api/v1/sessions/s-1/messages/m-1/suggestions -H "Authorization: Bearer $TOKEN"
@@ -432,6 +432,8 @@ curl -N -X POST $BASE/api/v1/knowledge-chat/s-1 -H "X-API-Key: $API_KEY" \
 - 同一会话已有智能推理回答在生成时返回 409。普通轮次可用 [steer 接口](#steer)追加消息；下述文档限定轮次仅支持停止，不接受追加。
 
 **限库 API Key 的文档限定轮次：** 使用有 `chat` 能力的限库 Key 调用同工作空间的智能推理 Agent 时，可以只传 `knowledge_ids`（1–100 个已启用、已完成解析的文档 ID）。服务端检查每份文档可读且真实所属库在 Key 的授权范围内；任一项不满足时整轮返回 403。空数组、同时传入整库、标签、@提及或附件等扩展来源时返回 400。检索、列表和读取只使用该轮文档；模型不读取旧轮次、记忆或其他数据源。该范围只作用于本轮；省略 `knowledge_ids` 时沿用现有 Agent 行为。
+
+该轮的生成式追问仅在本轮已验证文档有有效检索或读取证据时生成。
 
 ```bash
 curl -N -X POST $BASE/api/v1/agent-chat/s-1 -H "Authorization: Bearer $TOKEN" \
