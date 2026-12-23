@@ -128,6 +128,14 @@ export default {
         empty: 'Событий аудита платформы пока нет.',
         forbidden: 'Нет прав на просмотр журнала аудита платформы.',
         systemActor: 'Система',
+        filters: {
+          action: 'Тип события',
+          outcome: 'Результат',
+          actorPlaceholder: 'ID субъекта, напр. api_platform:1',
+          apply: 'Фильтр',
+          clear: 'Сброс',
+        },
+        capped: 'Показаны последние {count} записей. Используйте фильтры для более старых событий.',
         drawer: {
           sectionSummary: 'Сводка события',
           sectionIdentifiers: 'Связанные идентификаторы',

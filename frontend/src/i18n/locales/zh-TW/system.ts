@@ -128,6 +128,14 @@ export default {
         empty: '暫無平台級稽核事件。',
         forbidden: '無權查看平台稽核日誌。',
         systemActor: '系統',
+        filters: {
+          action: '事件類型',
+          outcome: '結果',
+          actorPlaceholder: '操作人 ID，如 api_platform:1',
+          apply: '篩選',
+          clear: '清除',
+        },
+        capped: '僅顯示最近 {count} 筆，請用篩選查看更早紀錄。',
         drawer: {
           sectionSummary: '事件概要',
           sectionIdentifiers: '關聯標識',

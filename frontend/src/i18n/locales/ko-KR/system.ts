@@ -128,6 +128,14 @@ export default {
         empty: '플랫폼 감사 이벤트가 없습니다.',
         forbidden: '플랫폼 감사 로그를 볼 수 있는 권한이 없습니다.',
         systemActor: '시스템',
+        filters: {
+          action: '이벤트 유형',
+          outcome: '결과',
+          actorPlaceholder: '작업자 ID(예: api_platform:1)',
+          apply: '필터',
+          clear: '초기화',
+        },
+        capped: '최근 {count}개만 표시합니다. 필터로 이전 기록을 확인하세요.',
         drawer: {
           sectionSummary: '이벤트 요약',
           sectionIdentifiers: '관련 식별자',

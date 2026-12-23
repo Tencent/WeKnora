@@ -573,6 +573,14 @@ export default {
         empty: 'No platform-level audit events yet.',
         forbidden: 'Not allowed to view the platform audit log.',
         systemActor: 'System',
+        filters: {
+          action: 'Event type',
+          outcome: 'Result',
+          actorPlaceholder: 'Actor ID, e.g. api_platform:1',
+          apply: 'Filter',
+          clear: 'Clear',
+        },
+        capped: 'Showing the latest {count} rows. Use the filters to reach older events.',
         errors: {
           generic: 'Failed to load audit log'
         },
