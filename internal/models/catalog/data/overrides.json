@@ -138,6 +138,19 @@
         }
       },
       {
+        "id": "qwen4-35b-a3b",
+        "name": "Qwen4 35B A3B",
+        "reasoning": true,
+        "compat": {
+          "thinking_budgets": {
+            "minimal": 512,
+            "low": 1024,
+            "medium": 2048,
+            "high": 4096
+          }
+        }
+      },
+      {
         "id": "qwen3.7-max",
         "compat": {
           "thinking_always_send": true,

@@ -1011,6 +1011,19 @@
         "compat": {
           "unsupported_reason": "Alibaba's other recognition models take a public file URL or run as asynchronous tasks; only qwen3-asr-flash accepts the audio in the request"
         }
+      },
+      {
+        "id": "qwen4-35b-a3b",
+        "name": "Qwen4 35B A3B",
+        "reasoning": true,
+        "compat": {
+          "thinking_budgets": {
+            "minimal": 512,
+            "low": 1024,
+            "medium": 2048,
+            "high": 4096
+          }
+        }
       }
     ],
     "anthropic": [
