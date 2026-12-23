@@ -14,6 +14,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/agent/policy"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
 
 // ConfirmedTool asks the user before running a tool that changes data, the
@@ -53,6 +54,17 @@ func (r *ToolRegistry) RequireConfirmation(
 func (t *ConfirmedTool) BindSession(id string) {
 	if bound, ok := t.inner.(sessionBinder); ok {
 		bound.BindSession(id)
+	}
+}
+
+// BindBackgroundRun preserves run ownership and notifications for wrapped background tools.
+func (t *ConfirmedTool) BindBackgroundRun(
+	ref interfaces.SessionRef, runID string, marks interface{ MarkStarted(string) },
+) {
+	if binder, ok := t.inner.(interface {
+		BindBackgroundRun(interfaces.SessionRef, string, interface{ MarkStarted(string) })
+	}); ok {
+		binder.BindBackgroundRun(ref, runID, marks)
 	}
 }
 

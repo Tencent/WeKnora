@@ -12,6 +12,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/agent/operations"
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -24,6 +25,34 @@ type countingTool struct {
 func (t *countingTool) Execute(_ context.Context, args json.RawMessage) (*types.ToolResult, error) {
 	t.calls = append(t.calls, args)
 	return &types.ToolResult{Success: true, Output: "done"}, nil
+}
+
+func TestConfirmedToolForwardsBackgroundRun(t *testing.T) {
+	marks := &recordingMarks{}
+	submitter := &fakeSubmitter{response: ShellJobSubmission{
+		Result:     interfaces.WorkResult{ID: "sj_0123", State: interfaces.WorkStateRunning},
+		Background: true,
+	}}
+	inner := NewShellExecAsyncTool(submitter, &fakeShellExecutor{}, nil)
+	access := operations.Access{Level: types.AssistantAccessAutoWrite}
+	wrapped := NewConfirmedTool(inner, operations.RiskWrite, access, nil)
+
+	// The service finds the binder through this optional interface.
+	binder, ok := any(wrapped).(interface {
+		BindBackgroundRun(interfaces.SessionRef, string, interface{ MarkStarted(string) })
+	})
+	require.True(t, ok, "wrapped async tool must expose the background run binder")
+	ref := interfaces.SessionRef{TenantID: 7, SessionID: "session-1"}
+	binder.BindBackgroundRun(ref, "m1", marks)
+	require.Equal(t, ref, inner.backgroundRef)
+	require.Equal(t, "m1", inner.backgroundRun)
+
+	result, err := wrapped.Execute(asyncTestCtx(), json.RawMessage(`{"command":"make build"}`))
+	require.NoError(t, err)
+	require.True(t, result.Success)
+	require.Equal(t, []string{"sj_0123"}, marks.started)
+	require.NoError(t, wrapped.Cleanup(context.Background()))
+	require.Equal(t, 1, submitter.ended)
 }
 
 func TestConfirmedToolFollowsAccessLevel(t *testing.T) {
