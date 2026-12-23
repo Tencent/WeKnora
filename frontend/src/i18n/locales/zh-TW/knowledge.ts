@@ -1683,6 +1683,7 @@ export default {
     viewFailedDocuments: '查看失敗',
     showAllDocuments: '顯示全部',
     retryAllFailed: '全部重試',
+    confirmRetryAllFailed: '是否重試此知識庫所有頁面和資料夾中解析失敗的全部 {count} 份文件？',
     statusCompleted: '已完成',
     statusProcessing: '解析中',
     statusFinalizing: '最佳化中',

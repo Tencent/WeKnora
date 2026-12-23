@@ -374,6 +374,7 @@ export default {
     viewFailedDocuments: 'View failed',
     showAllDocuments: 'Show all',
     retryAllFailed: 'Retry all',
+    confirmRetryAllFailed: 'Retry all {count} failed documents across all pages and folders in this knowledge base?',
     statusCompleted: 'Completed',
     statusProcessing: 'Processing',
     statusFinalizing: 'Optimizing',

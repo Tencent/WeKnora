@@ -864,6 +864,9 @@ const folderTreeLoading = ref(false);
 // level, a real node of the tree rather than a separate mode.
 const selectedFolderPath = ref<string>(ROOT_FOLDER_PATH);
 watch([kbId, selectedFolderPath], resetStatusPolling, { flush: 'sync' });
+watch(selectedFolderPath, () => {
+  if (pendingFailedRetries.size) updateStatus(cardList.value.filter(needsStatusPolling));
+});
 const folderTreeCollapsed = ref(readStoredFlag(FOLDER_TREE_COLLAPSED_KEY));
 const hasFolders = computed(() => (folderTree.value?.folders?.length ?? 0) > 0);
 // The folder column only earns its space once the knowledge base actually has
@@ -999,33 +1002,33 @@ const loadKnowledgeFiles = (kbIdValue: string): Promise<void> => {
 const isCurrentKb = (targetKbId: string) => targetKbId === kbId.value;
 
 const fetchFailedDocumentCount = async (kbIdValue: string) => {
-  if (!kbIdValue || isFAQ.value){
-    failedDocumentCount.value=0;
+  if (!kbIdValue || isFAQ.value) {
+    failedDocumentCount.value = 0;
     return;
   }
   try {
     const res: any = await listKnowledgeFiles(kbIdValue, {
       page: 1,
       page_size: 1,
-      parse_status : 'failed',
+      parse_status: 'failed',
     });
 
-    if (!isCurrentKb(kbIdValue)) return; //Prevent race condition
+    if (!isCurrentKb(kbIdValue)) return;
 
-    if(res?.success){
+    if (res?.success) {
       failedDocumentCount.value = res.total ?? 0;
     }
-  }
-  catch (error){
-    if(!isCurrentKb(kbIdValue)) return;
+  } catch (error) {
+    if (!isCurrentKb(kbIdValue)) return;
     console.error('Failed to fetch failed document count', error);
   }
-}
-const collectFailedDocumentsIds = async (kbIdValue: string): Promise<string[]> => {
-  const ids = new Set<string>(); // Only Unique string allowe
-  let page =1;
+};
 
-  while (true) {
+const collectFailedDocumentsIds = async (kbIdValue: string, isActive: () => boolean): Promise<string[]> => {
+  const ids = new Set<string>();
+  let page = 1;
+
+  while (isActive()) {
     const res: any = await listKnowledgeFiles(kbIdValue, {
       page,
       page_size: 100,
@@ -1037,7 +1040,7 @@ const collectFailedDocumentsIds = async (kbIdValue: string): Promise<string[]> =
     }
 
     for (const doc of res.data) {
-      if (pendingReparseAck.has(doc.id)) continue; // Skip documents that are already being reparsed
+      if (pendingReparseAck.has(doc.id) || pendingFailedRetries.has(doc.id)) continue; // Skip documents that are already being reparsed
       ids.add(doc.id);
     }
 
@@ -1047,51 +1050,53 @@ const collectFailedDocumentsIds = async (kbIdValue: string): Promise<string[]> =
     page++;
   }
   return [...ids];
-}
+};
+// Track retries across pages and folders. Zero means the server acknowledged the retry.
+let pendingFailedRetries = new Map<string, number>();
 const retryingFailed = ref(false);
+watch(kbId, () => {
+  pendingFailedRetries = new Map();
+  retryingFailed.value = false;
+  failedDocumentCount.value = 0;
+}, { flush: 'sync' });
+
 const retryAllFailed = async () => {
-  if( retryingFailed.value || !canMutateKnowledge.value) return;
+  if (retryingFailed.value || !canMutateKnowledge.value) return;
 
   const targetKbId = kbId.value;
+  const retries = pendingFailedRetries;
+  const isActive = () => !statusPollingDisposed && retries === pendingFailedRetries;
   retryingFailed.value = true;
 
   try {
-    const ids = await collectFailedDocumentsIds(targetKbId);
-    if (!isCurrentKb(targetKbId) || ids.length === 0) return;
+    const ids = await collectFailedDocumentsIds(targetKbId, isActive);
+    if (!isActive() || !ids.length) return;
 
-    await submitFailedDocumentBatches(targetKbId, ids);
+    const batchSize = 200;
+    for (let start = 0; start < ids.length; start += batchSize) {
+      const batch = ids.slice(start, start + batchSize);
+      const res: any = await batchReparseKnowledge(targetKbId, batch);
+      if (!isActive()) return;
+      if (!res?.success) {
+        throw new Error(res?.message || t('knowledgeBase.batchReparseFailed'));
+      }
 
-    if (isCurrentKb(targetKbId)){
-      MessagePlugin.success(t('knowledgeBase.batchReparseSuccess', {count: ids.length}));
+      const deadline = Date.now() + BATCH_REPARSE_ACK_TIMEOUT_MS;
+      for (const id of batch) retries.set(id, deadline);
+      applyOptimisticBatchReparse(batch);
+      updateStatus(cardList.value.filter(needsStatusPolling));
     }
+    MessagePlugin.success(t('knowledgeBase.batchReparseSuccess', { count: ids.length }));
   } catch (error) {
-    if (isCurrentKb(targetKbId)) {
+    if (isActive()) {
       MessagePlugin.error(
         error instanceof Error ? error.message : t('knowledgeBase.batchReparseFailed')
       );
     }
   } finally {
-    retryingFailed.value = false;
-    if (isCurrentKb(targetKbId)) void fetchFailedDocumentCount(targetKbId);
-  }
-
-};
-
-
-const submitFailedDocumentBatches = async (
-  targetKbId: string,
-  ids: string[],
-) => {
-  const batchSize = 200;
-  for (let start =0; start < ids.length; start += batchSize) {
-    const batch = ids.slice(start, start + batchSize);
-    const res: any = await batchReparseKnowledge(targetKbId, batch);
-
-    if (!res?.success) {// If you delete one file then whole batch should be rejected
-      throw new Error(res?.message || t('knowledgeBase.batchReparseFailed'));
-    }
-    if (isCurrentKb(targetKbId)) {
-      applyOptimisticBatchReparse(batch);
+    if (isActive()) {
+      retryingFailed.value = false;
+      void fetchFailedDocumentCount(targetKbId);
     }
   }
 };
@@ -1153,6 +1158,7 @@ const moveKnowledgeIntoFolder = async (ids: string[], folderPath: string) => {
     batchMode.value = false;
     resetPage();
     await loadKnowledgeFiles(kbId.value);
+    void fetchFailedDocumentCount(kbId.value);
     await loadFolderTree(kbId.value);
   } catch (error: any) {
     MessagePlugin.error(error?.message || t('knowledgeBase.moveToFolder.failed'));
@@ -1621,7 +1627,7 @@ watch(() => cardList.value, (newValue) => {
     clearTimeout(timeout);
     timeout = null;
   }
-  if (analyzeList.length) {
+  if (analyzeList.length || pendingFailedRetries.size) {
     // The deep watch refires as stalled_minutes ticks; keep the backoff.
     updateStatus(analyzeList, pollDelayFor(analyzeList))
   }
@@ -1672,7 +1678,7 @@ const updateStatus = (analyzeList: KnowledgeCard[], delay = STATUS_POLL_INTERVAL
     clearTimeout(timeout);
     timeout = null;
   }
-  if (statusPollingDisposed || statusPollRequest || !analyzeList.length) return;
+  if (statusPollingDisposed || statusPollRequest || (!analyzeList.length && !pendingFailedRetries.size)) return;
 
   const generation = statusPollGeneration;
   const targetKbId = kbId.value;
@@ -1680,7 +1686,10 @@ const updateStatus = (analyzeList: KnowledgeCard[], delay = STATUS_POLL_INTERVAL
     timeout = null;
     if (statusPollingDisposed || generation !== statusPollGeneration) return;
     // 定时器等待期间可能又提交了一批；发请求时以当前列表为准。
-    const requestedIds = cardList.value.filter(needsStatusPolling).map(item => item.id);
+    const requestedIds = [...new Set([
+      ...cardList.value.filter(needsStatusPolling).map(item => item.id),
+      ...pendingFailedRetries.keys(),
+    ])];
     if (!requestedIds.length) return;
     const request = {};
     statusPollRequest = request;
@@ -1711,8 +1720,21 @@ const updateStatus = (analyzeList: KnowledgeCard[], delay = STATUS_POLL_INTERVAL
         if (!result?.success || !Array.isArray(result.data)) continue;
 
         (result.data as KnowledgeCard[]).forEach((item: KnowledgeCard) => {
-          const index = cardList.value.findIndex(card => card.id == item.id);
-          if (!batchIdSet.has(item.id) || index == -1 || !hasSameReparse(item.id)) return;
+          if (!batchIdSet.has(item.id) || !hasSameReparse(item.id)) return;
+          const deadline = pendingFailedRetries.get(item.id);
+          if (deadline !== undefined) {
+            if (isParseInFlight(item.parse_status)) {
+              if (deadline !== 0) shouldRefreshFailedCount = true;
+              pendingFailedRetries.set(item.id, 0);
+            } else if (item.parse_status !== 'failed' || Date.now() >= deadline) {
+              pendingFailedRetries.delete(item.id);
+              shouldRefreshFailedCount = true;
+            } else {
+              return;
+            }
+          }
+          const index = cardList.value.findIndex(card => card.id === item.id);
+          if (index === -1) return;
 
           let parseStatus = item.parse_status;
           if (pendingReparseAck.has(item.id)) {
@@ -1725,9 +1747,9 @@ const updateStatus = (analyzeList: KnowledgeCard[], delay = STATUS_POLL_INTERVAL
             }
           }
           const card = cardList.value[index];
-        if (card.parse_status !== parseStatus && (card.parse_status === 'failed' || parseStatus === 'failed')){
-          shouldRefreshFailedCount = true;
-        }
+          if (card.parse_status !== parseStatus && (card.parse_status === 'failed' || parseStatus === 'failed')) {
+            shouldRefreshFailedCount = true;
+          }
 
           card.last_activity_at = item.last_activity_at;
           card.stall_state = item.stall_state;
@@ -1753,7 +1775,10 @@ const updateStatus = (analyzeList: KnowledgeCard[], delay = STATUS_POLL_INTERVAL
           const before = cardList.value.length;
           cardList.value = cardList.value.filter(card => !goneIds.has(card.id));
           total.value = Math.max(0, total.value - (before - cardList.value.length));
-          goneIds.forEach(clearReparseAck);
+          for (const id of goneIds) {
+            clearReparseAck(id);
+            if (pendingFailedRetries.delete(id)) shouldRefreshFailedCount = true;
+          }
         }
       }
       if (shouldRefreshWikiStatus) void fetchWikiStatusOnce();
@@ -1762,7 +1787,7 @@ const updateStatus = (analyzeList: KnowledgeCard[], delay = STATUS_POLL_INTERVAL
       if (isCurrentRequest()) {
         statusPollRequest = null;
         const stillPending = cardList.value.filter(needsStatusPolling);
-        if (stillPending.length > 0) updateStatus(stillPending, pollDelayFor(stillPending));
+        if (stillPending.length || pendingFailedRetries.size) updateStatus(stillPending, pollDelayFor(stillPending));
       }
     }
   }, delay);
@@ -1930,6 +1955,7 @@ const handleMoveConfirm = async () => {
       moveSubmitting.value = false;
       resetPage(); // Reset page counter when reloading files after move
       loadKnowledgeFiles(kbId.value);
+      void fetchFailedDocumentCount(kbId.value);
       void loadFolderTree(kbId.value);
     }
   } catch (e: any) {
@@ -1956,6 +1982,7 @@ const startMovePoll = (taskId: string) => {
         }
         resetPage(); // Reset page counter when reloading files after move completion
         loadKnowledgeFiles(kbId.value);
+        void fetchFailedDocumentCount(kbId.value);
         void loadFolderTree(kbId.value);
       } else if (data.status === 'failed') {
         stopMovePoll();
@@ -2270,11 +2297,14 @@ const confirmRebuildKnowledge = async (index: number, item: KnowledgeCard) => {
 const submitReparse = async (id: string, processConfig?: KnowledgeProcessOverrides) => {
   try {
     await reparseKnowledge(id, processConfig ? { process_config: processConfig } : undefined);
+    pendingFailedRetries.set(id, Date.now() + BATCH_REPARSE_ACK_TIMEOUT_MS);
     delete traceAvailableById[id];
     traceAvailableById[id] = true;
     MessagePlugin.success(t('knowledgeBase.rebuildSubmitted'));
     resetPage();
     loadKnowledgeFiles(kbId.value);
+    void fetchFailedDocumentCount(kbId.value);
+    updateStatus(cardList.value.filter(needsStatusPolling));
     scheduleWikiStatusProbes();
   } catch (error: any) {
     MessagePlugin.error(error?.message || t('knowledgeBase.rebuildFailed'));
@@ -2494,6 +2524,7 @@ const deleteKnowledgeDocuments = async (
         resetPage();
         await loadKnowledgeFiles(targetKbId);
         if (isActive()) {
+          void fetchFailedDocumentCount(targetKbId);
           void loadTags(targetKbId, true);
           void loadFolderTree(targetKbId);
         }
@@ -2885,25 +2916,33 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                 </div>
               </div>
               <t-alert
-              v-if="failedDocumentCount>0"
-              theme="warning"
-              :message="$t('knowledgeBase.failedDocumentsBanner',{count: failedDocumentCount})"
-                >
-              <template #operation>
-              <t-button
-              v-if="canMutateKnowledge"
-              variant="text"
-              :loading="retryingFailed"
-              @click="retryAllFailed"
+                v-if="failedDocumentCount > 0"
+                theme="warning"
+                :message="$t('knowledgeBase.failedDocumentsBanner', { count: failedDocumentCount })"
               >
-            {{  $t('knowledgeBase.retryAllFailed') }}
-            </t-button>
-                <t-button variant="text"
-                @click="selectedParseStatus = selectedParseStatus === 'failed' ? '' : 'failed'">
-               {{  $t(selectedParseStatus === 'failed' ? 'knowledgeBase.showAllDocuments' : 'knowledgeBase.viewFailedDocuments') }}
-              </t-button>
-              </template>
-                </t-alert>
+                <template #operation>
+                  <t-popconfirm
+                    v-if="canMutateKnowledge"
+                    theme="warning"
+                    :content="$t('knowledgeBase.confirmRetryAllFailed', { count: failedDocumentCount })"
+                    :confirm-btn="{ content: $t('knowledgeBase.confirmBatchReparse'), theme: 'warning' }"
+                    :cancel-btn="{ content: $t('common.cancel') }"
+                    :popup-props="{ overlayInnerStyle: { wordBreak: 'normal' } }"
+                    placement="bottom-left"
+                    @confirm="retryAllFailed"
+                  >
+                    <t-button variant="text" :loading="retryingFailed" @click.stop>
+                      {{ $t('knowledgeBase.retryAllFailed') }}
+                    </t-button>
+                  </t-popconfirm>
+                  <t-button
+                    variant="text"
+                    @click="selectedParseStatus = selectedParseStatus === 'failed' ? '' : 'failed'"
+                  >
+                    {{ $t(selectedParseStatus === 'failed' ? 'knowledgeBase.showAllDocuments' : 'knowledgeBase.viewFailedDocuments') }}
+                  </t-button>
+                </template>
+              </t-alert>
               <div class="doc-scroll-container"
                 :class="{
                   'is-empty': !cardList.length && !visibleSubFolders.length && !docListLoading,

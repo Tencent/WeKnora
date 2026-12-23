@@ -374,6 +374,7 @@ export default {
     viewFailedDocuments: '失敗を表示',
     showAllDocuments: 'すべて表示',
     retryAllFailed: 'すべて再試行',
+    confirmRetryAllFailed: 'このナレッジベースのすべてのページとフォルダーで解析に失敗した文書 {count} 件をすべて再試行しますか？',
     statusCompleted: '完了',
     statusProcessing: '処理中',
     statusFinalizing: '最適化中',

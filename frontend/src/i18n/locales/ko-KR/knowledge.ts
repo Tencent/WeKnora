@@ -1683,6 +1683,7 @@ export default {
     viewFailedDocuments: '실패 항목 보기',
     showAllDocuments: '전체 보기',
     retryAllFailed: '모두 재시도',
+    confirmRetryAllFailed: '이 지식 베이스의 모든 페이지와 폴더에서 파싱에 실패한 문서 {count}개를 모두 다시 시도하시겠습니까?',
     statusCompleted: '완료',
     statusProcessing: '처리 중',
     statusFinalizing: '최적화 중',

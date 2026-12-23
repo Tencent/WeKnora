@@ -1682,6 +1682,7 @@ export default {
     viewFailedDocuments: 'Показать ошибки',
     showAllDocuments: 'Показать все',
     retryAllFailed: 'Повторить все',
+    confirmRetryAllFailed: 'Повторить обработку всех документов с ошибками на всех страницах и во всех папках этой базы знаний (всего {count})?',
     batchReparseSkippedInFlight: 'Пропущено документов, которые ещё обрабатываются: {count}',
     statusCompleted: 'Завершено',
     statusProcessing: 'Обработка',

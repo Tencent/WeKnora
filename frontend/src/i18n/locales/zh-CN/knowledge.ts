@@ -1682,6 +1682,7 @@ export default {
     viewFailedDocuments: '查看失败',
     showAllDocuments: '显示全部',
     retryAllFailed: '全部重试',
+    confirmRetryAllFailed: '是否重试此知识库所有页面和文件夹中解析失败的全部 {count} 个文档？',
     batchReparseSkippedInFlight: '已跳过 {count} 个正在解析中的文档',
     statusCompleted: '已完成',
     statusProcessing: '解析中',
