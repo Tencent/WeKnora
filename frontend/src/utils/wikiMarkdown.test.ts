@@ -17,3 +17,13 @@ test('wiki markdown leaves math inside fenced code blocks alone', () => {
   assert.doesNotMatch(html, /class="katex"/)
   assert.match(html, /\$x \+ y\$/)
 })
+
+test('wiki markdown keeps math delimiters inside code samples', () => {
+  const fenced = renderWikiMarkdown("```sh\nfind . \\( -name '*.go' -o -name '*.ts' \\)\n```")
+  assert.match(fenced, /find \. \\\( -name/)
+  assert.doesNotMatch(fenced, /class="katex"/)
+
+  const inline = renderWikiMarkdown('regex `\\(\\d+\\)` stays')
+  assert.match(inline, /<code>\\\(\\d\+\\\)<\/code>/)
+  assert.doesNotMatch(inline, /class="katex"/)
+})
