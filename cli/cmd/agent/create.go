@@ -209,7 +209,8 @@ func NewCmdCreate(f *cmdutil.Factory) *cobra.Command {
 	cmd.Flags().StringSliceVar(&opts.KBs, "attach-kb", nil, "Attach a knowledge base id (repeatable); aligns with 'agent update --add-kb'")
 	cmd.Flags().StringVar(&opts.KBSelectionMode, "kb-selection-mode", "", "KB selection mode: "+strings.Join(kbSelectionModeValues, " | "))
 	cmd.Flags().StringVar(&opts.RerankModel, "rerank-model", "", "Rerank model id or name")
-	cmd.Flags().Float64Var(&opts.Temperature, "temperature", 0.0, "Generation temperature (0.0..2.0; default 0.7 unless --from or --config-file sets it)")
+	cmd.Flags().Float64Var(&opts.Temperature, "temperature", 0.0,
+		"Generation temperature (0.0..2.0; default 0.7 unless --from or --config-file sets it)")
 
 	// Power-user / utility
 	cmd.Flags().StringVar(&opts.From, "from", "", "Copy from existing agent id (then apply other flags)")

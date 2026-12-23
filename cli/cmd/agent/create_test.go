@@ -312,7 +312,8 @@ func TestCreate_OmittedTemperatureDefaults(t *testing.T) {
 			if tc.file != "" {
 				opts.ConfigFileBody, opts.ConfigFileKind = bytes.NewBufferString(tc.file), "json"
 			}
-			require.NoError(t, runCreate(context.Background(), opts, &cmdutil.FormatOptions{Mode: cmdutil.FormatJSON}, svc))
+			fopts := &cmdutil.FormatOptions{Mode: cmdutil.FormatJSON}
+			require.NoError(t, runCreate(context.Background(), opts, fopts, svc))
 			require.NotNil(t, svc.createReq.Config)
 			assert.Equal(t, tc.want, svc.createReq.Config.Temperature)
 		})
