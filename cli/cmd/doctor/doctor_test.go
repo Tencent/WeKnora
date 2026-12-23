@@ -354,6 +354,17 @@ func TestDoctor_KeychainFallbackWarns(t *testing.T) {
 	}
 }
 
+func TestDoctor_KeyringProbeTimeoutReportsUnchangedStorage(t *testing.T) {
+	withCredStoreFactory(t, func() (secrets.Store, error) {
+		return nil, secrets.ErrKeyringProbeTimeout
+	})
+	var check Check
+	fillCredentialStorageCheck(&check)
+	if check.Status != StatusFail || !strings.Contains(check.Hint, "storage was not changed") {
+		t.Fatalf("unexpected timeout check: %+v", check)
+	}
+}
+
 // TestDoctor_CredStoreFactoryError surfaces the constructor failure path as
 // fail (not warn) - distinguishes "cannot persist credentials at all" from
 // "downgraded to file store".
