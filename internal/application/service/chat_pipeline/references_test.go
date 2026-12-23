@@ -41,6 +41,33 @@ func TestPrepareMessagesWithModelContextUsesChunkCentricContext(t *testing.T) {
 	)
 }
 
+func TestPrepareMessagesWithModelContextIncludesKnowledgeMetadata(t *testing.T) {
+	manage := &types.ChatManage{
+		PipelineRequest: types.PipelineRequest{
+			Query: "Which printer belongs to the facilities team?",
+			SummaryConfig: types.SummaryConfig{
+				Prompt: "system",
+			},
+		},
+		PipelineState: types.PipelineState{
+			UserContent: "Which printer belongs to the facilities team?",
+			MergeResult: []*types.SearchResult{{
+				ID:                      "chunk-1",
+				KnowledgeID:             "doc-1",
+				KnowledgeBaseID:         "kb-1",
+				KnowledgeTitle:          "Printer P200",
+				ChunkIndex:              0,
+				Content:                 "The P200 prints 40 pages per minute.",
+				KnowledgeCustomMetadata: "team: facilities",
+			}},
+		},
+	}
+
+	messages, _ := prepareMessagesWithModelContext(context.Background(), manage)
+	require.Len(t, messages, 2)
+	require.Contains(t, messages[1].Content, "<metadata>team: facilities</metadata>")
+}
+
 func TestPrepareMessagesWithModelContextReplacesSystemPromptContextAndHistoryCitations(t *testing.T) {
 	rendered := `<context id="1">first content</context>`
 	manage := &types.ChatManage{
