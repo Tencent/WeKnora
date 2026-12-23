@@ -100,6 +100,7 @@ export default {
     descriptionPlaceholder: 'サービスの説明を入力してください',
     transportType: 'トランスポート種別',
     serviceUrl: 'サービスURL',
+    endpointChangeWarning: 'URL または通信方式を変更すると、保存済みのキー、トークン、リクエストヘッダーが削除されます。保存後に再入力してください。OAuth 認可がある場合は新しいサービスを作成してください。',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: 'サービスを有効化',
     authConfig: '認証',
@@ -138,6 +139,7 @@ export default {
       updated: 'MCPサービスを更新しました',
       createFailed: 'MCPサービスの作成に失敗しました',
       updateFailed: 'MCPサービスの更新に失敗しました',
+      conflict: 'この MCP サービスは別の場所で変更されました。最新の動的ヘッダーを読み込みました。確認してから再度保存してください。',
       oauthRequired: 'このサーバはOAuthが必要です。OAuth 2.0に切り替えました。保存してから「認可」をクリックしてください。',
       authorized: '認可が完了しました',
       authorizeFailed: '認可の開始に失敗しました',
@@ -150,6 +152,25 @@ export default {
       add: 'ヘッダーを追加',
       keyPlaceholder: 'ヘッダー名',
       valuePlaceholder: 'ヘッダーの値'
+    },
+    dynamicHeaders: {
+      label: '動的ヘッダー（任意）',
+      desc: 'ツール呼び出しのたびに、セッションシークレットの値をヘッダーとして付与します。値は会話を開始するアプリケーションがセッションシークレットAPIで設定し、モデルからは見えません。',
+      add: 'マッピングを追加',
+      headerPlaceholder: 'ヘッダー名（例: X-Scope-Token）',
+      secretPlaceholder: 'セッションシークレット名（例: scope_token）',
+      required: '必須',
+      clearedOnMove: 'URL または転送方式を変更して保存すると、これらのマッピングは削除されます。先に新しいアドレスを保存してから、マッピングを追加し直して保存してください。',
+      errors: {
+        incomplete: '各動的ヘッダーにはヘッダー名とセッションシークレット名が必要です',
+        invalidHeader: '「{header}」は有効なヘッダー名ではありません',
+        invalidSecretName: 'セッションシークレット名「{name}」には1〜64文字の英小文字・数字・アンダースコアのみ使用できます',
+        duplicate: 'ヘッダー「{header}」が重複してマッピングされています',
+        reserved: 'ヘッダー「{header}」は予約済みのため、セッションシークレットを設定できません',
+        staticConflict: 'ヘッダー「{header}」はこのサービスのカスタムヘッダーまたは API キーヘッダーで既に使われています',
+        rejected: 'サーバーが動的ヘッダーを拒否しました: {reason}',
+        tooMany: '動的ヘッダーは最大{max}件までです'
+      }
     },
     codeImport: {
       toggle: 'コードからインポート',
@@ -386,6 +407,26 @@ export default {
       addProject: 'プロジェクトを追加',
       projectRequired: 'GitLabプロジェクトを1つ以上追加してください'
     },
+    wecomDrive: {
+      botId: 'Bot ID',
+      botSecret: 'Secret',
+      setup: 'WeCom の「ワークベンチ → スマートボット → ボットを作成 → 手動作成」で API モードと常時接続を選び、Bot ID と Secret を取得します。',
+      authorization: 'ボットを編集し、「利用可能な権限 → 承認」でドライブファイルと文書の両方に対して検索と内容の取得を許可します。組織によっては管理者の承認が必要です。期限が切れた場合は再承認してください。',
+      permissionsGuide: '承認手順を見る',
+      replaceHint: 'ボットの認証情報を変更した後は、同期対象を選び直してください。',
+      scopeHint: 'スペースまたはフォルダーを選択すると、今後追加されるファイルも含めて中身を同期します。名前をクリックして中身を確認できます。',
+      searchPlaceholder: 'ドライブのファイルやオンライン文書を名前で検索',
+      rateLimited: 'ドライブのリクエスト数が上限に達しました。しばらくしてから再試行してください。',
+      search: '検索',
+      spaces: 'ドライブスペース',
+      space: 'スペース',
+      folder: 'フォルダー',
+      doc: '文書',
+      sheet: 'スプレッドシート',
+      smartsheet: 'スマートシート',
+      selectionRequired: '同期する項目を 1 つ以上選択してください',
+      syncHint: '同期後はナレッジベースの権限が適用されます。ドライブで項目を削除したり権限を変更したりしても、同期済みの内容は自動的に削除されません。'
+    },
     nextcloud: {
       baseUrl: 'Nextcloud URL',
       baseUrlHint: 'https://nextcloud.example.com/cloud のようなインストール先を指定します。/remote.php/dav は含めません。プライベート環境では既存の SSRF_WHITELIST を設定してください。',
@@ -475,6 +516,7 @@ export default {
       docsFailedSummary: '{n}件のドキュメントの同期に失敗しました'
     },
     connector: {
+      wecom_drive: 'WeCom ドライブ',
       feishu: 'Feishu',
       lark: 'Lark',
       feishu_drive: 'Feishu Drive',
@@ -490,6 +532,7 @@ export default {
       seafile: 'Seafile'
     },
     connectorDesc: {
+      wecom_drive: 'ドライブスペース、フォルダー、ファイル、オンライン文書、スプレッドシートを同期',
       feishu: 'Feishu Wikiからドキュメント、スプレッドシート、ファイルを同期します',
       lark: 'Lark Wiki（Feishu国際版）からドキュメント、スプレッドシート、ファイルを同期します',
       feishu_drive: 'Feishu Driveのフォルダからドキュメント、スプレッドシート、ファイルを同期します',
@@ -654,6 +697,7 @@ export default {
       invalid_url: 'URL が無効または安全ポリシーによりブロックされました',
       invalid_json_content: 'JSON ファイルが空または形式が無効です',
       storage_quota_exceeded: 'ストレージ容量の上限を超過しました',
+      wecom_drive_file_too_large: 'WeCom ドライブのファイルが MAX_FILE_SIZE_MB を超えています。',
       nextcloud_permission_denied: 'Nextcloud ファイルへのアクセスが拒否されました。権限を確認してください。',
       nextcloud_not_found: '一覧取得後に Nextcloud ファイルが消失しました。次回再試行します。',
       nextcloud_file_too_large: 'Nextcloud ファイルが MAX_FILE_SIZE_MB を超えています。',

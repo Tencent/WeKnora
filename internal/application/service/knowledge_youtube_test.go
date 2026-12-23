@@ -69,6 +69,7 @@ type youTubeRepoStub struct {
 	existingURLs map[string]*types.Knowledge
 	created      []*types.Knowledge
 	updated      []*types.Knowledge
+	touched      []string
 }
 
 func (r *youTubeRepoStub) CheckKnowledgeExists(
@@ -89,6 +90,12 @@ func (r *youTubeRepoStub) CreateKnowledge(_ context.Context, knowledge *types.Kn
 func (r *youTubeRepoStub) UpdateKnowledge(_ context.Context, knowledge *types.Knowledge) error {
 	copied := *knowledge
 	r.updated = append(r.updated, &copied)
+	return nil
+}
+
+// UpdateKnowledgeColumns is how a duplicate URL is moved to the top of the list.
+func (r *youTubeRepoStub) UpdateKnowledgeColumns(_ context.Context, id string, _ map[string]any) error {
+	r.touched = append(r.touched, id)
 	return nil
 }
 
@@ -213,6 +220,7 @@ func TestCreateKnowledgeFromYouTubeBatchMixesVideosAndPlaylists(t *testing.T) {
 	require.Equal(t, []types.YouTubeImportItem{{
 		URL: existing.Source, VideoID: "ccccccccccc", Title: "Lesson C", KnowledgeID: "existing-c",
 	}}, result.Duplicates)
+	require.Len(t, repo.touched, 1)
 	require.Len(t, result.Failed, 2)
 	require.Equal(t, "https://example.com/not-youtube", result.Failed[0].URL)
 	require.Contains(t, result.Failed[0].Error, "not a YouTube")

@@ -2,6 +2,7 @@ package chatpipeline
 
 import (
 	"context"
+	"encoding/json"
 	"sort"
 	"strings"
 
@@ -97,6 +98,14 @@ func (p *PluginMerge) attachCitationSources(ctx context.Context, results []*type
 		if !r.ContentRewritten {
 			continue
 		}
+		// The source lookup can run after a user edits this chunk. The ranked
+		// hit describes the old revision; neither a replacement body under the
+		// same ID nor more text expanded around it was selected by that rank.
+		// Leave this result without citation sources, so model context omits it.
+		if anchor := byID[r.ID]; anchor != nil && anchor.ContentRevision != r.ContentRevision {
+			r.CitationSources = nil
+			continue
+		}
 		allowedParents := map[string]bool{}
 		for _, id := range append([]string{r.ID}, r.SubChunkID...) {
 			if c := byID[id]; c != nil {
@@ -170,7 +179,8 @@ func (p *PluginMerge) attachCitationSources(ctx context.Context, results []*type
 // recordCitationSourceEvidence preserves, on the merged result, the storage
 // references its citation sources expose to the model. Merge scoping keeps only
 // the matched child's image Markdown in Content and ImageInfo, but the prompt
-// renders every source body verbatim, so an answer may cite an image whose
+// renders every source body verbatim — and appends image child chunk links from
+// ImageInfo (into_chat_message.go) — so an answer may cite an image whose
 // handle survives nowhere on the merged result itself. The message-scoped file
 // proxy authorizes org-shared-KB files from the persisted references alone
 // (#3022); without this record it denies such an image (#5069).
@@ -184,13 +194,30 @@ func recordCitationSourceEvidence(r *types.SearchResult) {
 	for _, ref := range r.EvidenceHandles {
 		seen[ref] = true
 	}
+	add := func(ref string) {
+		if seen[ref] {
+			return
+		}
+		seen[ref] = true
+		r.EvidenceHandles = append(r.EvidenceHandles, ref)
+	}
 	for _, source := range r.CitationSources {
 		for _, ref := range types.ScanResourceReferences(source.Content) {
-			if seen[ref] {
-				continue
+			add(ref)
+		}
+		if types.IsImageChildChunkType(source.ChunkType) && source.ImageInfo != "" {
+			var infos []types.ImageInfo
+			if json.Unmarshal([]byte(source.ImageInfo), &infos) == nil {
+				for _, info := range infos {
+					raw := strings.TrimSpace(info.URL)
+					if raw == "" {
+						raw = strings.TrimSpace(info.OriginalURL)
+					}
+					if handle, ok := types.ParseResourcePath(raw); ok {
+						add(types.BuildResourcePath(handle))
+					}
+				}
 			}
-			seen[ref] = true
-			r.EvidenceHandles = append(r.EvidenceHandles, ref)
 		}
 	}
 }

@@ -93,7 +93,7 @@ MCP 管理页支持按服务名称和卡片显示的用途说明搜索。搜索�
 
 `ask` 是同步调用，服务端时限默认 4 分钟，可用 `WEKNORA_MCP_ASK_TIMEOUT` 调整（Go duration，如 `10m`，也接受纯秒数，如 `600`）。客户端在请求 `_meta.progressToken` 中提供 token 后，服务端会立即发送进度通知，并在运行期间约每 15 秒发送一次 `notifications/progress`；不提供 token 时不发通知。进度通知是尽力发送，不能替代客户端或反向代理自身的超时配置；超时值只控制 WeKnora 服务端等待本次问答的时长。
 
-使用自定义反向代理时，除 `/api/` 外，还需将 `/mcp/` 原路径转发到 WeKnora 后端，保留 `Authorization` 和 MCP 协议头，并关闭响应缓冲、为长连接设置足够的读写超时。仓库自带的 Nginx、Vite 开发及预览配置已包含该代理，可直接使用网站域名连接，无需另行暴露后端 8080 端口。
+使用自定义反向代理时，除 `/api/` 外，还需将 `/mcp/` 原路径转发到 WeKnora 后端，保留 `Authorization` 和 MCP 协议头，并关闭响应缓冲、为长连接设置足够的读写超时。仓库自带的 Nginx、Vite 开发及预览配置已包含该代理，可直接使用网站域名连接，无需另行暴露后端 8080 端口。若 MCP 对外地址与管理端域名不同（例如管理端位于额外认证之后、MCP 走独立域名），在 frontend 容器设置 `MCP_BASE_URL`，页面展示的地址和客户端配置会改用该地址。
 
 <Screenshot
   src="/screenshots/mcp-server-endpoint.png"
@@ -130,6 +130,8 @@ MCP 管理页支持按服务名称和卡片显示的用途说明搜索。搜索�
 ```
 
 `search_knowledge` 的结构化结果 `results[].chunk_type` 和文本结果的 `chunk_type` 属性保留命中片段的原始类型，例如 `text`、`summary`、`image_ocr`、`image_caption` 或 `image_vector`。空字符串表示类型未知，不能据此认定为原文；客户端可据类型决定是否补读文档正文。
+
+外部客户端可以直接用 `search_knowledge` 的 `structuredContent.results` 生成来源引用。文档分块包含 `knowledge_id`、`knowledge_title` 和 `chunk_id`，有原始文件名或解析定位时还分别返回 `knowledge_filename` 和 `source_locators`（例如 `[{"type":"pdf","page":3}]`）。定位取决于原始格式和解析器，缺少信息时省略相应字段。引用这些结果无需调用 `ask`。
 
 现有 MCP 工具的返回结果会复用 REST/IM 的资源链接转换：正文、Wiki 内容以及结构化数据中的图片引用，都会在权限校验后转换为可直接访问的 HTTP(S) 链接，不需要新增工具或修改端点工具清单。`ask` 的 `references[].images` 保留图片 URL、caption 和 OCR 文本，文本引用列表也包含图片链接，避免正文摘要截断后丢失图片信息。
 
@@ -255,6 +257,56 @@ type MCPService struct {
 策略是**互斥**的——`applyAuthHeaders` 按 `AuthType` 只注入所选策略的 header（旧实现会把 api_key 与 bearer 同时发出）。`custom_headers` 属结构性配置，始终叠加且可覆盖策略 header。
 
 **密钥加密存储**：`MCPAuthConfig` 实现了 `driver.Valuer` / `sql.Scanner`——写库时若配置了 `SYSTEM_AES_KEY`，`APIKey` 与 `Token` 会先做 AES-256-GCM 加密（带 `enc:v1:` 前缀）；读库时透明解密，解密失败（密钥丢失/轮换）时按「未配置」处理并打日志，绝不把密文当明文使用。
+
+##### 动态请求头（会话密钥） {#mcp-dynamic-headers}
+
+外部系统可以为一个工单或事件签发只对本次对话有效的访问令牌。使用 `auth_config.dynamic_headers` 后，WeKnora 在每次 `tools/call` 请求上直接附加凭据，模型无需从提示词中复制令牌。
+
+```json
+"auth_config": {
+  "auth_type": "bearer",
+  "dynamic_headers": [
+    {"header": "X-Scope-Token", "source": "session_secret", "name": "scope_token", "required": true}
+  ]
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `header` | 请求头名称 |
+| `source` | 值的来源，目前只有 `session_secret`：调用方通过[会话密钥接口](../04-api/02-api-chat.md#session-secrets)写入会话的值 |
+| `name` | 会话密钥名称（1–64 个小写字母、数字或下划线） |
+| `required` | 为 `true` 时，会话缺少该密钥则工具调用直接失败：不会请求审批，也不会联系服务器 |
+
+创建（`POST /mcp-services`）或更新（`PUT /mcp-services/{id}`）服务时在 `auth_config` 中传入 `dynamic_headers`。一般更新时，省略字段或传入 `null` 会保留映射，传入列表会整体替换，空列表会清除。替换映射时建议同时传入读取服务时得到的 `updated_at` 作为 `expected_updated_at`：若服务在此之后已被他人保存，更新会返回 HTTP 409，而不会覆盖对方的修改。管理员可在服务详情中查看映射名称，响应不含凭据值。
+
+**更换服务地址或传输方式会清除所有动态映射**，包括同次更新中提交的映射。请确认新的接收方可信，再单独更新映射。原会话中的密钥仍然保留。
+
+审批只适用于当时的服务地址、传输方式、映射和工具定义。配置变化后，旧审批不能继续使用。若并发编辑返回 HTTP 409，请重新加载服务后再保存。携带会话密钥的请求不跟随重定向，SSE 公告的请求地址也必须与配置地址使用相同的协议、主机和端口。
+
+通过控制台配置：在「工具箱 → MCP服务」新建或编辑服务，在「认证配置」中的「动态请求头」下点击「添加映射」，每行填写请求头名称和会话密钥名称，按需勾选「必需」，然后保存。控制台只配置名称，值仍由发起对话的应用通过会话密钥接口写入；删除全部映射并保存即可清除。未改动映射时保存其他设置不会提交映射；改动映射或地址时若服务已被他人保存，对话框会载入最新的映射并提示检查后重新保存。服务器拒绝某条映射（如保留头或与固定头同名）时，对话框会说明原因并标出该行。更换地址或传输方式时，对话框会提示映射将被清除：先保存新地址，再重新添加映射并保存。内置服务不显示该项。
+
+典型流程：
+
+1. 管理员在 MCP 服务上配置映射。
+2. 外部系统创建会话后调用 `PUT /api/v1/sessions/{id}/secrets/scope_token` 写入令牌。
+3. 外部系统照常调用 `agent-chat`，提示词中不含令牌。
+4. WeKnora 在请求审批前检查必需密钥，在每次实际发送工具请求前重新读取当前值。OAuth 授权、刷新或重连期间如果密钥已删除或过期，必需项缺失会阻止发送，可选项缺失则省略对应的请求头。
+
+保存时的校验：请求头必须是合法的头名称；拒绝保留头（`Authorization`、`X-API-Key`、`Host`、`Content-Type` 等）、`Cookie` 与 `Mcp-` 前缀；拒绝与该服务的固定头（`headers`、`custom_headers`、`api_key_header`）同名（不区分大小写）以及重复映射；内置服务与 stdio 传输不支持。
+
+**安全边界**
+
+- 值只来自通过会话密钥接口显式写入的密钥，从不读取进入 WeKnora 的 HTTP 请求头。
+- 只有会话所在空间中配置了映射的服务会收到对应的密钥；未映射的服务不受任何影响。
+- 会话密钥是调用方自行选择的数据，不是身份声明；MCP 服务器不应把它当作用户身份。
+- 连接仍按服务共享，密钥只附加在单次请求上。使用协议会话（`Mcp-Session-Id`）的服务器会在同一连接上收到不同会话的请求，因此必须逐个请求读取这些头，不能把它们绑定到协议会话上。
+- `tools/list`（包括调用前为读取工具定义所做的列举）从不携带会话密钥，因此工具目录不会因会话而不同。
+- 请只映射到可信的 MCP 服务。服务会收到明文凭据，必须避免记录、转发和回显。WeKnora 不把密钥写入工具参数或审批记录。携带密钥的请求失败时会隐藏上游错误详情，检测到工具结果含密钥原文时会拦截整个结果。此时工具可能已执行，请先确认执行状态。该检查无法识别上游对凭据的任意变换。
+- 委派出的子智能体读取发起委派的会话的密钥（同一空间、同一归属人）；分叉出的新会话不继承。
+- 使用来自其他空间的共享智能体时，它的 MCP 服务属于共享方空间，不会收到会话密钥；即使共享方映射了同名密钥也按未设置处理（`required` 时调用失败）。
+
+Streamable HTTP 与 SSE 两种传输都在每次请求的 POST 上携带这些头。
 
 #### 连接生命周期与 MCPManager {#_1-4-连接生命周期与-mcpmanager}
 
@@ -385,7 +437,7 @@ sequenceDiagram
 - 过期预判带 **30 秒 skew**（`oauthRefreshSkew`）：`ExpiresAt` 在 30 秒内到期即视为需刷新；但**无 refresh_token 的 token 用满真实有效期**，skew 不缩短其寿命。
 - 过期且无 refresh_token → 删除 token 行并返回 `OAuthReauthorizationRequiredError`（需要用户重新授权）。
 - 需要刷新时走 `refreshWithLease`：在 `mcp_oauth_tokens` 行上以 `refresh_lease_id` / `refresh_lease_until` 两列实现**数据库级刷新租约**（默认 45 秒，随 HTTP 超时上浮），`TryAcquireTokenRefreshLease` 用条件 UPDATE 抢占；抢不到的实例每 100ms 轮询，观察到 token 材料已被并发刷新者更新且未临期即直接复用——**多实例部署下同一 refresh_token 只会被消费一次**（refresh token 轮换安全）。
-- 刷新失败分级（`permanentRefreshFailure`）：`invalid_grant` / `invalid_token` / `bad_refresh_token` / `expired_token`（或 HTTP 400）→ 永久失败，删 token 要求重新授权；`invalid_client` / `unauthorized_client`（或 HTTP 401）→ 连同 `mcp_oauth_clients` 的动态注册记录一并删除（下次授权重新注册）；其他（网络抖动等）→ `OAuthRefreshTemporaryError`，**保留 token** 作为运维性失败上抛，不弹新的授权窗。
+- 令牌端点返回 OAuth 错误码时，以错误码判断恢复方式。`invalid_grant`、`invalid_token`、`bad_refresh_token`、`expired_token` 需要重新授权；`invalid_client`、`unauthorized_client` 还会清除动态客户端注册。没有 OAuth 错误码时，令牌端点的 HTTP 400 和 401 分别按上述两种方式处理。临时故障保留令牌和客户端注册，服务恢复后可继续刷新。
 
 `AuthorizationStatus` 把上述状态暴露为三态：`authorized`（当前可用）/ `refreshable`（已过期但有 refresh_token）/ `reauth_required`。
 

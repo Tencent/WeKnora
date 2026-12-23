@@ -1,6 +1,10 @@
 package types
 
-import "strings"
+import (
+	"errors"
+	"slices"
+	"strings"
+)
 
 // WebSearchConfigForResponse returns a copy safe for HTTP responses.
 // When maskSecrets is true, api_key is omitted and a configured proxy_url
@@ -319,15 +323,53 @@ func SandboxConfigForResponse(cfg *TenantSandboxConfig, maskSecrets bool) *Tenan
 	return &out
 }
 
+// Include inactive providers too. Switching one on later must never revive
+// a key copied to a different destination while that provider was inactive.
+type sandboxDestinations struct {
+	backend                        string
+	cubeAPI, cubeProxy, cubeDomain string
+	e2bAPI, e2bProxy, e2bDomain    string
+	dockerHost, dockerTLS          string
+	private                        bool
+}
+
+func destinationsOf(c *TenantSandboxConfig) sandboxDestinations {
+	d := sandboxDestinations{backend: c.SandboxType, private: c.AllowPrivateEndpoints}
+	if v := c.Cube; v != nil {
+		d.cubeAPI, d.cubeProxy, d.cubeDomain = v.APIURL, v.ProxyURL, v.SandboxDomain
+	}
+	if v := c.E2B; v != nil {
+		d.e2bAPI, d.e2bProxy, d.e2bDomain = v.APIURL, v.ProxyURL, v.SandboxDomain
+	}
+	if v := c.Docker; v != nil {
+		d.dockerHost, d.dockerTLS = v.Host, v.TLSCertPath
+	}
+	return d
+}
+
 // MergeSandboxConfigForUpdate resolves redacted placeholders in incoming
 // against the currently stored config, so a client that never received the
 // real secret can submit the rest of the form without wiping it. Pointers
 // the editor does not own (SkillImage, VolumeMount) are kept from existing.
-func MergeSandboxConfigForUpdate(incoming, existing *TenantSandboxConfig) *TenantSandboxConfig {
+func MergeSandboxConfigForUpdate(incoming, existing *TenantSandboxConfig) (*TenantSandboxConfig, error) {
 	if incoming == nil {
-		return nil
+		return nil, nil
 	}
 	out := *incoming
+	changed := existing != nil && destinationsOf(incoming) != destinationsOf(existing)
+	var mergeErr error
+	resolve := func(value, prev string) string {
+		if !IsRedactedOrEmpty(value) {
+			return value
+		}
+		if (changed && prev != "") || (value == RedactedSecretPlaceholder && prev == "") {
+			mergeErr = errors.New(
+				"re-enter sandbox secrets after changing their destination or when no matching secret exists",
+			)
+			return ""
+		}
+		return prev
+	}
 
 	if out.Cube != nil {
 		cube := *out.Cube
@@ -335,7 +377,7 @@ func MergeSandboxConfigForUpdate(incoming, existing *TenantSandboxConfig) *Tenan
 		if existing != nil && existing.Cube != nil {
 			prev = *existing.Cube
 		}
-		cube.APIKey = PreserveIfRedacted(cube.APIKey, prev.APIKey)
+		cube.APIKey = resolve(cube.APIKey, prev.APIKey)
 		out.Cube = &cube
 	}
 	if out.E2B != nil {
@@ -344,7 +386,7 @@ func MergeSandboxConfigForUpdate(incoming, existing *TenantSandboxConfig) *Tenan
 		if existing != nil && existing.E2B != nil {
 			prev = *existing.E2B
 		}
-		e2b.APIKey = PreserveIfRedacted(e2b.APIKey, prev.APIKey)
+		e2b.APIKey = resolve(e2b.APIKey, prev.APIKey)
 		out.E2B = &e2b
 	}
 	// Only keys present in incoming survive: deleting a row in the UI must
@@ -356,7 +398,7 @@ func MergeSandboxConfigForUpdate(incoming, existing *TenantSandboxConfig) *Tenan
 			if existing != nil {
 				prev = existing.EnvVars[name]
 			}
-			envVars[name] = PreserveIfRedacted(value, prev)
+			envVars[name] = resolve(value, prev)
 		}
 		out.EnvVars = envVars
 	}
@@ -369,7 +411,11 @@ func MergeSandboxConfigForUpdate(incoming, existing *TenantSandboxConfig) *Tenan
 		if existing != nil {
 			prev = existing.Network
 		}
-		out.Network = mergeNetworkPolicyForUpdate(out.Network, prev)
+		out.Network = mergeNetworkPolicyForUpdate(out.Network, prev, resolve)
+	}
+
+	if mergeErr != nil {
+		return nil, mergeErr
 	}
 
 	// SkillImage and VolumeMount are owned by the install / volume paths, not
@@ -408,41 +454,39 @@ func MergeSandboxConfigForUpdate(incoming, existing *TenantSandboxConfig) *Tenan
 		}
 	}
 
-	return &out
+	return &out, nil
 }
 
-// mergeNetworkPolicyForUpdate resolves redacted injected-header secrets in
-// incoming against existing. Rules are matched by the identity the admin sees:
-// a Cube inject by (rule name, header name), an E2B header by (host, header
-// name). A renamed rule therefore loses its stored secret, which is correct —
-// there is no way to tell a rename from a replacement.
+// Only carry injected secrets across identical request scopes. In particular,
+// a rule name can be kept while changing its host or broadening its path.
 func mergeNetworkPolicyForUpdate(
 	incoming, existing *SandboxNetworkPolicy,
+	resolve func(string, string) string,
 ) *SandboxNetworkPolicy {
-	if incoming == nil {
-		return nil
-	}
 	out := incoming.CloneWithSecrets(func(value string) string { return value })
-	// Inbound is always credential-required. Accept the wire field so old
-	// clients still decode, then drop it so it cannot persist or reopen.
 	out.AllowPublicInbound = false
 	if existing == nil {
-		return out
-	}
-
-	storedCube := make(map[string]string)
-	for _, rule := range existing.CubeRules {
-		for _, inject := range rule.Inject {
-			storedCube[networkSecretKey(rule.Name, inject.Header)] = inject.Secret
-		}
+		existing = &SandboxNetworkPolicy{}
 	}
 	for i, rule := range out.CubeRules {
 		for j, inject := range rule.Inject {
-			prev := storedCube[networkSecretKey(rule.Name, inject.Header)]
-			out.CubeRules[i].Inject[j].Secret = PreserveIfRedacted(inject.Secret, prev)
+			prev := ""
+			for _, old := range existing.CubeRules {
+				if old.Host != rule.Host || old.SNI != rule.SNI || old.Path != rule.Path ||
+					old.Scheme != rule.Scheme || old.Deny != rule.Deny || old.Audit != rule.Audit ||
+					!slices.Equal(old.Methods, rule.Methods) {
+					continue
+				}
+				for _, h := range old.Inject {
+					if h.Format == inject.Format &&
+						networkSecretKey(old.Name, h.Header) == networkSecretKey(rule.Name, inject.Header) {
+						prev = h.Secret
+					}
+				}
+			}
+			out.CubeRules[i].Inject[j].Secret = resolve(inject.Secret, prev)
 		}
 	}
-
 	storedE2B := make(map[string]string)
 	for _, rule := range existing.E2BHostRules {
 		for name, value := range rule.Headers {
@@ -452,7 +496,7 @@ func mergeNetworkPolicyForUpdate(
 	for i, rule := range out.E2BHostRules {
 		for name, value := range rule.Headers {
 			prev := storedE2B[networkSecretKey(rule.Host, name)]
-			out.E2BHostRules[i].Headers[name] = PreserveIfRedacted(value, prev)
+			out.E2BHostRules[i].Headers[name] = resolve(value, prev)
 		}
 	}
 	return out

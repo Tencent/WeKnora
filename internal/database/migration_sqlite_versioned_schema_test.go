@@ -8,115 +8,22 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tencent/WeKnora/migrations"
 	"github.com/golang-migrate/migrate/v4"
 	sqlite3migrate "github.com/golang-migrate/migrate/v4/database/sqlite3"
 	"github.com/stretchr/testify/require"
 )
 
-// versionedSQLiteTables is the set of tables that SQLite migrations must
-// create to stay in sync with the versioned (PostgreSQL) migrations:
-// 000041 task queue, 000053 system settings, 000055 processing spans,
-// 000063 knowledge multi-tags, 000093 browser authorization, 000103 message
-// artifacts.
-var versionedSQLiteTables = []string{
-	"memory_extraction_sessions",
-	"task_pending_ops",
-	"task_dead_letters",
-	"system_settings",
-	"model_catalog_configs",
-	"chunk_images",
-	"knowledge_processing_spans",
-	"knowledge_tag_relations",
-	"browser_devices",
-	"browser_pairings",
-	"browser_task_interruptions",
-	"fork_snapshot_leases",
-	"mcp_endpoints",
-	"mcp_metadata",
-	"message_artifacts",
-	"tenant_skills",
-	"tenant_skill_snapshots",
-	"tenant_skill_catalog",
-	"tenant_user_env_vars",
-	"agent_prompts",
-	"agent_run_suspensions",
-	"agent_collaborations",
-	"agent_grants",
-	"automations",
-	"automation_runs",
-	"notifications",
-	"session_sandbox_assignments",
-	"sandbox_user_machines",
-	"credential_vault_items",
-}
-
-// versionedSQLiteColumns maps each existing table to the columns that the
-// versioned migrations add and the SQLite baseline was missing.
-var versionedSQLiteColumns = map[string][]string{
-	"automations":           {"model_id"},                                                  // 000049
-	"automation_runs":       {"execution_duration_ms"},                                     // 000048
-	"model_catalog_configs": {"version", "overlay", "history", "updated_by", "updated_at"}, // 000031
-	"memory_subjects":       {"extraction_state"},                                          // 000094
-	"memory_items":          {"replaces_id"},                                               // 000094
-	"tenants":               {"api_principal_config"},                                      // 000064
-	"users":                 {"is_system_admin"},                                           // 000053
-	"knowledges":            {"pending_subtasks_count", "profile"},                         // 000056, 000101
-	"knowledge_bases":       {"profile_config", "generated_profile"},                       // 000101
-	// 000034/085/097/105/119
-	"messages": {"attachments", "usage", "sandbox_checkpoint", "context_checkpoint", "run_state"},
-	"sessions": {
-		"kind",
-		"parent_session_id", "forked_from_message_id", "fork_bootstrap", // 000097
-		"sandbox_config_tenant_id", // 000027
-		"host_workspace_dir",       // 000029
-		"owner_auth_source",        // 000046
-	},
-	"session_sandbox_assignments": {"released_at", "cleanup_due_at"},    // 000047
-	"tenant_invitations":          {"token", "accepted_count"},          // 000054
-	"embed_channels":              {"allow_memory"},                     // 000060
-	"im_channels":                 {"locale"},                           // 000030
-	"chunks":                      {"source_locators"},                  // 000033
-	"mcp_oauth_tokens":            {"principal_type", "principal_id"},   // 000064
-	"mcp_tool_approvals":          {"enabled", "risk", "observed_risk"}, // 000091, 000126
-	"mcp_services":                {"usage_instructions"},               // 000092
-	"message_artifacts":           {"deleted_at"},                       // 000107
-	"tenant_skills": {
-		"envs", "served", "catalog_id", "install_session_id", "install_message_id",
-	}, // 000028
-	"tenant_skill_snapshots": {"planned_name"}, // 000028
-	"tenant_user_env_vars": {
-		"principal_type", "principal_id", "sandbox_config_id", "skill_id", "name", "value",
-	}, // 000028
-}
-
-const expectedSQLiteMigrationVersion = 53
-
 func TestSQLiteMigrationsCreateVersionedSchema(t *testing.T) {
-	repoRoot := sqliteRepoRoot(t)
-	chdirAndRestore(t, repoRoot)
-
 	dbPath := filepath.Join(t.TempDir(), "fresh.db")
 	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: dbPath}))
 
 	db := openSQLiteDB(t, dbPath)
 	version, dirty := sqliteMigrationState(t, db)
-	require.Equal(t, expectedSQLiteMigrationVersion, version)
+	require.Equal(t, latestEmbeddedMigrationVersion(t, migrations.SQLiteFS, "sqlite"), version)
 	require.False(t, dirty)
 
-	for _, table := range versionedSQLiteTables {
-		require.Truef(t, sqliteTableExists(t, db, table), "SQLite migrations must create table %s", table)
-	}
-	for table, columns := range versionedSQLiteColumns {
-		for _, column := range columns {
-			require.Truef(
-				t,
-				sqliteColumnExists(t, db, table, column),
-				"SQLite migrations must add column %s.%s",
-				table,
-				column,
-			)
-		}
-	}
+	assertSQLiteMatchesPostgresSchema(t, db)
 
 	require.True(t, sqliteIndexExists(t, db, "idx_messages_session_created_id"),
 		"SQLite migrations must add the session/created_at index") // 000106
@@ -144,10 +51,12 @@ func TestSQLiteMigrationsUpgradeV4PreservesData(t *testing.T) {
 	// can prove the new migrations upgrade an existing Lite database without
 	// replaying the baseline.
 	legacyRoot := copySQLiteMigrationsV4(t, repoRoot)
-	chdirAndRestore(t, legacyRoot)
 
 	dbPath := filepath.Join(t.TempDir(), "upgrade.db")
-	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: dbPath}))
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{
+		SQLiteDBPath:  dbPath,
+		MigrationsDir: filepath.Join(legacyRoot, "migrations", "sqlite"),
+	}))
 
 	db := openSQLiteDB(t, dbPath)
 	versionBefore, dirtyBefore := sqliteMigrationState(t, db)
@@ -162,29 +71,15 @@ func TestSQLiteMigrationsUpgradeV4PreservesData(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	// Run the full migration set from the repo root.
-	chdirAndRestore(t, repoRoot)
+	// Upgrade using the full embedded SQLite migration set.
 	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: dbPath}))
 
 	db = openSQLiteDB(t, dbPath)
 	versionAfter, dirtyAfter := sqliteMigrationState(t, db)
-	require.Equal(t, expectedSQLiteMigrationVersion, versionAfter)
+	require.Equal(t, latestEmbeddedMigrationVersion(t, migrations.SQLiteFS, "sqlite"), versionAfter)
 	require.False(t, dirtyAfter)
 
-	for _, table := range versionedSQLiteTables {
-		require.Truef(t, sqliteTableExists(t, db, table), "upgraded SQLite DB must have table %s", table)
-	}
-	for table, columns := range versionedSQLiteColumns {
-		for _, column := range columns {
-			require.Truef(
-				t,
-				sqliteColumnExists(t, db, table, column),
-				"upgraded SQLite DB must have column %s.%s",
-				table,
-				column,
-			)
-		}
-	}
+	assertSQLiteMatchesPostgresSchema(t, db)
 
 	var sentinelName string
 	require.NoError(t, db.QueryRow("SELECT name FROM tenants WHERE business = ?", "migration-test").Scan(&sentinelName))
@@ -203,10 +98,12 @@ func TestSQLiteMigrationsUpgradeV16AddsSessionForkColumns(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)
 
 	legacyRoot := copySQLiteMigrationsThrough(t, repoRoot, 16)
-	chdirAndRestore(t, legacyRoot)
 
 	dbPath := filepath.Join(t.TempDir(), "upgrade-v16.db")
-	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: dbPath}))
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{
+		SQLiteDBPath:  dbPath,
+		MigrationsDir: filepath.Join(legacyRoot, "migrations", "sqlite"),
+	}))
 
 	db := openSQLiteDB(t, dbPath)
 	versionBefore, dirtyBefore := sqliteMigrationState(t, db)
@@ -217,21 +114,13 @@ func TestSQLiteMigrationsUpgradeV16AddsSessionForkColumns(t *testing.T) {
 	require.False(t, sqliteColumnExists(t, db, "sessions", "fork_bootstrap"))
 	require.False(t, sqliteColumnExists(t, db, "messages", "sandbox_checkpoint"))
 
-	chdirAndRestore(t, repoRoot)
 	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: dbPath}))
 
 	db = openSQLiteDB(t, dbPath)
 	versionAfter, dirtyAfter := sqliteMigrationState(t, db)
-	require.Equal(t, expectedSQLiteMigrationVersion, versionAfter)
+	require.Equal(t, latestEmbeddedMigrationVersion(t, migrations.SQLiteFS, "sqlite"), versionAfter)
 	require.False(t, dirtyAfter)
-	for _, column := range versionedSQLiteColumns["sessions"] {
-		require.Truef(
-			t,
-			sqliteColumnExists(t, db, "sessions", column),
-			"upgraded SQLite DB must have column sessions.%s",
-			column,
-		)
-	}
+	assertSQLiteMatchesPostgresSchema(t, db)
 	require.True(t, sqliteColumnExists(t, db, "messages", "sandbox_checkpoint"))
 }
 
@@ -246,7 +135,7 @@ func TestSQLiteSandboxAllocationMigrationRollsBack(t *testing.T) {
 
 	db := openSQLiteDB(t, dbPath)
 	version, dirty := sqliteMigrationState(t, db)
-	require.Equal(t, expectedSQLiteMigrationVersion, version)
+	require.Equal(t, latestEmbeddedMigrationVersion(t, migrations.SQLiteFS, "sqlite"), version)
 	require.False(t, dirty)
 	for _, table := range []string{"session_sandbox_assignments", "sandbox_user_machines"} {
 		require.Truef(t, sqliteTableExists(t, db, table), "up must create %s", table)
@@ -471,9 +360,12 @@ func copySQLiteMigrationsThrough(t *testing.T, repoRoot string, maxVersion int) 
 
 func TestSQLiteSessionKindBackfillAndRollback(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)
-	chdirAndRestore(t, copySQLiteMigrationsThrough(t, repoRoot, 38))
+	legacyRoot := copySQLiteMigrationsThrough(t, repoRoot, 38)
 	dbPath := filepath.Join(t.TempDir(), "session-kind.db")
-	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: dbPath}))
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{
+		SQLiteDBPath:  dbPath,
+		MigrationsDir: filepath.Join(legacyRoot, "migrations", "sqlite"),
+	}))
 	db := openSQLiteDB(t, dbPath)
 	configs := []any{
 		nil, "invalid JSON", `{"agent_id":"builtin-weknora-assistant"}`, `{}`, `null`, `[]`,

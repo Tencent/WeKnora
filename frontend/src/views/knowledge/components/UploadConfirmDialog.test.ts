@@ -19,7 +19,7 @@ test('selects multiple document tags and returns them with the confirmation resu
 test('uses confirmed tags for file and URL imports instead of reading the list filter at upload time', () => {
   assert.match(knowledgeBase, /const tagIds = result\.tagIds \|\| \[\]/)
   assert.match(knowledgeBase, /enqueueUploads\(files, \{[\s\S]*?\btagIds,[\s\S]*?\}\)/)
-  assert.match(knowledgeBase, /executeUrlImport\(url, processConfig, tagIds\)/)
+  assert.match(knowledgeBase, /executeUrlImport\(targetKbId, url, processConfig, tagIds\)/)
   assert.doesNotMatch(
     knowledgeBase,
     /const tagIdsToUpload = selectedTagIds\.value\.length > 0 \? \[\.\.\.selectedTagIds\.value\] : undefined/,
@@ -36,7 +36,7 @@ test('imports pasted links in bulk: YouTube links as one batch, other links one 
   assert.match(knowledgeBase, /const youTubeUrls = urls\.filter\(isYouTubeUrl\)/)
   assert.match(
     knowledgeBase,
-    /executeYouTubeImport\(youTubeUrls, processConfig, tagIds, result\.targetFolder \|\| ROOT_FOLDER_PATH\)/,
+    /executeYouTubeImport\(targetKbId, youTubeUrls, processConfig, tagIds, result\.targetFolder \|\| ROOT_FOLDER_PATH\)/,
   )
   assert.match(knowledgeBase, /folder_path: targetFolder \|\| undefined/)
   assert.match(knowledgeBase, /urls\.filter\(\(candidate\) => !isYouTubeUrl\(candidate\)\)/)
@@ -112,7 +112,7 @@ test('uses section navigation with inline chunking controls and advanced options
 })
 
 test('preserves an explicit zero chunk overlap when loading saved settings', () => {
-  assert.match(dialog, /chunkOverlap: kb\.chunking_config\?\.chunk_overlap \?\? 80/)
+  assert.match(dialog, /kb\.chunking_config\?\.chunk_overlap \?\? 80/)
   assert.match(editor, /chunkOverlap: kb\.chunking_config\?\.chunk_overlap \?\? 80/)
   assert.doesNotMatch(dialog, /chunk_overlap \|\| 80/)
   assert.doesNotMatch(editor, /chunk_overlap \|\| 80/)

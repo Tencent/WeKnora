@@ -67,6 +67,7 @@ export default {
     descriptionPlaceholder: '請輸入服務描述',
     transportType: '傳輸類型',
     serviceUrl: '服務 URL',
+    endpointChangeWarning: '變更位址或傳輸方式會清除已儲存的金鑰、權杖和請求標頭。儲存後請重新填寫。已有 OAuth 授權時請建立新服務。',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: '啟用服務',
     authConfig: '認證設定',
@@ -118,11 +119,31 @@ export default {
       keyPlaceholder: 'Header 名稱',
       valuePlaceholder: 'Header 值'
     },
+    dynamicHeaders: {
+      label: '動態請求頭（可選）',
+      desc: '每次呼叫工具時，將會話密鑰的值作為請求頭附加。值由發起對話的應用程式透過會話密鑰介面寫入，模型始終看不到。',
+      add: '新增對應',
+      headerPlaceholder: '請求頭名稱，如 X-Scope-Token',
+      secretPlaceholder: '會話密鑰名稱，如 scope_token',
+      required: '必填',
+      clearedOnMove: '更換位址或傳輸方式後儲存會清除這些對應。請先儲存新位址，再重新新增對應並儲存。',
+      errors: {
+        incomplete: '每條動態請求頭都需要填寫請求頭名稱與會話密鑰名稱',
+        invalidHeader: '「{header}」不是合法的請求頭名稱',
+        invalidSecretName: '會話密鑰名稱「{name}」只能包含 1–64 個小寫字母、數字或底線',
+        duplicate: '請求頭「{header}」被重複對應',
+        reserved: '請求頭「{header}」為保留請求頭，不能取會話密鑰的值',
+        staticConflict: '請求頭「{header}」已被此服務的自定義請求頭或 API Key 請求頭使用',
+        rejected: '伺服器拒絕了動態請求頭：{reason}',
+        tooMany: '動態請求頭最多 {max} 條'
+      }
+    },
     toasts: {
       created: 'MCP 服務已建立',
       updated: 'MCP 服務已更新',
       createFailed: '建立 MCP 服務失敗',
       updateFailed: '更新 MCP 服務失敗',
+      conflict: '此 MCP 服務已在別處被修改，已載入最新的動態請求頭，請檢查後重新儲存。',
       oauthRequired: '該服務需要 OAuth 授權，已自動切換為 OAuth 2.0，請儲存後點擊「去授權」。',
       authorized: '授權成功',
       authorizeFailed: '發起授權失敗',
@@ -641,6 +662,26 @@ export default {
       addProject: '新增專案',
       projectRequired: '請至少新增一個 GitLab 專案'
     },
+    wecomDrive: {
+      botId: 'Bot ID',
+      botSecret: 'Secret',
+      setup: '在企業微信「工作台 → 智慧機器人 → 建立機器人 → 手動建立」選擇「API 模式 → 使用長連線」，取得 Bot ID 和 Secret。',
+      authorization: '編輯機器人，在「可使用權限 → 去授權」啟用「搜尋與取得微盤檔案內容」和「搜尋與取得文件內容」。部分企業需管理員核准。權限到期後請重新授權。',
+      permissionsGuide: '查看授權說明',
+      replaceHint: '更換機器人憑證後需重新選擇同步內容。',
+      scopeHint: '勾選空間或資料夾會同步其中的內容，包括後續新增的檔案。按一下名稱可逐層瀏覽。',
+      searchPlaceholder: '依名稱搜尋微盤檔案和線上文件',
+      rateLimited: '微盤請求過於頻繁，請稍後重試。',
+      search: '搜尋',
+      spaces: '微盤空間',
+      space: '空間',
+      folder: '資料夾',
+      doc: '線上文件',
+      sheet: '線上試算表',
+      smartsheet: '智慧表格',
+      selectionRequired: '請至少勾選一項同步內容',
+      syncHint: '同步後依知識庫權限控管存取。微盤中的刪除與權限變更不會自動移除已同步的內容。'
+    },
     nextcloud: {
       baseUrl: 'Nextcloud 位址',
       baseUrlHint: '填寫安裝位址，如 https://nextcloud.example.com/cloud，不含 /remote.php/dav。私有網路部署請使用現有的 SSRF_WHITELIST 設定。',
@@ -817,6 +858,7 @@ export default {
       cloudFolderLimitation: 'Confluence Cloud 暫不支援在此列出空間頂層資料夾等容器下的頁面；選擇整個空間仍會同步它們。'
     },
     connectorDesc: {
+      wecom_drive: '同步現有微盤空間、資料夾、檔案、線上文件與試算表',
       feishu: '同步飛書知識庫中的文件、表格、檔案',
       lark: '同步 Lark 知識庫中的文件、表格、檔案（飛書國際版）',
       feishu_drive: '同步飛書雲盤資料夾中的文件、表格、檔案',
@@ -832,6 +874,7 @@ export default {
       seafile: '同步 Seafile 資料庫中的目錄與檔案'
     },
     connector: {
+      wecom_drive: '企業微信微盤',
       feishu: '飛書',
       lark: 'Lark（飛書國際版）',
       feishu_drive: '飛書雲盤',
@@ -918,6 +961,7 @@ export default {
       invalid_url: '連結無效或遭安全策略攔截',
       invalid_json_content: 'JSON 檔案內容為空或格式無效',
       storage_quota_exceeded: '儲存空間配額已滿',
+      wecom_drive_file_too_large: '企業微信微盤檔案超過 MAX_FILE_SIZE_MB 限制。',
       nextcloud_permission_denied: '無權存取該 Nextcloud 檔案，請檢查帳號權限。',
       nextcloud_not_found: 'Nextcloud 檔案在掃描後消失，下次同步將重試。',
       nextcloud_file_too_large: 'Nextcloud 檔案超過 MAX_FILE_SIZE_MB 限制。',

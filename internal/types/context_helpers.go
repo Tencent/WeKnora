@@ -234,6 +234,15 @@ func IsSystemAdminFromContext(ctx context.Context) bool {
 	return v
 }
 
+// IsSystemAdminBuiltinOnlyFromContext reports whether the request passed an
+// AdminOrSystemAdmin middleware solely on SystemAdmin authority (without
+// meeting the workspace role floor) and therefore may only act on built-in
+// platform resources.
+func IsSystemAdminBuiltinOnlyFromContext(ctx context.Context) bool {
+	v, ok := ctx.Value(SystemAdminBuiltinOnlyContextKey).(bool)
+	return ok && v
+}
+
 // SessionTenantIDFromContext extracts the session-owner tenant ID from ctx.
 // Falls back to TenantIDFromContext when the session key is absent.
 func SessionTenantIDFromContext(ctx context.Context) (uint64, bool) {

@@ -131,6 +131,11 @@
         <div class="form-item">
           <label class="form-label required">{{ t('mcpServiceDialog.serviceUrl') }}</label>
           <t-input v-model="formData.url" :placeholder="t('mcpServiceDialog.serviceUrlPlaceholder')" />
+          <t-alert
+            v-if="endpointChanged"
+            theme="warning"
+            :message="t('mcpServiceDialog.endpointChangeWarning')"
+          />
         </div>
 
         <!-- 自定义请求头：附加到每次 MCP 请求的 HTTP header（与模型管理同款交互） -->
@@ -291,6 +296,59 @@
             </t-input>
           </div>
         </template>
+
+        <!-- Dynamic headers: values come from session secrets on each tool call -->
+        <div v-if="showDynamicHeaders" class="form-item">
+          <div class="custom-headers-header">
+            <label class="form-label" style="margin-bottom: 0">
+              {{ t('mcpServiceDialog.dynamicHeaders.label') }}
+            </label>
+            <t-button
+              variant="text"
+              size="small"
+              theme="primary"
+              :disabled="formData.dynamic_headers.length >= MAX_DYNAMIC_HEADERS"
+              @click="addDynamicHeader"
+            >
+              <template #icon><t-icon name="add" /></template>
+              {{ t('mcpServiceDialog.dynamicHeaders.add') }}
+            </t-button>
+          </div>
+          <p class="form-desc custom-headers-desc">{{ t('mcpServiceDialog.dynamicHeaders.desc') }}</p>
+          <t-alert
+            v-if="dynamicHeadersClearedOnMove"
+            theme="warning"
+            :message="t('mcpServiceDialog.dynamicHeaders.clearedOnMove')"
+          />
+          <div v-if="formData.dynamic_headers.length > 0" class="custom-headers-list">
+            <div v-for="(item, idx) in formData.dynamic_headers" :key="idx" class="custom-header-row">
+              <t-input
+                v-model="item.header"
+                :placeholder="t('mcpServiceDialog.dynamicHeaders.headerPlaceholder')"
+                :status="isRejectedRow(item) ? 'error' : 'default'"
+                class="custom-header-key"
+              />
+              <t-input
+                v-model="item.name"
+                :placeholder="t('mcpServiceDialog.dynamicHeaders.secretPlaceholder')"
+                class="custom-header-value"
+              />
+              <t-checkbox v-model="item.required" class="dynamic-header-required">
+                {{ t('mcpServiceDialog.dynamicHeaders.required') }}
+              </t-checkbox>
+              <t-button
+                variant="text"
+                shape="square"
+                size="small"
+                class="custom-header-remove"
+                :aria-label="t('common.delete')"
+                @click="removeDynamicHeader(idx)"
+              >
+                <t-icon name="close" />
+              </t-button>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- Section 4 — 高级配置（超时/重试），改用带后缀单位的轻量数字输入框，
@@ -384,6 +442,7 @@ import { ref, watch, computed, onBeforeUnmount } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import type { FormInstanceFunctions, FormRule } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
+import { getApiBaseUrl } from '@/utils/api-base'
 import {
   createMCPService,
   updateMCPService,
@@ -394,8 +453,11 @@ import {
   getMCPOAuthAuthorizationStatus,
   getMCPOAuthStatus,
   revokeMCPOAuthToken,
+  getMCPService,
   MCP_OAUTH_CALLBACK_PATH,
   type MCPService,
+  type MCPServiceUpdate,
+  type MCPDynamicHeader,
   type McpCredentialField,
   type MCPOAuthTokenState,
 } from '@/api/mcp-service'
@@ -419,6 +481,9 @@ interface Emits {
   // Emitted after a successful create; carries the newly created service so
   // the parent can transition the drawer to edit mode without closing it.
   (e: 'created', service: MCPService): void
+  // Emitted when a server snapshot is read outside a full save (credential
+  // edits or 409 reloads) so the parent list keeps a fresh updated_at.
+  (e: 'serviceUpdated', service: MCPService): void
 }
 
 const props = defineProps<Props>()
@@ -431,6 +496,7 @@ const metadataBusy = ref(false)
 const toolsSynced = ref(false)
 const generatingUsage = ref(false)
 let usageGeneration = 0
+let syncGeneration = 0
 const formRef = ref<FormInstanceFunctions>()
 const submitting = ref(false)
 const { t, locale } = useI18n()
@@ -452,6 +518,8 @@ const formData = ref({
   // rows here, serialised to a Record<string,string> on submit (top-level
   // `headers`). Independent of the auth strategy.
   headers: [] as { key: string; value: string }[],
+  // Header ← session secret mappings, sent as auth_config.dynamic_headers.
+  dynamic_headers: [] as MCPDynamicHeader[],
   auth_config: {
     // Authentication strategy. UI exposes '' (none) | 'api_key' (credential
     // header) | 'oauth'. Legacy 'bearer' is normalised to 'api_key' on load.
@@ -482,6 +550,140 @@ const addCustomHeader = () => {
 }
 const removeCustomHeader = (idx: number) => {
   formData.value.headers.splice(idx, 1)
+}
+
+// ---- Dynamic headers (header name ← session secret name) ----
+// Mirrors the server's essential checks so mistakes show before saving; the
+// server still validates everything, including reserved and colliding names.
+const MAX_DYNAMIC_HEADERS = 16
+const HEADER_NAME_PATTERN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$/
+const SECRET_NAME_PATTERN = /^[a-z0-9_]{1,64}$/
+
+// Built-in services cannot carry mappings; this dialog only edits network
+// transports, so every other service can.
+const showDynamicHeaders = computed(() => !currentService.value?.is_builtin)
+
+// The URL as validated, compared and sent, so stray spaces cannot hide a move.
+const normalizedUrl = computed(() => formData.value.url.trim())
+
+const endpointChanged = computed(() => !!currentService.value?.id && (
+  loaded.value.url !== normalizedUrl.value ||
+  loaded.value.transportType !== formData.value.transport_type
+))
+// The server drops every mapping when the URL or transport changes, including
+// mappings sent with that same update, so a new destination is opted in by a
+// separate save.
+const dynamicHeadersClearedOnMove = computed(() =>
+  endpointChanged.value && showDynamicHeaders.value && collectDynamicHeaders().length > 0)
+
+const addDynamicHeader = () => {
+  formData.value.dynamic_headers.push({ header: '', source: 'session_secret', name: '', required: false })
+}
+const removeDynamicHeader = (idx: number) => {
+  formData.value.dynamic_headers.splice(idx, 1)
+}
+
+// Trimmed rows, skipping rows left completely blank.
+function collectDynamicHeaders(): MCPDynamicHeader[] {
+  return formData.value.dynamic_headers
+    .map((item) => ({ ...item, header: item.header.trim(), name: item.name.trim(), required: !!item.required }))
+    .filter((item) => item.header || item.name)
+}
+
+function dynamicHeadersError(): string {
+  const rows = collectDynamicHeaders()
+  if (rows.length > MAX_DYNAMIC_HEADERS) {
+    return t('mcpServiceDialog.dynamicHeaders.errors.tooMany', { max: MAX_DYNAMIC_HEADERS })
+  }
+  const seen = new Set<string>()
+  for (const { header, name } of rows) {
+    if (!header || !name) return t('mcpServiceDialog.dynamicHeaders.errors.incomplete')
+    if (!HEADER_NAME_PATTERN.test(header)) return t('mcpServiceDialog.dynamicHeaders.errors.invalidHeader', { header })
+    if (!SECRET_NAME_PATTERN.test(name)) return t('mcpServiceDialog.dynamicHeaders.errors.invalidSecretName', { name })
+    if (seen.has(header.toLowerCase())) return t('mcpServiceDialog.dynamicHeaders.errors.duplicate', { header })
+    seen.add(header.toLowerCase())
+  }
+  return ''
+}
+
+// What the drawer last read from the server: the endpoint and mappings that
+// edits are compared with, and the version they are tied to. Kept apart from
+// currentService, which a parent refresh can replace while the form stays.
+const loaded = ref<{ updatedAt?: string; url: string; transportType: string; mappings: MCPDynamicHeader[] }>(
+  { url: '', transportType: '', mappings: [] })
+
+function normalizeDynamicHeaders(list: MCPDynamicHeader[] | undefined): MCPDynamicHeader[] {
+  return (list ?? []).map(({ header, source, name, required }) => ({ header, source, name, required: !!required }))
+}
+
+const sameMappings = (a: MCPDynamicHeader[] | undefined, b: MCPDynamicHeader[]) =>
+  JSON.stringify(normalizeDynamicHeaders(a)) === JSON.stringify(b)
+
+// Make a service the base of later edits and show the mappings it holds.
+// When syncing an open drawer after a save or conflict, bring an untouched
+// URL or transport along too so a move made elsewhere does not look like a
+// move back on the next save.
+function loadFromServer(service: MCPService | null | undefined, syncUntouchedEndpoint = false) {
+  const prev = loaded.value
+  const urlUntouched = syncUntouchedEndpoint && normalizedUrl.value === prev.url
+  const transportUntouched = syncUntouchedEndpoint && formData.value.transport_type === prev.transportType
+  const mappings = normalizeDynamicHeaders(service?.auth_config?.dynamic_headers)
+  loaded.value = {
+    updatedAt: service?.updated_at,
+    url: (service?.url ?? '').trim(),
+    transportType: service?.transport_type ?? '',
+    mappings,
+  }
+  if (service && urlUntouched) formData.value.url = service.url || ''
+  if (service && transportUntouched && (service.transport_type === 'sse' || service.transport_type === 'http-streamable')) {
+    formData.value.transport_type = service.transport_type
+  }
+  formData.value.dynamic_headers = mappings.map((item) => ({ ...item }))
+}
+
+const dynamicHeadersEdited = () => !sameMappings(collectDynamicHeaders(), loaded.value.mappings)
+
+// Saving a credential also changes updated_at. Take the new version only when
+// the endpoint and mappings are still the ones the drawer loaded; otherwise
+// keep the old one so the next edit of them is refused, not applied.
+async function followCredentialChange(id: string) {
+  const generation = syncGeneration
+  try {
+    const latest = await getMCPService(id)
+    emit('serviceUpdated', latest)
+    if (generation !== syncGeneration || !props.visible || currentService.value?.id !== id) return
+    const base = loaded.value
+    if ((latest.url ?? '').trim() === base.url && latest.transport_type === base.transportType &&
+      sameMappings(latest.auth_config?.dynamic_headers, base.mappings)) {
+      loaded.value = { ...base, updatedAt: latest.updated_at }
+    }
+  } catch {
+    // The old version stays; a later edit then gets the conflict path.
+  }
+}
+
+// A mapping the server rejected, marked on its row until the rows change.
+const dynamicHeaderRejection = ref<{ header: string; message: string } | null>(null)
+watch(() => formData.value.dynamic_headers, () => { dynamicHeaderRejection.value = null }, { deep: true })
+
+const isRejectedRow = (item: MCPDynamicHeader) => !!dynamicHeaderRejection.value?.header &&
+  item.header.trim().toLowerCase() === dynamicHeaderRejection.value.header.toLowerCase()
+
+// Turns the server's dynamic_headers validation error into a message naming
+// the mapping to fix. Returns null for any other error.
+function readDynamicHeaderRejection(error: any): { header: string; message: string } | null {
+  const text = typeof error?.message === 'string' ? error.message : ''
+  if (error?.status !== 400 || !text.startsWith('invalid dynamic_headers')) return null
+  const header = /header "([^"]+)"/.exec(text)?.[1] ?? ''
+  let message: string
+  if (header && text.endsWith('is reserved')) {
+    message = t('mcpServiceDialog.dynamicHeaders.errors.reserved', { header })
+  } else if (header && text.endsWith('static headers')) {
+    message = t('mcpServiceDialog.dynamicHeaders.errors.staticConflict', { header })
+  } else {
+    message = t('mcpServiceDialog.dynamicHeaders.errors.rejected', { reason: text.replace(/^invalid dynamic_headers:\s*/, '') })
+  }
+  return { header, message }
 }
 
 // ---- Code import (paste standard mcpServers JSON) ----
@@ -687,11 +889,12 @@ async function startAuthorize(serviceId: string) {
   const generation = oauthGeneration
   oauthAuthorizing.value = true
   try {
-    const redirectUri = window.location.origin + MCP_OAUTH_CALLBACK_PATH
-    // After the backend completes the exchange it bounces the popup here. The
-    // app root is harmless; the popup is closed by the opener below once the
-    // authorization status flips, so this page is only shown briefly.
-    const frontendRedirect = '/'
+    // Subpath deployments: the provider-registered callback URL and popup
+    // bounce target must carry the SPA base prefix.
+    const redirectUri = window.location.origin + getApiBaseUrl() + MCP_OAUTH_CALLBACK_PATH
+    // Post-exchange bounce target.
+    // The opener closes this popup once the authorization status flips.
+    const frontendRedirect = `${getApiBaseUrl()}/`
     const authorization = await getMCPOAuthAuthorizeURL(serviceId, {
       redirect_uri: redirectUri,
       frontend_redirect: frontendRedirect,
@@ -790,10 +993,12 @@ const credentialApi = computed<CredentialResourceApi<McpCredentialField>>(() => 
   return {
     save: async (patch) => {
       const meta = await putMCPCredentials(id, patch)
+      await followCredentialChange(id)
       return meta.fields
     },
     remove: async (field) => {
       await deleteMCPCredentialField(id, field)
+      await followCredentialChange(id)
     },
   }
 })
@@ -887,6 +1092,7 @@ const resetForm = () => {
     transport_type: 'sse',
     url: '',
     headers: [],
+    dynamic_headers: [],
     auth_config: {
       auth_type: '', api_key: '', api_key_header: '', token: '', scopes: [], auth_server_metadata_url: '',
       client_id: '', client_secret: '',
@@ -899,7 +1105,7 @@ const resetForm = () => {
 watch(
   () => [props.visible, props.service] as const,
   ([visible, service], previous) => {
-    if (!visible) { cancelOAuthRequests(); usageGeneration++; generatingUsage.value = false; return }
+    if (!visible) { cancelOAuthRequests(); usageGeneration++; syncGeneration++; generatingUsage.value = false; return }
     const opening = !previous?.[0]
     if (!opening && service?.id && savedService.value?.id === service.id) {
       savedService.value = service
@@ -907,6 +1113,7 @@ watch(
     }
     cancelOAuthRequests()
     usageGeneration++
+    syncGeneration++
     generatingUsage.value = false
     savedService.value = service
     step.value = service?.id ? (props.initialStep ?? 0) : 0
@@ -926,6 +1133,7 @@ watch(
         headers: service.headers
           ? Object.entries(service.headers).map(([key, value]) => ({ key, value: String(value) }))
           : [],
+        dynamic_headers: [],
         // Credentials are owned by CredentialResource in edit mode, but reset
         // the local state too so a switch to add-mode starts clean.
         auth_config: {
@@ -954,6 +1162,7 @@ watch(
     } else {
       resetForm()
     }
+    loadFromServer(service)
   },
   { immediate: true },
 )
@@ -961,7 +1170,7 @@ watch(
 // Build the request body from the form. `asCreate` controls whether initial
 // secret credentials ride along (POST only — edits route secrets through the
 // /credentials subresource).
-function buildPayload(asCreate: boolean): Partial<MCPService> {
+function buildPayload(asCreate: boolean): MCPServiceUpdate {
   // Custom headers: trim, drop blank rows, collapse to a Record. Always send
   // the field (even when empty) so removing the last header persists on edit.
   const headersMap: Record<string, string> = {}
@@ -971,13 +1180,17 @@ function buildPayload(asCreate: boolean): Partial<MCPService> {
     if (key && value) headersMap[key] = value
   }
 
-  const data: Partial<MCPService> = {
+  const data: MCPServiceUpdate = {
     name: formData.value.name,
     enabled: formData.value.enabled,
-    transport_type: formData.value.transport_type,
     advanced_config: formData.value.advanced_config,
-    url: formData.value.url || undefined,
     headers: headersMap,
+  }
+  // An unchanged endpoint is left out, so a drawer opened before someone
+  // else moved the service cannot move it back.
+  if (asCreate || endpointChanged.value) {
+    data.transport_type = formData.value.transport_type
+    data.url = normalizedUrl.value || undefined
   }
 
   // Non-secret auth config (strategy + OAuth params) flows through the main body.
@@ -1003,6 +1216,15 @@ function buildPayload(asCreate: boolean): Partial<MCPService> {
     if (formData.value.auth_config.api_key) auth.api_key = formData.value.auth_config.api_key
     if (formData.value.auth_config.token) auth.token = formData.value.auth_config.token
   }
+  // Omitting dynamic_headers keeps whatever the server holds now, so the list
+  // is sent only when edited. An edited list replaces the stored one and a
+  // move drops it, so both carry the version the drawer loaded and the server
+  // refuses them if the service has been saved since.
+  const mappingsEdited = showDynamicHeaders.value && dynamicHeadersEdited()
+  if (mappingsEdited) auth.dynamic_headers = collectDynamicHeaders()
+  if (!asCreate && (mappingsEdited || endpointChanged.value) && loaded.value.updatedAt) {
+    data.expected_updated_at = loaded.value.updatedAt
+  }
   data.auth_config = auth
   return data
 }
@@ -1012,19 +1234,54 @@ async function saveConnection(): Promise<MCPService | null> {
   const valid = await formRef.value?.validate()
   if (valid !== true) return null
   if (!formData.value.name.trim()) { MessagePlugin.warning(t('mcpServiceDialog.rules.nameRequired')); return null }
-  try { const url = new URL(formData.value.url); if (!['https:', 'http:'].includes(url.protocol)) throw new Error('url') }
+  try { const url = new URL(normalizedUrl.value); if (!['https:', 'http:'].includes(url.protocol)) throw new Error('url') }
   catch { MessagePlugin.warning(t('mcpServiceDialog.rules.urlInvalid')); return null }
+  const dynamicError = showDynamicHeaders.value ? dynamicHeadersError() : ''
+  if (dynamicError) { MessagePlugin.warning(dynamicError); return null }
+  const id = currentService.value?.id
+  const generation = syncGeneration
   submitting.value = true
   try {
-    const id = currentService.value?.id
     const saved = id ? await updateMCPService(id, buildPayload(false)) : await createMCPService(buildPayload(true))
+    if (generation !== syncGeneration) {
+      emit('serviceUpdated', saved)
+      return null
+    }
+    syncGeneration++
     savedService.value = saved
+    // Show what the server kept: a move drops every mapping, and a list left
+    // out of the save may have been changed by someone else.
+    loadFromServer(saved, true)
     emit('created', saved)
     return saved
-  } catch (error) {
-    MessagePlugin.error(t('mcpServiceDialog.toasts.updateFailed'))
+  } catch (error: any) {
+    if (generation !== syncGeneration) return null
+    const rejection = readDynamicHeaderRejection(error)
+    if (error?.status === 409) {
+      await reloadAfterConflict(id, generation)
+      if (generation === syncGeneration) MessagePlugin.warning(t('mcpServiceDialog.toasts.conflict'))
+    } else if (rejection) {
+      dynamicHeaderRejection.value = rejection
+      MessagePlugin.warning(rejection.message)
+    } else MessagePlugin.error(t('mcpServiceDialog.toasts.updateFailed'))
     return null
   } finally { submitting.value = false }
+}
+
+// Rebase the drawer on the service as it is now, so the next save is checked
+// against the current version instead of failing again. Untouched endpoint
+// fields follow the server; fields the user edited stay intact.
+async function reloadAfterConflict(id: string | undefined, generation: number) {
+  if (!id) return
+  try {
+    const latest = await getMCPService(id)
+    emit('serviceUpdated', latest)
+    if (generation !== syncGeneration || !props.visible || currentService.value?.id !== id) return
+    savedService.value = latest
+    loadFromServer(latest, true)
+  } catch {
+    // The old version stays, so the next save reports the conflict again.
+  }
 }
 
 async function handleNext() {
@@ -1051,7 +1308,7 @@ async function handleGenerateUsage() {
 
 watch(isOAuth, (enabled) => { if (!enabled) cancelOAuthRequests() })
 
-onBeforeUnmount(() => { cancelOAuthRequests(); usageGeneration++ })
+onBeforeUnmount(() => { cancelOAuthRequests(); usageGeneration++; syncGeneration++ })
 
 const handleSubmit = async () => {
   const id = currentService.value?.id
@@ -1065,13 +1322,19 @@ const handleSubmit = async () => {
     MessagePlugin.warning(t('mcpMetadata.syncRequired'))
     return
   }
+  const generation = syncGeneration
   submitting.value = true
   try {
-    await updateMCPService(id, { usage_instructions: instructions })
+    const saved = await updateMCPService(id, { usage_instructions: instructions })
+    if (generation !== syncGeneration) {
+      if (saved) emit('serviceUpdated', saved)
+      return
+    }
     MessagePlugin.success(t('mcpServiceDialog.toasts.updated'))
     emit('success')
-  } catch (error) { MessagePlugin.error(t('mcpServiceDialog.toasts.updateFailed')) }
-  finally { submitting.value = false }
+  } catch (error) {
+    if (generation === syncGeneration) MessagePlugin.error(t('mcpServiceDialog.toasts.updateFailed'))
+  } finally { submitting.value = false }
 }
 
 const handleClose = () => {
@@ -1241,6 +1504,11 @@ const handleClose = () => {
 .custom-header-value {
   flex: 1;
   min-width: 0;
+}
+
+.dynamic-header-required {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .custom-header-remove {

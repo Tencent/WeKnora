@@ -61,6 +61,22 @@ type SandboxEdit struct {
 	ReplaceAll bool   `json:"replace_all,omitempty" jsonschema:"If true, replace every occurrence of this old_string instead of requiring it to be unique."` //nolint:lll // one-line struct tag
 }
 
+// fileEditArgs keeps the JSON type until we can report which edit is invalid.
+// Decoding directly into a string would turn both missing and null into a deletion.
+type fileEditArgs struct {
+	OldString  string `json:"old_string"`
+	NewString  any    `json:"new_string"`
+	ReplaceAll bool   `json:"replace_all"`
+}
+
+func (a fileEditArgs) edit() (SandboxEdit, error) {
+	replacement, ok := a.NewString.(string)
+	if !ok {
+		return SandboxEdit{}, fmt.Errorf(`new_string is required and must be a string. Use "" to delete the match`)
+	}
+	return SandboxEdit{OldString: a.OldString, NewString: replacement, ReplaceAll: a.ReplaceAll}, nil
+}
+
 // sandboxEditList tolerates the shapes models actually emit for an array
 // parameter: the array itself, a single object, or the array serialized as a
 // JSON string. Rejecting those would spend a round on a formatting mistake the
@@ -68,16 +84,14 @@ type SandboxEdit struct {
 type sandboxEditList []SandboxEdit
 
 func (l *sandboxEditList) UnmarshalJSON(data []byte) error {
-	var asArray []SandboxEdit
-	if err := json.Unmarshal(data, &asArray); err == nil {
-		*l = asArray
-		return nil
+	var args []fileEditArgs
+	if err := json.Unmarshal(data, &args); err == nil {
+		return l.setEdits(args)
 	}
 
-	var single SandboxEdit
+	var single fileEditArgs
 	if err := json.Unmarshal(data, &single); err == nil {
-		*l = sandboxEditList{single}
-		return nil
+		return l.setEdits([]fileEditArgs{single})
 	}
 
 	var asString string
@@ -86,6 +100,19 @@ func (l *sandboxEditList) UnmarshalJSON(data []byte) error {
 	}
 
 	return fmt.Errorf("edits must be an array of {old_string, new_string} objects")
+}
+
+func (l *sandboxEditList) setEdits(args []fileEditArgs) error {
+	edits := make(sandboxEditList, len(args))
+	for i, arg := range args {
+		edit, err := arg.edit()
+		if err != nil {
+			return fmt.Errorf("edits[%d].%w", i, err)
+		}
+		edits[i] = edit
+	}
+	*l = edits
+	return nil
 }
 
 // EditSandboxFileInput defines the input parameters for edit_sandbox_file.

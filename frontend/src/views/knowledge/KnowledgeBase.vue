@@ -593,6 +593,14 @@ const batchTagPreSelectedIds = computed(() => {
 const BATCH_REPARSE_ACK_TIMEOUT_MS = 12000;
 const pendingReparseAck = new Map<string, ReturnType<typeof setTimeout>>();
 // 等待结束后仍保留重建版本，避免迟到的旧查询再次被当成当前结果。
+const uploadConfirmStore = useUploadConfirmStore();
+let documentDialogRequest = 0;
+const invalidateDocumentDialog = () => {
+  documentDialogRequest++;
+  if (uploadConfirmStore.visible && ['file', 'reparse'].includes(uploadConfirmStore.mode)) {
+    uploadConfirmStore.rejectConfirm();
+  }
+};
 const reparseVersionById = new Map<string, number>();
 
 const clearReparseAck = (id: string) => {
@@ -689,8 +697,23 @@ const tagPage = ref(1);
 const tagHasMore = ref(false);
 const tagLoadingMore = ref(false);
 const tagTotal = ref(0);
+let tagRequestSeq = 0;
+// Set when a KB switch clears the tag search box; the switch already reloads tags.
+let skipTagSearchResetOnKbSwitch = false;
 let tagSearchDebounce: number | null = null;
 let docSearchDebounce: number | null = null;
+const cancelTagSearchDebounce = () => {
+  if (tagSearchDebounce) {
+    window.clearTimeout(tagSearchDebounce);
+    tagSearchDebounce = null;
+  }
+};
+const cancelDocSearchDebounce = () => {
+  if (docSearchDebounce) {
+    window.clearTimeout(docSearchDebounce);
+    docSearchDebounce = null;
+  }
+};
 const docSearchKeyword = ref('');
 const selectedFileType = ref('');
 const fileTypeOptions = computed(() => [
@@ -698,8 +721,13 @@ const fileTypeOptions = computed(() => [
   { label: 'PDF', value: 'pdf' },
   { label: 'DOCX', value: 'docx' },
   { label: 'DOC', value: 'doc' },
+  { label: 'WPS', value: 'wps' },
+  { label: 'XLSX', value: 'xlsx' },
+  { label: 'XLS', value: 'xls' },
+  { label: 'ET', value: 'et' },
   { label: 'PPTX', value: 'pptx' },
   { label: 'PPT', value: 'ppt' },
+  { label: 'DPS', value: 'dps' },
   { label: 'EPUB', value: 'epub' },
   { label: 'MHTML', value: 'mhtml' },
   { label: 'TXT', value: 'txt' },
@@ -741,6 +769,7 @@ const sourceOptions = computed(() => [
   { label: t('knowledgeBase.channelGitLab'), value: 'gitlab' },
   { label: t('knowledgeBase.channelSeafile'), value: 'seafile' },
   { label: t('knowledgeBase.channelNextcloud'), value: 'nextcloud' },
+  { label: t('knowledgeBase.channelWecomDrive'), value: 'wecom_drive' },
   { label: t('knowledgeBase.channelIma'), value: 'ima' },
   { label: t('knowledgeBase.channelWechat'), value: 'wechat' },
   { label: t('knowledgeBase.channelWecom'), value: 'wecom' },
@@ -1068,6 +1097,9 @@ const handleFolderTreeCollapsedChange = (value: boolean) => {
 
 const loadTags = async (kbIdValue: string, reset = false) => {
   if (!kbIdValue) {
+    tagRequestSeq++;
+    tagLoading.value = false;
+    tagLoadingMore.value = false;
     tagList.value = [];
     tagTotal.value = 0;
     tagHasMore.value = false;
@@ -1075,13 +1107,17 @@ const loadTags = async (kbIdValue: string, reset = false) => {
     return;
   }
 
+  if (!reset && (tagLoading.value || tagLoadingMore.value)) {
+    return;
+  }
+
+  const requestSeq = ++tagRequestSeq;
+  const keyword = tagSearchQuery.value || undefined;
   if (reset) {
     tagPage.value = 1;
     tagList.value = [];
     tagTotal.value = 0;
     tagHasMore.value = false;
-  } else if (tagLoading.value || tagLoadingMore.value) {
-    return;
   }
 
   const currentPage = tagPage.value || 1;
@@ -1092,9 +1128,9 @@ const loadTags = async (kbIdValue: string, reset = false) => {
     const res: any = await listKnowledgeTags(kbIdValue, {
       page: currentPage,
       page_size: TAG_PAGE_SIZE,
-      keyword: tagSearchQuery.value || undefined,
+      keyword,
     });
-    if (!isCurrentKb(kbIdValue)) return;
+    if (requestSeq !== tagRequestSeq || !isCurrentKb(kbIdValue)) return;
 
     const pageData = (res?.data || {}) as {
       data?: any[];
@@ -1117,10 +1153,10 @@ const loadTags = async (kbIdValue: string, reset = false) => {
       tagPage.value = currentPage + 1;
     }
   } catch (error) {
-    if (!isCurrentKb(kbIdValue)) return;
+    if (requestSeq !== tagRequestSeq || !isCurrentKb(kbIdValue)) return;
     console.error('Failed to load tags', error);
   } finally {
-    if (isCurrentKb(kbIdValue)) {
+    if (requestSeq === tagRequestSeq && isCurrentKb(kbIdValue)) {
       tagLoading.value = false;
       tagLoadingMore.value = false;
     }
@@ -1229,7 +1265,13 @@ watch(activeKbTab, (tab) => {
 })
 
 watch(() => kbId.value, (newKbId, oldKbId) => {
+  if (newKbId !== oldKbId) invalidateDocumentDialog();
   if (!newKbId) {
+    tagRequestSeq++;
+    cancelTagSearchDebounce();
+    cancelDocSearchDebounce();
+    tagLoading.value = false;
+    tagLoadingMore.value = false;
     kbInfo.value = null;
     cardList.value = [];
     total.value = 0;
@@ -1238,11 +1280,17 @@ watch(() => kbId.value, (newKbId, oldKbId) => {
   if (newKbId === oldKbId && kbInfo.value) return;
 
   if (newKbId !== oldKbId) {
+    tagRequestSeq++;
+    cancelTagSearchDebounce();
+    cancelDocSearchDebounce();
+    tagLoading.value = false;
+    tagLoadingMore.value = false;
     clearTraceAvailabilityCache();
     cardList.value = [];
     total.value = 0;
     docListLoading.value = true;
     resetPage();
+    skipTagSearchResetOnKbSwitch = tagSearchQuery.value !== '';
     tagSearchQuery.value = '';
     tagPage.value = 1;
     uiStore.clearSelectedTagIds();
@@ -1261,10 +1309,15 @@ watch(selectedTagIds, (newVal, oldVal) => {
 
 watch(tagSearchQuery, (newVal, oldVal) => {
   if (newVal === oldVal) return;
-  if (tagSearchDebounce) {
-    window.clearTimeout(tagSearchDebounce);
-  }
+  const clearedByKbSwitch = skipTagSearchResetOnKbSwitch;
+  skipTagSearchResetOnKbSwitch = false;
+  if (clearedByKbSwitch && newVal === '') return;
+  tagRequestSeq++;
+  tagLoading.value = false;
+  tagLoadingMore.value = false;
+  cancelTagSearchDebounce();
   tagSearchDebounce = window.setTimeout(() => {
+    tagSearchDebounce = null;
     if (kbId.value) {
       loadTags(kbId.value, true);
     }
@@ -1274,10 +1327,9 @@ watch(tagSearchQuery, (newVal, oldVal) => {
 // 监听文档搜索关键词变化
 watch(docSearchKeyword, (newVal, oldVal) => {
   if (newVal === oldVal) return;
-  if (docSearchDebounce) {
-    window.clearTimeout(docSearchDebounce);
-  }
+  cancelDocSearchDebounce();
   docSearchDebounce = window.setTimeout(() => {
+    docSearchDebounce = null;
     if (kbId.value) {
       resetPage();
       loadKnowledgeFiles(kbId.value);
@@ -1430,6 +1482,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  invalidateDocumentDialog();
   window.removeEventListener('knowledgeFileUploaded', handleFileUploaded as EventListener);
   window.removeEventListener('openURLImportDialog', handleOpenURLImportDialog as EventListener);
   window.removeEventListener('weknora:knowledge-file-drop', handleKnowledgeFileDrop as EventListener);
@@ -1437,6 +1490,9 @@ onUnmounted(() => {
   stopMovePoll();
   statusPollingDisposed = true;
   resetStatusPolling();
+  tagRequestSeq++;
+  cancelTagSearchDebounce();
+  cancelDocSearchDebounce();
 });
 watch(() => cardList.value, (newValue) => {
   if (isFAQ.value) return;
@@ -1845,8 +1901,6 @@ const ensureDocumentKbReady = () => {
   return true;
 };
 
-const uploadConfirmStore = useUploadConfirmStore();
-
 const uploadTasksStore = useUploadTasksStore();
 
 // Hands the batch to the global upload queue, which runs the transfers,
@@ -1877,12 +1931,12 @@ const enqueueUploads = (
 // endpoint that expands playlists and de-duplicates videos, so a pasted list
 // produces a single summary instead of one toast per link.
 const executeYouTubeImport = async (
+  targetKbId: string,
   urls: string[],
   processConfig?: KnowledgeProcessOverrides,
   tagIds?: string[],
   targetFolder?: string,
 ) => {
-  const targetKbId = kbId.value;
   if (!targetKbId) {
     MessagePlugin.error(t('error.missingKbId'));
     return;
@@ -1938,11 +1992,11 @@ const executeYouTubeImport = async (
 };
 
 const executeUrlImport = async (
+  targetKbId: string,
   url: string,
   processConfig?: KnowledgeProcessOverrides,
   tagIds?: string[],
 ) => {
-  const targetKbId = kbId.value;
   if (!targetKbId) {
     MessagePlugin.error(t('error.missingKbId'));
     return;
@@ -2000,18 +2054,22 @@ const handleUploadConfirmResult = async (result: UploadConfirmResult) => {
     });
   }
 
+  // Captured once: the user can switch knowledge bases while imports are awaited.
+  const targetKbId = kbId.value;
   const youTubeUrls = urls.filter(isYouTubeUrl);
   if (youTubeUrls.length > 0) {
-    await executeYouTubeImport(youTubeUrls, processConfig, tagIds, result.targetFolder || ROOT_FOLDER_PATH);
+    await executeYouTubeImport(targetKbId, youTubeUrls, processConfig, tagIds, result.targetFolder || ROOT_FOLDER_PATH);
   }
   for (const url of urls.filter((candidate) => !isYouTubeUrl(candidate))) {
-    await executeUrlImport(url, processConfig, tagIds);
+    await executeUrlImport(targetKbId, url, processConfig, tagIds);
   }
 };
 
 const openUploadConfirmDialog = async (files: File[], urls: string[] = []) => {
-  if (!kbInfo.value) return;
+  const target = kbId.value;
+  if (!target || kbInfo.value?.id !== target || uploadConfirmStore.visible) return;
   if (files.length === 0 && urls.length === 0) return;
+  const request = ++documentDialogRequest;
   try {
     const result = await uploadConfirmStore.open({
       mode: 'file',
@@ -2026,7 +2084,9 @@ const openUploadConfirmDialog = async (files: File[], urls: string[] = []) => {
       targetFolder: selectedFolderPath.value,
       folderOptions: folderOptions.value,
     });
-    await handleUploadConfirmResult(result);
+    if (isCurrentKb(target) && request === documentDialogRequest && canEdit.value) {
+      await handleUploadConfirmResult(result);
+    }
   } catch {
     // cancelled
   }
@@ -2124,35 +2184,42 @@ const confirmRebuildKnowledge = async (index: number, item: KnowledgeCard) => {
   }
   closeCardMoreMenu(index);
 
-  // No KB context to seed the dialog defaults — fall back to a direct reparse
-  // that reuses the overrides stored at upload time.
-  if (!kbInfo.value) {
-    await submitReparse(item.id);
+  if (uploadConfirmStore.visible) return;
+  // List metadata may still contain an old full upload form. Only the
+  // document detail supplies reusable choices, including an explicit reset.
+  const target = kbId.value;
+  const request = ++documentDialogRequest;
+  const current = () => isCurrentKb(target) && request === documentDialogRequest && canEdit.value;
+  let detail: any;
+  let kb: any;
+  try {
+    [detail, kb] = await Promise.all([
+      getKnowledgeDetails(item.id),
+      chatResources.fetchKnowledgeBaseById(target, true),
+    ]);
+  } catch {
+    if (current()) MessagePlugin.error(t('knowledgeBase.rebuildFailed'));
     return;
   }
-
-  // Prefill the confirm dialog with the overrides this doc was last parsed with.
-  let processOverrides: KnowledgeProcessOverrides | null = item.metadata?.process_overrides ?? null;
-  let fileName = item.file_name || item.title || '';
-  let fileType = item.file_type || '';
-  try {
-    const detail: any = await getKnowledgeDetails(item.id);
-    if (detail?.success && detail.data) {
-      processOverrides = detail.data.metadata?.process_overrides ?? processOverrides;
-      fileName = detail.data.file_name || detail.data.title || fileName;
-      fileType = detail.data.file_type || fileType;
-    }
-  } catch {
-    // fall back to the list item's fields
+  if (!current()) return;
+  const doc = detail?.data;
+  if (!detail?.success || doc?.id !== item.id || doc.knowledge_base_id !== target || kb?.id !== target) {
+    MessagePlugin.error(t('knowledgeBase.rebuildFailed'));
+    return;
   }
 
   try {
     const result = await uploadConfirmStore.open({
       mode: 'reparse',
-      kbInfo: kbInfo.value,
-      reparse: { knowledgeId: item.id, fileName, fileType, processOverrides },
+      kbInfo: kb,
+      reparse: {
+        knowledgeId: item.id,
+        fileName: doc.file_name || doc.title || item.file_name || item.title,
+        fileType: doc.file_type || item.file_type,
+        processOverrides: doc.metadata?.process_overrides,
+      },
     });
-    if (result.mode === 'reparse' && result.reparse) {
+    if (current() && result.mode === 'reparse' && result.reparse?.knowledgeId === item.id) {
       await submitReparse(result.reparse.knowledgeId, result.processConfig);
     }
   } catch {
@@ -2607,7 +2674,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 
       <!-- Wiki Browser / Graph (shown when wiki or graph tab is active) -->
       <div v-if="isWiki && (activeKbTab === 'wiki' || activeKbTab === 'graph')" class="wiki-main-area">
-        <WikiBrowser v-if="kbId" :knowledge-base-id="kbId" :view="activeKbTab === 'graph' ? 'graph' : 'browser'"
+        <WikiBrowser v-if="kbId" :key="kbId" :knowledge-base-id="kbId" :view="activeKbTab === 'graph' ? 'graph' : 'browser'"
           :can-edit="canEdit" @open-source-doc="openSourceDoc" @status-change="onWikiStatusChange"
           @view-graph="onViewWikiInGraph" />
       </div>

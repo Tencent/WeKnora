@@ -102,6 +102,8 @@ type MCPServiceAuthRequest struct {
 	CustomHeaders map[string]string `json:"custom_headers"`
 	Scopes        []string          `json:"scopes"`
 	ClientID      string            `json:"client_id"`
+	// Session secrets sent as request headers on tool calls
+	DynamicHeaders []types.MCPDynamicHeader `json:"dynamic_headers"`
 }
 
 // CreateMCPServiceRequest is the body of POST /mcp-services.
@@ -138,6 +140,9 @@ type UpdateMCPServiceRequest struct {
 	Headers        map[string]string            `json:"headers"`
 	AuthConfig     *MCPServiceAuthUpdateRequest `json:"auth_config"`
 	AdvancedConfig *types.MCPAdvancedConfig     `json:"advanced_config"`
+	// The updated_at the client last read. When set, the update fails with 409
+	// if the service has changed since, instead of overwriting that change.
+	ExpectedUpdatedAt *time.Time `json:"expected_updated_at"`
 }
 
 // MCPServiceAuthUpdateRequest is auth_config in an MCP service update. Secrets
@@ -149,6 +154,8 @@ type MCPServiceAuthUpdateRequest struct {
 	Scopes                []string          `json:"scopes"`
 	AuthServerMetadataURL string            `json:"auth_server_metadata_url"`
 	ClientID              string            `json:"client_id"`
+	// Omission keeps the mapping unless the URL or transport changes. An empty list clears it.
+	DynamicHeaders []types.MCPDynamicHeader `json:"dynamic_headers"`
 }
 
 // CreateMCPService godoc
@@ -168,8 +175,8 @@ type MCPServiceAuthUpdateRequest struct {
 func (h *MCPServiceHandler) CreateMCPService(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	service := types.MCPService{Enabled: true}
-	if err := c.ShouldBindJSON(&service); err != nil {
+	input := types.MCPService{Enabled: true}
+	if err := c.ShouldBindJSON(&input); err != nil {
 		logger.Error(ctx, "Failed to parse MCP service request", err)
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
@@ -181,7 +188,15 @@ func (h *MCPServiceHandler) CreateMCPService(c *gin.Context) {
 		c.Error(errors.NewBadRequestError("Workspace ID cannot be empty"))
 		return
 	}
-	service.TenantID = tenantID
+	// Only copy workspace-editable fields. Ownership, builtin status, IDs
+	// and lifecycle fields must never come from the request.
+	service := types.MCPService{
+		TenantID: tenantID, Name: input.Name, Description: input.Description,
+		UsageInstructions: input.UsageInstructions, Enabled: input.Enabled,
+		TransportType: input.TransportType, URL: input.URL, Headers: input.Headers,
+		AuthConfig: input.AuthConfig, AdvancedConfig: input.AdvancedConfig,
+		StdioConfig: input.StdioConfig, EnvVars: input.EnvVars,
+	}
 
 	// SSRF validation for MCP service URL
 	if service.URL != nil && *service.URL != "" {
@@ -198,8 +213,12 @@ func (h *MCPServiceHandler) CreateMCPService(c *gin.Context) {
 	}
 
 	if err := h.mcpServiceService.CreateMCPService(ctx, &service); err != nil {
+		if stderrors.Is(err, types.ErrInvalidMCPDynamicHeaders) {
+			_ = c.Error(errors.NewBadRequestError(err.Error()))
+			return
+		}
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"service_name": secutils.SanitizeForLog(service.Name)})
-		c.Error(errors.NewInternalServerError("Failed to create MCP service: " + err.Error()))
+		_ = c.Error(errors.NewInternalServerError("Failed to create MCP service"))
 		return
 	}
 
@@ -348,7 +367,7 @@ func (h *MCPServiceHandler) GetMCPService(c *gin.Context) {
 
 // UpdateMCPService godoc
 // @Summary      更新MCP服务
-// @Description  更新MCP服务配置
+// @Description  更新 MCP 服务配置。更换地址或传输方式会清除动态请求头映射，需在保存后重新配置。
 // @Tags         MCP服务
 // @Accept       json
 // @Produce      json
@@ -356,10 +375,11 @@ func (h *MCPServiceHandler) GetMCPService(c *gin.Context) {
 // @Param        request  body      UpdateMCPServiceRequest  true  "更新字段"
 // @Success      200      {object}  handler.DataResponse{data=dto.MCPServiceResponse}  "更新后的MCP服务"
 // @Failure      400      {object}  errors.AppError         "请求参数错误"
+// @Failure      409      {object}  errors.AppError         "服务已被修改，请重新加载后再保存"
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @x-agent      {"id":"mcp_service.update","risk":"write","role":"admin","target":"mcp_service.get","label":"name"}
-// @x-agent-hint "Changes the listed settings of an MCP service; a field left out is kept. Turning a service off stops every agent from using it. Changing url or transport_type drops the API key, token and custom headers saved for the old address, so give the user open_page with mcp_service_id to enter them again; a service that uses OAuth cannot be moved here. Built-in services cannot be changed."
+// @x-agent-hint "Changes the listed settings of an MCP service. Turning a service off stops every agent from using it. Changing url or transport_type clears dynamic header mappings, API keys, tokens and custom headers. Reconfigure mappings separately via the API. Give the user open_page with mcp_service_id to re-enter credentials. OAuth services cannot be moved here. Built-in services cannot be changed."
 // @Router       /mcp-services/{id} [put]
 func (h *MCPServiceHandler) UpdateMCPService(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -387,6 +407,16 @@ func (h *MCPServiceHandler) UpdateMCPService(c *gin.Context) {
 
 	// Track which fields are being updated
 	updateFields := make(map[string]bool)
+
+	if raw, present := updateData["expected_updated_at"]; present && raw != nil {
+		text, _ := raw.(string)
+		expected, err := time.Parse(time.RFC3339Nano, text)
+		if err != nil {
+			_ = c.Error(errors.NewBadRequestError("expected_updated_at must be an RFC 3339 timestamp"))
+			return
+		}
+		service.UpdatedAt = expected
+	}
 
 	if raw, exists := updateData["usage_instructions"]; exists {
 		instructions, ok := raw.(string)
@@ -525,6 +555,21 @@ func (h *MCPServiceHandler) UpdateMCPService(c *gin.Context) {
 			service.AuthConfig.ClientID = strings.TrimSpace(clientID)
 			updateFields["client_id"] = true
 		}
+		// Like custom_headers: absent or null keeps the stored mapping, a list
+		// replaces it and an empty list removes it.
+		if raw, present := authConfig["dynamic_headers"]; present && raw != nil {
+			list, ok := raw.([]interface{})
+			if !ok {
+				_ = c.Error(errors.NewBadRequestError("dynamic_headers must be a list"))
+				return
+			}
+			mappings, err := decodeDynamicHeaders(list)
+			if err != nil {
+				_ = c.Error(errors.NewBadRequestError(err.Error()))
+				return
+			}
+			service.AuthConfig.DynamicHeaders = mappings
+		}
 	}
 	if advancedConfig, ok := updateData["advanced_config"].(map[string]interface{}); ok {
 		service.AdvancedConfig = &types.MCPAdvancedConfig{}
@@ -543,14 +588,15 @@ func (h *MCPServiceHandler) UpdateMCPService(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	if _, fromAssistant := types.AuditAgentActionFromContext(ctx); fromAssistant {
-		if err := h.guardAssistantEndpointMove(ctx, tenantID, &service, updateFields); err != nil {
-			_ = c.Error(err)
+	if err := h.mcpServiceService.UpdateMCPService(ctx, &service, updateFields); err != nil {
+		if stderrors.Is(err, types.ErrMCPServiceChanged) {
+			_ = c.Error(errors.NewConflictError(types.ErrMCPServiceChanged.Error()))
 			return
 		}
-	}
-
-	if err := h.mcpServiceService.UpdateMCPService(ctx, &service, updateFields); err != nil {
+		if stderrors.Is(err, types.ErrMCPOAuthEndpointMove) || stderrors.Is(err, types.ErrInvalidMCPDynamicHeaders) {
+			_ = c.Error(errors.NewBadRequestError(err.Error()))
+			return
+		}
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"service_id": secutils.SanitizeForLog(serviceID)})
 		c.Error(errors.NewInternalServerError("Failed to update MCP service: " + err.Error()))
 		return
@@ -571,34 +617,18 @@ func (h *MCPServiceHandler) UpdateMCPService(c *gin.Context) {
 	})
 }
 
-// guardAssistantEndpointMove keeps saved secrets with the address they were
-// issued for when the assistant moves a service. The assistant never sees
-// them, but a URL it was talked into would receive them on the next call, so
-// the move drops the API key, token and custom headers. An OAuth service is
-// refused outright: every user's sign-in would follow it to the new server.
-func (h *MCPServiceHandler) guardAssistantEndpointMove(
-	ctx context.Context, tenantID uint64, update *types.MCPService, updateFields map[string]bool,
-) error {
-	if update.URL == nil && update.TransportType == "" {
-		return nil
+// decodeDynamicHeaders reads the dynamic_headers list of an update body. The
+// result is non-nil even for an empty list, which removes the mapping.
+func decodeDynamicHeaders(raw []interface{}) ([]types.MCPDynamicHeader, error) {
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		return nil, err
 	}
-	existing, err := h.mcpServiceService.GetMCPServiceByID(ctx, tenantID, update.ID)
-	if err != nil || existing == nil {
-		return errors.NewNotFoundError("MCP service not found")
+	mappings := []types.MCPDynamicHeader{}
+	if err := json.Unmarshal(encoded, &mappings); err != nil {
+		return nil, fmt.Errorf("invalid dynamic_headers: %v", err)
 	}
-	moved := update.TransportType != "" && update.TransportType != existing.TransportType
-	if update.URL != nil && (existing.URL == nil || *existing.URL != *update.URL) {
-		moved = true
-	}
-	if !moved {
-		return nil
-	}
-	if existing.AuthConfig != nil && existing.AuthConfig.AuthType == types.MCPAuthOAuth {
-		return errors.NewBadRequestError("This MCP service signs in with OAuth, so its address cannot be " +
-			"changed for the user: everyone's sign-in would follow it. Ask the user to change it in the MCP settings.")
-	}
-	updateFields[types.MCPUpdateDropSecrets] = true
-	return nil
+	return mappings, nil
 }
 
 // DeleteMCPService godoc

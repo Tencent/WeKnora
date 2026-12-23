@@ -67,6 +67,7 @@ export default {
     descriptionPlaceholder: '서비스 설명을 입력해주세요',
     transportType: '전송 유형',
     serviceUrl: '서비스 URL',
+    endpointChangeWarning: 'URL 또는 전송 방식을 변경하면 저장된 키, 토큰 및 요청 헤더가 삭제됩니다. 저장 후 다시 입력하세요. OAuth 권한이 있는 경우 새 서비스를 만드세요.',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: '서비스 활성화',
     authConfig: '인증 설정',
@@ -118,11 +119,31 @@ export default {
       keyPlaceholder: '헤더 이름',
       valuePlaceholder: '헤더 값'
     },
+    dynamicHeaders: {
+      label: '동적 헤더(선택 사항)',
+      desc: '도구를 호출할 때마다 세션 비밀 값을 헤더로 추가합니다. 값은 대화를 시작하는 애플리케이션이 세션 비밀 API로 설정하며, 모델에는 보이지 않습니다.',
+      add: '매핑 추가',
+      headerPlaceholder: '헤더 이름(예: X-Scope-Token)',
+      secretPlaceholder: '세션 비밀 이름(예: scope_token)',
+      required: '필수',
+      clearedOnMove: 'URL이나 전송 방식을 바꿔 저장하면 이 매핑이 삭제됩니다. 새 주소를 먼저 저장한 뒤 매핑을 다시 추가해 저장하세요.',
+      errors: {
+        incomplete: '동적 헤더마다 헤더 이름과 세션 비밀 이름을 입력해야 합니다',
+        invalidHeader: '"{header}"은(는) 올바른 헤더 이름이 아닙니다',
+        invalidSecretName: '세션 비밀 이름 "{name}"에는 소문자, 숫자, 밑줄만 1~64자까지 쓸 수 있습니다',
+        duplicate: '헤더 "{header}"이(가) 두 번 이상 매핑되었습니다',
+        reserved: '헤더 "{header}"은(는) 예약된 헤더라 세션 비밀 값을 넣을 수 없습니다',
+        staticConflict: '헤더 "{header}"은(는) 이 서비스의 사용자 지정 헤더나 API 키 헤더에서 이미 쓰고 있습니다',
+        rejected: '서버가 동적 헤더를 거부했습니다: {reason}',
+        tooMany: '동적 헤더는 최대 {max}개까지 추가할 수 있습니다'
+      }
+    },
     toasts: {
       created: 'MCP 서비스가 생성되었습니다',
       updated: 'MCP 서비스가 업데이트되었습니다',
       createFailed: 'MCP 서비스 생성 실패',
       updateFailed: 'MCP 서비스 업데이트 실패',
+      conflict: '이 MCP 서비스가 다른 곳에서 변경되었습니다. 최신 동적 헤더를 불러왔으니 확인한 뒤 다시 저장하세요.',
       oauthRequired: '이 서비스는 OAuth 인증이 필요하여 OAuth 2.0으로 자동 전환했습니다. 저장 후 「인증하기」를 클릭하세요.',
       authorized: '인증이 완료되었습니다',
       authorizeFailed: '인증을 시작하지 못했습니다',
@@ -641,6 +662,26 @@ export default {
       addProject: '프로젝트 추가',
       projectRequired: 'GitLab 프로젝트를 하나 이상 추가하세요'
     },
+    wecomDrive: {
+      botId: 'Bot ID',
+      botSecret: 'Secret',
+      setup: 'WeCom의 업무 공간 → 스마트 봇 → 봇 만들기 → 수동 만들기에서 API 모드와 지속 연결을 선택하고 Bot ID와 Secret을 확인하세요.',
+      authorization: '봇 편집 화면의 사용 가능한 권한 → 승인에서 드라이브 파일과 문서의 검색 및 내용 읽기 권한을 모두 활성화하세요. 조직에 따라 관리자 승인이 필요합니다. 권한이 만료되면 다시 승인하세요.',
+      permissionsGuide: '승인 방법 보기',
+      replaceHint: '봇 인증 정보를 교체하면 동기화할 항목을 다시 선택해야 합니다.',
+      scopeHint: '공간이나 폴더를 선택하면 나중에 추가되는 파일도 동기화됩니다. 이름을 클릭하면 내용을 볼 수 있습니다.',
+      searchPlaceholder: '드라이브 파일 및 온라인 문서 이름으로 검색',
+      rateLimited: '드라이브 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.',
+      search: '검색',
+      spaces: '드라이브 공간',
+      space: '공간',
+      folder: '폴더',
+      doc: '문서',
+      sheet: '스프레드시트',
+      smartsheet: '스마트 시트',
+      selectionRequired: '동기화할 항목을 하나 이상 선택하세요',
+      syncHint: '동기화 후에는 지식 베이스 권한이 적용됩니다. 드라이브에서 항목을 삭제하거나 권한을 변경해도 동기화된 콘텐츠가 자동으로 삭제되지 않습니다.'
+    },
     nextcloud: {
       baseUrl: 'Nextcloud URL',
       baseUrlHint: 'https://nextcloud.example.com/cloud 같은 설치 주소를 입력하세요. /remote.php/dav는 포함하지 않습니다. 사설 배포는 기존 SSRF_WHITELIST를 설정하세요.',
@@ -817,6 +858,7 @@ export default {
       cloudFolderLimitation: 'Confluence Cloud는 아직 스페이스 최상위 폴더 등 컨테이너 아래의 페이지를 여기에 나열할 수 없습니다. 스페이스 전체를 선택하면 함께 동기화됩니다.'
     },
     connectorDesc: {
+      wecom_drive: '기존 드라이브 공간, 폴더, 파일, 온라인 문서 및 스프레드시트 동기화',
       feishu: '페이슈 위키에서 문서, 스프레드시트, 파일 동기화',
       lark: 'Lark 위키에서 문서, 스프레드시트, 파일 동기화',
       feishu_drive: '페이슈 드라이브 폴더에서 문서, 스프레드시트, 파일 동기화',
@@ -832,6 +874,7 @@ export default {
       seafile: 'Seafile 라이브러리의 폴더와 파일 동기화'
     },
     connector: {
+      wecom_drive: 'WeCom 드라이브',
       feishu: '페이슈 (Feishu)',
       lark: 'Lark (Feishu 글로벌)',
       feishu_drive: '페이슈 드라이브',
@@ -918,6 +961,7 @@ export default {
       invalid_url: 'URL이 유효하지 않거나 보안 정책에 의해 차단되었습니다',
       invalid_json_content: 'JSON 파일 내용이 비어 있거나 형식이 올바르지 않습니다',
       storage_quota_exceeded: '스토리지 할당량을 초과했습니다',
+      wecom_drive_file_too_large: 'WeCom 드라이브 파일이 MAX_FILE_SIZE_MB 제한을 초과합니다.',
       nextcloud_permission_denied: 'Nextcloud 파일 접근이 거부되었습니다. 계정 권한을 확인하세요.',
       nextcloud_not_found: '목록 조회 후 Nextcloud 파일이 사라졌습니다. 다음 동기화에서 재시도합니다.',
       nextcloud_file_too_large: 'Nextcloud 파일이 MAX_FILE_SIZE_MB 제한을 초과합니다.',
