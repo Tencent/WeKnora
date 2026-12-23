@@ -266,8 +266,10 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 	// again would bill the same summary once more and add another summary
 	// chunk next to the one already saved.
 	//
-	// "completed" alone identifies that case: every path that queues a new
-	// summary task resets summary_status to "pending" first. The retry count
+	// "completed" alone identifies that case: post-processing resets
+	// summary_status to "pending" before it queues a new summary task.
+	// Refresh tasks never reach this check; they return through
+	// regenerateKnowledgeSummary near the top of this function. The retry count
 	// is not checked, because an admin re-running an archived task (for
 	// example after fixing a rejected embedding key) starts again at zero.
 	if knowledge.SummaryStatus == types.SummaryStatusCompleted && kb.NeedsEmbeddingModel() {

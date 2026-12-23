@@ -312,9 +312,8 @@ func TestSummaryGenerationManualRerunAfterPermanentFailureReusesSummary(t *testi
 	require.Len(t, f.indexedSourceIDs(t, summaries[0].ID), 1)
 }
 
-// A new summary task starts from "pending", as post-processing and summary
-// refresh set it before queuing, so it generates again even when an earlier
-// summary is stored.
+// A new summary task starts from "pending", as post-processing sets it before
+// queuing, so it generates again even when an earlier summary is stored.
 func TestSummaryGenerationFreshDeliveryRegenerates(t *testing.T) {
 	f := newEnrichmentFixture(t, summaryReply, nil)
 	require.NoError(t, f.runSummary(0))
