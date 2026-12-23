@@ -87,6 +87,77 @@ test('safeMarkdownToHTML treats an unclosed streaming fence as code to the end',
   assert.ok(result.includes('<iframe src="https://www.youtube.com/embed/abc"></iframe>'))
 })
 
+test('safeMarkdownToHTML matches closing fences by marker length', () => {
+  // A four-backtick fence may contain three-backtick fences as content. Ending
+  // the outer block at the inner ``` would expose the sample to stripping.
+  const markdown = ['````markdown', '```html', '<iframe src="https://example.com"></iframe>', '```', '````'].join('\n')
+  const result = safeMarkdownToHTML(markdown)
+
+  assert.strictEqual(result, markdown)
+})
+
+test('safeMarkdownToHTML matches inline code by opening backtick run length', () => {
+  // ``…`` is one inline code span, not an empty span plus loose prose: the
+  // shorter opening run must not consume the delimiters of the longer pair.
+  const markdown = '示例 ``<iframe src="a"></iframe>`` 与 ```<embed src="b">``` 结尾。'
+  const result = safeMarkdownToHTML(markdown)
+
+  assert.strictEqual(result, markdown)
+})
+
+test('safeMarkdownToHTML does not let an unmatched backtick expose following prose tags', () => {
+  const markdown = '落单 ` 反引号后 <script>alert("xss")</script> 仍要剥。'
+  const result = safeMarkdownToHTML(markdown)
+
+  assert.ok(!result.includes('<script>'))
+  assert.ok(result.includes('仍要剥。'))
+})
+
+test('safeMarkdownToHTML accepts a longer closing fence and tilde fences', () => {
+  const longerClose = ['````html', '<iframe src="a"></iframe>', '`````'].join('\n')
+  const tildeFence = ['~~~html', '<object data="a.pdf"></object>', '~~~'].join('\n')
+
+  assert.strictEqual(safeMarkdownToHTML(longerClose), longerClose)
+  assert.strictEqual(safeMarkdownToHTML(tildeFence), tildeFence)
+})
+
+test('safeMarkdownToHTML does not treat fences inside HTML blocks as code', () => {
+  // marked passes an HTML block through verbatim, so backticks inside it have no
+  // code meaning and a bare <script> there reaches the DOM. Skipping it as a code
+  // segment would strip less than main did.
+  const cases = [
+    '<div>\n```\n<script>alert("xss")</script>\n```\n</div>',
+    '<table>\n```\n<iframe src="https://evil.example"></iframe>\n```',
+    '<pre>\n```\n<object data="a.pdf"></object>\n```',
+    '<!--\n```\n<script>alert("xss")</script>\n```\n-->',
+  ]
+
+  for (const markdown of cases) {
+    const result = safeMarkdownToHTML(markdown)
+    assert.ok(!/<(?:script|iframe|object|embed)\b/i.test(result), markdown)
+  }
+})
+
+test('safeMarkdownToHTML keeps a real fence that follows an inline HTML line', () => {
+  // <b>…</b> is inline HTML, so the paragraph still ends and the fence is code.
+  const markdown = '<b>bold</b> 说明\n\n```html\n<iframe src="https://example.com/embed/ok"></iframe>\n```'
+  const result = safeMarkdownToHTML(markdown)
+
+  assert.strictEqual(result, markdown)
+})
+
+test('safeMarkdownToHTML handles CRLF documents', () => {
+  // Windows-edited skill files arrive with CRLF; a closing fence followed by \r
+  // must still close the block, otherwise the rest of the document stays "code"
+  // and its prose tags are never stripped.
+  const markdown = '```html\r\n<iframe src="https://example.com/embed/a"></iframe>\r\n```\r\n\r\n正文 <script>alert("xss")</script> 结束。\r\n'
+  const result = safeMarkdownToHTML(markdown)
+
+  assert.ok(result.includes('<iframe src="https://example.com/embed/a"></iframe>'))
+  assert.ok(!result.includes('<script>'))
+  assert.ok(result.includes('结束。'))
+})
+
 test('safeMarkdownToHTML still strips bare dangerous tags outside code', () => {
   const markdown = '正常回答。<script>alert("xss")</script>中间<iframe src="https://evil.example"></iframe>结尾。'
   const result = safeMarkdownToHTML(markdown)

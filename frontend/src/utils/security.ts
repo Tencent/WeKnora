@@ -357,10 +357,270 @@ export function isValidURL(url: string): boolean {
 
 // 围栏代码块/行内代码里的 <script>、<iframe> 等只是示例文本：marked 会把代码
 // 内容转义成纯文本输出，最终 HTML 再由 DOMPurify 兜底，所以代码段不是攻击面；
-// 对代码段做剥离会静默损坏回答与文档中的代码示例。代码段的切分形态与
-// chatMarkdownRenderer 的 COMPLETE_MARKDOWN_CODE_RE 一致；流式期间未闭合的
-// 围栏按 CommonMark 语义一直延续到文末，同样视为代码。
-const MARKDOWN_CODE_SEGMENT_RE = /(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`)/g;
+// 对代码段做剥离会静默损坏回答与文档中的代码示例。
+//
+// 切分按 CommonMark 的标记长度语义：结尾标记必须与开头同样长（围栏允许更长），
+// 所以四个反引号围栏里嵌套的三反引号、双反引号行内代码都能整段识别为代码，
+// 不会被提前截断。流式期间未闭合的围栏一直延伸到文末。
+//
+// 识别范围取 marked 代码范围的子集：宁可把代码当正文多剥一次（不弱化安全边界），
+// 也不把正文当代码放过。
+type MarkdownCodeSegment = { code: boolean; text: string };
+
+// HTML 块里的反引号没有代码语义：marked 把整块原样透传，块内的 <script> 会直接
+// 进入 HTML。若把块里的围栏当代码段跳过，这里的裸标签就会漏过剥离（比改动前更弱），
+// 所以识别围栏前先排除 HTML 块。
+type HtmlBlockOpen =
+  | { kind: 'raw'; closing: string }
+  | { kind: 'comment' }
+  | { kind: 'blank' };
+
+const HTML_RAW_TAG_RE = /^ {0,3}<(script|pre|style|textarea)(?=[\s>]|$)/i;
+const HTML_COMMENT_OPEN_RE = /^ {0,3}<!--/;
+// CommonMark 的块级标签表；这些标签在行首开启 HTML 块（直到下一个空行）。
+const HTML_BLOCK_TAG_RE = new RegExp(
+  '^ {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col'
+  + '|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form'
+  + '|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem'
+  + '|meta|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody'
+  + '|td|tfoot|th|thead|title|tr|track|ul)(?=[\\s/>]|$)',
+  'i',
+);
+// 单个完整标签独占一行（CommonMark 类型 7）：行内标签这样写同样开启 HTML 块。
+const HTML_LONE_TAG_RE = /^ {0,3}(?:<[A-Za-z][\w:-]*(?:\s[^<>]*)?\/?>|<\/[A-Za-z][\w:-]*\s*>)\s*$/;
+const HTML_DECLARATION_RE = /^ {0,3}<![A-Za-z]|^ {0,3}<\?/;
+
+function countMarkerRun(text: string, index: number, marker: string): number {
+  let end = index;
+  while (text[end] === marker) {
+    end++;
+  }
+  return end - index;
+}
+
+function lineEndFrom(text: string, index: number): number {
+  const newline = text.indexOf('\n', index);
+  return newline === -1 ? text.length : newline;
+}
+
+function matchHtmlBlockStart(text: string, lineStart: number): HtmlBlockOpen | null {
+  const line = text.slice(lineStart, lineEndFrom(text, lineStart));
+  const rawTag = HTML_RAW_TAG_RE.exec(line);
+  if (rawTag) {
+    return { kind: 'raw', closing: `</${rawTag[1].toLowerCase()}>` };
+  }
+  if (HTML_COMMENT_OPEN_RE.test(line)) {
+    return { kind: 'comment' };
+  }
+  if (
+    HTML_BLOCK_TAG_RE.test(line)
+    || HTML_LONE_TAG_RE.test(line)
+    || HTML_DECLARATION_RE.test(line)
+  ) {
+    return { kind: 'blank' };
+  }
+  return null;
+}
+
+// 返回 HTML 块之后的行首位置。未闭合时延续到文末，与 marked 的块边界一致。
+function skipHtmlBlock(text: string, lineStart: number, open: HtmlBlockOpen): number {
+  if (open.kind === 'raw' || open.kind === 'comment') {
+    const closing = open.kind === 'raw' ? open.closing : '-->';
+    const haystack = open.kind === 'raw' ? text.toLowerCase() : text;
+    const closeIndex = haystack.indexOf(closing, lineStart);
+    if (closeIndex === -1) {
+      return text.length;
+    }
+    const newline = text.indexOf('\n', closeIndex + closing.length);
+    return newline === -1 ? text.length : newline + 1;
+  }
+
+  let cursor = lineStart;
+  while (cursor <= text.length) {
+    const newline = text.indexOf('\n', cursor);
+    if (newline === -1) {
+      return text.length;
+    }
+    const nextLineStart = newline + 1;
+    if (text.slice(nextLineStart, lineEndFrom(text, nextLineStart)).trim() === '') {
+      return nextLineStart;
+    }
+    cursor = nextLineStart;
+  }
+  return text.length;
+}
+
+function matchOpeningFence(
+  text: string,
+  lineStart: number,
+): { marker: string; length: number; bodyStart: number } | null {
+  let index = lineStart;
+  let indent = 0;
+  while (indent < 3 && text[index] === ' ') {
+    index++;
+    indent++;
+  }
+  const marker = text[index];
+  if (marker !== '`' && marker !== '~') {
+    return null;
+  }
+  const length = countMarkerRun(text, index, marker);
+  if (length < 3) {
+    return null;
+  }
+  const bodyStart = lineEndFrom(text, index);
+  // CommonMark：反引号围栏的信息串里不能再出现反引号，否则不是围栏。
+  if (marker === '`' && text.slice(index + length, bodyStart).includes('`')) {
+    return null;
+  }
+  return { marker, length, bodyStart };
+}
+
+function findClosingFence(
+  text: string,
+  bodyStart: number,
+  marker: string,
+  minLength: number,
+): number | null {
+  let lineStart = text[bodyStart] === '\n' ? bodyStart + 1 : bodyStart;
+  while (lineStart <= text.length) {
+    let index = lineStart;
+    let indent = 0;
+    while (indent < 3 && text[index] === ' ') {
+      index++;
+      indent++;
+    }
+    if (text[index] === marker) {
+      const length = countMarkerRun(text, index, marker);
+      if (length >= minLength) {
+        let after = index + length;
+        while (text[after] === ' ' || text[after] === '\t') {
+          after++;
+        }
+        // CRLF：闭合围栏行末是 \r\n，跳过 \r 后仍以 \n 定位行尾。
+        if (text[after] === '\r') {
+          after++;
+        }
+        if (after >= text.length || text[after] === '\n') {
+          return after;
+        }
+      }
+    }
+    const newline = text.indexOf('\n', lineStart);
+    if (newline === -1) {
+      return null;
+    }
+    lineStart = newline + 1;
+  }
+  return null;
+}
+
+// 行内代码：开头 N 个反引号必须由恰好 N 个闭合；找不到闭合就当普通文本（与
+// CommonMark 一致），这样正文里的落单反引号不会把后文整段当成代码。
+//
+// 按行预建"标记长度 -> 出现位置"索引再二分，避免逐字符重扫：一行里许多长度不同的
+// 落单反引号会把朴素扫描退化成 O(n²)（该函数在流式渲染中每帧都会执行）。
+type LineBacktickIndex = {
+  lineStart: number;
+  lineEnd: number;
+  byLength: Map<number, number[]>;
+};
+
+function buildLineBacktickIndex(text: string, lineStart: number): LineBacktickIndex {
+  const lineEnd = lineEndFrom(text, lineStart);
+  const byLength = new Map<number, number[]>();
+  let index = lineStart;
+  while (index < lineEnd) {
+    if (text[index] !== '`') {
+      index++;
+      continue;
+    }
+    const length = countMarkerRun(text, index, '`');
+    const positions = byLength.get(length);
+    if (positions) {
+      positions.push(index);
+    } else {
+      byLength.set(length, [index]);
+    }
+    index += length;
+  }
+  return { lineStart, lineEnd, byLength };
+}
+
+function findFirstAfter(positions: number[], after: number): number {
+  let low = 0;
+  let high = positions.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (positions[mid] <= after) {
+      low = mid + 1;
+    } else {
+      high = mid;
+    }
+  }
+  return low < positions.length ? positions[low] : -1;
+}
+
+function splitMarkdownCodeSegments(markdown: string): MarkdownCodeSegment[] {
+  const segments: MarkdownCodeSegment[] = [];
+  let proseStart = 0;
+  let index = 0;
+  // 行内闭合查找的行索引，按行惰性构建并只向后推进（行内匹配不会跨行）。
+  let lineIndex: LineBacktickIndex | null = null;
+
+  const push = (code: boolean, start: number, end: number) => {
+    if (end > start) {
+      segments.push({ code, text: markdown.slice(start, end) });
+    }
+  };
+
+  while (index < markdown.length) {
+    const atLineStart = index === 0 || markdown[index - 1] === '\n';
+
+    if (atLineStart) {
+      const htmlBlock = matchHtmlBlockStart(markdown, index);
+      if (htmlBlock) {
+        // HTML 块整体按正文处理（其中的裸标签必须照常剥离）。
+        index = skipHtmlBlock(markdown, index, htmlBlock);
+        continue;
+      }
+
+      const fence = matchOpeningFence(markdown, index);
+      if (fence) {
+        const closeEnd = findClosingFence(markdown, fence.bodyStart, fence.marker, fence.length);
+        const codeEnd = closeEnd ?? markdown.length;
+        push(false, proseStart, index);
+        push(true, index, codeEnd);
+        proseStart = codeEnd;
+        index = codeEnd;
+        continue;
+      }
+    }
+
+    if (markdown[index] === '`') {
+      if (!lineIndex || index < lineIndex.lineStart || index > lineIndex.lineEnd) {
+        lineIndex = buildLineBacktickIndex(markdown, markdown.lastIndexOf('\n', index - 1) + 1);
+      }
+      const length = countMarkerRun(markdown, index, '`');
+      const positions = lineIndex.byLength.get(length);
+      const close = positions ? findFirstAfter(positions, index + length - 1) : -1;
+      if (close !== -1) {
+        push(false, proseStart, index);
+        push(true, index, close + length);
+        proseStart = close + length;
+        index = close + length;
+        continue;
+      }
+      index += length;
+      continue;
+    }
+
+    index++;
+  }
+
+  push(false, proseStart, markdown.length);
+  return segments;
+}
 
 const DANGEROUS_TAG_PATTERNS = [
   /<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi,
@@ -380,14 +640,17 @@ export function safeMarkdownToHTML(markdown: string): string {
   }
 
   // 只在代码段之外的正文里剥离危险标签，代码示例原样保留。
-  const parts = markdown.split(MARKDOWN_CODE_SEGMENT_RE);
-  for (let i = 0; i < parts.length; i += 2) {
-    for (const pattern of DANGEROUS_TAG_PATTERNS) {
-      parts[i] = parts[i].replace(pattern, '');
-    }
-  }
-
-  return parts.join('');
+  return splitMarkdownCodeSegments(markdown)
+    .map((segment) => {
+      if (segment.code) {
+        return segment.text;
+      }
+      return DANGEROUS_TAG_PATTERNS.reduce(
+        (prose, pattern) => prose.replace(pattern, ''),
+        segment.text,
+      );
+    })
+    .join('');
 }
 
 /**
