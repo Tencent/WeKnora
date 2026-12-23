@@ -67,6 +67,43 @@ func TestDingTalkMentionRejectsChangedTable(t *testing.T) {
 	require.ErrorIs(t, mergeMentions(blocks, data), errAlignment)
 }
 
+func TestDingTalkMentionPreservesFormattedParagraphs(t *testing.T) {
+	bold := rawJSON(`{"id":"a","blockType":"paragraph","children":[{"elementType":"text","text":"Owner","bold":true}]}`)
+	link := rawJSON(`{"id":"b","blockType":"paragraph","children":[{"elementType":"link",
+		"properties":{"href":"https://example.com"},"children":[{"elementType":"text","text":"Contact"}]}]}`)
+	blocks := []json.RawMessage{
+		bold, link,
+		rawJSON(`{"id":"c","blockType":"paragraph","paragraph":{"text":"Ask "}}`),
+		rawJSON(`{"id":"d","blockType":"table","table":{"cells":[["Owner"],[""]]}}`),
+	}
+	data := mentionResponse(t,
+		`["p",{},["strong",{},"Owner"],`+testMention+`]`,
+		`["p",{},["a",{"href":"https://example.com"},"Contact"],`+testMention+`]`,
+		`["p",{},"Ask ",`+testMention+`]`,
+		`["table",{},["tr",{},["tc",{},"Owner"]],["tr",{},["tc",{},`+testMention+`]]]`)
+	require.NoError(t, mergeMentions(blocks, data))
+	require.Equal(t, bold, blocks[0])
+	require.Equal(t, link, blocks[1])
+	got := renderDocument("", blocks).Markdown
+	require.Contains(t, got, "**Owner**")
+	require.Contains(t, got, "[Contact](https://example.com)")
+	require.Contains(t, got, "Ask @Alex")
+	require.Contains(t, got, "| @Alex |")
+	require.NotContains(t, got, "private-id")
+}
+
+func TestDingTalkMentionFormattedParagraphStillChecksAlignment(t *testing.T) {
+	for _, tree := range []string{
+		`["p",{},"Changed",` + testMention + `]`,
+		`["p",{},"Owner",["span",{"data-type":"mention","name":"Bad\nName"}]]`,
+		`["p",{},"Owner",{"type":"mention"}]`,
+	} {
+		blocks := []json.RawMessage{rawJSON(`{"id":"a","blockType":"paragraph",
+			"children":[{"elementType":"text","text":"Owner","bold":true}]}`)}
+		require.ErrorIs(t, mergeMentions(blocks, mentionResponse(t, tree)), errAlignment)
+	}
+}
+
 func TestDingTalkMentionsOptInAndRetry(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("fixture uses a POSIX shell")
@@ -123,6 +160,42 @@ printf '%s' '` + string(output) + `'
 	items, _, err = connector.FetchIncremental(ctx, config, next)
 	require.NoError(t, err)
 	require.Empty(t, items)
+
+	// A new revision may contain both formatted and plain mentions. A true
+	// alignment failure must keep r1 retryable; formatting alone must not.
+	api.nodes["root"][0].ModifiedTime = "r2"
+	api.blocks["doc"] = []json.RawMessage{
+		rawJSON(`{"id":"a","blockType":"paragraph","children":[{"elementType":"text","text":"Owner","bold":true}]}`),
+		rawJSON(`{"id":"b","blockType":"paragraph","paragraph":{"text":"Updated "}}`),
+		rawJSON(`{"id":"c","blockType":"table","table":{"cells":[["Owner"],[""]]}}`),
+	}
+	formatted := `["p",{},["strong",{},"Owner"],` + testMention + `]`
+	table := `["table",{},["tr",{},["tc",{},"Owner"]],["tr",{},["tc",{},` + testMention + `]]]`
+	writeResponse := func(output []byte) {
+		t.Helper()
+		script := "#!/bin/sh\nprintf '%s' '" + string(output) + "'\n"
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "dws"), []byte(script), 0o700))
+	}
+	writeResponse(mentionResponse(t, formatted, `["p",{},"Stale ",`+testMention+`]`, table))
+	_, failed, err := connector.FetchIncremental(ctx, config, next)
+	require.ErrorAs(t, err, &partial)
+	decoded, err = decodeCursor(failed)
+	require.NoError(t, err)
+	require.Equal(t, "r1:mentions-v1", decoded.Resources["space"]["doc"])
+	writeResponse(mentionResponse(t, formatted, `["p",{},"Updated ",`+testMention+`]`, table))
+	items, next, err = connector.FetchIncremental(ctx, config, failed)
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	require.Contains(t, string(items[0].Content), "**Owner**")
+	require.Contains(t, string(items[0].Content), "Updated @Alex")
+	require.Contains(t, string(items[0].Content), "| @Alex |")
+	decoded, err = decodeCursor(next)
+	require.NoError(t, err)
+	require.Equal(t, "r2:mentions-v1", decoded.Resources["space"]["doc"])
+	items, _, err = connector.FetchIncremental(ctx, config, next)
+	require.NoError(t, err)
+	require.Empty(t, items)
+
 	t.Setenv("DINGTALK_MENTION_PROFILES", "")
 	api.blocks["doc"] = []json.RawMessage{rawJSON(`{"id":"a","blockType":"paragraph","paragraph":{"text":"Ask "}}`)}
 	items, _, err = connector.FetchIncremental(ctx, config, next)

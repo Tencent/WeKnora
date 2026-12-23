@@ -117,8 +117,8 @@ func mergeMentions(blocks []json.RawMessage, data []byte) error {
 				return errAlignment
 			}
 			original := base.Paragraph.Text
+			formatted := false
 			if len(base.Children) > 0 {
-				// Never replace formatted content with a flattened version.
 				var plain strings.Builder
 				for _, child := range base.Children {
 					var part inline
@@ -129,14 +129,23 @@ func mergeMentions(blocks []json.RawMessage, data []byte) error {
 				}
 				original = plain.String()
 				if renderInlines(base.Children, 0, map[string]struct{}{}) != escapeText(original) {
-					return errAlignment
+					// Verify the visible text even when the Markdown contains formatting.
+					// Link labels live in child runs rather than the top-level Text field.
+					var err error
+					original, err = formattedParagraphText(base.Children, 0)
+					if err != nil {
+						return err
+					}
+					formatted = true
 				}
 			}
 			text, err := mentionText(root, original)
 			if err != nil {
 				return err
 			}
-			if text == original {
+			// Keep the original formatting. A matching formatted paragraph must
+			// not prevent other blocks in this document from being supplemented.
+			if formatted || text == original {
 				continue
 			}
 			base.Paragraph.Text, base.Children = text, nil
@@ -171,6 +180,34 @@ func mergeMentions(blocks []json.RawMessage, data []byte) error {
 		blocks[i] = encoded
 	}
 	return nil
+}
+
+// Recover the visible text of the formatting we can safely compare. Other
+// inline types may represent non-text content, so do not treat them as aligned.
+func formattedParagraphText(children []json.RawMessage, depth int) (string, error) {
+	if depth > maxRenderDepth {
+		return "", errAlignment
+	}
+	var plain strings.Builder
+	for _, raw := range children {
+		var part inline
+		if json.Unmarshal(raw, &part) != nil {
+			return "", errAlignment
+		}
+		switch strings.ToLower(strings.TrimSpace(part.ElementType)) {
+		case "", "text":
+			plain.WriteString(part.Text)
+		case "link":
+			label, err := formattedParagraphText(part.Children, depth+1)
+			if err != nil || label == "" {
+				return "", errAlignment
+			}
+			plain.WriteString(label)
+		default:
+			return "", errAlignment
+		}
+	}
+	return plain.String(), nil
 }
 
 // Only use display names. Neither login IDs nor other attributes belong in
