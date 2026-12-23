@@ -83,3 +83,46 @@ func TestDocumentScopedAgentRequestCannotCombineWholeLibrary(t *testing.T) {
 		})
 	}
 }
+
+type validatedDocumentAttribution struct {
+	interfaces.MessageSuggestionService
+	docs []string
+}
+
+func (s *validatedDocumentAttribution) ValidateAttribution(
+	_ context.Context, _, _ string, _ *types.SuggestionAttribution, documentIDs []string,
+) error {
+	s.docs = documentIDs
+	return nil
+}
+
+func TestDocumentScopedAgentPreservesValidatedFollowUpAttribution(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	session := &qaDocumentScopeSession{}
+	attribution := &validatedDocumentAttribution{}
+	h := &Handler{
+		sessionService: session, suggestionService: attribution,
+		customAgentService: &resolveOwnAgentStub{
+			agent: &types.CustomAgent{
+				ID: "agent", TenantID: 7,
+				Config: types.CustomAgentConfig{AgentMode: types.AgentModeSmartReasoning},
+			},
+		},
+	}
+	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	ctx.Params = gin.Params{{Key: "session_id", Value: "session"}}
+	body := `{"query":"Follow up?","agent_id":"agent","knowledge_ids":["allowed"],` +
+		`"suggestion_attribution":{"suggestion_set_id":"set","question_id":"question"}}`
+	req := httptest.NewRequest(http.MethodPost, "/agent-chat/session", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	ctx.Request = req.WithContext(types.WithTenantAPIKeyScope(req.Context(), types.TenantAPIKeyScope{
+		KeyID: 11, KnowledgeBaseIDs: []string{"hr"},
+	}))
+	parsed, _, err := h.parseQARequest(ctx, qaModeAgent)
+	require.NoError(t, err)
+	require.Equal(t, []string{"allowed"}, attribution.docs)
+	require.Equal(t, attribution.docs, session.checked)
+	require.Equal(t, session.checked, parsed.knowledgeIDs)
+	require.Empty(t, parsed.knowledgeBaseIDs)
+	require.Equal(t, "question", parsed.suggestionAttribution.QuestionID)
+}

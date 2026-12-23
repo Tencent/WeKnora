@@ -433,7 +433,7 @@ curl -N -X POST $BASE/api/v1/knowledge-chat/s-1 -H "X-API-Key: $API_KEY" \
 
 **限库 API Key 的文档限定轮次：** 使用有 `chat` 能力的限库 Key 调用同工作空间的智能推理 Agent 时，可以只传 `knowledge_ids`（1–100 个已启用、已完成解析的文档 ID）。服务端检查每份文档可读且真实所属库在 Key 的授权范围内；任一项不满足时整轮返回 403。空数组、同时传入整库、标签、@提及或附件等扩展来源时返回 400。检索、列表和读取只使用该轮文档；模型不读取旧轮次、记忆或其他数据源。该范围只作用于本轮；省略 `knowledge_ids` 时沿用现有 Agent 行为。
 
-该轮的生成式追问仅在本轮已验证文档有有效检索或读取证据时生成。
+该轮的生成式追问仅在本轮已验证文档有有效检索或读取证据时生成。点击此类追问并传入 `suggestion_attribution` 时，使用同一 API Key 和会话，显式传回原轮次的 `knowledge_ids`；顺序不影响匹配。不要用建议对象的 `knowledge_base_ids` 或仅以证据为依据返回的文档子集替换原轮次的文档集合。
 
 ```bash
 curl -N -X POST $BASE/api/v1/agent-chat/s-1 -H "Authorization: Bearer $TOKEN" \

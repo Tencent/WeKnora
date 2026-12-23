@@ -57,24 +57,47 @@ func (s *messageSuggestionService) authorizeFollowUp(
 }
 
 func (s *messageSuggestionService) authorizeFollowUpSet(ctx context.Context, set *types.MessageSuggestionSet) error {
+	_, err := s.verifiedFollowUpSetContext(ctx, set)
+	return err
+}
+
+func (s *messageSuggestionService) verifiedFollowUpSetContext(
+	ctx context.Context, set *types.MessageSuggestionSet,
+) (context.Context, error) {
 	scope, hasKey := types.TenantAPIKeyScopeFromContext(ctx)
 	restricted := hasKey && scope.IsKnowledgeBaseRestricted()
 	if !restricted && !strings.HasPrefix(set.ConfigHash, "doc-v1:") &&
 		!strings.HasPrefix(set.ConfigHash, documentFollowUpHashPrefix) {
-		return nil
+		return ctx, nil
 	}
 	message, err := s.messageService.GetMessage(ctx, set.SessionID, set.AssistantMessageID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	ctx, err = s.authorizeFollowUp(ctx, message)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if set.ConfigHash != followUpCacheHash(ctx, message.ExecutionContext) {
-		return apperrors.NewForbiddenError("the suggestion set does not match the verified document scope")
+		return nil, apperrors.NewForbiddenError("the suggestion set does not match the verified document scope")
 	}
-	return nil
+	return ctx, nil
+}
+
+// The attribution identifies a click; it must not choose or widen the request's scope.
+func matchesFollowUpDocumentSelection(ctx context.Context, ids []string) bool {
+	expected := followUpDocumentBases(followUpDocumentTargets(ctx))
+	if len(expected) == 0 || len(ids) == 0 {
+		return false
+	}
+	seen := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		if _, ok := expected[id]; !ok {
+			return false
+		}
+		seen[id] = struct{}{}
+	}
+	return len(seen) == len(expected)
 }
 
 func followUpCacheHash(ctx context.Context, snapshot types.MessageExecutionContext) string {

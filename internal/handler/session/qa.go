@@ -265,7 +265,9 @@ func (h *Handler) parseQARequest(c *gin.Context, mode qaMode) (*qaRequestContext
 		return nil, nil, err
 	}
 	if h.suggestionService != nil && request.SuggestionAttribution != nil {
-		if err := h.suggestionService.ValidateAttribution(ctx, sessionID, request.Query, request.SuggestionAttribution); err != nil {
+		if err := h.suggestionService.ValidateAttribution(
+			ctx, sessionID, request.Query, request.SuggestionAttribution, request.KnowledgeIDs,
+		); err != nil {
 			return nil, nil, errors.NewBadRequestError("invalid suggestion attribution")
 		}
 	}
@@ -569,8 +571,11 @@ func (h *Handler) authorizeDocumentScopedAgent(
 		len(request.MCPServiceIDs) > 0 || len(request.SkillNames) > 0 ||
 		request.WebSearchEnabled || request.LocalBrowserEnabled ||
 		len(request.Images)+len(request.AttachmentIDs)+len(request.AttachmentUploads)+len(request.MentionedItems) > 0 ||
-		request.PageContext != nil || request.QuestionOrigin != nil || request.SuggestionAttribution != nil {
+		request.PageContext != nil || request.QuestionOrigin != nil {
 		return errors.NewBadRequestError("A document-scoped Agent request accepts only explicit document targets")
+	}
+	if request.SuggestionAttribution != nil && h.suggestionService == nil {
+		return errors.NewBadRequestError("invalid suggestion attribution")
 	}
 	for _, id := range request.KnowledgeIDs {
 		if id == "" || id != secutils.SanitizeForLog(id) {

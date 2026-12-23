@@ -236,6 +236,7 @@ func (s *messageSuggestionService) ValidateAttribution(
 	sessionID string,
 	query string,
 	attribution *types.SuggestionAttribution,
+	documentIDs []string,
 ) error {
 	if attribution == nil {
 		return nil
@@ -252,8 +253,15 @@ func (s *messageSuggestionService) ValidateAttribution(
 	if err != nil {
 		return err
 	}
-	if err := s.authorizeFollowUpSet(ctx, set); err != nil {
+	verified, err := s.verifiedFollowUpSetContext(ctx, set)
+	if err != nil {
 		return err
+	}
+	scope, _ := types.TenantAPIKeyScopeFromContext(ctx)
+	if scope.IsKnowledgeBaseRestricted() &&
+		(documentIDs != nil || len(followUpDocumentTargets(verified)) > 0) &&
+		!matchesFollowUpDocumentSelection(verified, documentIDs) {
+		return errors.New("suggestion attribution requires the original verified document selection")
 	}
 	if set.Status != types.SuggestionStatusReady {
 		return errors.New("invalid suggestion attribution")

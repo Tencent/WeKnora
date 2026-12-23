@@ -279,12 +279,16 @@ func TestRestrictedFollowUpSetIDCannotBypassKeyBinding(t *testing.T) {
 	} {
 		err := service.RecordEvent(other, set.SessionID, set.ID, attribution.QuestionID, types.SuggestionEventClick)
 		require.Error(t, err)
-		require.Error(t, service.ValidateAttribution(other, set.SessionID, set.Questions[0].Text, attribution))
+		require.Error(t, service.ValidateAttribution(
+			other, set.SessionID, set.Questions[0].Text, attribution, []string{"allowed-doc"},
+		))
 	}
 	require.Zero(t, repo.events)
 	err = service.RecordEvent(allowed, set.SessionID, set.ID, attribution.QuestionID, types.SuggestionEventClick)
 	require.NoError(t, err)
-	require.NoError(t, service.ValidateAttribution(allowed, set.SessionID, set.Questions[0].Text, attribution))
+	require.NoError(t, service.ValidateAttribution(
+		allowed, set.SessionID, set.Questions[0].Text, attribution, []string{"allowed-doc"},
+	))
 	require.Equal(t, 1, repo.events)
 }
 
@@ -441,6 +445,14 @@ func TestRestrictedAgentFollowUpsUsePersistedToolEvidence(t *testing.T) {
 			require.Len(t, set.Questions, 1)
 			question := set.Questions[0]
 			require.Equal(t, []string{"allowed-doc"}, question.KnowledgeIDs)
+			attribution := &types.SuggestionAttribution{SuggestionSetID: set.ID, QuestionID: question.ID}
+			require.NoError(t, svc.ValidateAttribution(
+				ctx, message.SessionID, question.Text, attribution, question.KnowledgeIDs,
+			))
+			require.Error(t, svc.ValidateAttribution(ctx, message.SessionID, question.Text, attribution, nil))
+			require.Error(t, svc.ValidateAttribution(
+				ctx, message.SessionID, question.Text, attribution, []string{"sibling-doc"},
+			))
 		})
 	}
 }
