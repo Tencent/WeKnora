@@ -504,8 +504,7 @@ func (e *AgentEngine) runToolCallAnswered(
 	args, err := unmarshalToolArgs(argsStr)
 	if err != nil {
 		repaired, truncated := agenttools.RepairJSONDetail(argsStr)
-		var repairErr error
-		args, repairErr = unmarshalToolArgs(repaired)
+		_, repairErr := unmarshalToolArgs(repaired)
 		if repairErr != nil {
 			logger.Errorf(ctx, "%s Failed to parse arguments (repair failed): %v", toolTag, err)
 			return types.ToolCall{
