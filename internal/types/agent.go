@@ -1,10 +1,13 @@
 package types
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql/driver"
 	"encoding/json"
+	"errors"
+	"io"
 	"strings"
 	"time"
 )
@@ -449,6 +452,30 @@ type ToolCall struct {
 	Reflection       string                 `json:"reflection,omitempty"`        // Agent's reflection on this tool call result (if enabled)
 	Duration         int64                  `json:"duration"`                    // Execution time in milliseconds
 	ProviderMetadata ToolCallMetadata       `json:"provider_metadata,omitempty"` // Provider-specific tool-call state for replay
+}
+
+// UnmarshalJSON preserves exact JSON number literals inside Args, Target.Args,
+// and Result.Data so persisted tool calls replay without float64 precision loss.
+func (t *ToolCall) UnmarshalJSON(data []byte) error {
+	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	type toolCallAlias ToolCall
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	var decoded toolCallAlias
+	if err := dec.Decode(&decoded); err != nil {
+		return err
+	}
+	var trailing interface{}
+	if err := dec.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			return errors.New("trailing JSON content")
+		}
+		return err
+	}
+	*t = ToolCall(decoded)
+	return nil
 }
 
 // ToolCallTarget identifies a resolved invocation without rewriting the model's

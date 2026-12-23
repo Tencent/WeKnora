@@ -137,6 +137,26 @@ func TestClosedStepsFailUnfinishedCalls(t *testing.T) {
 	require.Equal(t, "/etc", calls[1].Args["path"])
 }
 
+func TestClosedStepsPreservesLargeJSONNumbers(t *testing.T) {
+	snap := &RunSnapshot{
+		Version: RunSnapshotVersion,
+		PendingRound: PendingRound{
+			Calls: []PendingCall{{
+				ID:        "call-1",
+				Name:      "mcp_orders_get",
+				Arguments: `{"order_id":9007199254740993}`,
+			}},
+		},
+	}
+	steps := snap.ClosedSteps("expired")
+	require.Len(t, steps, 1)
+	require.Len(t, steps[0].ToolCalls, 1)
+	encoded, err := json.Marshal(steps[0].ToolCalls[0].Args)
+	require.NoError(t, err)
+	require.Contains(t, string(encoded), `"order_id":9007199254740993`)
+	require.NotContains(t, string(encoded), "9007199254740992")
+}
+
 func TestResumeReplaysSteeringAtItsOriginalBoundaries(t *testing.T) {
 	snap, err := DecodeRunSnapshot(suspendedSnapshot(t))
 	require.NoError(t, err)

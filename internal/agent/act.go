@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"runtime/debug"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -67,13 +69,36 @@ func argKeys(args map[string]any) []string {
 }
 
 // traceArgumentValue keeps valid model-emitted JSON structured in Langfuse
-// while preserving malformed payloads verbatim for diagnosis.
+// while preserving exact number literals and malformed payloads verbatim.
 func traceArgumentValue(raw string) interface{} {
+	dec := json.NewDecoder(strings.NewReader(raw))
+	dec.UseNumber()
 	var value interface{}
-	if err := json.Unmarshal([]byte(raw), &value); err != nil {
+	if err := dec.Decode(&value); err != nil {
+		return raw
+	}
+	var trailing interface{}
+	if err := dec.Decode(&trailing); err != io.EOF {
 		return raw
 	}
 	return value
+}
+
+func unmarshalToolArgs(raw string) (map[string]any, error) {
+	dec := json.NewDecoder(strings.NewReader(raw))
+	dec.UseNumber()
+	var args map[string]any
+	if err := dec.Decode(&args); err != nil {
+		return nil, err
+	}
+	var trailing interface{}
+	if err := dec.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			return nil, errors.New("trailing JSON content")
+		}
+		return nil, err
+	}
+	return args, nil
 }
 
 // buildToolSpanInput exposes both sides of the model-context boundary:
@@ -475,11 +500,12 @@ func (e *AgentEngine) runToolCallAnswered(
 	toolTag := fmt.Sprintf("[Agent][Round-%d][Tool %s (%d/%s)]",
 		round, tc.Function.Name, i+1, total)
 
-	var args map[string]any
 	argsStr := tc.Function.Arguments
-	if err := json.Unmarshal([]byte(argsStr), &args); err != nil {
+	args, err := unmarshalToolArgs(argsStr)
+	if err != nil {
 		repaired, truncated := agenttools.RepairJSONDetail(argsStr)
-		if repairErr := json.Unmarshal([]byte(repaired), &args); repairErr != nil {
+		_, repairErr := unmarshalToolArgs(repaired)
+		if repairErr != nil {
 			logger.Errorf(ctx, "%s Failed to parse arguments (repair failed): %v", toolTag, err)
 			return types.ToolCall{
 				ID:               tc.ID,
@@ -525,7 +551,8 @@ func (e *AgentEngine) runToolCallAnswered(
 		tc.Function.Arguments = decodedCalls[0].Function.Arguments
 		tc.ArgumentResolution = decodedCalls[0].ArgumentResolution
 		tc.UnresolvedHandles = decodedCalls[0].UnresolvedHandles
-		if err := json.Unmarshal([]byte(tc.Function.Arguments), &args); err != nil {
+		args, err = unmarshalToolArgs(tc.Function.Arguments)
+		if err != nil {
 			return types.ToolCall{
 				ID:               tc.ID,
 				Name:             tc.Function.Name,
@@ -633,7 +660,6 @@ func (e *AgentEngine) runToolCallAnswered(
 	})
 
 	var result *types.ToolResult
-	var err error
 	if len(tc.UnresolvedHandles) > 0 && !webFetchValidatesReferences(tc) {
 		// A temporary handle is not an application identity. Fail before tool
 		// execution so a hallucinated/stale kb://, doc://, chunk://, url://, iN or res:// token can

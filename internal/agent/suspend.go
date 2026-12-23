@@ -107,8 +107,8 @@ func (s *RunSnapshot) ClosedSteps(reason string) []types.AgentStep {
 	step.ToolCalls = append([]types.ToolCall(nil), p.Step.ToolCalls...)
 	for i := len(step.ToolCalls); i < len(p.Calls); i++ {
 		c := p.Calls[i]
-		var args map[string]any
-		if err := json.Unmarshal([]byte(c.Arguments), &args); err != nil {
+		args, err := unmarshalToolArgs(c.Arguments)
+		if err != nil {
 			args = map[string]any{"_raw": c.Arguments}
 		}
 		step.ToolCalls = append(step.ToolCalls, types.ToolCall{

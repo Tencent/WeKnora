@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -437,5 +438,139 @@ func TestCompactShellExecHeadlineKeepsMultiByteCharactersWhole(t *testing.T) {
 	short := compactShellExecHeadline(map[string]interface{}{"command": "ls 中文", "exit_code": 0})
 	if short != "shell_exec exit=0 command=ls 中文" {
 		t.Fatalf("short headline = %q", short)
+	}
+}
+
+func TestCompactToolOutputForHistory_AfterAgentStepsValueScan(t *testing.T) {
+	steps := types.AgentSteps{{
+		ToolCalls: []types.ToolCall{
+			{
+				Name: ToolSearchKnowledge,
+				Result: &types.ToolResult{
+					Success: true,
+					Data: map[string]interface{}{
+						"display_type": "search_results",
+						"result_count": 5,
+					},
+				},
+			},
+			{
+				Name: ToolReadDocument,
+				Result: &types.ToolResult{
+					Success: true,
+					Data: map[string]interface{}{
+						"display_type":    "knowledge_chunks_list",
+						"knowledge_title": "Spec.pdf",
+						"fetched_chunks":  20,
+						"total_chunks":    120,
+					},
+				},
+			},
+			{
+				Name: LegacyToolGrepChunks,
+				Result: &types.ToolResult{
+					Success: true,
+					Data: map[string]interface{}{
+						"display_type":   "grep_results",
+						"total_matches":  7,
+						"document_count": 3,
+					},
+				},
+			},
+			{
+				Name: ToolShellExec,
+				Result: &types.ToolResult{
+					Success: false,
+					Output:  "Tool completed (shell_exec; payload omitted from history)",
+					Error:   "exit status 2",
+					Data: map[string]interface{}{
+						"display_type": "shell_exec",
+						"command":      "make test",
+						"exit_code":    2,
+						"stderr":       "boom\n",
+					},
+				},
+			},
+			{
+				Name: ToolWriteSandboxFile,
+				Result: &types.ToolResult{
+					Success: true,
+					Data: map[string]interface{}{
+						"display_type":  ToolWriteSandboxFile,
+						"path":          "/workspace/a.py",
+						"size":          42,
+						"added_lines":   3,
+						"removed_lines": 0,
+					},
+				},
+			},
+			{
+				Name: ToolEditSandboxFile,
+				Result: &types.ToolResult{
+					Success: true,
+					Data: map[string]interface{}{
+						"display_type":  ToolEditSandboxFile,
+						"path":          "/workspace/a.py",
+						"size":          80,
+						"replacements":  2,
+						"added_lines":   5,
+						"removed_lines": 3,
+					},
+				},
+			},
+			{
+				Name: "attachment_parsing",
+				Result: &types.ToolResult{
+					Success: true,
+					Data: map[string]interface{}{
+						"display_type":  "attachment_parsing",
+						"parsed_count":  2,
+						"skipped_count": 1,
+					},
+				},
+			},
+		},
+	}}
+
+	raw, err := steps.Value()
+	if err != nil {
+		t.Fatalf("Value() error = %v", err)
+	}
+	var restored types.AgentSteps
+	if err := restored.Scan(raw); err != nil {
+		t.Fatalf("Scan() error = %v", err)
+	}
+	calls := restored[0].ToolCalls
+
+	wantExact := map[int]string{
+		0: "Knowledge search returned 5 result(s) (details omitted from history)",
+		1: "Listed 20/120 chunks from Spec.pdf (content omitted from history)",
+		2: "Keyword search found 7 matching chunks across 3 document(s) (details omitted from history)",
+		4: "Wrote /workspace/a.py (+3, 42 bytes)",
+		5: "Edited /workspace/a.py (+5 -3, 2 replacement(s), 80 bytes)",
+		6: "Parsed 2 attachment(s), 1 skipped (still processing)",
+	}
+	for idx, want := range wantExact {
+		got := CompactToolOutputForHistory(calls[idx].Name, calls[idx].Result)
+		if got != want {
+			t.Errorf("call %d (%s) = %q, want %q", idx, calls[idx].Name, got, want)
+		}
+	}
+
+	shellGot := CompactToolOutputForHistory(calls[3].Name, calls[3].Result)
+	if !strings.Contains(shellGot, "shell_exec exit=2 command=make test") ||
+		!strings.Contains(shellGot, "boom") ||
+		strings.Contains(shellGot, "exit=0") {
+		t.Errorf("shell_exec rebuilt = %q, want exit=2 and boom without exit=0", shellGot)
+	}
+
+	if got := intField(map[string]interface{}{"n": json.Number("5")}, "n"); got != 5 {
+		t.Errorf("intField(json.Number(\"5\")) = %d, want 5", got)
+	}
+	if got := intField(map[string]interface{}{"n": json.Number("5.0")}, "n"); got != 5 {
+		t.Errorf("intField(json.Number(\"5.0\")) = %d, want 5", got)
+	}
+	if got := intField(map[string]interface{}{"n": json.Number("bad")}, "n"); got != 0 {
+		t.Errorf("intField(json.Number(\"bad\")) = %d, want 0", got)
 	}
 }
