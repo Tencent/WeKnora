@@ -648,24 +648,29 @@ func (s *Service) prepareIMAttachments(ctx context.Context, msg *IncomingMessage
 	}
 	// Resolve only after deduplication, command dispatch and admission to the QA queue.
 	parent, err := resolver.ResolveQuotedAttachment(ctx, msg.Quote)
-	if err != nil {
-		// The bot may lack message history access. Keep the user's own question usable.
-		logger.Warnf(ctx, "[IM] cannot resolve quoted message: %v", err)
-		msg.Quote.Unavailable = true
+	if err == nil && parent == nil {
+		// An ordinary text parent has no attachment. The usual empty-message hint still applies.
+		return nil, nil, nil, nil
 	}
-	if err != nil || parent == nil {
+	var files types.MessageAttachments
+	var images []string
+	if err == nil {
+		// A reference is useful for this turn, but is not a new knowledge-base upload.
+		files, images, _, err = s.readIMAttachment(ctx, parent, adapter)
+	}
+	if err != nil {
 		if strings.TrimSpace(msg.Content) == "" {
-			// An @mention alone has no question to fall back to. Send the attachment error.
-			return nil, nil, nil, fmt.Errorf("no readable attachment in quoted message")
+			return nil, nil, nil, err
 		}
+		// Keep the user's own question on both lookup and download failures.
+		logger.Warnf(ctx, "[IM] cannot read quoted attachment: %v", err)
+		msg.Quote.Unavailable = true
 		return nil, nil, nil, nil
 	}
 	if strings.TrimSpace(msg.Content) == "" {
 		msg.Content = "请查看我引用的附件，并告知我接下来可以如何处理。"
 	}
-	// A reference is useful for this turn, but is not a new knowledge-base upload.
-	files, images, _, err := s.readIMAttachment(ctx, parent, adapter)
-	return files, images, nil, err
+	return files, images, nil, nil
 }
 
 func (s *Service) readIMAttachment(
@@ -2020,10 +2025,14 @@ func (s *Service) executeQARequest(req *qaRequest) {
 	// kbIDs is left empty so the QA pipeline resolves them from the agent config.
 	var kbIDs []string
 	attachments, imageURLs, downloaded, err := s.prepareIMAttachments(ctx, req.msg, req.adapter)
-	if err != nil {
-		logger.Warnf(ctx, "[IM] attachment preparation failed: %v", err)
-		if sendErr := req.adapter.SendReply(ctx, req.msg, &ReplyMessage{Content: "❌ 无法读取此附件，请重试或改用文字描述。", IsFinal: true}); sendErr != nil {
-			logger.Warnf(ctx, "[IM] Failed to send attachment error reply: %v", sendErr)
+	// HandleMessage defers the empty-message check for potential quoted attachments.
+	if hint, empty := emptyIncomingMessageReply(req.msg); err != nil || empty {
+		if err != nil {
+			logger.Warnf(ctx, "[IM] attachment preparation failed: %v", err)
+			hint = "❌ 无法读取此附件，请重试或改用文字描述。"
+		}
+		if sendErr := req.adapter.SendReply(ctx, req.msg, &ReplyMessage{Content: hint, IsFinal: true}); sendErr != nil {
+			logger.Warnf(ctx, "[IM] Failed to send input hint: %v", sendErr)
 		}
 		return
 	}

@@ -2,6 +2,7 @@ package feishu
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,11 +16,26 @@ import (
 )
 
 func TestQuotedAttachmentEvents(t *testing.T) {
-	const body = `{"header":{"event_type":"im.message.receive_v1"},"event":{"message":{
+	for _, tt := range []struct {
+		name, kind, content, want string
+	}{
+		{"text", "text", `{"text":"@_user_1 summarize"}`, "summarize"},
+		{"formatted", "post", `{"content":[[{"tag":"at","user_id":"ou_bot"},
+			{"tag":"text","text":"summarize","style":["bold"]}]]}`, "summarize"},
+		{"mention only", "post", `{"content":[[{"tag":"at","user_id":"ou_bot"}]]}`, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			checkQuotedEvent(t, tt.kind, tt.content, tt.want)
+		})
+	}
+}
+
+func checkQuotedEvent(t *testing.T, kind, content, want string) {
+	t.Helper()
+	body := fmt.Sprintf(`{"header":{"event_type":"im.message.receive_v1"},"event":{"message":{
 		"message_id":"om_reply","root_id":"om_root","parent_id":"om_parent",
-		"message_type":"text","chat_type":"group","chat_id":"oc_group",
-		"content":"{\"text\":\"@_user_1 summarize\"}",
-		"mentions":[{"key":"@_user_1","mentioned_type":"bot","id":{"open_id":"ou_bot"}}]}}}`
+		"message_type":%q,"chat_type":"group","chat_id":"oc_group","content":%q,
+		"mentions":[{"key":"@_user_1","mentioned_type":"bot","id":{"open_id":"ou_bot"}}]}}}`, kind, content)
 	var event larkim.P2MessageReceiveV1
 	if err := json.Unmarshal([]byte(body), &event); err != nil {
 		t.Fatal(err)
@@ -35,13 +51,17 @@ func TestQuotedAttachmentEvents(t *testing.T) {
 	for name, msg := range map[string]*im.IncomingMessage{
 		"webhook": webhook, "websocket": convertEvent(RegionFeishu, "ou_bot", &event),
 	} {
-		if msg == nil || msg.Content != "summarize" || msg.MessageID != "om_reply" ||
+		if msg == nil || msg.Content != want || msg.MessageID != "om_reply" ||
 			msg.Quote == nil || msg.Quote.MessageID != "om_parent" || msg.Quote.ChatID != "oc_group" {
 			t.Errorf("%s lost the reply or its immediate parent: %+v", name, msg)
 		}
 	}
 	event.Event.Message.ParentId = nil
-	if got := convertEvent(RegionFeishu, "ou_bot", &event); got == nil || got.Quote != nil {
+	got := convertEvent(RegionFeishu, "ou_bot", &event)
+	if want != "" && got == nil {
+		t.Fatal("lost a non-empty message without a parent")
+	}
+	if got != nil && got.Quote != nil {
 		t.Fatal("a thread root alone must not trigger a parent lookup")
 	}
 }

@@ -59,7 +59,9 @@ IM 集成将智能体接入企业微信、飞书、钉钉、Slack、Telegram 等
 
 在飞书或 Lark 群聊中，可引用文件或图片消息并 @机器人提问。只 @机器人时，机器人会查看附件并说明可以提供哪些帮助。Webhook 和长连接均支持。机器人仅读取直接引用的附件用于本轮问答，不会因引用再次将文件保存到知识库。
 
-应用需要 `im:message:readonly` 或 `im:message` 权限来[获取原消息](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/im-v1/message/get)，并且机器人需要能访问该会话。如果缺少权限或原消息已撤回，请直接发送附件。
+机器人必须在目标会话中。以应用身份[获取原消息](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/im-v1/message/get?lang=zh-CN)需要 `im:message:readonly` 或 `im:message` 权限。读取飞书群聊中的原消息还需开启**获取群组中所有消息**（`im:message.group_msg`）。
+
+开启该权限后，飞书会向订阅消息事件的应用投递群内用户发送的所有消息，包括未 @机器人的消息。WeKnora 仍然只处理明确 @当前机器人的群消息。如果缺少权限或原消息已撤回，请直接发送附件。
 
 ## 回复中的图片外链（resource:// 改写）
 

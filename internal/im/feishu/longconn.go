@@ -404,7 +404,8 @@ func convertPostEvent(
 	content := renderTextMentions(strings.Join(textParts, "\n"), msg.Mentions, botOpenID, chatType)
 
 	content = strings.TrimSpace(content)
-	if content == "" && imageKey == "" {
+	quote := quotedParent(ptrStr(msg.ParentId), ptrStr(msg.ChatId))
+	if content == "" && imageKey == "" && quote == nil {
 		return nil
 	}
 
@@ -425,6 +426,7 @@ func convertPostEvent(
 		MessageID:   messageID,
 		FileKey:     imageKey,
 		FileName:    fileName,
+		Quote:       quote,
 	}
 }
 

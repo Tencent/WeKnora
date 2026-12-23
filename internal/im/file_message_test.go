@@ -79,6 +79,45 @@ func TestPrepareIMAttachmentsQuotedFile(t *testing.T) {
 	}
 }
 
+func TestQuotedFileReadFailure(t *testing.T) {
+	// Lookup succeeds, but a file without an extension cannot be parsed.
+	adapter := &quotedFileAdapter{attachmentTestAdapter: &attachmentTestAdapter{fileName: "report"}}
+	msg := &IncomingMessage{
+		MessageType: MessageTypeText, Content: "summarize", Quote: &QuotedMessage{MessageID: "parent"},
+	}
+	files, images, save, err := (&Service{}).prepareIMAttachments(t.Context(), msg, adapter)
+	if err != nil || len(files) != 0 || len(images) != 0 || save != nil || !msg.Quote.Unavailable ||
+		msg.Content != "summarize" || adapter.downloadID != "parent" {
+		t.Errorf("expected question without attachment: msg=%+v, err=%v", msg, err)
+	}
+	msg.Content = ""
+	msg.Quote = &QuotedMessage{MessageID: "parent"}
+	if _, _, _, err := (&Service{}).prepareIMAttachments(t.Context(), msg, adapter); err == nil || msg.Content != "" {
+		t.Errorf("failed read must not synthesize a question: msg=%+v, err=%v", msg, err)
+	}
+}
+
+type textParentAdapter struct{ *fullOutputAdapter }
+
+func (*textParentAdapter) ResolveQuotedAttachment(context.Context, *QuotedMessage) (*IncomingMessage, error) {
+	return nil, nil
+}
+
+func TestQuotedTextBareMention(t *testing.T) {
+	s, adapter, _, _ := newFullOutputHarness("unexpected QA")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	msg := &IncomingMessage{MessageType: MessageTypeText, Quote: &QuotedMessage{MessageID: "parent"}}
+	want, _ := emptyIncomingMessageReply(msg)
+	s.executeQARequest(&qaRequest{
+		ctx: ctx, cancel: cancel, msg: msg, adapter: &textParentAdapter{adapter},
+		channel: &IMChannel{}, session: &types.Session{ID: "session"},
+	})
+	if adapter.plainReplies != 1 || adapter.plainContent != want {
+		t.Fatalf("expected the empty message hint, got %q", adapter.plainContent)
+	}
+}
+
 func TestFileMessageQAContent(t *testing.T) {
 	tests := []struct {
 		name string
