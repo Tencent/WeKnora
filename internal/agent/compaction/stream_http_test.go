@@ -18,14 +18,16 @@ func TestCompactionHTTPStreamCheckpoint(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		failures  int32
-		filtered  bool
+		reason    string
 		wantCalls int32
 		degraded  bool
 	}{
 		{name: "complete", wantCalls: 2},
 		{name: "retry after EOF", failures: 1, wantCalls: 3},
-		{name: "retry after content filter", failures: 1, filtered: true, wantCalls: 3},
-		{name: "persistent content filter", failures: 4, filtered: true, wantCalls: 4, degraded: true},
+		{name: "retry after content filter", failures: 1, reason: "content_filter", wantCalls: 3},
+		{name: "persistent content filter", failures: 4, reason: "content_filter", wantCalls: 4, degraded: true},
+		{name: "retry after GLM sensitive", failures: 1, reason: "sensitive", wantCalls: 3},
+		{name: "persistent GLM network error", failures: 4, reason: "network_error", wantCalls: 4, degraded: true},
 		{name: "persistent EOF", failures: 4, wantCalls: 4, degraded: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -34,10 +36,10 @@ func TestCompactionHTTPStreamCheckpoint(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				failed := calls.Add(1) <= tc.failures
 				writeSummarySSE(w, failed)
-				if failed && tc.filtered {
+				if failed && tc.reason != "" {
 					// The provider can stop after already streaming a prefix.
-					_, _ = fmt.Fprint(w, `data: {"choices":[{"index":0,"delta":{},`+
-						`"finish_reason":"content_filter"}]}`+"\n\n")
+					_, _ = fmt.Fprintf(w, `data: {"choices":[{"index":0,"delta":{},`+
+						`"finish_reason":%q}]}`+"\n\n", tc.reason)
 				}
 			}))
 			defer server.Close()
