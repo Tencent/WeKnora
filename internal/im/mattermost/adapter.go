@@ -346,8 +346,18 @@ func (a *Adapter) updateStreamContent(ctx context.Context, streamID string, full
 }
 
 func (a *Adapter) FinalizeStream(ctx context.Context, incoming *im.IncomingMessage, streamID string, finalContent string) error {
-	// Return the edit error so the IM service can fall back to a plain reply.
-	return a.updateStreamContent(ctx, streamID, finalContent)
+	err := a.updateStreamContent(ctx, streamID, finalContent)
+	if err != nil {
+		err = a.updateStreamContent(ctx, streamID, finalContent) // retry once
+	}
+	if err != nil {
+		// The IM service falls back to a plain reply, so drop the stream:
+		// EndStream must not send the answer a second time.
+		mmStreamsMu.Lock()
+		delete(mmStreams, streamID)
+		mmStreamsMu.Unlock()
+	}
+	return err
 }
 
 func (a *Adapter) SendStreamChunk(ctx context.Context, incoming *im.IncomingMessage, streamID string, content string) error {

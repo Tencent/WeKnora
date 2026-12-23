@@ -913,8 +913,16 @@ func (a *Adapter) FinalizeStream(ctx context.Context, incoming *im.IncomingMessa
 	state.mu.Unlock()
 
 	if outTrackID != "" {
-		if err := a.streamingUpdateCard(ctx, outTrackID, finalContent, false); err != nil {
-			// Return the error so the IM service can fall back to a plain reply.
+		err := a.streamingUpdateCard(ctx, outTrackID, finalContent, false)
+		if err != nil {
+			err = a.streamingUpdateCard(ctx, outTrackID, finalContent, false) // retry once
+		}
+		if err != nil {
+			// The IM service falls back to a plain reply, so drop the stream:
+			// EndStream must not send the answer a second time.
+			streamsMu.Lock()
+			delete(dStreams, streamID)
+			streamsMu.Unlock()
 			return fmt.Errorf("finalize card stream: %w", err)
 		}
 	}
