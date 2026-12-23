@@ -31,6 +31,11 @@ func (r fakeMCPServiceRepo) GetByID(_ context.Context, _ uint64, id string) (*ty
 // request, with a handler rebuilt from the stored client, so the secret has
 // to be stored too or the token request goes out without it.
 func TestOAuthManagerKeepsTheRegisteredClientSecret(t *testing.T) {
+	for _, resource := range []string{"", "https://resource.example/mcp"} {
+		t.Run("resource="+resource, func(t *testing.T) { testRegisteredClient(t, resource) })
+	}
+}
+func testRegisteredClient(t *testing.T, resource string) {
 	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
 	secutils.ResetSSRFWhitelistForTest()
 	t.Cleanup(secutils.ResetSSRFWhitelistForTest)
@@ -74,7 +79,7 @@ func TestOAuthManagerKeepsTheRegisteredClientSecret(t *testing.T) {
 	}))
 	defer server.Close()
 
-	serviceURL := server.URL + "/mcp"
+	serviceURL := server.URL + "/mcp?private=do-not-forward"
 	service := &types.MCPService{
 		ID:            "svc-1",
 		TenantID:      7,
@@ -82,6 +87,7 @@ func TestOAuthManagerKeepsTheRegisteredClientSecret(t *testing.T) {
 		URL:           &serviceURL,
 		AuthConfig: &types.MCPAuthConfig{
 			AuthType:              types.MCPAuthOAuth,
+			Resource:              resource,
 			AuthServerMetadataURL: server.URL + "/.well-known/oauth-authorization-server",
 		},
 	}
@@ -96,7 +102,7 @@ func TestOAuthManagerKeepsTheRegisteredClientSecret(t *testing.T) {
 	require.NoError(t, err)
 	parsed, err := url.Parse(authURL)
 	require.NoError(t, err)
-	require.Equal(t, serviceURL, parsed.Query().Get("resource"))
+	require.Equal(t, resource, parsed.Query().Get("resource"))
 	stored, err := repo.GetClient(ctx, 7, "svc-1")
 	require.NoError(t, err)
 	require.NotNil(t, stored)
@@ -106,7 +112,7 @@ func TestOAuthManagerKeepsTheRegisteredClientSecret(t *testing.T) {
 	_, err = manager.CompleteAuthorization(ctx, state, "code")
 	require.NoError(t, err)
 	require.Equal(t, "registered-secret", tokenRequestSecret)
-	require.Equal(t, serviceURL, tokenResource)
+	require.Equal(t, resource, tokenResource)
 
 	token, err := repo.GetTokenForPrincipal(ctx, 7, principal, "svc-1")
 	require.NoError(t, err)

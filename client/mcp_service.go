@@ -55,6 +55,7 @@ type MCPAuthConfig struct {
 	AuthType              string   `json:"auth_type,omitempty"`
 	Scopes                []string `json:"scopes,omitempty"`
 	AuthServerMetadataURL string   `json:"auth_server_metadata_url,omitempty"`
+	Resource              string   `json:"resource,omitempty"`
 	ClientID              string   `json:"client_id,omitempty"`
 	ClientSecret          string   `json:"client_secret,omitempty"`
 

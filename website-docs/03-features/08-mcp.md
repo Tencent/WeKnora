@@ -85,15 +85,25 @@ MCP 管理页支持按服务名称和卡片显示的用途说明搜索。搜索�
 相关接入材料由 [ctcbyzx](https://github.com/ctcbyzx/baizhi-cloud-browser) 维护；
 接入问题可到[反馈入口](https://github.com/ctcbyzx/baizhi-cloud-browser/issues)报告。
 
+### 可选的 OAuth 资源标识（RFC 8707）
 
-### 企查查 OAuth 快捷连接
+如果服务要求指定资源且自动发现没有返回标识，管理员可以在创建或更新 MCP 服务的 API 请求中配置 `auth_config.resource`。使用服务商公开的绝对 URI，不包含用户凭据、查询参数或片段。授权、换取令牌和刷新均优先使用自动发现的标识。未配置时保持原有行为，更新时省略该字段保留原值，传空字符串清除。变更后请重新授权。
 
-管理员可在「工具箱 → MCP 服务」点击「企查查 · 企业数据」卡片的「使用 OAuth 连接」，打开已填好的配置抽屉。预设使用单一入口 `https://agent.qcc.com/mcp/company/stream`、Streamable HTTP 和 OAuth；无需填写 API Key 或客户端密钥。先确认配置，再使用现有「去授权」流程保存并授权。相同 URL 的服务已存在时，卡片打开原服务，不替换其已有认证方式或凭据。
+以企查查为例，以下为创建请求的配置片段。每位用户保存后通过「去授权」连接自己的账号，可用工具以账号权限为准。
 
-每位用户分别授权自己的企查查账号。可用目录和数据取决于服务方准入及账号权限，预设不保证固定工具数量，也不自动启用所有工具。授权后同步目录，并按现有 MCP 工具策略在 Agent 中使用；WeKnora 复用原生按需发现链路，不预加载全部 schema，不创建五个独立服务。需要历史数据时，先按需发现可用的历史工具，再读取定义和调用。
-
-本预设只简化配置，不代表已完成真实服务兼容性验收。部署方仍应验证其可访问的 OAuth 回调地址，以及授权、刷新、恢复、解绑和主体隔离。
-
+```json
+{
+  "name": "企查查",
+  "transport_type": "http-streamable",
+  "url": "https://agent.qcc.com/mcp/unified/stream",
+  "auth_config": {
+    "auth_type": "oauth",
+    "auth_server_metadata_url": "https://agent.qcc.com/.well-known/oauth-authorization-server",
+    "resource": "https://agent.qcc.com/mcp/unified/stream",
+    "scopes": ["mcp:tools"]
+  }
+}
+```
 
 ## 供外部客户端调用
 

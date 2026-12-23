@@ -111,6 +111,7 @@ type MCPAuthConfig struct {
 	// metadata URL. When empty, the server is discovered automatically from
 	// the MCP URL (RFC 9728 / RFC 8414).
 	AuthServerMetadataURL string `json:"auth_server_metadata_url,omitempty"`
+	Resource              string `json:"resource,omitempty"`
 	// ClientID optionally names an OAuth client registered with the
 	// authorization server in advance. When set it is used instead of dynamic
 	// client registration, for servers that offer no registration endpoint or

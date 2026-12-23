@@ -11,6 +11,9 @@ import (
 // metadata: mcp-go v1.1.1 does not retain the MCP resource in that discovery path.
 // Preserve discovered resources, the caller's HTTP policy and request ownership.
 func oauthResourceClient(client *http.Client, resource string) *http.Client {
+	if resource == "" {
+		return client
+	}
 	if client == nil {
 		client = newOAuthHTTPClient()
 	}

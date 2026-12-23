@@ -77,7 +77,6 @@ func newOAuthRuntime(
 	serviceID, baseURL string,
 	cfg transport.OAuthConfig,
 ) *oauthRuntime {
-	cfg.HTTPClient = oauthResourceClient(cfg.HTTPClient, baseURL)
 	h := transport.NewOAuthHandler(cfg)
 	h.SetBaseURL(baseURL)
 	leaseDuration := oauthRefreshLease
@@ -259,7 +258,7 @@ func permanentRefreshFailure(err error) (permanent bool, resetClient bool) {
 	var oauthErr transport.OAuthError
 	if errors.As(err, &oauthErr) {
 		switch strings.ToLower(oauthErr.ErrorCode) {
-		case "invalid_grant", "invalid_token", "bad_refresh_token", "expired_token":
+		case "invalid_target", "invalid_grant", "invalid_token", "bad_refresh_token", "expired_token":
 			return true, false
 		case "invalid_client", "unauthorized_client":
 			return true, true
