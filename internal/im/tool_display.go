@@ -604,16 +604,7 @@ func imIntField(data map[string]interface{}, key string) int {
 	if data == nil {
 		return 0
 	}
-	switch v := data[key].(type) {
-	case int:
-		return v
-	case int64:
-		return int(v)
-	case float64:
-		return int(v)
-	default:
-		return 0
-	}
+	return imNumericValue(data[key])
 }
 
 // imSearchFileCount is the number of distinct documents in a search payload.
@@ -703,12 +694,7 @@ func imGrepSearchSummary(data map[string]interface{}) string {
 	if data == nil {
 		return ""
 	}
-	totalChunks := 0
-	if v, ok := data["total_matches"].(float64); ok {
-		totalChunks = int(v)
-	} else if v, ok := data["total_matches"].(int); ok {
-		totalChunks = v
-	}
+	totalChunks := imIntField(data, "total_matches")
 	if totalChunks == 0 {
 		return "未找到匹配的内容"
 	}
@@ -717,11 +703,8 @@ func imGrepSearchSummary(data map[string]interface{}) string {
 }
 
 func imGrepDocumentCount(data map[string]interface{}) int {
-	if v, ok := data["document_count"].(float64); ok && v >= 0 {
-		return int(v)
-	}
-	if v, ok := data["document_count"].(int); ok && v >= 0 {
-		return v
+	if n, ok := imOptionalNumericValue(data["document_count"]); ok && n >= 0 {
+		return n
 	}
 	if results, ok := data["knowledge_results"].([]interface{}); ok && len(results) > 0 {
 		return len(results)
@@ -773,26 +756,40 @@ func imResultCount(data map[string]interface{}) int {
 	if results, ok := data["results"].([]interface{}); ok && len(results) > 0 {
 		return len(results)
 	}
-	if count, ok := data["count"].(float64); ok && count > 0 {
-		return int(count)
-	}
-	if count, ok := data["count"].(int); ok && count > 0 {
+	if count := imIntField(data, "count"); count > 0 {
 		return count
 	}
 	return 0
 }
 
-func imNumericValue(v any) int {
+func imOptionalNumericValue(v any) (int, bool) {
 	switch n := v.(type) {
 	case int:
-		return n
+		return n, true
+	case int32:
+		return int(n), true
 	case int64:
-		return int(n)
+		return int(n), true
+	case float32:
+		return int(n), true
 	case float64:
-		return int(n)
+		return int(n), true
+	case json.Number:
+		if i, err := n.Int64(); err == nil {
+			return int(i), true
+		}
+		if f, err := n.Float64(); err == nil {
+			return int(f), true
+		}
+		return 0, false
 	default:
-		return 0
+		return 0, false
 	}
+}
+
+func imNumericValue(v any) int {
+	n, _ := imOptionalNumericValue(v)
+	return n
 }
 
 func formatIMOptionalInt(n int, raw any) string {

@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -493,6 +494,14 @@ func intField(data map[string]interface{}, key string) int {
 		return int(n)
 	case float32:
 		return int(n)
+	case json.Number:
+		if i, err := n.Int64(); err == nil {
+			return int(i)
+		}
+		if f, err := n.Float64(); err == nil {
+			return int(f)
+		}
+		return 0
 	default:
 		return 0
 	}

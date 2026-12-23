@@ -1,6 +1,7 @@
 package im
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -230,5 +231,80 @@ func TestFormatMCPToolName_capitalizesWholeFirstRune(t *testing.T) {
 		if got := formatMCPToolName(raw); got != want {
 			t.Errorf("formatMCPToolName(%q) = %q, want %q", raw, got, want)
 		}
+	}
+}
+
+func TestFormatIMToolLine_HandlesJSONNumbers(t *testing.T) {
+	tests := []struct {
+		name string
+		step IMToolStep
+		want string
+	}{
+		{
+			name: "write_sandbox_file",
+			step: IMToolStep{
+				ToolName: "write_sandbox_file",
+				Pending:  true,
+				Arguments: map[string]any{
+					"path":          "/workspace/a.py",
+					"added_lines":   json.Number("4"),
+					"removed_lines": json.Number("1"),
+				},
+			},
+			want: "写入沙箱文件：「/workspace/a.py」... +4 -1",
+		},
+		{
+			name: "search_knowledge",
+			step: IMToolStep{
+				ToolName: "search_knowledge",
+				Success:  true,
+				Data:     map[string]interface{}{"count": json.Number("3")},
+			},
+			want: "检索知识库 · 找到 3 个结果",
+		},
+		{
+			name: "grep_chunks",
+			step: IMToolStep{
+				ToolName: "grep_chunks",
+				Success:  true,
+				Data: map[string]interface{}{
+					"total_matches":  json.Number("7"),
+					"document_count": json.Number("2"),
+				},
+			},
+			want: "搜索关键词 · 找到 7 个匹配片段，来自 2 个文档",
+		},
+		{
+			name: "read_document",
+			step: IMToolStep{
+				ToolName: "read_document",
+				Success:  true,
+				Data: map[string]interface{}{
+					"knowledge_title": "Spec.pdf",
+					"fetched_chunks":  json.Number("20"),
+					"total_chunks":    json.Number("120"),
+				},
+			},
+			want: "查看 Spec.pdf · 已加载 20 / 120 个分块",
+		},
+		{
+			name: "list_documents",
+			step: IMToolStep{
+				ToolName: "list_documents",
+				Success:  true,
+				Data: map[string]interface{}{
+					"total_docs": json.Number("10"),
+					"documents":  []interface{}{map[string]any{}, map[string]any{}},
+				},
+			},
+			want: "浏览文档列表 · 列出 2 / 10 个文档",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := FormatIMToolLine(tc.step); got != tc.want {
+				t.Fatalf("FormatIMToolLine() = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
