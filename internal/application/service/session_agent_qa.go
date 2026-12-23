@@ -544,6 +544,7 @@ func (s *sessionService) buildAgentConfig(
 		RetrieveKBOnlyWhenMentioned:   customAgent.Config.RetrieveKBOnlyWhenMentioned,
 		LLMCallTimeout:                customAgent.Config.LLMCallTimeout,
 		MaxCompletionTokens:           customAgent.Config.MaxCompletionTokens,
+		MaxToolOutputChars:            customAgent.Config.MaxToolOutputChars,
 		RetainRetrievalHistory:        customAgent.Config.RetainRetrievalHistory,
 		SharedAgentReadOnly:           req.SharedAgentReadOnly,
 		AssistantAccess:               types.CapAccessLevel(req.AssistantAccess, customAgent.Config.AccessLevel),

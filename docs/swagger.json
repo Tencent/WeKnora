@@ -30613,6 +30613,10 @@
                     "description": "===== Agent Mode Settings =====\nMaximum iterations for the ReAct loop. Zero is unset (filled with a\ndefault). A negative value is unlimited: the loop runs until the model\nstops, the user cancels, or another guard fires.",
                     "type": "integer"
                 },
+                "max_tool_output_chars": {
+                    "description": "MaxToolOutputChars caps one tool result of the agent, in characters.\nZero derives it from the model's context window\n(tools.MaxToolOutputForRun): 24000 up to a 200,000-token window, more above.",
+                    "type": "integer"
+                },
                 "mcp_auth_wait_timeout": {
                     "description": "MCPAuthWaitTimeout is how many seconds to wait for in-conversation OAuth\nauthorization before skipping. \u003c=0 uses the gate's configured timeout.",
                     "type": "integer"
