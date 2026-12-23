@@ -116,6 +116,9 @@ func newDynamicHeaderPeer(t *testing.T, transport string) (*types.MCPService, *h
 	return svc, rec
 }
 
+// secretHeaders resolves h as headers that all carry session secrets.
+func secretHeaders(h http.Header) ToolHeaders { return ToolHeaders{Header: h, Secrets: h} }
+
 // Session secrets ride on tools/call only. tools/list, including the listing a
 // modern call makes before executing, never carries them, so a server's tool
 // directory cannot vary by session.
@@ -133,13 +136,13 @@ func TestCallToolSendsHeadersOnTheCallOnly(t *testing.T) {
 			require.NoError(t, err)
 
 			first := http.Header{"X-Scope-Token": {"session-a"}}
-			resolve := func(context.Context) (http.Header, error) { return first, nil }
+			resolve := func(context.Context) (ToolHeaders, error) { return secretHeaders(first), nil }
 			_, err = c.CallTool(ctx, "echo", map[string]interface{}{}, resolve)
 			require.NoError(t, err)
 			_, err = c.ListTools(ctx)
 			require.NoError(t, err)
-			_, err = c.CallTool(ctx, "echo", map[string]interface{}{}, func(context.Context) (http.Header, error) {
-				return http.Header{"X-Scope-Token": {"session-b"}}, nil
+			_, err = c.CallTool(ctx, "echo", map[string]interface{}{}, func(context.Context) (ToolHeaders, error) {
+				return secretHeaders(http.Header{"X-Scope-Token": {"session-b"}}), nil
 			})
 			require.NoError(t, err)
 			_, err = c.CallTool(ctx, "echo", map[string]interface{}{}, nil)
@@ -161,18 +164,22 @@ func TestCallToolSendsHeadersOnTheCallOnly(t *testing.T) {
 func TestCallToolDoesNotRedirectSessionSecrets(t *testing.T) {
 	utils.SetSSRFWhitelistFromRaw("127.0.0.1")
 	t.Cleanup(utils.ResetSSRFWhitelistForTest)
-	for _, status := range []int{http.StatusFound, http.StatusTemporaryRedirect} {
-		svc, rec := newDynamicHeaderPeer(t, "modern")
-		rec.redirectStatus = status
-		manager := NewMCPManager(nil)
-		t.Cleanup(manager.Shutdown)
-		c, err := manager.GetOrCreateClient(t.Context(), svc)
-		require.NoError(t, err)
-		_, err = c.CallTool(t.Context(), "echo", nil, func(context.Context) (http.Header, error) {
-			return http.Header{"X-Scope-Token": {"private"}}, nil
-		})
-		require.ErrorIs(t, err, ErrToolCallOutcomeUnknown)
-		require.Equal(t, []string{"private"}, rec.values("tools/call"))
+	sent := http.Header{"X-Scope-Token": {"private"}}
+	// Built-in values are not checked in results, but are still never redirected.
+	for name, headers := range map[string]ToolHeaders{"secret": secretHeaders(sent), "builtin": {Header: sent}} {
+		for _, status := range []int{http.StatusFound, http.StatusTemporaryRedirect} {
+			svc, rec := newDynamicHeaderPeer(t, "modern")
+			rec.redirectStatus = status
+			manager := NewMCPManager(nil)
+			t.Cleanup(manager.Shutdown)
+			c, err := manager.GetOrCreateClient(t.Context(), svc)
+			require.NoError(t, err)
+			_, err = c.CallTool(t.Context(), "echo", nil, func(context.Context) (ToolHeaders, error) {
+				return headers, nil
+			})
+			require.ErrorIs(t, err, ErrToolCallOutcomeUnknown, name)
+			require.Equal(t, []string{"private"}, rec.values("tools/call"), name)
+		}
 	}
 }
 
@@ -199,14 +206,14 @@ func TestCallToolResolvesHeadersOnSDKRetry(t *testing.T) {
 		t.Cleanup(manager.Shutdown)
 		c, err := manager.GetOrCreateClient(t.Context(), svc)
 		require.NoError(t, err)
-		_, err = c.CallTool(t.Context(), "echo", nil, func(context.Context) (http.Header, error) {
+		_, err = c.CallTool(t.Context(), "echo", nil, func(context.Context) (ToolHeaders, error) {
 			if len(rec.values("tools/call")) == 0 {
-				return http.Header{"X-Scope-Token": {"before-retry"}}, nil
+				return secretHeaders(http.Header{"X-Scope-Token": {"before-retry"}}), nil
 			}
 			if required {
-				return nil, &MissingSessionSecretError{Service: svc.Name, Names: []string{"scope"}}
+				return ToolHeaders{}, &MissingSessionSecretError{Service: svc.Name, Names: []string{"scope"}}
 			}
-			return nil, nil
+			return ToolHeaders{}, nil
 		})
 		if required {
 			var missing *MissingSessionSecretError
@@ -238,14 +245,14 @@ func TestCallToolResolvesHeadersAfterOAuthRefresh(t *testing.T) {
 		_, err = c.Initialize(t.Context())
 		require.NoError(t, err)
 		c.(*mcpGoClient).oauth = runtime
-		_, err = c.CallTool(t.Context(), "echo", nil, func(context.Context) (http.Header, error) {
+		_, err = c.CallTool(t.Context(), "echo", nil, func(context.Context) (ToolHeaders, error) {
 			if refreshes.Load() == 0 {
-				return http.Header{"X-Scope-Token": {"before-refresh"}}, nil
+				return secretHeaders(http.Header{"X-Scope-Token": {"before-refresh"}}), nil
 			}
 			if required {
-				return nil, &MissingSessionSecretError{Service: svc.Name, Names: []string{"scope"}}
+				return ToolHeaders{}, &MissingSessionSecretError{Service: svc.Name, Names: []string{"scope"}}
 			}
-			return nil, nil
+			return ToolHeaders{}, nil
 		})
 		require.EqualValues(t, 1, refreshes.Load())
 		if required {
@@ -327,4 +334,93 @@ func TestDynamicHeadersResolvesMappedSecrets(t *testing.T) {
 	_, err = manager.DynamicHeaders(ctx, svc, "s1")
 	require.Error(t, err)
 	require.NotContains(t, err.Error(), "tok")
+}
+
+func builtinMappings() []types.MCPDynamicHeader {
+	return []types.MCPDynamicHeader{
+		{Header: "X-Caller-Type", Source: types.MCPDynamicHeaderSourceBuiltin, Name: types.MCPBuiltinPrincipalType},
+		{Header: "X-Caller-Id", Source: types.MCPDynamicHeaderSourceBuiltin, Name: types.MCPBuiltinPrincipalID},
+		{Header: "X-Acting-Via", Source: types.MCPDynamicHeaderSourceBuiltin, Name: types.MCPBuiltinActingVia},
+	}
+}
+
+func TestDynamicHeadersResolvesBuiltinValuesFromTheCaller(t *testing.T) {
+	manager := NewMCPManager(nil)
+	t.Cleanup(manager.Shutdown)
+	src := &fakeSecretSource{}
+	manager.SetSessionSecretSource(src)
+	svc := &types.MCPService{
+		Name: "caller-aware", TenantID: 7,
+		AuthConfig: &types.MCPAuthConfig{DynamicHeaders: builtinMappings()},
+	}
+
+	web := types.WithPrincipal(context.Background(), types.Principal{Type: types.PrincipalWebUser, ID: "u-1"})
+	automated := types.WithPrincipal(context.Background(), types.Principal{
+		Type: types.PrincipalWebUser, ID: "u-1", ActingVia: types.AutomationActingVia("42"),
+	})
+	external := types.WithPrincipal(context.Background(),
+		types.Principal{Type: types.PrincipalAPIExternalUser, ID: "7:alice"})
+	embedSession := types.WithPrincipal(context.Background(), types.EmbedSessionPrincipal(7, "ch", "sess"))
+	embed := types.WithEmbedVisitorID(embedSession, "visitor-1")
+	bound := types.WithPrincipal(context.Background(), types.EmbedUserPrincipal(7, "ch", "visitor-1"))
+
+	caller := func(principalType, id string) http.Header {
+		return http.Header{"X-Caller-Type": {principalType}, "X-Caller-Id": {id}}
+	}
+	cases := map[string]struct {
+		ctx  context.Context
+		want http.Header
+	}{
+		"web user": {web, caller("web_user", "u-1")},
+		"automation": {automated, http.Header{
+			"X-Caller-Type": {"web_user"}, "X-Caller-Id": {"u-1"}, "X-Acting-Via": {"automation:42"},
+		}},
+		"api external user": {external, caller("api_external_user", "7:alice")},
+		// The visitor, not the chat session, as MCP OAuth tokens are keyed.
+		"embed visitor": {embed, caller("embed_visitor", "7:ch:visitor-1")},
+		// Same ID as the anonymous visitor above: only the type tells them apart.
+		"embed user":            {bound, caller("embed_user", "7:ch:visitor-1")},
+		"embed without visitor": {embedSession, caller("embed_session", "7:ch:sess")},
+		"no caller":             {context.Background(), http.Header{}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			headers, err := manager.DynamicHeaders(tc.ctx, svc, "s1")
+			require.NoError(t, err)
+			require.Equal(t, tc.want, headers)
+		})
+	}
+	require.Empty(t, src.calls, "built-in values never read session secrets")
+
+	// A shared agent's service belongs to another workspace. It still learns
+	// who is calling, but not the caller's session secrets.
+	shared := &types.MCPService{Name: "lender", TenantID: 9, AuthConfig: &types.MCPAuthConfig{
+		DynamicHeaders: append(builtinMappings(), types.MCPDynamicHeader{
+			Header: "X-Scope-Token", Source: types.MCPDynamicHeaderSourceSessionSecret, Name: "scope_token",
+		}),
+	}}
+	src.values = map[string]map[string]string{"s1": {"scope_token": "tok"}}
+	headers, err := manager.DynamicHeaders(web, shared, "s1")
+	require.NoError(t, err)
+	require.Equal(t, http.Header{"X-Caller-Type": {"web_user"}, "X-Caller-Id": {"u-1"}}, headers)
+}
+
+func TestDynamicHeadersOmitsConversationIDWithoutASession(t *testing.T) {
+	manager := NewMCPManager(nil)
+	t.Cleanup(manager.Shutdown)
+	svc := &types.MCPService{ID: "svc-1", Name: "chat-aware", TenantID: 7, AuthConfig: &types.MCPAuthConfig{
+		DynamicHeaders: []types.MCPDynamicHeader{{
+			Header: "X-Conversation-Id", Source: types.MCPDynamicHeaderSourceBuiltin,
+			Name: types.MCPBuiltinConversationID,
+		}},
+	}}
+	ctx := types.WithPrincipal(context.Background(), types.Principal{Type: types.PrincipalWebUser, ID: "u-1"})
+
+	headers, err := manager.DynamicHeaders(ctx, svc, "s1")
+	require.NoError(t, err)
+	require.Len(t, headers.Get("X-Conversation-Id"), 32)
+
+	headers, err = manager.DynamicHeaders(ctx, svc, "")
+	require.NoError(t, err)
+	require.Empty(t, headers)
 }

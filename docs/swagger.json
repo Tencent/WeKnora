@@ -33924,15 +33924,17 @@
                     "type": "string"
                 },
                 "name": {
+                    "description": "Name is a session secret name, or a built-in value such as\n\"principal.id\" when Source is \"builtin\".",
                     "type": "string"
                 },
                 "required": {
-                    "description": "Required makes a call fail, before any approval prompt and without\ncontacting the server, when the session has no value for Name.",
+                    "description": "Required makes a call fail, before any approval prompt and without\ncontacting the server, when the session has no value for Name. It\napplies to session secrets only.",
                     "type": "boolean"
                 },
                 "source": {
                     "enum": [
-                        "session_secret"
+                        "session_secret",
+                        "builtin"
                     ],
                     "allOf": [
                         {
@@ -33945,10 +33947,12 @@
         "github_com_Tencent_WeKnora_internal_types.MCPDynamicHeaderSource": {
             "type": "string",
             "enum": [
-                "session_secret"
+                "session_secret",
+                "builtin"
             ],
             "x-enum-varnames": [
-                "MCPDynamicHeaderSourceSessionSecret"
+                "MCPDynamicHeaderSourceSessionSecret",
+                "MCPDynamicHeaderSourceBuiltin"
             ]
         },
         "github_com_Tencent_WeKnora_internal_types.MCPEnvVars": {
