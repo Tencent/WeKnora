@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -266,16 +267,27 @@ const localPipePrefix = "//./pipe/"
 // can point it anywhere can make WeKnora talk to an arbitrary internal
 // service. Unix sockets are local by definition and only have to be absolute.
 // A Windows named pipe is a daemon on this machine only in its local form, so
-// that is the only form accepted.
+// that is the only form accepted, and only when WeKnora itself runs on
+// Windows: nowhere else can the client open one.
 func ValidateDockerHost(host string, allowPrivate bool) error {
+	return validateDockerHostForOS(host, allowPrivate, runtime.GOOS)
+}
+
+// validateDockerHostForOS is ValidateDockerHost with the system WeKnora runs
+// on passed in, so that the named-pipe checks can be exercised on whatever
+// system the tests run on.
+func validateDockerHostForOS(host string, allowPrivate bool, goos string) error {
 	trimmed := strings.TrimSpace(host)
 	if trimmed == "" {
 		return nil
 	}
 	scheme, address, found := strings.Cut(trimmed, "://")
 	if !found {
-		return fmt.Errorf(
-			"sandbox: docker host %q must include a scheme (unix://, npipe:// or tcp://)", host)
+		schemes := "unix:// or tcp://"
+		if goos == "windows" {
+			schemes = "unix://, npipe:// or tcp://"
+		}
+		return fmt.Errorf("sandbox: docker host %q must include a scheme (%s)", host, schemes)
 	}
 	switch strings.ToLower(scheme) {
 	case "unix":
@@ -284,6 +296,16 @@ func ValidateDockerHost(host string, allowPrivate bool) error {
 		}
 		return nil
 	case "npipe":
+		// A pipe exists only on Windows, and only a process there can open
+		// one. Docker Desktop reports a pipe as its context's host, and that
+		// is what someone pastes into a compose install: it would save here
+		// and fail at the first sandbox.
+		if goos != "windows" {
+			return fmt.Errorf(
+				"sandbox: docker host %q is a Windows named pipe, which the Docker client can open "+
+					"only on Windows; for a container install mount the Docker socket and use "+
+					"unix:///var/run/docker.sock", host)
+		}
 		// A pipe name can name another computer as readily as this one, and
 		// the daemon behind it creates containers as readily as one behind
 		// tcp://. The client dials everything past the scheme unchanged, so

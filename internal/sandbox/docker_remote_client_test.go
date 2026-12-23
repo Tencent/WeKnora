@@ -9,6 +9,7 @@ import (
 	"io"
 	"iter"
 	"net"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1248,13 +1249,14 @@ func TestValidateDockerHostNamedPipe(t *testing.T) {
 		"npipe:////./pipe/docker_engine",
 		"npipe:////./pipe/dockerDesktopLinuxEngine",
 	} {
-		require.NoError(t, ValidateDockerHost(host, false), host)
+		require.NoError(t, validateDockerHostForOS(host, false, "windows"), host)
 	}
 
 	// The client dials everything past npipe:// as written, and a pipe name
 	// can name another computer: the daemon there creates containers as
 	// readily as one behind tcp://, and the private-endpoint switch does not
-	// make it this machine's own.
+	// make it this machine's own. Judged on Windows, where the scheme itself
+	// is allowed, so that it is the form of the name that refuses these.
 	for _, host := range []string{
 		"npipe:////10.0.0.5/pipe/docker_engine",
 		"npipe:////docker-host.internal/pipe/docker_engine",
@@ -1264,8 +1266,35 @@ func TestValidateDockerHostNamedPipe(t *testing.T) {
 		"npipe:////./pipe/",
 		"npipe://",
 	} {
-		require.Error(t, ValidateDockerHost(host, true), host)
+		require.Error(t, validateDockerHostForOS(host, true, "windows"), host)
 	}
+}
+
+// A named pipe can be opened only by a process running on Windows. Docker
+// Desktop reports one as its context's host, so that is what someone pastes
+// into a compose install: there the config would save, and the first sandbox
+// would fail because the app, in a Linux container, cannot open a pipe.
+func TestValidateDockerHostNamedPipeNeedsWindows(t *testing.T) {
+	const pipe = "npipe:////./pipe/dockerDesktopLinuxEngine"
+
+	err := validateDockerHostForOS(pipe, false, "linux")
+	require.Error(t, err)
+	require.ErrorContains(t, err, "docker.sock",
+		"the error has to say how a container install reaches the daemon")
+	require.NoError(t, validateDockerHostForOS(pipe, false, "windows"))
+
+	// The exported check speaks for the system WeKnora actually runs on.
+	require.Equal(t, runtime.GOOS == "windows", ValidateDockerHost(pipe, false) == nil)
+}
+
+func TestValidateDockerHostSchemeHintFollowsOS(t *testing.T) {
+	const bare = "//./pipe/docker_engine"
+
+	err := validateDockerHostForOS(bare, false, "windows")
+	require.ErrorContains(t, err, "npipe://")
+	err = validateDockerHostForOS(bare, false, "linux")
+	require.Error(t, err)
+	require.NotContains(t, err.Error(), "npipe")
 }
 
 func TestValidateDockerRemoteTLS(t *testing.T) {
