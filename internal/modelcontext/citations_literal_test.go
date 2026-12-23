@@ -15,9 +15,9 @@ func TestLiteralRefTextSurvivesCitationExpansion(t *testing.T) {
 		want     string
 	}{
 		{
-			name: "unregistered legacy id stays literal",
+			name: "unregistered legacy id stays non-citable",
 			in:   `引用标签的写法是 <ref id="c1"/>。`,
-			want: `引用标签的写法是 <ref id="c1"/>。`,
+			want: `引用标签的写法是 。`,
 		},
 		{
 			name:     "registered legacy id still expands",
@@ -180,6 +180,55 @@ func TestRegisteredNonCitableLegacyRefIsRemoved(t *testing.T) {
 	}
 	streamed.WriteString(decoder.Flush())
 	require.Equal(t, "历史 。", streamed.String())
+}
+
+func TestCodeProtectionSurvivesFullRegistryPipeline(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			name: "inline code keeps tags and handles",
+			in:   "写法是 `<ref id=\"chunk://1\"/>`、`chunk://1` 和 `url://1`。",
+			want: "写法是 `<ref id=\"chunk://1\"/>`、`chunk://1` 和 `url://1`。",
+		},
+		{
+			name: "fenced code keeps tags and handles",
+			in:   "```html\n<ref id=\"chunk://1\"/>\nchunk://1 url://1\n```",
+			want: "```html\n<ref id=\"chunk://1\"/>\nchunk://1 url://1\n```",
+		},
+		{
+			name: "unmatched backtick ends at a blank line",
+			in:   "The ` key is on the left.\n\nSales grew 5% <ref id=\"chunk://1\"/> and chunk://1.",
+			want: "The ` key is on the left.\n\nSales grew 5% <kb doc=\"Doc\" chunk_id=\"chunk-1\" /> and <kb doc=\"Doc\" chunk_id=\"chunk-1\" />.",
+		},
+		{
+			name: "unmatched backtick ends at a fence",
+			in:   "The ` key is on the left.\n```html\n<ref id=\"chunk://1\"/>\nchunk://1 url://1\n```\nAfter <ref id=\"chunk://1\"/> and chunk://1.",
+			want: "The ` key is on the left.\n```html\n<ref id=\"chunk://1\"/>\nchunk://1 url://1\n```\nAfter <kb doc=\"Doc\" chunk_id=\"chunk-1\" /> and <kb doc=\"Doc\" chunk_id=\"chunk-1\" />.",
+		},
+		{
+			name: "crlf blank line ends an unmatched backtick",
+			in:   "The ` key\r\n\r\nSales grew 5% <ref id=\"chunk://1\"/>.",
+			want: "The ` key\r\n\r\nSales grew 5% <kb doc=\"Doc\" chunk_id=\"chunk-1\" />.",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			registry := NewRegistry(true)
+			registry.RegisterChunk(ChunkReference{ChunkID: "chunk-1", DocumentTitle: "Doc"})
+			registry.RegisterWeb("https://example.com", "Example")
+			require.Equal(t, tc.want, registry.DecodeOutputText(tc.in))
+			var streamed strings.Builder
+			decoder := registry.StreamDecoder()
+			for i := range len(tc.in) {
+				streamed.WriteString(decoder.Feed(tc.in[i : i+1]))
+			}
+			streamed.WriteString(decoder.Flush())
+			require.Equal(t, tc.want, streamed.String(), "streamed text")
+		})
+	}
 }
 
 func TestDisabledCitationsStillDropProtocolRefs(t *testing.T) {

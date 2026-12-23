@@ -379,6 +379,8 @@ type citationMarkdownState struct {
 	lineStart       bool
 	indent          int
 	backslashRunLen int
+	lineHasContent  bool
+	lastWasCR       bool
 }
 
 func (s *citationMarkdownState) inCode() bool {
@@ -390,8 +392,17 @@ func (s *citationMarkdownState) consumeText(text string) {
 		return
 	}
 	for i := 0; i < len(text); i++ {
-		switch text[i] {
-		case '\r', '\n':
+		char := text[i]
+		if char == '\n' && s.lastWasCR {
+			s.lastWasCR = false
+			continue
+		}
+		s.lastWasCR = false
+		switch char {
+		case '\r':
+			s.lastWasCR = true
+			s.endLine()
+		case '\n':
 			s.endLine()
 		case ' ':
 			s.backslashRunLen = 0
@@ -406,10 +417,12 @@ func (s *citationMarkdownState) consumeText(text string) {
 				s.lineStart = false
 			}
 		case '\\':
+			s.lineHasContent = true
 			s.backslashRunLen++
 			s.fenceCandidate = false
 			s.lineStart = false
 		default:
+			s.lineHasContent = true
 			s.backslashRunLen = 0
 			s.fenceCandidate = false
 			s.lineStart = false
@@ -431,19 +444,22 @@ func (s *citationMarkdownState) consumeRun(char byte, length int) {
 			// A closing fence must leave only whitespace on the rest of its line.
 			s.fenceCandidate = true
 		}
+	case !escaped && atLineStart && (char == '`' || char == '~') && length >= 3:
+		// A fence starts a new block and interrupts an open paragraph.
+		s.inlineLen = 0
+		s.fenceChar = char
+		s.fenceLen = length
 	case s.inlineLen > 0:
 		if char == '`' && length == s.inlineLen {
 			s.inlineLen = 0
 		}
-	case !escaped && atLineStart && (char == '`' || char == '~') && length >= 3:
-		s.fenceChar = char
-		s.fenceLen = length
 	case !escaped && char == '`':
 		s.inlineLen = length
 	}
 	s.backslashRunLen = 0
 	s.lineStart = false
 	s.indent = 0
+	s.lineHasContent = true
 }
 
 func (s *citationMarkdownState) escaped() bool {
@@ -454,11 +470,16 @@ func (s *citationMarkdownState) endLine() {
 	if s == nil {
 		return
 	}
+	wasBlankLine := !s.lineHasContent
 	if s.fenceLen > 0 && s.fenceCandidate {
 		s.fenceChar = 0
 		s.fenceLen = 0
 	}
+	if s.fenceLen == 0 && wasBlankLine {
+		s.inlineLen = 0
+	}
 	s.fenceCandidate = false
+	s.lineHasContent = false
 	s.lineStart = true
 	s.indent = 0
 	s.backslashRunLen = 0
@@ -478,13 +499,7 @@ func rewriteRefTag(r *sourceRegistry, tag string) string {
 		if len(match) != 2 {
 			return ""
 		}
-		citation := r.citationTag(match[1])
-		if citation == "" && legacySourceHandleRE.MatchString(match[1]) {
-			if _, _, _, registered := r.resolveSourceHandle(match[1]); !registered {
-				return decoded
-			}
-		}
-		return citation
+		return r.citationTag(match[1])
 	})(tag)
 }
 

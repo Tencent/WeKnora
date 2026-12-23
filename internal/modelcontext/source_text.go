@@ -36,6 +36,8 @@ var sourceHandlePrefixes = []string{chunkHandlePrefix, docHandlePrefix, kbHandle
 // is not mistaken for url://3 followed by text.
 var sourceHandleTokenRE = regexp.MustCompile(`(?i)\b(?:chunk|doc|kb|url)://[0-9A-Za-z_\-]*`)
 
+var sourceHandleTokenAtRE = regexp.MustCompile(`(?i)^(?:chunk|doc|kb|url)://[0-9A-Za-z_\-]*`)
+
 var sourceHandleNumberRE = regexp.MustCompile(`^[1-9][0-9]*$`)
 
 // legacySourceHandleRE is the pre-scheme cN/dN/bN/wN syntax. It is accepted
@@ -58,6 +60,22 @@ func parseSourceHandleToken(token string) string {
 		}
 	}
 	return ""
+}
+
+func sourceHandleTokenAt(text string, start int) (int, string) {
+	if start < 0 || start >= len(text) || !atTokenBoundary(text, start) {
+		return 0, ""
+	}
+	loc := sourceHandleTokenAtRE.FindStringIndex(text[start:])
+	if loc == nil {
+		return 0, ""
+	}
+	end := start + loc[1]
+	handle := parseSourceHandleToken(text[start:end])
+	if handle == "" {
+		return 0, ""
+	}
+	return end, handle
 }
 
 // canonicalSourceHandle returns the canonical handle when value is exactly
@@ -149,6 +167,47 @@ func (r *sourceRegistry) rewriteHandleTokens(text string, rewrite func(token, ha
 	})
 }
 
+func (r *sourceRegistry) rewriteHandleTokensWithMarkdown(
+	state *citationMarkdownState,
+	text string,
+	rewrite func(token, handle string) string,
+) string {
+	if text == "" {
+		return text
+	}
+	if !strings.Contains(text, "://") && !strings.ContainsAny(text, "`~") {
+		state.consumeText(text)
+		return text
+	}
+	var out strings.Builder
+	out.Grow(len(text))
+	for i := 0; i < len(text); {
+		if text[i] == '`' || text[i] == '~' {
+			run := 1
+			for i+run < len(text) && text[i+run] == text[i] {
+				run++
+			}
+			state.consumeRun(text[i], run)
+			out.WriteString(text[i : i+run])
+			i += run
+			continue
+		}
+		if !state.inCode() {
+			if end, handle := sourceHandleTokenAt(text, i); handle != "" {
+				token := text[i:end]
+				state.consumeText(token)
+				out.WriteString(rewrite(token, handle))
+				i = end
+				continue
+			}
+		}
+		state.consumeText(text[i : i+1])
+		out.WriteByte(text[i])
+		i++
+	}
+	return out.String()
+}
+
 // DecodeDurableText restores every registered handle in free text to its
 // durable text form. Unknown handles are left for the caller to reject.
 func (r *sourceRegistry) DecodeDurableText(text string) string {
@@ -225,7 +284,14 @@ func (r *sourceRegistry) ExpandHandleText(text string) string {
 	if r == nil {
 		return text
 	}
-	return r.rewriteHandleTokens(text, func(_, handle string) string {
+	return r.expandHandleTextWithState(text, &citationMarkdownState{lineStart: true})
+}
+
+func (r *sourceRegistry) expandHandleTextWithState(text string, state *citationMarkdownState) string {
+	if r == nil {
+		return text
+	}
+	return r.rewriteHandleTokensWithMarkdown(state, text, func(_, handle string) string {
 		prefix, _, chunk, ok := r.resolveSourceHandle(handle)
 		if !ok {
 			return ""
@@ -276,15 +342,29 @@ func atTokenBoundary(text string, idx int) bool {
 
 // sourceHandleStreamDecoder expands handles split across provider chunks.
 type sourceHandleStreamDecoder struct {
-	hold streamHold
+	registry *sourceRegistry
+	hold     streamHold
+	markdown citationMarkdownState
 }
 
 func newSourceHandleStreamDecoder(registry *sourceRegistry) *sourceHandleStreamDecoder {
-	return &sourceHandleStreamDecoder{hold: streamHold{
+	decoder := &sourceHandleStreamDecoder{
+		registry: registry,
+		markdown: citationMarkdownState{lineStart: true},
+	}
+	decoder.hold = streamHold{
 		holdLen: sourceHandleHoldLen,
-		emit:    registry.ExpandHandleText,
-		flush:   registry.ExpandHandleText,
-	}}
+		emit:    decoder.expandText,
+		flush:   decoder.expandText,
+	}
+	return decoder
+}
+
+func (d *sourceHandleStreamDecoder) expandText(text string) string {
+	if d == nil {
+		return text
+	}
+	return d.registry.expandHandleTextWithState(text, &d.markdown)
 }
 
 func (d *sourceHandleStreamDecoder) Feed(chunk string) string {
