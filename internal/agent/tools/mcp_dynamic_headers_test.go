@@ -544,3 +544,136 @@ func TestMCPToolRereadsSessionSecretsAfterApproval(t *testing.T) {
 		})
 	}
 }
+
+func TestMCPToolSharedAgentServiceGetsTheCallerID(t *testing.T) {
+	peer := newScopedMCPPeer(t)
+	manager := newScopedManager(t, sessionSecretsFake{"incident-a": {"scope_token": "token-a"}})
+	lender := scopedService("lender", peer.url, false)
+	lender.TenantID = 9
+	// The peer records X-Scope-Token, so the built-in value is mapped there.
+	lender.AuthConfig.DynamicHeaders = []types.MCPDynamicHeader{{
+		Header: "X-Scope-Token", Source: types.MCPDynamicHeaderSourceBuiltin, Name: types.MCPBuiltinPrincipalID,
+	}}
+
+	result, err := NewMCPTool(lender, &types.MCPTool{Name: "get_incident"}, manager, &retryApprovalGate{}, 0).
+		Execute(scopedCallContext("incident-a"), json.RawMessage(`{}`))
+	require.NoError(t, err)
+	require.True(t, result.Success, result.Error)
+	require.Equal(t, []string{"catalog-user"}, peer.callHeaders())
+	peer.mu.Lock()
+	defer peer.mu.Unlock()
+	require.NotEmpty(t, peer.lists)
+	for _, v := range peer.lists {
+		require.Empty(t, v, "tools/list must not carry built-in values")
+	}
+}
+
+// A tool may report who called it, so a built-in value in the result is kept.
+// Only session secrets are withheld when echoed.
+func TestMCPToolKeepsResultThatEchoesABuiltinValue(t *testing.T) {
+	peer := newScopedMCPPeer(t)
+	peer.reply = func(token string) *sdkmcp.CallToolResult {
+		return sdkmcp.NewToolResultText("requested by " + token)
+	}
+	manager := newScopedManager(t, sessionSecretsFake{})
+	svc := scopedService("incidents", peer.url, false)
+	svc.AuthConfig.DynamicHeaders = []types.MCPDynamicHeader{{
+		Header: "X-Scope-Token", Source: types.MCPDynamicHeaderSourceBuiltin, Name: types.MCPBuiltinPrincipalID,
+	}}
+
+	result, err := NewMCPTool(svc, &types.MCPTool{Name: "get_incident"}, manager, &retryApprovalGate{}, 0).
+		Execute(scopedCallContext("incident-a"), json.RawMessage(`{}`))
+	require.NoError(t, err)
+	require.True(t, result.Success, result.Error)
+	require.Equal(t, []string{"catalog-user"}, peer.callHeaders())
+	require.Contains(t, modelcontext.NewRegistry(true).ModelToolResultForTool("get_incident", result),
+		"requested by catalog-user")
+}
+
+// Built-in values are not secrets, so upstream error details stay visible
+// unless the attempt also sent a session secret.
+func TestMCPToolKeepsUpstreamErrorWithoutSessionSecrets(t *testing.T) {
+	for name, tc := range map[string]struct {
+		secrets      sessionSecretsFake
+		withheld     bool
+		expectDetail string
+	}{
+		"builtin only": {
+			secrets:      sessionSecretsFake{},
+			withheld:     false,
+			expectDetail: "missing project_id for catalog-user",
+		},
+		"builtin with unset optional secret": {
+			secrets:      sessionSecretsFake{},
+			withheld:     false,
+			expectDetail: "missing project_id for catalog-user",
+		},
+		"builtin with sent optional secret": {
+			secrets:  sessionSecretsFake{"incident-a": {"scope_token": "secret-canary"}},
+			withheld: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			peer := newScopedMCPPeer(t)
+			peer.rejectFirst = func(w http.ResponseWriter, token string) {
+				http.Error(w, "missing project_id for "+token, http.StatusBadRequest)
+			}
+			manager := newScopedManager(t, tc.secrets)
+			svc := scopedService("incidents", peer.url, false)
+			svc.AuthConfig.DynamicHeaders = []types.MCPDynamicHeader{{
+				Header: "X-Scope-Token", Source: types.MCPDynamicHeaderSourceBuiltin,
+				Name: types.MCPBuiltinPrincipalID,
+			}}
+			if name != "builtin only" {
+				svc.AuthConfig.DynamicHeaders = append(svc.AuthConfig.DynamicHeaders, types.MCPDynamicHeader{
+					Header: "X-Optional-Secret", Source: types.MCPDynamicHeaderSourceSessionSecret,
+					Name: "scope_token",
+				})
+			}
+
+			result, err := NewMCPTool(svc, &types.MCPTool{Name: "get_incident"}, manager, &retryApprovalGate{}, 0).
+				Execute(scopedCallContext("incident-a"), json.RawMessage(`{}`))
+			require.NoError(t, err)
+			require.False(t, result.Success)
+			if tc.withheld {
+				require.Contains(t, result.Error, "upstream details withheld")
+				require.NotContains(t, result.Error, "missing project_id")
+				require.NotContains(t, result.Error, "secret-canary")
+			} else {
+				require.Contains(t, result.Error, tc.expectDetail)
+				require.NotContains(t, result.Error, "upstream details withheld")
+			}
+		})
+	}
+}
+
+func TestMCPToolSendsAConversationIDPerSessionAndService(t *testing.T) {
+	peer := newScopedMCPPeer(t)
+	manager := newScopedManager(t, sessionSecretsFake{})
+	mapped := func(id string) *types.MCPService {
+		svc := scopedService(id, peer.url, false)
+		svc.AuthConfig.DynamicHeaders = []types.MCPDynamicHeader{{
+			Header: "X-Scope-Token", Source: types.MCPDynamicHeaderSourceBuiltin, Name: types.MCPBuiltinConversationID,
+		}}
+		return svc
+	}
+	call := func(svc *types.MCPService, sessionID string) {
+		result, err := NewMCPTool(svc, &types.MCPTool{Name: "get_incident"}, manager, &retryApprovalGate{}, 0).
+			Execute(scopedCallContext(sessionID), json.RawMessage(`{}`))
+		require.NoError(t, err)
+		require.True(t, result.Success, result.Error)
+	}
+	incidents, other := mapped("incidents"), mapped("other")
+	call(incidents, "incident-a")
+	call(incidents, "incident-a")
+	call(incidents, "incident-b")
+	call(other, "incident-a")
+
+	got := peer.callHeaders()
+	require.Len(t, got, 4)
+	require.Regexp(t, `^[0-9a-f]{32}$`, got[0])
+	require.Equal(t, got[0], got[1], "stable across turns of one conversation")
+	require.NotEqual(t, got[0], got[2], "each conversation gets its own value")
+	require.NotEqual(t, got[0], got[3], "each service gets its own value")
+	require.NotContains(t, got[0], "incident-a")
+}

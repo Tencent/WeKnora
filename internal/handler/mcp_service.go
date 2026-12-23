@@ -102,7 +102,7 @@ type MCPServiceAuthRequest struct {
 	CustomHeaders map[string]string `json:"custom_headers"`
 	Scopes        []string          `json:"scopes"`
 	ClientID      string            `json:"client_id"`
-	// Session secrets sent as request headers on tool calls
+	// Session secrets and built-in caller values sent as request headers on tool calls
 	DynamicHeaders []types.MCPDynamicHeader `json:"dynamic_headers"`
 }
 

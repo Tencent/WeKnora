@@ -155,18 +155,29 @@ export default {
     },
     dynamicHeaders: {
       label: 'Dynamic Headers (optional)',
-      desc: 'Adds a header to each tool call with the value of a session secret. The application that starts the conversation sets the value through the session secrets API; the model never sees it.',
+      desc: 'Adds a header to each tool call. A session secret is set by the application that starts the conversation, through the session secrets API; a built-in value is filled in by WeKnora from the caller. The model never sees either.',
       add: 'Add Mapping',
       headerPlaceholder: 'Header name, e.g. X-Scope-Token',
       secretPlaceholder: 'Session secret name, e.g. scope_token',
       required: 'Required',
       clearedOnMove: 'Changing the URL or transport clears these mappings when you save. Save the new address first, then add the mappings again and save.',
+      sources: {
+        sessionSecret: 'Session secret',
+        builtin: 'Built-in value'
+      },
+      builtinValues: {
+        principalType: 'Caller type',
+        principalId: 'Caller ID',
+        actingVia: 'Acting via (e.g. automation)',
+        conversationId: 'Conversation ID'
+      },
+      builtinNotice: 'If an agent using this service is shared with other workspaces, built-in values are sent for their callers too, so this server also receives their caller IDs.',
       errors: {
-        incomplete: 'Each dynamic header needs a header name and a session secret name',
+        incomplete: 'Each dynamic header needs a header name and a value',
         invalidHeader: '"{header}" is not a valid header name',
         invalidSecretName: 'Session secret name "{name}" may only use 1-64 lowercase letters, digits or underscores',
         duplicate: 'Header "{header}" is mapped more than once',
-        reserved: 'Header "{header}" is reserved and cannot take a session secret',
+        reserved: 'Header "{header}" is reserved and cannot be used as a dynamic header',
         staticConflict: 'Header "{header}" is already used by a custom header or the API key header of this service',
         rejected: 'The server rejected the dynamic headers: {reason}',
         tooMany: 'At most {max} dynamic headers are allowed'
