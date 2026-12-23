@@ -15,9 +15,10 @@ import (
 )
 
 type memoryWebPages struct {
-	mu    sync.Mutex
-	pages map[string]string
-	fail  bool
+	mu       sync.Mutex
+	pages    map[string]string
+	fail     bool
+	failRead bool
 }
 
 func (s *memoryWebPages) Save(_ context.Context, content string) (string, error) {
@@ -34,6 +35,9 @@ func (s *memoryWebPages) Save(_ context.Context, content string) (string, error)
 func (s *memoryWebPages) Read(_ context.Context, path string) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.failRead {
+		return nil, fmt.Errorf("storage temporarily unavailable")
+	}
 	content, ok := s.pages[path]
 	if !ok {
 		return nil, fmt.Errorf("unavailable page")

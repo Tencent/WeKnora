@@ -78,6 +78,7 @@ type WebFetchTool struct {
 	source          WebPageSource
 	order           []string
 	saved           map[string]string
+	failedSaved     map[string]bool
 	failures        map[string]error
 	failureOrder    []string
 	stragglerBudget time.Duration
@@ -92,7 +93,8 @@ func NewWebFetchTool(pageFetcher interfaces.WebFetcher) *WebFetchTool {
 	return &WebFetchTool{
 		BaseTool: webFetchTool, fetcher: pageFetcher,
 		pages: make(map[string]webPageSnapshot), inflight: make(map[string]*pageFlight),
-		saved: make(map[string]string), failures: make(map[string]error),
+		saved: make(map[string]string), failedSaved: make(map[string]bool),
+		failures:        make(map[string]error),
 		stragglerBudget: defaultWebFetchStragglerBudget,
 	}
 }
@@ -137,6 +139,12 @@ func (t *WebFetchTool) readPage(ctx context.Context, rawURL string, offset int) 
 	wait := t.inflight[rawURL]
 	if wait == nil {
 		path := t.saved[rawURL]
+		// A failed stored-snapshot read keeps its mapping so a continuation
+		// can retry a transient storage error. An explicit offset-0 restart
+		// ignores the saved path and fetches a fresh copy instead.
+		if offset == 0 && t.failedSaved[rawURL] {
+			path = ""
+		}
 		if offset > 0 && path == "" {
 			t.mu.Unlock()
 			return webPageSnapshot{}, snapshotExpiredError()
@@ -194,6 +202,7 @@ func (t *WebFetchTool) completeStore(ctx context.Context, rawURL, path string, f
 				t.order = append(t.order, rawURL)
 				if flight.page.path != "" {
 					t.saved[rawURL] = flight.page.path
+					delete(t.failedSaved, rawURL)
 				}
 			} else if _, ok := flight.err.(*webfetch.FetchError); ok {
 				code, retryable, _ := webfetch.ErrorDetails(flight.err)
@@ -206,13 +215,14 @@ func (t *WebFetchTool) completeStore(ctx context.Context, rawURL, path string, f
 					t.failureOrder = append(t.failureOrder, rawURL)
 				}
 				// Only a failed stored-snapshot read produces snapshot_expired
-				// here, and it leaves the stale URL→path entry in place. Drop it
-				// so the documented offset-0 restart reaches the fetcher for a
-				// fresh copy instead of reopening the same unreadable path
-				// forever. Continuations keep failing with snapshot_expired, so
-				// two versions of a page are never spliced.
+				// here. Keep the URL→path entry so a continuation can retry the
+				// same snapshot after a transient storage error, and mark it so
+				// the documented offset-0 restart ignores the path and fetches
+				// a fresh copy instead of reopening the same unreadable path
+				// forever. Continuations still never redownload, so two
+				// versions of a page are never spliced.
 				if code == webfetch.ErrorSnapshotExpired && path != "" {
-					delete(t.saved, rawURL)
+					t.failedSaved[rawURL] = true
 				}
 			}
 		}

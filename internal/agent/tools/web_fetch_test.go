@@ -528,6 +528,39 @@ func TestWebFetchOffsetZeroReadHandlesDeadStoredSnapshot(t *testing.T) {
 	require.Equal(t, 2, fetcher.callCount[u])
 }
 
+func TestWebFetchTransientStoreReadFailureKeepsContinuation(t *testing.T) {
+	store := &memoryWebPages{pages: map[string]string{}}
+	fetcher := newStubWebContentFetcher(map[string]string{}, nil)
+	tool := NewWebFetchTool(fetcher).WithPageSource(store)
+	const u = "https://example.com/transient"
+	fetcher.contents[u] = "abcdefgh"
+	result, err := tool.Execute(t.Context(), webFetchArgs(WebFetchItem{URL: u, Limit: 4}))
+	require.NoError(t, err)
+	require.True(t, result.Success)
+	// Evict the cache, then let the stored read fail once, as a transient DB
+	// or storage error does.
+	tool.mu.Lock()
+	delete(tool.pages, u)
+	tool.mu.Unlock()
+	store.mu.Lock()
+	store.failRead = true
+	store.mu.Unlock()
+	result, err = tool.Execute(t.Context(), webFetchArgs(WebFetchItem{URL: u, Offset: 4}))
+	require.NoError(t, err)
+	require.False(t, result.Success)
+	require.Contains(t, result.Output, "snapshot_expired")
+	// Once storage recovers, the continuation retry restores the same stored
+	// snapshot without downloading the page again.
+	store.mu.Lock()
+	store.failRead = false
+	store.mu.Unlock()
+	result, err = tool.Execute(t.Context(), webFetchArgs(WebFetchItem{URL: u, Offset: 4}))
+	require.NoError(t, err)
+	require.True(t, result.Success, result.Output)
+	assert.Equal(t, "efgh", result.Data["results"].([]map[string]interface{})[0]["raw_content"])
+	require.Equal(t, 1, fetcher.callCount[u])
+}
+
 func TestWebFetchPermanentFailureIsNotDownloadedAgain(t *testing.T) {
 	const u = "https://example.com/missing"
 	fetcher := newStubWebContentFetcher(nil, map[string]error{
