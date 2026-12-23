@@ -286,6 +286,8 @@ async function renderDocx(blob: Blob) {
       ignoreLastRenderedPageBreak: true,
       experimental: false,
       trimXmlDeclaration: true,
+      // docx-preview otherwise loads embedded HTML into a same-origin iframe.
+      renderAltChunks: false,
       useBase64URL: true,
     });
     if (docxContainer.value) await indexEmbeddedSourceImages(docxContainer.value);
