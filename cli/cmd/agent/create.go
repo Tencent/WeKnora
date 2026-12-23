@@ -236,12 +236,13 @@ func runCreate(ctx context.Context, opts *CreateOptions, fopts *cmdutil.FormatOp
 		return cmdutil.GenerateAgentSkeleton(iostreams.IO.Out)
 	}
 
-	// 1. Build base AgentConfig from --config-file (if any), else zero.
+	// 1. Build base AgentConfig from --config-file (if any), else defaults.
+	// The SDK always sends temperature, so an omitted one is defaulted here.
 	// (For --from, the copied agent's existing config becomes the base
 	// instead — set after CopyAgent below, before MergeAgentConfig.)
-	var base sdk.AgentConfig
+	base := sdk.AgentConfig{Temperature: 0.7}
 	if opts.ConfigFileBody != nil {
-		parsed, err := cmdutil.LoadAgentConfig(opts.ConfigFileBody, opts.ConfigFileKind)
+		parsed, err := cmdutil.LoadAgentConfigOver(base, opts.ConfigFileBody, opts.ConfigFileKind)
 		if err != nil {
 			return cmdutil.NewError(cmdutil.CodeInputInvalidArgument, err.Error())
 		}

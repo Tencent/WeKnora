@@ -43,11 +43,17 @@ type AgentConfigFlags struct {
 // alone would lowercase field names (KnowledgeBases → knowledgebases),
 // which doesn't match the JSON schema users see elsewhere.
 func LoadAgentConfig(r io.Reader, kind string) (*sdk.AgentConfig, error) {
+	return LoadAgentConfigOver(sdk.AgentConfig{}, r, kind)
+}
+
+// LoadAgentConfigOver is LoadAgentConfig starting from defaults: keys the
+// file does not carry keep their value from defaults.
+func LoadAgentConfigOver(defaults sdk.AgentConfig, r io.Reader, kind string) (*sdk.AgentConfig, error) {
 	body, err := io.ReadAll(r)
 	if err != nil {
 		return nil, fmt.Errorf("read config: %w", err)
 	}
-	var cfg sdk.AgentConfig
+	cfg := defaults
 	switch strings.ToLower(kind) {
 	case "yaml", "yml":
 		var raw map[string]any
@@ -128,7 +134,7 @@ model_id: ""
 rerank_model_id: ""
 
 # Generation tuning
-temperature: 0.0
+temperature: 0.7
 max_completion_tokens: 0
 max_iterations: 0
 
