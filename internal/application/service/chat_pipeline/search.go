@@ -317,7 +317,18 @@ func removePartialOverlaps(ctx context.Context, results []*types.SearchResult) [
 			if victim == i {
 				keptIdx = j
 			}
-			searchutil.InheritImageEvidence(entries[keptIdx].result, entries[victim].result)
+			kept := entries[keptIdx].result
+			previousContent := kept.Content
+			searchutil.InheritImageEvidence(kept, entries[victim].result)
+			if kept.Content != previousContent {
+				// Inheriting can replace the kept body with the dropped image
+				// child's richer expanded text. Refresh the cached normalized
+				// form so later comparisons see the new body and a second
+				// caption or OCR hit on the same parent is kept on its own
+				// text instead of being dropped against the stale copy.
+				entries[keptIdx].norm = searchutil.NormalizeContent(kept.Content)
+				entries[keptIdx].tokens = nil
+			}
 			pipelineInfo(ctx, "Merge", "partial_overlap_drop", map[string]interface{}{
 				"kept_id":    entries[keptIdx].result.ID,
 				"dropped_id": entries[victim].result.ID,
