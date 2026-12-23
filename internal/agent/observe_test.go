@@ -733,6 +733,7 @@ func TestWriteSettingsAndChatPageContext(t *testing.T) {
 
 func TestRunToolCallAndReplayPreservesJSONNumberPrecision(t *testing.T) {
 	engine := newTestEngine(t, &mockChat{})
+	engine.toolRegistry = agenttools.NewToolRegistry()
 	engine.toolRegistry.RegisterTool(newCountingTool("orders_get"))
 
 	rawArgs := `{"order_id":9007199254740993,"amount":0.12345678901234567890}`
