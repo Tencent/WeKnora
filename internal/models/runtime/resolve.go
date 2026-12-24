@@ -506,8 +506,9 @@ func resolveEmbeddings(
 	settings.API = protocol
 	if !settings.ImageFormat.Known() {
 		return nil, fmt.Errorf(
-			"catalog: unknown embedding image_format %q on %s/%s (expected %q or %q)",
-			settings.ImageFormat, vendor.ID, spec.ID, api.EmbeddingImageObject, api.EmbeddingImageMessages)
+			"catalog: unknown embedding image_format %q on %s/%s (expected %q, %q or %q)",
+			settings.ImageFormat, vendor.ID, spec.ID,
+			api.EmbeddingImageObject, api.EmbeddingImageMessages, api.EmbeddingImageContentParts)
 	}
 	// A row that declares image input on the OpenAI embedding shape still
 	// needs a wire format: that shape has none of its own, and only Jina
