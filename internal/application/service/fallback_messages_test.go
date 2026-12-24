@@ -1,6 +1,7 @@
 package service
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -115,4 +116,43 @@ func TestPrepareFallbackMessagesSuppressesCitationsWhenDisabled(t *testing.T) {
 	require.Contains(t, messages[0].Content, "Source citations are disabled")
 	require.Equal(t, `Previous <ref id="chunk://1"/>`, messages[2].Content)
 	require.Equal(t, "answer ", refs.DecodeOutputText(`answer <ref id="chunk://1"/>`))
+}
+
+// TestBuildFallbackMessages_CarriesRecalledMemory guards long-term memory on
+// the fallback path: the turn already recalled memories (the memory_recalled
+// event fired) before retrieval came up empty, so the model-fallback input
+// must carry the same memory prompt the non-fallback completion would —
+// otherwise long-term memory silently stops working exactly when retrieval
+// finds nothing.
+func TestBuildFallbackMessages_CarriesRecalledMemory(t *testing.T) {
+	cm := &types.ChatManage{}
+	cm.Query = "XYZ-193 是什么？"
+	cm.MemoryPrompt = "\n\n## User's long-term memory\n- 用户的验证标记是 XYZ-193"
+
+	msgs := buildFallbackMessages(cm, "No content directly matched...")
+
+	require.GreaterOrEqual(t, len(msgs), 1)
+	assert.Equal(t, "system", msgs[0].Role)
+	assert.Contains(t, msgs[0].Content, "XYZ-193")
+	assert.Contains(t, msgs[0].Content, "User's long-term memory")
+	// The memory must ride at the END of the system prompt (after the source
+	// data boundary), matching the non-fallback completion path.
+	assert.True(t,
+		strings.HasSuffix(msgs[0].Content, "用户的验证标记是 XYZ-193"),
+		"memory must be appended after the boundary prompts")
+}
+
+// TestBuildFallbackMessages_EmptyMemoryLeavesSystemUntouched verifies a turn
+// without recalled memories produces the same system prompt as before.
+func TestBuildFallbackMessages_EmptyMemoryLeavesSystemUntouched(t *testing.T) {
+	cm := &types.ChatManage{}
+	cm.Query = "hello"
+
+	msgs := buildFallbackMessages(cm, "fallback instruction")
+
+	require.GreaterOrEqual(t, len(msgs), 1)
+	assert.NotContains(t, msgs[0].Content, "XYZ-193",
+		"nothing was recalled, so no memory content may appear")
+	assert.NotContains(t, msgs[0].Content, "long-term memory",
+		"no memory block may be appended when nothing was recalled")
 }
