@@ -202,3 +202,34 @@ func TestConsumeFallbackStreamStreamErrorDoesNotAddFixedResponse(t *testing.T) {
 		require.NotEqual(t, cm.FallbackResponse, answer.Content)
 	}
 }
+
+// TestConsumeFallbackStreamStoppedErrorChunkIsNotFailure records that the
+// error chunk a provider sends after the user presses stop (Ollama sends
+// "context canceled") is not a failed answer: no EventError may be emitted
+// and the partial answer stays as it is, with no fixed response appended.
+func TestConsumeFallbackStreamStoppedErrorChunkIsNotFailure(t *testing.T) {
+	bus := event.NewEventBus()
+	var answers []event.AgentFinalAnswerData
+	bus.On(event.EventAgentFinalAnswer, func(_ context.Context, evt event.Event) error {
+		answers = append(answers, evt.Data.(event.AgentFinalAnswerData))
+		return nil
+	})
+	var streamErrors []event.ErrorData
+	bus.On(event.EventError, func(_ context.Context, evt event.Event) error {
+		streamErrors = append(streamErrors, evt.Data.(event.ErrorData))
+		return nil
+	})
+	cm := &types.ChatManage{}
+	cm.EventBus = bus.AsEventBusInterface()
+	cm.FallbackResponse = "configured fallback"
+	ch := make(chan types.StreamResponse, 2)
+	ch <- types.StreamResponse{ResponseType: types.ResponseTypeAnswer, Content: "partial "}
+	ch <- types.StreamResponse{ResponseType: types.ResponseTypeError, Content: "context canceled"}
+	close(ch)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	(&sessionService{}).consumeFallbackStream(ctx, cm, ch, modelcontext.NewRegistry(false))
+	require.Empty(t, streamErrors, "a stop must not surface as a stream error")
+	require.Len(t, answers, 1)
+	require.Equal(t, "partial ", answers[0].Content)
+}

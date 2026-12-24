@@ -1279,6 +1279,13 @@ func (s *sessionService) consumeFallbackStream(
 		// (like the main chat completion stream does) instead of letting
 		// the channel close turn it into a successful fixed response.
 		if response.ResponseType == types.ResponseTypeError {
+			if ctx.Err() != nil {
+				// The user pressed stop and the provider (Ollama) still
+				// sends a "context canceled" error chunk after the cancel.
+				// That is not a failed answer: skip it and let the stop
+				// branch below keep the partial answer as it is.
+				continue
+			}
 			logger.Warnf(ctx, "Fallback stream reported provider error: %s", response.Content)
 			if err := eventBus.Emit(ctx, types.Event{
 				ID:        generateEventID("fallback-error"),
