@@ -578,9 +578,9 @@ func TestRemoteSessionLifecycleSkipsTokenlessAdoptionWhenInboundClosed(t *testin
 	require.NoError(t, err)
 	require.Equal(t, handle.ID(), binding.SandboxID)
 	require.Equal(t, "fresh-token", binding.TrafficAccessToken)
-	// The abandoned sandbox is deleted, not left behind. Nothing in-tree
-	// reclaims orphans (ReapOrphanSandboxes has no production caller), and
-	// without this every binding loss would strand one more paused sandbox.
+	// The abandoned sandbox is deleted, not left behind. The orphan reaper is
+	// opt-in and keeps a live session's sandboxes, so without this every
+	// binding loss would strand one more paused sandbox.
 	require.False(t, client.hasSandbox("orphan"))
 	_, _, _, _, deletes := client.counts()
 	require.Equal(t, 1, deletes)

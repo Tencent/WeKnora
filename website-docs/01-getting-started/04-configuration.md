@@ -321,6 +321,9 @@ AWS S3 的 `S3_ACCESS_KEY` / `S3_SECRET_KEY` 可以**同时留空**，此时走 
 | --- | --- | --- |
 | Sandbox 配置 | 设置页按空间维护 | 后端、凭据、模板、超时和私网访问策略按空间保存 |
 | `WEKNORA_SANDBOX_USER_ALLOCATION` | 未启用 | 设为 `enabled` 才开放按用户复用沙箱，需要 Redis；先升级全部副本，再开启并配置，见[分配方式](../03-features/22-skills-sandbox.md#user-sandbox) |
+| `WEKNORA_SANDBOX_ORPHAN_REAPER` | false | 设为 `true` 后每小时回收 Cube / E2B 上的孤儿沙箱：只删除绑定已丢失且会话已删除的沙箱，以及会话改绑后留下的重复沙箱；会话仍存在的沙箱会保留，等会话下次使用时接管。默认关闭，因为它删除计费资源；多副本通过 Redis 锁只让一个实例执行。**不要**在与另一套部署共用沙箱供应商账号且配置 ID 相同的部署（如从生产库复制的测试环境）上开启：沙箱标签不区分部署，会误删另一套部署的沙箱 |
+| `WEKNORA_SANDBOX_ORPHAN_REAPER_GRACE` | 1h | 孤儿回收的宽限期，创建不足这么久的沙箱不回收（Go duration，最小 10m；无效值或小于 10m 时使用默认值） |
+| `WEKNORA_SANDBOX_ORPHAN_REAPER_MAX_DELETES` | 100 | 孤儿回收每轮最多删除的沙箱数，所有配置合计（无效值或小于 1 时使用默认值）。积压会在之后几轮删完，这个上限用来限制判断出错时的误删范围 |
 | `WEKNORA_SANDBOX_DOCKER_ENABLED` | false | Docker 沙箱后端回退开关。系统管理员也可在「设置 → 系统设置 → 网络安全」打开（DB 优先，立即生效）。默认关闭，因为本机 `docker.sock` 等同宿主机 root |
 | `WEKNORA_AGENT_LLM_TIMEOUT` | 120s | Agent 单次 LLM 调用超时（Go duration 或纯数字秒） |
 | `WEKNORA_WEB_FETCH_TIMEOUT` | 3m | Agent `web_fetch` 单页抓取预算（Go duration 或纯数字秒）。HTTP 与 chromedp 共用这一预算，不叠加。空值、无效值或非正数使用默认值。工具包装层再多等 5 秒。快速回答管道仍为 15s，不使用此项 |
