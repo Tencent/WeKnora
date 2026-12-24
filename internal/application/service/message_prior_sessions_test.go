@@ -100,6 +100,7 @@ func TestSearchConversationsSkipsCurrentSessionBeforeLimit(t *testing.T) {
 	require.Len(t, vector.Items, 1)
 	require.Equal(t, prior.ID, vector.Items[0].SessionID)
 	require.Equal(t, "Friday at noon", vector.Items[0].AnswerContent)
+	require.Equal(t, "vector", vector.Items[0].MatchType)
 
 	// The fourth keyword hit must still receive both keyword and vector credit.
 	for i := 1; i <= 3; i++ {
@@ -127,4 +128,42 @@ type priorSessionRanker struct{ rerank.Reranker }
 func (priorSessionRanker) Rerank(_ context.Context, _ string, _ []string) ([]rerank.RankResult, error) {
 	// Keep the first hit. An active-session hit must not occupy this slot.
 	return []rerank.RankResult{{Index: 0, RelevanceScore: 1}}, nil
+}
+
+func TestSearchMessagesKeepsKeywordMatchWhenPairing(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
+	require.NoError(t, db.AutoMigrate(&types.Session{}, &types.Message{}, &types.MessageArtifactRecord{}))
+	const owner = "web_user:alice"
+	session := &types.Session{TenantID: 7, UserID: owner, Title: "Release"}
+	require.NoError(t, db.Create(session).Error)
+	start := time.Date(2026, 10, 1, 23, 59, 59, 0, time.UTC)
+	require.NoError(t, db.Create(&types.Message{
+		SessionID: session.ID, Role: "user", RequestID: "release",
+		Content: "Which ticket?", CreatedAt: start,
+	}).Error)
+	require.NoError(t, db.Create(&types.Message{
+		SessionID: session.ID, Role: "assistant", RequestID: "release",
+		Content: "Ticket ABC123", CreatedAt: start.Add(2 * time.Second),
+	}).Error)
+
+	ctx := context.WithValue(t.Context(), types.TenantIDContextKey, uint64(7))
+	svc := &messageService{messageRepo: repository.NewMessageRepository(db)}
+	for _, query := range []string{"ABC123", "Which", "ticket"} {
+		t.Run(query, func(t *testing.T) {
+			got, err := svc.SearchMessages(ctx, &types.MessageSearchParams{
+				Query: query, Mode: types.MessageSearchModeKeyword, OwnerID: owner, Limit: 1,
+			})
+			require.NoError(t, err)
+			require.Len(t, got.Items, 1)
+			pair := got.Items[0]
+			require.Equal(t, "Which ticket?", pair.QueryContent)
+			require.Equal(t, "Ticket ABC123", pair.AnswerContent)
+			require.True(t, start.Equal(pair.CreatedAt), "exchange started at %s, got %s", start, pair.CreatedAt)
+			require.Equal(t, "keyword", pair.MatchType)
+		})
+	}
 }

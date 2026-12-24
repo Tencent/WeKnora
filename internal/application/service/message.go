@@ -1055,7 +1055,7 @@ func groupByRequestID(items []*types.MessageSearchResultItem) []*types.MessageSe
 		}
 		if g.item.MatchType == "" {
 			g.item.MatchType = item.MatchType
-		} else if g.item.MatchType != item.MatchType {
+		} else if item.MatchType != "" && g.item.MatchType != item.MatchType {
 			g.item.MatchType = "hybrid"
 		}
 
