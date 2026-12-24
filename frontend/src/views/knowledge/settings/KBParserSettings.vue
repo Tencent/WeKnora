@@ -293,7 +293,10 @@ function handleEngineChange(extensions: string[], engine: string) {
     }
   }
   if (engine) {
-    otherRules.push({
+    // The chosen engine covers only the extensions it can parse; the leftover
+    // subset rules below keep the rest. Put the choice first so getEngineForGroup
+    // reads it instead of a leftover rule that still intersects the group.
+    otherRules.unshift({
       file_types: covered,
       engine,
       ...(currentRule?.xlsx_first_row_as_header !== undefined
