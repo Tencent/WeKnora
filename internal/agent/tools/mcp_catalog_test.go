@@ -453,7 +453,6 @@ func TestMCPCatalogAcceptsEmptyToolNamesInOtherModes(t *testing.T) {
 			name: "list_servers",
 			args: map[string]any{
 				"mode":       "list_servers",
-				"server_id":  "",
 				"tool_name":  "",
 				"query":      "",
 				"cursor":     "",
