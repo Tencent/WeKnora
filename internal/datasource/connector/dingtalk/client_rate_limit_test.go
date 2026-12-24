@@ -90,6 +90,36 @@ func TestClientReportsExhaustedQpsLimitAsRateLimitNotCredentials(t *testing.T) {
 	}
 }
 
+func TestClientReportsExhausted429AsRateLimit(t *testing.T) {
+	var mu sync.Mutex
+	attempts := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		attempts++
+		mu.Unlock()
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"code":"TooManyRequests","message":"rate limit"}`))
+	}))
+	defer server.Close()
+
+	client := testClient(server)
+	client.token = "cached"
+	client.tokenExpiry = time.Now().Add(time.Hour)
+
+	err := client.doJSON(context.Background(), http.MethodGet, "/throttled", nil, true, nil)
+	if !errors.Is(err, datasource.ErrRateLimited) {
+		t.Fatalf("exhausted 429 error = %v, want datasource.ErrRateLimited", err)
+	}
+	if errors.Is(err, datasource.ErrInvalidCredentials) {
+		t.Fatalf("exhausted 429 reported as invalid credentials: %v", err)
+	}
+	if attempts != maxAttempts {
+		t.Fatalf("attempts = %d, want %d", attempts, maxAttempts)
+	}
+}
+
 func TestClientKeepsPermissionSemanticsForOtherForbidden(t *testing.T) {
 	var mu sync.Mutex
 	attempts := 0

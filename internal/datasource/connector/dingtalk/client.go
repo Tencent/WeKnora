@@ -754,8 +754,12 @@ func isTransient(status int) bool {
 // isRateLimited reports whether a reply throttled the caller instead of
 // refusing it. DingTalk answers a QPS limit with HTTP 403 and a
 // Forbidden.AccessDenied.QpsLimit* code, which the credential branch in doJSON
-// would otherwise report as invalid credentials and never retry.
+// would otherwise report as invalid credentials and never retry. An HTTP 429 is
+// throttling as well and must surface the same exhausting error.
 func isRateLimited(status int, err error) bool {
+	if status == http.StatusTooManyRequests {
+		return true
+	}
 	if status != http.StatusForbidden {
 		return false
 	}
