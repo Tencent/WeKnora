@@ -185,11 +185,12 @@ func TestListNodesClassifiesDingTalkRateLimits(t *testing.T) {
 		},
 		{
 			name: "quota persists without hint", status: http.StatusForbidden, body: qpsBody,
-			wantCalls: maxAttempts, wantErr: errRateLimited, minWait: time.Second, maxWait: 2250 * time.Millisecond,
+			wantCalls: maxAttempts, wantErr: datasource.ErrRateLimited,
+			minWait: time.Second, maxWait: 2250 * time.Millisecond,
 		},
 		{
 			name: "429 caps large retry hint", status: http.StatusTooManyRequests, body: `{"code":"TooManyRequests"}`,
-			retryAfter: "18446744073709551615", wantCalls: maxAttempts, wantErr: errRateLimited,
+			retryAfter: "18446744073709551615", wantCalls: maxAttempts, wantErr: datasource.ErrRateLimited,
 			minWait: 30 * time.Second, maxWait: 30 * time.Second,
 		},
 		{
@@ -236,7 +237,7 @@ func TestListNodesClassifiesDingTalkRateLimits(t *testing.T) {
 			}
 			nodes, err := client.listNodes(ctx, "root")
 			if !errors.Is(err, tc.wantErr) ||
-				(tc.wantErr == errRateLimited && errors.Is(err, datasource.ErrInvalidCredentials)) {
+				(tc.wantErr == datasource.ErrRateLimited && errors.Is(err, datasource.ErrInvalidCredentials)) {
 				t.Fatalf("listNodes() error = %v, want %v", err, tc.wantErr)
 			}
 			if tc.recovers && (len(nodes) != 1 || nodes[0].ID != "doc") {
@@ -736,5 +737,45 @@ func TestDocumentBlocksReadsMultiplePagesAndAcceptsEmptyDocument(t *testing.T) {
 	blocks, err = c.documentBlocks(context.Background(), "empty")
 	if err != nil || len(blocks) != 0 {
 		t.Fatalf("empty document: %#v, %v", blocks, err)
+	}
+}
+
+func TestValidateUsesSharedRateLimitError(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+		want   error
+		calls  int
+	}{
+		{
+			"quota", http.StatusForbidden, `{"code":"Forbidden.AccessDenied.QpsLimitForApi"}`,
+			datasource.ErrRateLimited, maxAttempts,
+		},
+		{"http_429", http.StatusTooManyRequests, `{"code":"TooManyRequests"}`, datasource.ErrRateLimited, maxAttempts},
+		{"denied", http.StatusForbidden, `{"code":"Forbidden.AccessDenied"}`, datasource.ErrInvalidCredentials, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/v1.0/oauth2/accessToken":
+					_, _ = io.WriteString(w, `{"accessToken":"fixture","expireIn":3600}`)
+				case "/v2.0/wiki/workspaces":
+					calls++
+					w.Header().Set("Retry-After", "0")
+					w.WriteHeader(tc.status)
+					_, _ = io.WriteString(w, tc.body)
+				default:
+					t.Errorf("unexpected endpoint: %s", r.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer server.Close()
+			err := testConnector(testClient(server)).Validate(t.Context(), testConfig("space"))
+			if !errors.Is(err, tc.want) || calls != tc.calls {
+				t.Fatalf("Validate() error=%v calls=%d, want %v and %d", err, calls, tc.want, tc.calls)
+			}
+		})
 	}
 }

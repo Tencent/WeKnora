@@ -878,7 +878,7 @@ func (c *Connector) sync(
 	}
 	workspaces, err := api.listWorkspaces(ctx)
 	if err != nil {
-		if errors.Is(err, errRateLimited) {
+		if errors.Is(err, datasource.ErrRateLimited) {
 			// A temporary throttle before discovery must leave the previous
 			// cursor and the next scheduled sync available for recovery.
 			items := make([]types.FetchedItem, 0, len(selected))
@@ -1613,7 +1613,7 @@ func failedDocument(
 		// Keep the original MiB interpolation parameter for existing clients.
 		reasonValue = strconv.FormatFloat(float64(limit)/(1<<20), 'f', -1, 64)
 		reason = "DingTalk file exceeds WeKnora's " + reasonValue + " MiB sync download limit. Compress or split it."
-	case errors.Is(err, errRateLimited):
+	case errors.Is(err, datasource.ErrRateLimited):
 		reasonCode = "dingtalk_rate_limited"
 		reason = rateLimitedMessage
 	}
@@ -1637,7 +1637,7 @@ func failedDocument(
 func failedResource(resourceID string, err error) types.FetchedItem {
 	reasonCode := "dingtalk_resource_failed"
 	reason := "DingTalk resource is unavailable; check access and the saved selection, then retry"
-	if errors.Is(err, errRateLimited) {
+	if errors.Is(err, datasource.ErrRateLimited) {
 		reasonCode = "dingtalk_rate_limited"
 		reason = rateLimitedMessage
 	}

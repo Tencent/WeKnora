@@ -358,7 +358,7 @@ func (c *client) doJSON(
 				continue
 			}
 			if limited {
-				return fmt.Errorf("%w: %w", errRateLimited, apiErr)
+				return fmt.Errorf("%w: %w", datasource.ErrRateLimited, apiErr)
 			}
 			if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 				return fmt.Errorf("%w: %w", datasource.ErrInvalidCredentials, apiErr)
@@ -704,8 +704,6 @@ type apiError struct {
 	code    string
 	message string
 }
-
-var errRateLimited = errors.New("DingTalk API rate limited")
 
 func (e *apiError) isRateLimited() bool {
 	return e.status == http.StatusTooManyRequests ||

@@ -225,7 +225,7 @@ func TestExhaustedRateLimitPreservesSyncRecovery(t *testing.T) {
 				t.Fatal(err)
 			}
 			api.nodes["a"][0].ModifiedTime = "r2"
-			limited := fmt.Errorf("DingTalk fixture: %w", errRateLimited)
+			limited := fmt.Errorf("DingTalk fixture: %w", datasource.ErrRateLimited)
 			switch stage {
 			case "workspaces":
 				api.workspaceErr = limited
