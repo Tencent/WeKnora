@@ -82,6 +82,7 @@ const mode = computed(() => uiStore.manualEditorMode)
 const knowledgeId = computed(() => uiStore.manualEditorKnowledgeId)
 const currentKnowledgeId = ref<string | null>(null)
 const manualTagIds = ref<string[]>([])
+const manualOverrides = ref<KnowledgeProcessOverrides | undefined>()
 
 const form = reactive({
   kbId: '' as string,
@@ -670,7 +671,7 @@ const loadKnowledgeBases = async (version: number) => {
 
 const parseManualMetadata = (
   metadata: any,
-): { content: string; status: ManualStatus; updatedAt?: string } | null => {
+): { content: string; status: ManualStatus; updatedAt?: string; overrides?: KnowledgeProcessOverrides } | null => {
   if (!metadata) {
     return null
   }
@@ -685,6 +686,7 @@ const parseManualMetadata = (
         content: parsed.content || '',
         status,
         updatedAt: parsed.updated_at || parsed.updatedAt,
+        overrides: parsed.process_overrides,
       }
     }
   } catch (error) {
@@ -709,6 +711,7 @@ const loadKnowledgeContent = async (version: number) => {
 
     form.kbId = data.knowledge_base_id || form.kbId
     const meta = parseManualMetadata(data.metadata)
+    manualOverrides.value = meta?.overrides
     form.title =
       data.title ||
       data.file_name?.replace(/\.md$/i, '') ||
@@ -737,6 +740,7 @@ const loadKnowledgeContent = async (version: number) => {
 }
 
 const resetForm = () => {
+  manualOverrides.value = undefined
   currentKnowledgeId.value = knowledgeId.value || null
   form.kbId = uiStore.manualEditorKBId || ''
   form.title = uiStore.manualEditorInitialTitle || ''
@@ -842,6 +846,7 @@ const handleSave = async (targetStatus: ManualStatus) => {
           mode: 'manual',
           kbInfo,
           manual: {
+            processOverrides: manualOverrides.value,
             kbId: form.kbId,
             knowledgeId: currentKnowledgeId.value || undefined,
             title: payload.title,

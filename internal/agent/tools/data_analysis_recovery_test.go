@@ -22,28 +22,31 @@ func TestDataAnalysisRegistryRetriesFailedCSVLoad(t *testing.T) {
 	files := &csvFileService{files: map[string]string{
 		knowledge.FilePath: "id,amount\n1," + strings.Repeat("x", 3*1024*1024) + "\n",
 	}}
-	tool := NewDataAnalysisTool(nil,
-		&mapKnowledgeService{docs: map[string]*types.Knowledge{knowledge.ID: knowledge}},
-		nil, files, newPlainDuckDB(t), "test-registry-load-retry")
+	tool := testTableTool(knowledge, files, newPlainDuckDB(t), "test-registry-load-retry")
 	registry := NewToolRegistry()
 	registry.RegisterTool(tool)
 	t.Cleanup(func() { tool.Cleanup(ctx) })
-	args, err := json.Marshal(DataAnalysisInput{
+	args, err := json.Marshal(QueryTableInput{
 		KnowledgeID: knowledge.ID,
-		SQL:         `SELECT COUNT(*) AS total FROM dataset WHERE amount = '20'`,
+		Query: &TableQuery{
+			Where:      []TableFilter{{Field: "amount", Op: "eq", Value: new("20")}},
+			Aggregates: []TableAggregate{{Fn: "count", As: "total"}},
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	result, err := registry.ExecuteTool(ctx, ToolDataAnalysis, args)
-	if err == nil || result == nil || result.Success ||
-		!strings.Contains(err.Error(), "failed to create table from CSV") {
+	result, err := registry.ExecuteTool(ctx, ToolQueryTable, args)
+	if err == nil || result == nil || result.Success || len(tool.loader.createdTables) != 1 {
 		t.Fatalf("first call must reach CREATE and fail: result=%+v err=%v", result, err)
+	}
+	if strings.Contains(result.Error, tool.loader.createdTables[0]) || strings.Contains(result.Error, "read_csv_auto") {
+		t.Fatal("query_table exposed the internal loader statement")
 	}
 
 	files.files[knowledge.FilePath] = "id,amount\n1,10\n2,20\n"
-	result, err = registry.ExecuteTool(ctx, ToolDataAnalysis, args)
+	result, err = registry.ExecuteTool(ctx, ToolQueryTable, args)
 	if err != nil || result == nil || !result.Success {
 		t.Fatalf("retry must load the repaired source: result=%+v err=%v", result, err)
 	}
@@ -54,7 +57,7 @@ func TestDataAnalysisRegistryRetriesFailedCSVLoad(t *testing.T) {
 
 func TestLoadFromExcelRetriesFailedCreate(t *testing.T) {
 	ctx := context.Background()
-	tool := &DataAnalysisTool{db: newTestDuckDB(t), sessionID: "test-excel-load-retry"}
+	tool := &TableLoader{db: newTestDuckDB(t), sessionID: "test-excel-load-retry"}
 	t.Cleanup(func() { tool.Cleanup(ctx) })
 	path := filepath.Join(t.TempDir(), "retry.xlsx")
 	writeWorkbook(t, path, map[string][][]any{
@@ -69,14 +72,14 @@ func TestLoadFromExcelRetriesFailedCreate(t *testing.T) {
 		return name, data
 	})
 
-	if _, err := tool.LoadFromExcel(ctx, path, "excel_retry"); err == nil ||
+	if _, err := tool.loadFromExcel(ctx, path, "excel_retry"); err == nil ||
 		!strings.Contains(err.Error(), "failed to create table from Excel") {
 		t.Fatalf("first call must fail during CREATE: %v", err)
 	}
 	writeWorkbook(t, path, map[string][][]any{
 		"Sales": {{"id", "amount"}, {1, 10}, {2, 20}},
 	}, []string{"Sales"})
-	schema, err := tool.LoadFromExcel(ctx, path, "excel_retry")
+	schema, err := tool.loadFromExcel(ctx, path, "excel_retry")
 	if err != nil {
 		t.Fatalf("retry must load the available workbook: %v", err)
 	}
@@ -89,13 +92,13 @@ func TestDataAnalysisLoadRecoveryPreservesReuseAndCleanup(t *testing.T) {
 	for _, fileType := range []string{"csv", "xlsx"} {
 		t.Run(fileType, func(t *testing.T) {
 			ctx := context.Background()
-			tool := &DataAnalysisTool{sessionID: "test-load-lifecycle"}
+			tool := &TableLoader{sessionID: "test-load-lifecycle"}
 			path := filepath.Join(t.TempDir(), "data."+fileType)
 			var load func(context.Context, string, string) (*TableSchema, error)
 			var write func(bool)
 			if fileType == "csv" {
 				tool.db = newPlainDuckDB(t)
-				load = tool.LoadFromCSV
+				load = tool.loadFromCSV
 				write = func(extraRow bool) {
 					content := "id,amount\n1,10\n2,20\n"
 					if extraRow {
@@ -107,7 +110,7 @@ func TestDataAnalysisLoadRecoveryPreservesReuseAndCleanup(t *testing.T) {
 				}
 			} else {
 				tool.db = newTestDuckDB(t)
-				load = tool.LoadFromExcel
+				load = tool.loadFromExcel
 				write = func(extraRow bool) {
 					rows := [][]any{{"id", "amount"}, {1, 10}, {2, 20}}
 					if extraRow {
@@ -145,7 +148,7 @@ func TestDataAnalysisLoadRecoveryPreservesReuseAndCleanup(t *testing.T) {
 			}
 
 			tool.Cleanup(ctx)
-			if _, err := tool.LoadFromTable(ctx, "recovering"); err == nil {
+			if _, err := tool.loadFromTable(ctx, "recovering"); err == nil {
 				t.Fatal("cleanup must remove the loaded table")
 			}
 			tool.Cleanup(ctx)
@@ -173,14 +176,14 @@ func TestDataAnalysisLoadRetainsReadyTableAfterSchemaError(t *testing.T) {
 					t.Errorf("close test database: %v", err)
 				}
 			})
-			tool := &DataAnalysisTool{db: db, sessionID: "test-schema-read-retry"}
-			load := tool.LoadFromCSV
+			tool := &TableLoader{db: db, sessionID: "test-schema-read-retry"}
+			load := tool.loadFromCSV
 			path := "source." + format
 			if format == "csv" {
 				path = writeCSV(t, "source.csv", "id", "1", "2")
 			}
 			if format == "xlsx" {
-				load = tool.LoadFromExcel
+				load = tool.loadFromExcel
 				mock.ExpectQuery(`SELECT UNNEST\(layers\).name FROM st_read_meta`).WillReturnRows(
 					sqlmock.NewRows([]string{"name"}).AddRow("Sales"))
 			}
@@ -217,11 +220,11 @@ func TestDataAnalysisCleanupIncludesFailedCreate(t *testing.T) {
 			t.Errorf("close test database: %v", err)
 		}
 	})
-	tool := &DataAnalysisTool{db: db, sessionID: "test-failed-create-cleanup"}
+	tool := &TableLoader{db: db, sessionID: "test-failed-create-cleanup"}
 	createErr := errors.New("creation failed")
 	mock.ExpectExec(`CREATE TABLE "uncertain" AS SELECT`).WillReturnError(createErr)
 	path := writeCSV(t, "source.csv", "id", "1")
-	if _, err := tool.LoadFromCSV(context.Background(), path, "uncertain"); !errors.Is(err, createErr) {
+	if _, err := tool.loadFromCSV(context.Background(), path, "uncertain"); !errors.Is(err, createErr) {
 		t.Fatalf("load must preserve the CREATE error: %v", err)
 	}
 	mock.ExpectExec(`DROP TABLE IF EXISTS "uncertain"`).WillReturnResult(sqlmock.NewResult(0, 0))
@@ -235,8 +238,8 @@ func TestDataAnalysisCleanupIncludesFailedCreate(t *testing.T) {
 func TestDataAnalysisCleanupAfterRequestCancellation(t *testing.T) {
 	db := newPlainDuckDB(t)
 	path := writeCSV(t, "aborted.csv", "id,amount", "1,10", "2,20")
-	tool := &DataAnalysisTool{db: db, sessionID: "test-aborted-request"}
-	if _, err := tool.LoadFromCSV(context.Background(), path, "k_aborted"); err != nil {
+	tool := &TableLoader{db: db, sessionID: "test-aborted-request"}
+	if _, err := tool.loadFromCSV(context.Background(), path, "k_aborted"); err != nil {
 		t.Fatalf("initial load: %v", err)
 	}
 
@@ -244,9 +247,9 @@ func TestDataAnalysisCleanupAfterRequestCancellation(t *testing.T) {
 	cancel()
 	tool.Cleanup(canceled)
 
-	retryTool := &DataAnalysisTool{db: db, sessionID: "test-retry-after-abort"}
+	retryTool := &TableLoader{db: db, sessionID: "test-retry-after-abort"}
 	defer retryTool.Cleanup(context.Background())
-	schema, err := retryTool.LoadFromCSV(context.Background(), path, "k_aborted")
+	schema, err := retryTool.loadFromCSV(context.Background(), path, "k_aborted")
 	if err != nil {
 		t.Fatalf("reload after request cancellation: %v", err)
 	}

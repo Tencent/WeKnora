@@ -770,6 +770,7 @@
       </div>
       <div ref="wikiDrawerBodyRef" class="wiki-reader-body" v-html="wikiDrawerContent" @click="handleWikiDrawerClick">
       </div>
+      <WikiSourceNotes :page="wikiDrawerPage" />
     </template>
   </t-drawer>
   <ChatArtifactsDrawer
@@ -832,8 +833,9 @@ import { useChatReferencesDrawer } from '@/composables/useChatReferencesDrawer';
 import { mergeDocumentReferences, type KnowledgeReferenceLike, type ReferenceHighlightTarget } from '@/utils/referenceSources';
 import { resolveCitationChunkId } from '@/utils/citationMarkdown';
 import { citationAnchorText } from '@/utils/citationAnchor';
+import WikiSourceNotes from '@/views/knowledge/wiki/WikiSourceNotes.vue';
 import { getWikiPage, type WikiPage } from '@/api/wiki';
-import { MessagePlugin } from 'tdesign-vue-next';
+import { MessagePlugin } from 'tdesign-vue-next/es/message';
 import { useUIStore } from '@/stores/ui';
 import { useSettingsStore } from '@/stores/settings';
 import { useAuthStore } from '@/stores/auth';
@@ -889,7 +891,6 @@ import { WEKNORA_ENTITY_LINK_CLASS, type WeKnoraEntityKind } from '@/utils/wekno
 import {
   appendMermaidSvgCache,
   createMermaidCodeRenderer,
-  ensureMermaidInitialized,
   enhanceMarkdownContainer,
 } from '@/utils/mermaidShared';
 import { attachMarkdownEnhancementListeners, refreshMarkdownEnhancements } from '@/utils/markdownEnhancements';
@@ -907,8 +908,6 @@ const uiStore = useUIStore();
 const settingsStore = useSettingsStore();
 const authStore = useAuthStore();
 const { t } = useI18n();
-
-ensureMermaidInitialized();
 
 const TOOL_NAME_KEYS: Record<string, string> = {
   discover_mcp_tools: 'agentStream.mcp.discoverTools',
@@ -955,7 +954,8 @@ const TOOL_NAME_KEYS: Record<string, string> = {
   shell_exec: 'agentStream.tools.shellExec',
   shell_exec_async: 'agentStream.tools.shellExec',
   local_browser: 'localBrowser.local',
-  data_analysis: 'agentStream.tools.dataAnalysis',
+  query_table: 'agentStream.tools.dataAnalysis',
+  data_analysis: 'agentStream.tools.dataAnalysis', // Historical calls.
   data_schema: 'agentStream.tools.dataSchema',
   database_query: 'agentStream.tools.databaseQuery',
   find_operations: 'agentStream.tools.findOperations',
@@ -1233,13 +1233,13 @@ const handleWikiDrawerClick = (e: MouseEvent) => {
   }
 };
 
-// Import icons
+import type { ChatRequestDebugInfo } from '@/utils/chatRequestDebug';
 
 interface SessionData {
   id?: string;
   assistant_message_id?: string;
   request_id?: string;
-  debugRequest?: Record<string, unknown>;
+  debugRequest?: ChatRequestDebugInfo | Record<string, unknown>;
   isAgentMode?: boolean;
   agentEventStream?: any[];
   knowledge_references?: any[];

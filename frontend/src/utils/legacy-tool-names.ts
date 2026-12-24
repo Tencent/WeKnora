@@ -1,7 +1,8 @@
 /**
  * Legacy agent tool name normalization.
  *
- * The backend consolidated the knowledge-retrieval tools:
+ * The backend maps retired tools to their successors:
+ *   - data_analysis                                      → query_table
  *   - knowledge_search / grep_chunks                      → search_knowledge
  *   - list_knowledge_chunks / get_document_info /
  *     wiki_read_source_doc                                → read_document
@@ -13,6 +14,7 @@
  * config-shaped tool lists, never for tool-call events.
  */
 export const LEGACY_TOOL_NAME_MAP: Readonly<Record<string, string>> = Object.freeze({
+  data_analysis: 'query_table',
   knowledge_search: 'search_knowledge',
   grep_chunks: 'search_knowledge',
   list_knowledge_chunks: 'read_document',

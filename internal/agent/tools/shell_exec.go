@@ -34,6 +34,7 @@ package tools
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -676,7 +677,9 @@ func (t *ShellExecTool) Execute(ctx context.Context, args json.RawMessage) (*typ
 	b.WriteString(fmt.Sprintf("**Command**: `%s`\n", command))
 	b.WriteString(fmt.Sprintf("**Work Dir**: %s\n", workDir))
 	b.WriteString(fmt.Sprintf("**Exit Code**: %d\n", res.ExitCode))
+	timingStart := b.Len()
 	b.WriteString(fmt.Sprintf("**Duration**: %v\n", res.Duration))
+	timingEnd := b.Len()
 	if res.Killed {
 		b.WriteString("**Killed**: yes (timeout or terminated)\n")
 	}
@@ -714,6 +717,9 @@ func (t *ShellExecTool) Execute(ctx context.Context, args json.RawMessage) (*typ
 		b.WriteString("\n")
 	}
 	visibleOutput := b.String()
+	outputWithoutTiming, _ := truncateShellStream(
+		visibleOutput[:timingStart]+visibleOutput[timingEnd:], maxShellExecVisibleBytes)
+	outputDigest := sha256.Sum256([]byte(outputWithoutTiming))
 	visibleOutput, totalTruncated := truncateShellStream(visibleOutput, maxShellExecVisibleBytes)
 	truncated = truncated || errorTruncated || totalTruncated
 
@@ -756,11 +762,12 @@ func (t *ShellExecTool) Execute(ctx context.Context, args json.RawMessage) (*typ
 		sessionID, res.ExitCode, res.Duration, res.Killed, truncated)
 
 	return &types.ToolResult{
-		Success:     res.Error == "" && !res.Killed,
-		Error:       errorText,
-		Output:      visibleOutput,
-		OutputFiles: outputFiles,
-		Data:        resultData,
+		Success:           res.Error == "" && !res.Killed,
+		Error:             errorText,
+		Output:            visibleOutput,
+		ShellOutputDigest: &outputDigest,
+		OutputFiles:       outputFiles,
+		Data:              resultData,
 	}, nil
 }
 

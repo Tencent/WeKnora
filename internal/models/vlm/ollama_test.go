@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/utils/ollama"
 	"github.com/stretchr/testify/require"
 )
@@ -110,5 +111,34 @@ func TestOllamaPredictRejectsTruncatedReply(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, "cut-off caption", result)
 		})
+	}
+}
+
+func TestVLMAdaptersPreserveRateLimits(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead {
+			return
+		}
+		w.Header().Set("Retry-After", "60")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"error":"slow down"}`))
+	}))
+	defer server.Close()
+	t.Setenv("OLLAMA_BASE_URL", server.URL)
+	service, err := ollama.GetOllamaService()
+	require.NoError(t, err)
+	local, err := NewOllamaVLM(&Config{ModelName: "test"}, service)
+	require.NoError(t, err)
+	cloud := newTestWeKnoraCloudVLM(server.URL, server.Client())
+	for _, model := range []VLM{local, cloud} {
+		_, err := model.Predict(t.Context(), [][]byte{testPNG}, "describe")
+		var limited *api.HTTPError
+		require.ErrorAs(t, err, &limited)
+		require.Equal(t, http.StatusTooManyRequests, limited.StatusCode)
+		require.Contains(t, limited.Body, "slow down")
+		if model == cloud {
+			require.Equal(t, "60", limited.Header.Get("Retry-After"))
+		}
 	}
 }

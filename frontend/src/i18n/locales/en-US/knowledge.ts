@@ -217,6 +217,7 @@ export default {
     channelYuque: 'Yuque',
     channelGitLab: 'GitLab',
     channelNextcloud: 'Nextcloud',
+    channelWecomDrive: 'WeCom Drive',
     channelSeafile: 'Seafile',
     channelIma: 'Tencent IMA',
     channelUpload: 'Upload',
@@ -477,7 +478,8 @@ export default {
     titleReparse: 'Confirm reparse',
     confirmReparse: 'Confirm and reparse',
     reparseSource: 'Document to reparse',
-    reparseHint: 'Reuses the last parse settings; adjust them here',
+    reparseHint: 'Uses current knowledge base settings and keeps document overrides.',
+    resetToKb: 'Reset to knowledge base settings',
     manualCharCount: '{count} characters'
   },
   knowledgeStages: {

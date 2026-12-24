@@ -28,6 +28,9 @@ func NewAuditLogRepository(db *gorm.DB) interfaces.AuditLogRepository {
 // the database default if zero. Service-layer Log() fills both before
 // calling here so this is mostly a pass-through.
 func (r *auditLogRepository) Create(ctx context.Context, entry *types.AuditLog) error {
+	if entry != nil && !entry.CreatedAt.IsZero() {
+		entry.CreatedAt = entry.CreatedAt.UTC()
+	}
 	return r.db.WithContext(ctx).Create(entry).Error
 }
 
@@ -109,7 +112,7 @@ func (r *auditLogRepository) CountSinceForDedup(
 		Where("actor_user_id = ?", actorUserID).
 		Where("action = ?", action).
 		Where("request_path = ?", requestPath).
-		Where("created_at >= ?", since).
+		Where("created_at >= ?", since.UTC()).
 		Count(&count).Error
 	return count, err
 }
@@ -128,7 +131,7 @@ func (r *auditLogRepository) CountSinceForDedup(
 // whether they're terminal or transient.
 func (r *auditLogRepository) DeleteOlderThan(ctx context.Context, cutoff time.Time) (int64, error) {
 	res := r.db.WithContext(ctx).
-		Where("created_at < ?", cutoff).
+		Where("created_at < ?", cutoff.UTC()).
 		Delete(&types.AuditLog{})
 	if res.Error != nil {
 		return 0, res.Error

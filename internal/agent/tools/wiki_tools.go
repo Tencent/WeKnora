@@ -319,6 +319,40 @@ func pagePassesWikiScope(
 	return len(matches) > 0, nil
 }
 
+// A shared root may pass a scoped read via just one document. Only render
+// the selected documents' individual notes, including in resource discovery.
+func scopedWikiSections(
+	ctx context.Context, page *types.WikiPage, scope WikiScope, fetch knowledgeTagsFetcher,
+) (*types.WikiPage, error) {
+	if len(page.Contributions) == 0 {
+		return page, nil
+	}
+	allowed, filtered := scopeKnowledgeFilter(scope)
+	tags := dedupNonEmptyStrings(scope.TagIDs)
+	if !filtered && len(tags) == 0 {
+		return page, nil
+	}
+	matches, err := knowledgeIDsMatchingAnyTag(ctx, page.SourceKnowledgeIDs(), tags, fetch)
+	if err != nil {
+		return nil, err
+	}
+	view := *page
+	view.SourceRefs = nil
+	view.Contributions = nil
+	for _, ref := range page.SourceRefs {
+		id := types.WikiSourceKnowledgeID(ref)
+		if allowed[id] || matches[id] {
+			view.SourceRefs = append(view.SourceRefs, ref)
+		}
+	}
+	for _, note := range page.Contributions {
+		if allowed[note.KnowledgeID] || matches[note.KnowledgeID] {
+			view.Contributions = append(view.Contributions, note)
+		}
+	}
+	return &view, nil
+}
+
 const (
 	// wikiMaxLinkSummaries bounds how many neighbour summaries are inlined per
 	// link section, and wikiLinkSummaryMaxRunes bounds each one. A hub page can
@@ -948,6 +982,17 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 			body:     page.Content,
 		}
 
+		// Source sections count against the existing page body budget.
+		// They are read-only and must never be sent back as part of a root edit.
+		if len(page.Contributions) > 0 {
+			var body strings.Builder
+			body.WriteString(page.Content)
+			body.WriteString("\n\nRead-only source notes (exclude from page edits):")
+			for _, c := range page.Contributions {
+				fmt.Fprintf(&body, "\n\n[%s] %s", c.KnowledgeID, c.Content)
+			}
+			resolved.body = body.String()
+		}
 		for _, ref := range page.SourceRefs {
 			kid, title := types.ParseWikiSourceRef(ref)
 			if kid == "" {
@@ -1043,6 +1088,12 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 					continue
 				}
 
+				page, scopeErr = scopedWikiSections(ctx, page, sc, fetchTags)
+				if scopeErr != nil {
+					errs = append(errs, fmt.Sprintf(
+						"Failed to validate Wiki source notes in KB %s: %v", kbID, scopeErr))
+					continue
+				}
 				hits = append(hits, struct {
 					page *types.WikiPage
 					kbID string

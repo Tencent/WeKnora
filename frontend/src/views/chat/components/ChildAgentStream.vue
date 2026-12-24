@@ -91,13 +91,19 @@ async function refresh() {
     const pending = latest && (!latest.is_completed || waiting) ? latest : undefined
     if (pending && (!waiting || props.task.status === 'running')) {
       currentAssistantMessageId.value = String(pending.id)
-      if (waiting) handler.prepareResumedMessage(pending, String((pending.pending_prompt as any)?.id || ''))
+      if (waiting) handler.prepareResumedMessage(pending, String(pending.pending_prompt?.id || ''))
       await stream.startStream({ session_id: props.task.sessionId, query: String(pending.id),
         method: 'GET', url: '/api/v1/sessions/continue-stream' })
       if (!closed && stream.error.value) failure.value = stream.error.value
     }
-  } catch (error: any) {
-    if (!closed) failure.value = error?.message || t('common.error')
+  } catch (error: unknown) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : typeof (error as { message?: unknown })?.message === 'string'
+          ? (error as { message: string }).message
+          : ''
+    if (!closed) failure.value = message || t('common.error')
   } finally {
     refreshing = false
     loading.value = false

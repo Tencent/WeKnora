@@ -20,6 +20,8 @@ type MCPManager struct {
 	oauthRepo  interfaces.MCPOAuthRepository
 	ctx        context.Context
 	cancel     context.CancelFunc
+	secretsMu  sync.RWMutex
+	secrets    SessionSecretSource
 }
 
 // Connections to unrelated servers must not hold the manager lock during I/O.
