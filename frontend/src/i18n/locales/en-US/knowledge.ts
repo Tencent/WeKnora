@@ -1382,6 +1382,7 @@ export default {
       answerPlaceholder: 'Enter answer content, supports multi-line text, press Ctrl+Enter or click button to add',
       similarPlaceholder: 'Enter similar question and click plus icon to add',
       negativePlaceholder: 'Enter negative example and click plus icon to add',
+      pendingInput: 'Remove duplicate entries or check the item limits before saving.',
       answerRequired: 'Please provide at least one answer',
       emptyTitle: 'No FAQ entries',
       emptyDesc: 'Click "Create FAQ Entry" above to get started',

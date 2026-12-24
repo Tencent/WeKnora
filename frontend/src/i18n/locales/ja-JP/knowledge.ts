@@ -1382,6 +1382,7 @@ export default {
       answerPlaceholder: '回答内容を入力してください。複数行に対応しています。Ctrl+Enterまたはボタンのクリックで追加します',
       similarPlaceholder: '類似質問を入力し、プラスアイコンをクリックして追加します',
       negativePlaceholder: 'ネガティブ例を入力し、プラスアイコンをクリックして追加します',
+      pendingInput: '保存する前に、重複や件数の上限を確認してください。',
       answerRequired: '回答を1件以上入力してください',
       emptyTitle: 'FAQエントリがありません',
       emptyDesc: '上部の「FAQエントリを作成」をクリックして始めましょう',
