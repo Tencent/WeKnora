@@ -14,7 +14,8 @@ import * as hostApproval from '../views/chat/components/hostApproval.ts'
 import { useProtectedImageRecovery } from './useProtectedImageRecovery.ts'
 import { clearProtectedFileFailureCache, hydrateProtectedFileImages } from '../utils/security.ts'
 import { setDefaultProtectedFileAccess } from '../utils/protectedFileAccess.ts'
-import type { useChatStreamHandler as StreamHandler } from './useChatStreamHandler.ts'
+import type { useChatStreamHandler as StreamHandler, ChatStreamChunk } from './useChatStreamHandler.ts'
+import type { StreamResponseType } from '../api/chat/streamTypes.ts'
 
 // Load the entire production SSE handler, not a sliced switch branch. Only
 // useI18n needs a setup-context stub; every state transition/helper is real.
@@ -95,8 +96,8 @@ function setup(t: TestContext, mode: 'ordinary' | 'quick-timeline' | 'agent') {
     } as Response
   }
   const answer = `![host image](${source})`
-  const send = (response_type: string, content = '', done = false, data: Record<string, unknown> = {}) => {
-    handler.processStreamChunk({ id: 'request', response_type, content, done, data })
+  const send = (response_type: StreamResponseType, content = '', done = false, data: Record<string, unknown> = {}) => {
+    handler.processStreamChunk({ id: 'request', response_type, content, done, data } as ChatStreamChunk)
   }
   return {
     message, messagesList, loading, isReplying, currentAssistantMessageId, replies, turns, errors, img, requests, answer, send, revealed,

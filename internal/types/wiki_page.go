@@ -185,6 +185,21 @@ func IsValidWikiPageStatus(status string) bool {
 	}
 }
 
+// WikiPageContribution is a read-only section of a large page. Its source
+// is the authority for its lifetime. Edits and revision restores concern the
+// independent root body and cannot promote this text to manual content.
+type WikiPageContribution struct {
+	PageID      string      `json:"-" gorm:"primaryKey;type:varchar(36)"`
+	KnowledgeID string      `json:"knowledge_id" gorm:"primaryKey;type:varchar(128)"`
+	Title       string      `json:"title,omitempty" gorm:"-"`
+	Content     string      `json:"content" gorm:"type:text;not null"`
+	ChunkRefs   StringArray `json:"-" gorm:"type:json;not null"`
+	Page        *WikiPage   `json:"-" gorm:"foreignKey:PageID;references:ID;constraint:OnDelete:CASCADE"`
+}
+
+// TableName returns the table used for source sections.
+func (WikiPageContribution) TableName() string { return "wiki_page_contributions" }
+
 // WikiPage represents a single wiki page in a wiki knowledge base.
 // Wiki pages are LLM-generated, interlinked markdown documents that form
 // a persistent, compounding knowledge artifact.
@@ -213,13 +228,13 @@ type WikiPage struct {
 	// ParentSlug optionally points at the wiki page that should act as this
 	// page's semantic parent in the directory tree. The parent may be empty
 	// when the page is grouped only by FolderID.
-	ParentSlug string `json:"parent_slug,omitempty" gorm:"type:varchar(255);index"`
+	ParentSlug string `json:"parent_slug,omitempty" gorm:"type:varchar(255)"`
 	// FolderID is the single source of truth for where this page sits in the
 	// directory tree — a reference to wiki_folders.id ("" = wiki root). The
 	// CategoryPath / WikiPath / Depth fields below are denormalized caches
 	// recomputed from this folder's chain on every write so list/index/search
 	// queries don't have to join wiki_folders.
-	FolderID string `json:"folder_id,omitempty" gorm:"column:folder_id;type:varchar(36);index;default:''" extensions:"x-agent"`
+	FolderID string `json:"folder_id,omitempty" gorm:"column:folder_id;type:varchar(36);default:''" extensions:"x-agent"`
 	// CategoryPath is the directory breadcrumb that groups this page in the
 	// wiki browser, e.g. ["AI", "LLM 应用", "RAG"]. Derived cache of the
 	// folder chain identified by FolderID.
@@ -249,6 +264,10 @@ type WikiPage struct {
 	InLinks StringArray `json:"in_links" gorm:"type:json"`
 	// Slugs of pages this page links to (outbound links)
 	OutLinks StringArray `json:"out_links" gorm:"type:json"`
+	// Incremented atomically with the affected source sections. Once a hub,
+	// keep using source updates even when it shrinks below the threshold.
+	ContributionVersion int64                  `json:"contribution_version,omitempty" gorm:"not null;default:0"`
+	Contributions       []WikiPageContribution `json:"contributions,omitempty" gorm:"-"`
 	// Arbitrary metadata (tags, categories, dates, etc.)
 	PageMetadata JSON `json:"page_metadata" gorm:"column:page_metadata;type:json"`
 	// Version number. Incremented only when a user-visible content field
@@ -257,6 +276,8 @@ type WikiPage struct {
 	// sync from background jobs) leave it untouched so it can be used as a
 	// real "the page was edited" signal.
 	Version int `json:"version" gorm:"default:1" extensions:"x-agent"`
+	// ProgressSnapshot 绑定进度写入前的完整读取状态，不落库、不对外暴露，也不改变版本语义。
+	ProgressSnapshot string `json:"-" gorm:"-"`
 	// LastEditSource records who authored the CURRENT version: pipeline |
 	// agent | user | revert. Empty for legacy rows (treated as pipeline).
 	// When the version is superseded this value travels into the revision
@@ -658,6 +679,7 @@ func (c *WikiConfig) Scan(value interface{}) error {
 
 // WikiPageListRequest represents a request to list wiki pages with filtering
 type WikiPageListRequest struct {
+	SourceRef       string      `json:"source_ref,omitempty"` // source document ID
 	KnowledgeBaseID string      `json:"knowledge_base_id"`
 	PageType        string      `json:"page_type,omitempty"`      // filter by type
 	Status          string      `json:"status,omitempty"`         // filter by status

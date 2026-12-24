@@ -26,6 +26,8 @@ export interface WikiPage {
   depth?: number;
   sort_order?: number;
   source_refs: string[];
+  contribution_version?: number;
+  contributions?: { knowledge_id: string; title?: string; content: string }[];
   in_links: string[];
   // Present on page detail responses; list and mutation responses omit it.
   in_link_titles?: Record<string, string>;
@@ -114,6 +116,7 @@ export interface WikiPageIssue {
 
 // Wiki API Functions
 export function listWikiPages(kbId: string, params?: {
+  source_ref?: string;
   page_type?: string;
   status?: string;
   query?: string;
@@ -360,4 +363,29 @@ export function updateWikiIssueStatus(kbId: string, issueId: string, status: str
 
 export function rebuildWikiLinks(kbId: string) {
   return post(`/api/v1/knowledgebase/${kbId}/wiki/rebuild-links`, {});
+}
+
+export interface WikiDocument {
+  knowledge_id: string;
+  title: string;
+  parse_status: string;
+  wiki_updated_at?: string;
+  model_calls: number;
+  reported_calls: number;
+  tokens: number;
+  page_retries: number;
+  pages_done: number;
+  pages_total: number;
+  wiki_status: 'partial' | 'failed' | 'pending' | 'running' | 'completed' | 'skipped' | 'not_started';
+  last_error: string;
+  fail_count: number;
+}
+
+export function listWikiDocuments(kbId: string, params: { status: string; page: number; page_size: number }) {
+  const query = new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)]));
+  return get<{ documents: WikiDocument[]; total: number; failed_total: number }>(`/api/v1/knowledgebase/${kbId}/wiki/documents?${query}`);
+}
+
+export function retryWikiDocuments(kbId: string, knowledgeIds: string[]) {
+  return post<{ requeued: number }>(`/api/v1/knowledgebase/${kbId}/wiki/retry`, { knowledge_ids: knowledgeIds });
 }
