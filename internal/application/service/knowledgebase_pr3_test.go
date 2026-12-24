@@ -604,3 +604,31 @@ func copyTaskTestContext(t *testing.T, repo *fakeKBRepo, dst string) context.Con
 	require.NoError(t, err)
 	return ctx
 }
+
+func TestKnowledgeBaseRerankThresholdLifecycle(t *testing.T) {
+	ctx := ctxWithTenantStorage(1, "minio")
+	svc := newPR3KBService(newFakeKBRepo(), &fakeRegistry{}, &fakeOwnership{})
+	score := 0.08
+	override := &types.KnowledgeBaseRetrievalConfig{RerankThreshold: &score}
+	kb, err := svc.CreateKnowledgeBase(ctx, &types.KnowledgeBase{Name: "kb", RetrievalConfig: override})
+	require.NoError(t, err)
+	require.Equal(t, override, kb.RetrievalConfig)
+	repo := &storageUpdateKBRepo{kb: *kb}
+	svc.repo = repo
+	_, err = svc.UpdateKnowledgeBase(ctx, kb.ID, "next", "", &types.KnowledgeBaseConfig{}, nil)
+	require.NoError(t, err)
+	require.Equal(t, override, repo.kb.RetrievalConfig)
+	for _, bad := range []float64{-10.01, 10.01} {
+		cfg := &types.KnowledgeBaseRetrievalConfig{RerankThreshold: &bad}
+		_, err = svc.CreateKnowledgeBase(ctx, &types.KnowledgeBase{Name: "bad", RetrievalConfig: cfg})
+		require.ErrorContains(t, err, "rerank_threshold")
+		_, err = svc.UpdateKnowledgeBase(ctx, kb.ID, "next", "", &types.KnowledgeBaseConfig{RetrievalConfig: cfg}, nil)
+		require.ErrorContains(t, err, "rerank_threshold")
+		require.Equal(t, 1, repo.saves)
+	}
+	_, err = svc.UpdateKnowledgeBase(ctx, kb.ID, "next", "", &types.KnowledgeBaseConfig{
+		RetrievalConfig: &types.KnowledgeBaseRetrievalConfig{},
+	}, nil)
+	require.NoError(t, err)
+	require.Nil(t, repo.kb.RetrievalConfig)
+}

@@ -9,8 +9,8 @@ import (
 // APIs (knowledge-search and hybrid-search).
 //
 // On hybrid-search, an absent object means "no rerank" (the endpoint is a raw
-// recall primitive). On knowledge-search, an absent object means "rerank with
-// the tenant configuration", which is what the endpoint has always done.
+// recall primitive). On knowledge-search, an absent object enables reranking
+// with the tenant configuration and any applicable KB threshold.
 type RerankOptions struct {
 	// Enabled turns the rerank stage off when explicitly false. Nil means on.
 	Enabled *bool `json:"enabled,omitempty"`
@@ -19,8 +19,8 @@ type RerankOptions struct {
 	ModelID string `json:"model_id,omitempty"`
 	// TopK caps the reranked results. Zero uses the endpoint's result count.
 	TopK int `json:"top_k,omitempty"`
-	// Threshold is the minimum rerank model score. Nil uses the tenant
-	// RetrievalConfig. A pointer because 0 and negative scores are valid.
+	// Threshold overrides the optional single-KB knowledge-search default,
+	// then the tenant default. Zero and negative scores are valid.
 	Threshold *float64 `json:"threshold,omitempty"`
 }
 
@@ -121,7 +121,7 @@ type RetrievalResult struct {
 }
 
 // KnowledgeSearchOptions are the caller overrides accepted by the
-// knowledge-search API. Zero values keep the tenant RetrievalConfig.
+// knowledge-search API. Omitted fields keep the effective search defaults.
 type KnowledgeSearchOptions struct {
 	// VectorThreshold and KeywordThreshold override the recall thresholds.
 	VectorThreshold  *float64
@@ -133,7 +133,7 @@ type KnowledgeSearchOptions struct {
 	// ParentSlotAggregation collapses same-parent child hits into one top-k
 	// slot. Off by default.
 	ParentSlotAggregation bool
-	// Rerank overrides the rerank stage. Nil reranks with the tenant config.
+	// Rerank overrides the rerank stage. Nil keeps reranking enabled.
 	Rerank *RerankOptions
 	// QueryImage, when set, is the raw bytes of an image used as the vector
 	// query instead of Query text: recall runs in the same image vector space

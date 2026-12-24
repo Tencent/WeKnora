@@ -256,14 +256,14 @@ X-Accel-Buffering: no
 
 | | `knowledge-search` | `hybrid-search` |
 | --- | --- | --- |
-| rerank | 默认开（用空间配置），`rerank` 对象可以覆盖或关闭 | 默认关，传 `rerank` 对象才开 |
+| rerank | 默认开（单库可配置重排阈值），`rerank` 对象可以覆盖或关闭 | 默认关，传 `rerank` 对象才开 |
 | 多知识库 | 可以，embedding 模型可以不同 | `knowledge_base_ids` 可以，但 embedding 模型必须相同，路径上的 `{id}` 也要在其中 |
 | 预计算向量 | 不支持 | `query_embedding` |
 | 上下文块 | 合并进结果的 `content` | 作为额外的结果行返回 |
 | `match_count` 省略时 | 空间配置的 `rerank_top_k`（默认 10） | 50 |
 | `meta.rerank` | 每次都返回 | 带了 `rerank` 才返回 |
 
-两个接口的召回参数（`vector_threshold`、`keyword_threshold`、`match_count`、`disable_keywords_match`、`disable_vector_match`）和 `rerank` 对象含义相同；`knowledge-search` 省略的参数沿用空间的检索配置（`GET /tenants/kv/retrieval-config`）。
+两个接口的召回参数（`vector_threshold`、`keyword_threshold`、`match_count`、`disable_keywords_match`、`disable_vector_match`）和 `rerank` 对象含义相同；`knowledge-search` 除下述单库重排阈值外，省略的参数沿用空间的检索配置（`GET /tenants/kv/retrieval-config`）。
 
 ### rerank 对象
 
@@ -274,7 +274,7 @@ X-Accel-Buffering: no
 | `enabled` | bool | `true` | 设为 `false` 关闭 rerank，结果保持召回顺序 |
 | `model_id` | string | 见下文 | rerank 模型 ID（`GET /models` 里 `type` 为 `Rerank` 的模型）。ID 不存在、未激活或不是 rerank 模型时返回 400，不会悄悄换成别的模型 |
 | `top_k` | int | 接口的返回条数 | rerank 后最多保留几条；负数或超过 200 返回 400 |
-| `threshold` | float | 空间检索配置里的 `rerank_threshold`（未配置时 0.2） | 模型分数下限；`0` 和负数都是合法值 |
+| `threshold` | float | 空间的 `rerank_threshold`（未配置时 0.2） | 仅 `knowledge-search` 检索本空间单个完整知识库时，优先使用该库的 `retrieval_config.rerank_threshold`。请求显式指定的值始终优先，包括 `0` 和负数 |
 
 不传 `model_id` 时依次使用：空间检索配置里的 `rerank_model_id` → 空间里第一个 rerank 模型。都没有时不做 rerank，按召回顺序返回，`meta.rerank.outcome` 为 `no_model`。
 

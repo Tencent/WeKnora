@@ -34,6 +34,7 @@
 | `vector_store_id` | string | 否 | 向量库绑定（非法返回 code 2200/2201） |
 | `faq_config` / `wiki_config` / `extract_config` / `indexing_strategy` | object | 否 | 类型相关配置 |
 | `summary_model_id` | string | 否 | 摘要模型，也是自动标签和 AI 描述的默认模型 |
+| `retrieval_config` | object | 否 | 仅支持 `rerank_threshold`（−10 至 10），例如 `{"rerank_threshold":0.08}`，用于本空间单库整库 `knowledge-search` 与 IM `/search`。其他字段返回 400 |
 | `auto_tag_config` / `profile_config` | object | 否 | 自动标签、AI 知识库描述（仅 document 类型，见下文） |
 
 响应：201 `{"success":true,"data":{KnowledgeBase}}`
@@ -166,7 +167,7 @@ curl $BASE/api/v1/knowledge-bases/kb-1 -H "Authorization: Bearer $TOKEN"
 | --- | --- | --- | --- |
 | `name` | string | 是（`binding:"required"`） | 名称 |
 | `description` | string | 否 | 描述 |
-| `config` | object | 否 | 局部配置更新：`chunking_config`、`image_processing_config`、`faq_config`、`wiki_config`、`auto_tag_config`、`profile_config`、`indexing_strategy`。`image_processing_config` 不传则保持不变，传了则整体替换（未带的 `image_vector_enabled` 等字段回到 false） |
+| `config` | object | 否 | 局部配置更新：`chunking_config`、`image_processing_config`、`faq_config`、`wiki_config`、`auto_tag_config`、`profile_config`、`retrieval_config`、`indexing_strategy`。`image_processing_config` 不传则保持不变，传了则整体替换（未带的 `image_vector_enabled` 等字段回到 false） |
 | `vlm_config` | object | 否 | 多模态配置，整体替换：只取 `enabled`、`model_id`（须为 VLLM 模型）、`description_language`、`custom_instructions`（≤4000 字），未传的字段按空值处理；不想改就不要传。共享库需所有者空间或共享 admin 权限（editor 返回 403）。旧版内联字段 `model_name`/`base_url`/`api_key`/`interface_type` 不会被写入：启用托管 `model_id` 或关闭时会清空已存的旧版配置，但纯旧版库（未存 `model_id`，只存了 `model_name`/`base_url`）原样回传 GET 结果（`enabled=false` 且 `model_name`/`base_url` 与存储一致）视为不改；其余库 `enabled=true` 却缺 `model_id` 返回 400 |
 
 响应：200 `{"success":true,"data":{KnowledgeBase}}`
@@ -189,6 +190,7 @@ curl -X PUT $BASE/api/v1/knowledge-bases/kb-1 -H "Authorization: Bearer $TOKEN" 
 | `indexing_strategy` | object | 否 | 只覆盖写到的开关；至少保留一种索引 |
 | `vlm_config` / `asr_config` / `image_processing_config` | object | 否 | 多模态、语音、图片 |
 | `faq_config` / `wiki_config` / `auto_tag_config` / `profile_config` | object | 否 | 类型相关设置 |
+| `retrieval_config` | object | 否 | 仅所属空间可读写。PATCH 顶层或 PUT 的 `config` 中传 `{"rerank_threshold":0.08}`；省略保留，传 `null`、`{}` 或 `{"rerank_threshold":null}` 恢复继承空间设置 |
 | `extract_config` / `question_generation_config` | object | 否 | 图谱提取、分块问题生成 |
 
 响应：200 `{"success":true,"data":{KnowledgeBase}}`

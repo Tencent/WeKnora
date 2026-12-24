@@ -69,7 +69,7 @@ type SessionService interface {
 	// SearchKnowledge performs knowledge-based search, without summarization
 	// knowledgeBaseIDs: list of knowledge base IDs to search (supports multi-KB)
 	// knowledgeIDs: list of specific knowledge (file) IDs to search
-	// opts: caller overrides of the tenant retrieval config; nil keeps it
+	// opts: caller overrides of the effective retrieval defaults
 	SearchKnowledge(
 		ctx context.Context,
 		knowledgeBaseIDs []string,
