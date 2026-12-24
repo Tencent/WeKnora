@@ -264,4 +264,12 @@ func TestEstimateStorageSizeKeysEmbeddingMapBySourceID(t *testing.T) {
 			t.Fatalf("embedding for %q has %d dimensions, want 1024", want, len(vec))
 		}
 	}
+	// The placeholder values are only read by the backends, so every entry
+	// must share one backing slice instead of allocating a vector per row.
+	first := repo.embeddingParams["chunk-1-0"]
+	for _, key := range []string{"chunk-1-1", "chunk-2"} {
+		if &repo.embeddingParams[key][0] != &first[0] {
+			t.Fatalf("embedding for %q does not share the placeholder backing slice", key)
+		}
+	}
 }
