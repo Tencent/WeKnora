@@ -532,7 +532,7 @@ func (c *mcpGoClient) Initialize(ctx context.Context) (*InitializeResult, error)
 		} else {
 			c.checkErrorAndDisconnectIfNeeded(err)
 			return nil, fmt.Errorf(
-				"failed to initialize: %w (legacy SSE fallback also failed: %v)", err, ferr)
+				"failed to initialize: %w (legacy SSE fallback also failed: %w)", err, ferr)
 		}
 	}
 	if err == nil && c.shouldReprobe(ctx, result.ProtocolVersion) {

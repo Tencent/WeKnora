@@ -49,7 +49,7 @@ func TestInitializeFallsBackToLegacySSEWhenStreamableHTTPIsRejected(t *testing.T
 	c, err := manager.GetOrCreateClient(ctx, svc)
 	require.NoError(t, err, "Streamable HTTP rejection must fall back to legacy SSE")
 	require.True(t, c.IsConnected())
-	result, err := c.CallTool(ctx, "ping", map[string]interface{}{})
+	result, err := c.CallTool(ctx, "ping", map[string]interface{}{}, nil)
 	require.NoError(t, err)
 	require.Equal(t, "pong", result.Content[0].Text)
 }
