@@ -18,10 +18,16 @@ test('an agent present in both lists is treated as own', () => {
   assert.equal(lookupAgentSource('own-agent', own, [{ agent: { id: 'own-agent' }, source_tenant_id: 7 }]), null)
 })
 
-const deps = (settings: AgentSourceSettings, lists: { own: unknown[]; shared: unknown[] }, ensure?: () => Promise<unknown>) => ({
+const deps = (
+  settings: AgentSourceSettings,
+  lists: { own: unknown[]; shared: unknown[] },
+  ensure?: () => Promise<unknown>,
+  sharedLoaded = true,
+) => ({
   settings: () => settings,
   ownAgents: () => lists.own as never,
   sharedAgents: () => lists.shared as never,
+  sharedLoaded: () => sharedLoaded,
   ensureLists: ensure ?? (async () => undefined),
 })
 
@@ -78,8 +84,21 @@ test('leaving the session swaps the settings object: judge by the latest one', a
     settings: () => current,
     ownAgents: () => own,
     sharedAgents: () => shared,
+    sharedLoaded: () => true,
     ensureLists: async () => { current = defaults },
   })
   assert.equal(session.selectedAgentSourceTenantId, null)
   assert.equal(defaults!.selectedAgentSourceTenantId, '10160')
+})
+
+test('a failed shared-list load must not clear an existing source tenant', async () => {
+  // 共享列表请求失败被下游吞掉：ensureLists 正常返回但 sharedLoaded=false。
+  const settings: AgentSourceSettings = { selectedAgentId: 'shared-x', selectedAgentSourceTenantId: '10160' }
+  await correctSessionAgentSource('shared-x', deps(settings, { own: [], shared: [] }, async () => undefined, false))
+  assert.equal(settings.selectedAgentSourceTenantId, '10160')
+
+  // 列表真正取到后仍找不到 → 视为本空间智能体，清空。
+  const later: AgentSourceSettings = { selectedAgentId: 'gone', selectedAgentSourceTenantId: '10160' }
+  await correctSessionAgentSource('gone', deps(later, { own, shared }))
+  assert.equal(later.selectedAgentSourceTenantId, null)
 })

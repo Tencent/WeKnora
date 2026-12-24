@@ -559,7 +559,11 @@ const loadSessionAndHydrate = async (sid: string) => {
                     settings: () => useSettingsStoreInstance.settings,
                     ownAgents: () => chatResources.agents,
                     sharedAgents: () => orgStore.sharedAgents,
-                    ensureLists: () => chatResources.ensureAgents(),
+                    sharedLoaded: () => orgStore.sharedAgentsLoaded,
+                    ensureLists: async () => {
+                        await chatResources.ensureAgents();
+                        await orgStore.fetchSharedAgents();
+                    },
                 });
             }
         }

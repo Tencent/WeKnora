@@ -67,6 +67,13 @@ export interface CorrectAgentSourceDeps {
   settings: () => AgentSourceSettings | undefined
   ownAgents: () => readonly OwnAgentLike[] | null | undefined
   sharedAgents: () => readonly SharedAgentLike[] | null | undefined
+  /**
+   * Whether the shared-agent list has actually been fetched. A shared fetch
+   * failure is swallowed downstream (the request coordinator resolves either
+   * way), so an empty list alone cannot distinguish "loaded, agent absent"
+   * from "never loaded".
+   */
+  sharedLoaded: () => boolean
   /** Fetch both agent lists (chatResources.ensureAgents — cached). */
   ensureLists: () => Promise<unknown>
 }
@@ -76,25 +83,27 @@ export interface CorrectAgentSourceDeps {
  * once synchronously from whatever lists are already in memory (same tick as
  * the restore, so no "agent changed → refill KBs" pass is triggered), then
  * fetch the lists and decide for real. An agent that still can't be found is
- * treated as own (no source tenant). If the user switches agents while the
- * lists are in flight, the correction is abandoned; a failed fetch leaves
- * the state untouched.
+ * treated as own (no source tenant), but only once both lists have actually
+ * been fetched — a failed shared-list load must not clear a source tenant
+ * that may well be correct. If the user switches agents while the lists are
+ * in flight, the correction is abandoned; a failed fetch leaves the state
+ * untouched.
  */
 export async function correctSessionAgentSource(agentId: string, deps: CorrectAgentSourceDeps): Promise<void> {
   if (!agentId) return
-  const apply = (final: boolean) => {
+  const apply = (final: boolean, sharedLoaded: boolean) => {
     const settings = deps.settings()
     if (!settings || settings.selectedAgentId !== agentId) return
     const found = lookupAgentSource(agentId, deps.ownAgents(), deps.sharedAgents())
-    if (found === undefined && !final) return
+    if (found === undefined && !(final && sharedLoaded)) return
     const next = found ?? null
     if ((settings.selectedAgentSourceTenantId ?? null) !== next) settings.selectedAgentSourceTenantId = next
   }
-  apply(false)
+  apply(false, false)
   try {
     await deps.ensureLists()
   } catch {
     return
   }
-  apply(true)
+  apply(true, deps.sharedLoaded())
 }

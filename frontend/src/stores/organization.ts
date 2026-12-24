@@ -60,6 +60,9 @@ export const useOrganizationStore = defineStore('organization', () => {
   const currentMembers = ref<OrganizationMember[]>([])
   const sharedKnowledgeBases = ref<SharedKnowledgeBase[]>([])
   const sharedAgents = ref<SharedAgentInfo[]>([])
+  // 共享列表是否已成功拉取过（语言切换/失效时回到 false）。工具与校正逻辑
+  // 用它区分「列表已取到但没有这个智能体」和「列表还没取到」。
+  const sharedAgentsLoaded = ref(false)
   const searchableOrganizations = ref<SearchableOrganizationItem[]>([])
   const previewData = ref<OrganizationPreview | null>(null)
   const loading = ref(false)
@@ -476,6 +479,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     ({ response, locale }) => {
       if (response.success && response.data) {
         sharedAgents.value = response.data.filter(s => s.agent != null)
+        sharedAgentsLoaded.value = true
         sharedAgentsLoadedLocale = locale
       }
     }
@@ -486,6 +490,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     (locale) => {
       if (sharedAgentsLoadedLocale && sharedAgentsLoadedLocale !== locale) {
         sharedAgentsRequest.invalidate()
+        sharedAgentsLoaded.value = false
         sharedAgentsLoadedLocale = ''
         sharedAgentsInflightLocale = ''
       }
@@ -805,6 +810,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     currentMembers,
     sharedKnowledgeBases,
     sharedAgents,
+    sharedAgentsLoaded,
     searchableOrganizations,
     resourceCounts,
     previewData,
