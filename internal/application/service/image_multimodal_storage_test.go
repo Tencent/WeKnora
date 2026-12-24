@@ -48,14 +48,21 @@ func TestImageMultimodalHandleStorageReadFailure(t *testing.T) {
 	}
 	const missingKey = "<Error><Code>NoSuchKey</Code></Error>"
 	for _, tc := range []struct {
-		name     string
-		status   int
-		body     string
-		openErr  error
-		terminal bool
+		name       string
+		status     int
+		body       string
+		openErr    error
+		terminal   bool
+		resolution string
 	}{
 		{name: "missing MinIO object", status: 404, body: missingKey, terminal: true},
 		{name: "missing MinIO bucket", status: 404, body: "<Error><Code>NoSuchBucket</Code></Error>", terminal: true},
+		{name: "workspace resolution failed", status: 404, body: missingKey, resolution: "resolver error"},
+		{name: "tenant lookup failed", status: 404, body: missingKey, resolution: "tenant error"},
+		{name: "resource lookup failed", status: 404, body: missingKey, resolution: "catalog error"},
+		{name: "unbound resource", status: 404, body: missingKey, resolution: "unbound"},
+		{name: "unscoped provider URL", status: 404, body: missingKey, resolution: "provider URL"},
+		{name: "backend-scoped URL", status: 404, body: missingKey, resolution: "scoped URL", terminal: true},
 		{name: "empty 404", status: 404},
 		{name: "proxy 404", status: 404, body: "<html>Not Found</html>"},
 		{name: "generic storage 404", status: 404, body: "<Error><Code>NotFound</Code></Error>"},
@@ -77,9 +84,48 @@ func TestImageMultimodalHandleStorageReadFailure(t *testing.T) {
 			liteMultimodalSet(useLiteCounter(t, payload.KnowledgeID), 1)
 			model := &attrsFakeVLM{}
 			enqueuer := &orphanTaskEnqueuer{}
+			tenantRepo := &kbDeleteTenantRepoStub{
+				tenants: map[uint64]*types.Tenant{payload.TenantID: {ID: payload.TenantID}},
+			}
+			backendID := "workspace-minio"
+			switch tc.resolution {
+			case "unbound":
+				backendID = ""
+			case "provider URL":
+				backendID = ""
+				payload.ImageURL = "minio://images/gone.png"
+			case "scoped URL":
+				payload.ImageURL = types.BuildStorageBackendPath(backendID, "minio://images/gone.png")
+			}
+			catalog := &fakeBindCatalog{resources: map[string]*types.StoredResource{
+				payload.ImageURL: {StorageBackendID: backendID, Provider: "minio"},
+			}}
+			var readFrom string
+			reader := func(source string) imageStorageReader {
+				return imageStorageReader{open: func(ctx context.Context) (io.ReadCloser, error) {
+					readFrom = source
+					return open(ctx)
+				}}
+			}
+			resolved := reader("resolved")
+			resolver := &multiBackendResolverStub{backends: map[string]interfaces.FileService{backendID: resolved}}
+			wantSource := "resolved"
+			switch tc.resolution {
+			case "resolver error":
+				resolver.resolveErr = map[string]error{backendID: context.DeadlineExceeded}
+				wantSource = "fallback"
+			case "tenant error":
+				tenantRepo.getErrByID = map[uint64]error{payload.TenantID: context.DeadlineExceeded}
+				wantSource = "fallback"
+			case "catalog error":
+				catalog.resources = nil
+				resolver.backends = map[string]interfaces.FileService{"": resolved}
+			}
 			s := ImageMultimodalService{
-				fileSvc:    imageStorageReader{open: open},
-				tenantRepo: &attrsTenantRepo{},
+				fileSvc:         reader("fallback"),
+				tenantRepo:      tenantRepo,
+				storageResolver: resolver,
+				resourceCatalog: catalog,
 				kbService: resolveVLMTestKnowledgeBaseService{kb: &types.KnowledgeBase{
 					VLMConfig: types.VLMConfig{Enabled: true, ModelID: "test"},
 				}},
@@ -88,6 +134,7 @@ func TestImageMultimodalHandleStorageReadFailure(t *testing.T) {
 			}
 			ctx := types.WithTaskRetryMetadata(context.Background(), 0, 3)
 			err := s.Handle(ctx, imageMultimodalTask(t, payload))
+			require.Equal(t, wantSource, readFrom)
 			require.Error(t, err)
 			require.Empty(t, model.calls)
 			if tc.terminal {

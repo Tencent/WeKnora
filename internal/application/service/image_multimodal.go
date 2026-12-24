@@ -1137,7 +1137,7 @@ func (s *ImageMultimodalService) resolveVLM(ctx context.Context, kbID, knowledge
 // env vars while tenant.StorageEngineConfig.MinIO is left empty (issue #1282).
 func (s *ImageMultimodalService) resolveFileServiceForPayload(
 	ctx context.Context, payload types.ImageMultimodalPayload,
-) interfaces.FileService {
+) (interfaces.FileService, bool) {
 	kb := func() *types.KnowledgeBase {
 		kb, err := s.kbService.GetKnowledgeBaseByIDOnly(ctx, payload.KnowledgeBaseID)
 		if err != nil {
@@ -1172,18 +1172,18 @@ func (s *ImageMultimodalService) imageReader() knowledgeImageReader {
 // onto the legacy single-image fields.
 func (s *ImageMultimodalService) readImageBytes(ctx context.Context, payload types.ImageMultimodalPayload) ([]byte, error) {
 	if isStoredImageURL(payload.ImageURL) {
-		fileSvc := s.resolveFileServiceForPayload(ctx, payload)
+		fileSvc, knownBackend := s.resolveFileServiceForPayload(ctx, payload)
 		if fileSvc == nil {
 			return nil, fmt.Errorf("no file service available for %s", payload.ImageURL)
 		}
 		reader, err := fileSvc.GetFile(ctx, payload.ImageURL)
 		if err != nil {
-			return nil, fmt.Errorf("file service get %s: %w", payload.ImageURL, storedImageReadError(err))
+			return nil, fmt.Errorf("file service get %s: %w", payload.ImageURL, storedImageReadError(err, knownBackend))
 		}
 		defer reader.Close()
 		data, err := io.ReadAll(reader)
 		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", payload.ImageURL, storedImageReadError(err))
+			return nil, fmt.Errorf("read %s: %w", payload.ImageURL, storedImageReadError(err, knownBackend))
 		}
 		return data, nil
 	}
@@ -1206,9 +1206,9 @@ func (s *ImageMultimodalService) readImageBytes(ctx context.Context, payload typ
 
 // MinIO can report an error on the first Read, not just on GetFile. It also
 // synthesizes NoSuchKey for bodyless or undecodable HTTP 404s (e.g. a proxy).
-// Only skip the retry for a 404 parsed from an actual storage error document.
-func storedImageReadError(err error) error {
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+// Only a parsed storage error from the intended backend can stop retries.
+func storedImageReadError(err error, knownBackend bool) error {
+	if !knownBackend || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
 	var e minio.ErrorResponse
