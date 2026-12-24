@@ -85,6 +85,29 @@ MCP 管理页支持按服务名称和卡片显示的用途说明搜索。搜索�
 相关接入材料由 [ctcbyzx](https://github.com/ctcbyzx/baizhi-cloud-browser) 维护；
 接入问题可到[反馈入口](https://github.com/ctcbyzx/baizhi-cloud-browser/issues)报告。
 
+### 示例：Claude-Mem 跨会话持久化记忆
+
+[Claude-Mem](https://github.com/thedotmack/claude-mem)（Apache-2.0）为智能体提供按项目隔离的跨会话持久化记忆，通过 3 步渐进式检索（`search` → `timeline` → `get_observations`）按需召回上下文并跟踪多轮决策修订，避免把大量历史记录一次性塞入提示词。
+
+WeKnora 的 MCP 客户端不支持 `stdio` 传输（本地 `npx -y claude-mem@17.18.1 mcp` 仅适用于支持 `stdio` 的客户端），接入 WeKnora 时请使用支持 Streamable HTTP 与 OAuth 2.0（动态客户端注册 + PKCE）的托管端点 `https://cmem.ai/api/mcp`，**无需配置静态 API Key**。
+
+在「工具箱 → MCP服务」新建服务，通过「从代码导入」粘贴：
+
+```json
+{
+  "mcpServers": {
+    "claude-mem": {
+      "type": "http",
+      "url": "https://cmem.ai/api/mcp"
+    }
+  }
+}
+```
+
+导入后核对传输为 **Streamable HTTP**，然后将认证方式切换为 **OAuth 2.0（首次连接授权）**，保持 `client_id` 与 `client_secret` 留空（由 WeKnora 通过 RFC 9728/8414 自动发现并完成 RFC 7591 动态客户端注册与 PKCE 授权）。保存服务并点击「去授权」完成当前用户的 OAuth 授权后，即可同步工具列表（也可在智能体对话触发调用时通过会话内授权卡片完成授权）。OAuth 凭据按调用者主体隔离存储与刷新。
+
+建议在「使用说明」中明确记忆检索顺序与写入边界，例如「需要回忆过往项目决策或上下文时，先调用 `search` 获取摘要与 ID，再按需调用 `timeline` 和 `get_observations` 拉取详情；写入持久记忆前需确认无敏感信息」，并按需为 `save_memory` 等写入类工具开启「调用需审批」。
+
 ## 供外部客户端调用
 
 在「设置 → 发布集成 → MCP Server」新建端点：填写名称、选择可访问的知识库（留空为全部）、勾选要暴露的工具，并按需指定 `ask` 使用的默认 Agent（留空时使用内置快速问答）和每分钟调用上限（默认 60 次）。创建后会一次性展示令牌和地址 `/mcp/<endpoint_id>`，页面给出 Cursor 可用的 `mcpServers` JSON、VS Code 专用的 `servers` JSON、Claude Code 的一行命令，以及 STDIO 备用配置。将 VS Code 选项卡中的 JSON 写入工作区的 `.vscode/mcp.json`；若已有配置，请将对应条目合并到现有 `servers` 对象中，保留其他服务。该配置使用 `type: "http"`、端点 URL 和 `Authorization` 请求头，无需桥接进程。Claude Desktop 需在自定义连接器中填写可访问的 HTTPS 地址，并在可用时选择「无需登录」和 Request headers；该请求头功能为有限开放的测试版，并非所有组织都可用。
