@@ -319,6 +319,40 @@ func pagePassesWikiScope(
 	return len(matches) > 0, nil
 }
 
+// A shared root may pass a scoped read via just one document. Only render
+// the selected documents' individual notes, including in resource discovery.
+func scopedWikiSections(
+	ctx context.Context, page *types.WikiPage, scope WikiScope, fetch knowledgeTagsFetcher,
+) (*types.WikiPage, error) {
+	if len(page.Contributions) == 0 {
+		return page, nil
+	}
+	allowed, filtered := scopeKnowledgeFilter(scope)
+	tags := dedupNonEmptyStrings(scope.TagIDs)
+	if !filtered && len(tags) == 0 {
+		return page, nil
+	}
+	matches, err := knowledgeIDsMatchingAnyTag(ctx, page.SourceKnowledgeIDs(), tags, fetch)
+	if err != nil {
+		return nil, err
+	}
+	view := *page
+	view.SourceRefs = nil
+	view.Contributions = nil
+	for _, ref := range page.SourceRefs {
+		id := types.WikiSourceKnowledgeID(ref)
+		if allowed[id] || matches[id] {
+			view.SourceRefs = append(view.SourceRefs, ref)
+		}
+	}
+	for _, note := range page.Contributions {
+		if allowed[note.KnowledgeID] || matches[note.KnowledgeID] {
+			view.Contributions = append(view.Contributions, note)
+		}
+	}
+	return &view, nil
+}
+
 const (
 	// wikiMaxLinkSummaries bounds how many neighbour summaries are inlined per
 	// link section, and wikiLinkSummaryMaxRunes bounds each one. A hub page can
@@ -439,9 +473,40 @@ func (p pendingWikiPage) render(body string) string {
 //
 // It returns the joined output plus the slugs whose body was trimmed and the
 // slugs that were not rendered at all.
-func renderWikiPagesWithinBudget(pages []pendingWikiPage, budget, reserve int) (string, []string, []string) {
+// wikiResourceRefCollector deduplicates canonical resource:// handles returned
+// in rendered wiki output, pairing each handle with the exact knowledge base
+// that produced it so multi-KB batches never cross-attribute evidence.
+type wikiResourceRefCollector struct {
+	seen map[string]struct{}
+	refs []map[string]interface{}
+}
+
+func (c *wikiResourceRefCollector) addFromText(kbID, text string) {
+	kbID = strings.TrimSpace(kbID)
+	if kbID == "" || text == "" {
+		return
+	}
+	for _, ref := range types.ScanResourceReferences(text) {
+		key := kbID + "\x00" + ref
+		if c.seen == nil {
+			c.seen = make(map[string]struct{})
+		}
+		if _, exists := c.seen[key]; exists {
+			continue
+		}
+		c.seen[key] = struct{}{}
+		c.refs = append(c.refs, map[string]interface{}{
+			"knowledge_base_id": kbID,
+			"url":               ref,
+		})
+	}
+}
+
+func renderWikiPagesWithinBudget(
+	pages []pendingWikiPage, budget, reserve int,
+) (string, []string, []string, []map[string]interface{}) {
 	if len(pages) == 0 {
-		return "", nil, nil
+		return "", nil, nil, nil
 	}
 
 	const separator = "\n\n"
@@ -467,10 +532,14 @@ func renderWikiPagesWithinBudget(pages []pendingWikiPage, budget, reserve int) (
 		for _, p := range pages {
 			omitted = append(omitted, p.page.Slug)
 		}
-		return "", nil, omitted
+		return "", nil, omitted, nil
 	}
 	if total <= usable {
-		return strings.Join(rendered, separator), nil, nil
+		var refs wikiResourceRefCollector
+		for i, p := range pages {
+			refs.addFromText(p.kbID, rendered[i])
+		}
+		return strings.Join(rendered, separator), nil, nil, refs.refs
 	}
 
 	fixedCost := func(keep int) int {
@@ -495,15 +564,17 @@ func renderWikiPagesWithinBudget(pages []pendingWikiPage, budget, reserve int) (
 		omitted = append(omitted, p.page.Slug)
 	}
 	if keep == 0 {
-		return "", nil, omitted
+		return "", nil, omitted, nil
 	}
 
 	caps := splitBudgetFairly(usable-fixedCost(keep), bodySizes[:keep])
 	outputs := make([]string, keep)
 	var truncated []string
+	var refs wikiResourceRefCollector
 	for i := 0; i < keep; i++ {
 		if caps[i] >= bodySizes[i] {
 			outputs[i] = rendered[i]
+			refs.addFromText(pages[i].kbID, outputs[i])
 			continue
 		}
 		body := wikiOmittedBodyMarker
@@ -511,9 +582,10 @@ func renderWikiPagesWithinBudget(pages []pendingWikiPage, budget, reserve int) (
 			body = TruncateToolOutput(pages[i].body, caps[i])
 		}
 		outputs[i] = pages[i].render(body)
+		refs.addFromText(pages[i].kbID, outputs[i])
 		truncated = append(truncated, pages[i].page.Slug)
 	}
-	return strings.Join(outputs, separator), truncated, omitted
+	return strings.Join(outputs, separator), truncated, omitted, refs.refs
 }
 
 // wikiReadPageTrailers renders the trailers appended after the pages: the slugs
@@ -642,6 +714,7 @@ type wikiReadPageRender struct {
 	output    string
 	truncated []string
 	omitted   []string
+	refs      []map[string]interface{}
 	ok        bool
 }
 
@@ -661,12 +734,13 @@ func (r wikiReadPageRender) betterThan(other wikiReadPageRender) bool {
 // wikiReadPageFullRender renders the pages and their complete trailers, charging
 // reserve to the trailers.
 func wikiReadPageFullRender(pages []pendingWikiPage, errs []string, budget, reserve int) wikiReadPageRender {
-	output, truncatedSlugs, omittedSlugs := renderWikiPagesWithinBudget(pages, budget, reserve)
+	output, truncatedSlugs, omittedSlugs, refs := renderWikiPagesWithinBudget(pages, budget, reserve)
 	trailers := wikiReadPageTrailers(errs, truncatedSlugs, omittedSlugs)
 	return wikiReadPageRender{
 		output:    output + trailers,
 		truncated: truncatedSlugs,
 		omitted:   omittedSlugs,
+		refs:      refs,
 		ok:        utf8.RuneCountInString(output)+utf8.RuneCountInString(trailers) <= budget,
 	}
 }
@@ -698,13 +772,14 @@ func renderWikiPagesCompact(pages []pendingWikiPage, errs []string, budget int) 
 		maxLines = wikiCompactLines(pages, errs, budget)
 	}
 	reserve := wikiCompactTrailerBound(pages, errs, maxLines)
-	output, truncatedSlugs, omittedSlugs := renderWikiPagesWithinBudget(pages, budget, reserve)
+	output, truncatedSlugs, omittedSlugs, refs := renderWikiPagesWithinBudget(pages, budget, reserve)
 	trailers := wikiReadPageCompactTrailers(errs, truncatedSlugs, omittedSlugs, maxLines)
 	if utf8.RuneCountInString(output)+utf8.RuneCountInString(trailers) <= budget {
 		return wikiReadPageRender{
 			output:    output + trailers,
 			truncated: truncatedSlugs,
 			omitted:   omittedSlugs,
+			refs:      refs,
 			ok:        true,
 		}
 	}
@@ -732,10 +807,10 @@ func renderWikiReadPageOutput(
 	pages []pendingWikiPage,
 	errs []string,
 	budget int,
-) (string, []string, []string) {
+) (string, []string, []string, []map[string]interface{}) {
 	first := wikiReadPageFullRender(pages, errs, budget, wikiBudgetReserve)
 	if first.ok && len(first.omitted) == 0 {
-		return first.output, first.truncated, first.omitted
+		return first.output, first.truncated, first.omitted, first.refs
 	}
 
 	best := first
@@ -758,7 +833,7 @@ func renderWikiReadPageOutput(
 			"compacted them over %d resolved page(s), %d rendered",
 			budget, len(pages), len(pages)-len(best.omitted))
 	}
-	return best.output, best.truncated, best.omitted
+	return best.output, best.truncated, best.omitted, best.refs
 }
 
 // wikiReadPageTinyBudgetNote is the last resort for a ceiling smaller than the
@@ -907,6 +982,17 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 			body:     page.Content,
 		}
 
+		// Source sections count against the existing page body budget.
+		// They are read-only and must never be sent back as part of a root edit.
+		if len(page.Contributions) > 0 {
+			var body strings.Builder
+			body.WriteString(page.Content)
+			body.WriteString("\n\nRead-only source notes (exclude from page edits):")
+			for _, c := range page.Contributions {
+				fmt.Fprintf(&body, "\n\n[%s] %s", c.KnowledgeID, c.Content)
+			}
+			resolved.body = body.String()
+		}
 		for _, ref := range page.SourceRefs {
 			kid, title := types.ParseWikiSourceRef(ref)
 			if kid == "" {
@@ -1002,6 +1088,12 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 					continue
 				}
 
+				page, scopeErr = scopedWikiSections(ctx, page, sc, fetchTags)
+				if scopeErr != nil {
+					errs = append(errs, fmt.Sprintf(
+						"Failed to validate Wiki source notes in KB %s: %v", kbID, scopeErr))
+					continue
+				}
 				hits = append(hits, struct {
 					page *types.WikiPage
 					kbID string
@@ -1044,7 +1136,7 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 	}
 
 	budget := OutputBudget(ctx)
-	finalOutput, truncatedSlugs, omittedSlugs := renderWikiReadPageOutput(ctx, pending, errs, budget)
+	finalOutput, truncatedSlugs, omittedSlugs, resourceRefs := renderWikiReadPageOutput(ctx, pending, errs, budget)
 
 	// Surface ambiguous slugs so the caller (and logs) can see when a slug
 	// resolved to more than one KB.
@@ -1055,15 +1147,19 @@ func (t *wikiReadPageTool) Execute(ctx context.Context, args json.RawMessage) (*
 		}
 	}
 
+	data := map[string]interface{}{
+		"found_kbs":       foundKBs,
+		"ambiguous_slugs": ambiguous,
+		"truncated_slugs": truncatedSlugs,
+		"omitted_slugs":   omittedSlugs,
+	}
+	if len(resourceRefs) > 0 {
+		data["resource_references"] = resourceRefs
+	}
 	return &types.ToolResult{
 		Success: true,
 		Output:  finalOutput,
-		Data: map[string]interface{}{
-			"found_kbs":       foundKBs,
-			"ambiguous_slugs": ambiguous,
-			"truncated_slugs": truncatedSlugs,
-			"omitted_slugs":   omittedSlugs,
-		},
+		Data:    data,
 	}, nil
 }
 
@@ -1191,7 +1287,19 @@ func (t *wikiSearchTool) Execute(ctx context.Context, args json.RawMessage) (*ty
 		effectiveScopes = filtered
 	}
 
-	var allOutputs []string
+	var outputBuilder strings.Builder
+	outputRunes := 0
+	appendOutput := func(s string) {
+		outputBuilder.WriteString(s)
+		outputRunes += utf8.RuneCountInString(s)
+	}
+	type wikiSearchHitSpan struct {
+		kbID      string
+		text      string
+		startRune int
+		endRune   int
+	}
+	var hitSpans []wikiSearchHitSpan
 	var searchErrors []string
 	successfulSearchCalls := 0
 	// Per-slug list of KB IDs that produced a match. Multiple KBs may share a
@@ -1272,21 +1380,23 @@ func (t *wikiSearchTool) Execute(ctx context.Context, args json.RawMessage) (*ty
 				registerLinkedSlugs(foundKBs, p, actualKBID)
 			}
 		}
+		if outputBuilder.Len() > 0 {
+			appendOutput("\n\n")
+		}
 		if len(allHits) == 0 {
 			if filteredCount > 0 {
 				// Say why the result is empty: pages matched, but none cites
 				// the selected documents or tags.
-				allOutputs = append(allOutputs, fmt.Sprintf(
+				appendOutput(fmt.Sprintf(
 					"<search_results count=\"0\" query=\"%s\" filtered_out_of_scope=\"%d\" />",
 					query, filteredCount))
 				continue
 			}
-			allOutputs = append(allOutputs, fmt.Sprintf("<search_results count=\"0\" query=\"%s\" />", query))
+			appendOutput(fmt.Sprintf("<search_results count=\"0\" query=\"%s\" />", query))
 			continue
 		}
 
-		var sb strings.Builder
-		fmt.Fprintf(&sb, "<search_results count=\"%d\" query=\"%s\">\n", len(allHits), query)
+		appendOutput(fmt.Sprintf("<search_results count=\"%d\" query=\"%s\">\n", len(allHits), query))
 		for _, h := range allHits {
 			p := h.page
 			key := seenLinkKey(h.kbID, p.Slug)
@@ -1310,28 +1420,63 @@ func (t *wikiSearchTool) Execute(ctx context.Context, args json.RawMessage) (*ty
 			if seen {
 				summary = "(summary omitted, already seen in previous search)"
 			}
-			fmt.Fprintf(&sb,
+			entry := fmt.Sprintf(
 				"<page>\n<knowledge_base_id>%s</knowledge_base_id>\n<link>[[%s|%s]]</link>\n<type>%s</type>%s\n<summary>%s</summary>%s\n</page>\n",
 				h.kbID, p.Slug, p.Title, p.PageType, aliasesTag, summary, snippetTag,
 			)
+			startRune := outputRunes
+			appendOutput(entry)
+			hitSpans = append(hitSpans, wikiSearchHitSpan{
+				kbID:      h.kbID,
+				text:      entry,
+				startRune: startRune,
+				endRune:   outputRunes,
+			})
 		}
-		sb.WriteString("</search_results>")
-		allOutputs = append(allOutputs, sb.String())
+		appendOutput("</search_results>")
 	}
 
 	if successfulSearchCalls == 0 && len(searchErrors) > 0 {
 		return &types.ToolResult{Success: false, Error: strings.Join(searchErrors, "; ")}, nil
 	}
-	output := strings.Join(allOutputs, "\n\n")
 	if len(searchErrors) > 0 {
-		output += "\n\n<errors>\n" + strings.Join(searchErrors, "\n") + "\n</errors>"
+		appendOutput("\n\n<errors>\n" + strings.Join(searchErrors, "\n") + "\n</errors>")
+	}
+	output := outputBuilder.String()
+	budget := OutputBudget(ctx)
+	keptRanges := truncatedOutputKeptRanges(outputRunes, budget)
+	if budget > 0 && outputRunes > budget {
+		output = TruncateToolOutput(output, budget)
+	}
+	var resourceRefs wikiResourceRefCollector
+	for _, span := range hitSpans {
+		var spanRunes []rune
+		for _, kept := range keptRanges {
+			lo := max(span.startRune, kept[0])
+			hi := min(span.endRune, kept[1])
+			if lo >= hi {
+				continue
+			}
+			if lo == span.startRune && hi == span.endRune {
+				resourceRefs.addFromText(span.kbID, span.text)
+				continue
+			}
+			if spanRunes == nil {
+				spanRunes = []rune(span.text)
+			}
+			resourceRefs.addFromText(span.kbID, string(spanRunes[lo-span.startRune:hi-span.startRune]))
+		}
+	}
+	data := map[string]interface{}{
+		"found_kbs": foundKBs,
+	}
+	if len(resourceRefs.refs) > 0 {
+		data["resource_references"] = resourceRefs.refs
 	}
 	return &types.ToolResult{
 		Success: true,
 		Output:  output,
-		Data: map[string]interface{}{
-			"found_kbs": foundKBs,
-		},
+		Data:    data,
 	}, nil
 }
 

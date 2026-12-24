@@ -146,25 +146,25 @@ agent_type_presets:
     # anything useful.
 
   # --------------------------------------------------------------------------
-  # Data Analysis — SQL / statistics over tabular files (CSV / Excel) in the KB.
+  # Data Analysis — Structured queries and statistics over tabular files (CSV / Excel) in the KB.
   # Retrieval capabilities (vector/wiki/…) are largely irrelevant here — the
-  # agent drives `data_schema` + `data_analysis` tools against uploaded files,
+  # agent drives `data_schema` + `query_table` tools against uploaded files,
   # so we gate on supported_file_types rather than KB capabilities.
   # --------------------------------------------------------------------------
   - id: "data-analysis"
     i18n:
       default:
         label: "Data Analysis"
-        description: "SQL queries and statistics over tabular files (CSV / Excel). Pair with a KB that holds data files."
+        description: "Structured queries and statistics over tabular files (CSV / Excel). Pair with a KB that holds data files."
       zh-CN:
         label: "数据分析"
-        description: "对 CSV / Excel 等表格文件执行 SQL 查询和统计分析。请绑定包含数据文件的知识库。"
+        description: "对 CSV / Excel 等表格文件进行筛选、分组和统计分析。请绑定包含数据文件的知识库。"
       zh-TW:
         label: "數據分析"
-        description: "對 CSV / Excel 等表格檔案執行 SQL 查詢和統計分析。請綁定包含數據檔案的知識庫。"
+        description: "對 CSV / Excel 等表格檔案進行篩選、分組與統計分析。請綁定包含數據檔案的知識庫。"
       ja-JP:
         label: "データ分析"
-        description: "表形式ファイル（CSV/Excel）に対するSQLクエリと統計分析。データファイルを含むナレッジベースと組み合わせてください。"
+        description: "表形式ファイル（CSV/Excel）に対する絞り込みと統計分析。データファイルを含むナレッジベースと組み合わせてください。"
     config:
       system_prompt_id: "data_analyst"
       temperature: 0.3
@@ -174,7 +174,7 @@ agent_type_presets:
       # analysis into tracked sub-tasks.
       allowed_tools:
         - "data_schema"
-        - "data_analysis"
+        - "query_table"
       # retain_retrieval_history is irrelevant here — data-analysis has no
       # retrieval tools in allowed_tools. Leave defaults.
       web_search_enabled: false
@@ -182,7 +182,7 @@ agent_type_presets:
         - "csv"
         - "xlsx"
       kb_selection_mode: "all"
-    # data_schema / data_analysis tools read ChunkTypeTableSummary /
+    # data_schema reads ChunkTypeTableSummary /
     # ChunkTypeTableColumn chunks, which are produced by the normal RAG
     # ingestion pipeline (vector / keyword indexing on). The any_of predicate
     # is derived automatically from allowed_tools; we only need to add the

@@ -32,9 +32,11 @@ func TestResolveProcessConfigQuestionModel(t *testing.T) {
 			}
 			var override *types.KnowledgeProcessOverrides
 			if tt.hasOverride {
-				override = &types.KnowledgeProcessOverrides{QuestionGenerationConfig: &types.QuestionGenerationConfig{
-					Enabled: true, ModelID: tt.override, QuestionCount: 5,
-				}}
+				override = &types.KnowledgeProcessOverrides{
+					QuestionGenerationConfig: &types.QuestionGenerationConfigOverride{
+						Enabled: new(true), ModelID: tt.override, QuestionCount: 5,
+					},
+				}
 			}
 			effective := ResolveProcessConfig(kb, override)
 			require.Equal(t, tt.want, effective.QuestionGenerationConfig.ModelID)
@@ -130,7 +132,7 @@ func TestResolveQuestionGenerationModelOverrideAndLegacy(t *testing.T) {
 	require.Equal(t, "summary", id)
 	require.Empty(t, models.ids)
 	overrides := &types.KnowledgeProcessOverrides{
-		QuestionGenerationConfig: &types.QuestionGenerationConfig{ModelID: "override"},
+		QuestionGenerationConfig: &types.QuestionGenerationConfigOverride{ModelID: "override"},
 	}
 	id, err = resolveQuestionGenerationModel(context.Background(), models, kb, overrides)
 	require.NoError(t, err)
@@ -152,7 +154,9 @@ func TestInvalidQuestionModelMarksAsyncTraceFailed(t *testing.T) {
 			f.svc.config = &config.Config{
 				Conversation: &config.ConversationConfig{GenerateQuestionsPrompt: "generate questions"},
 			}
-			f.kbs.values["kb"].QuestionGenerationConfig = &types.QuestionGenerationConfig{ModelID: "inactive"}
+			f.kbs.values["kb"].QuestionGenerationConfig = &types.QuestionGenerationConfig{
+				Enabled: true, ModelID: "inactive",
+			}
 			models := &questionSelectionModels{
 				model: &types.Model{Type: types.ModelTypeKnowledgeQA, Status: types.ModelStatusDownloading},
 			}
@@ -161,21 +165,33 @@ func TestInvalidQuestionModelMarksAsyncTraceFailed(t *testing.T) {
 			require.NoError(t, err)
 			tracker.BeginStage(f.ctx, "doc", attempt, types.StagePostProcess, nil)
 			payload := types.QuestionGenerationPayload{
-				KnowledgeID: "doc", KnowledgeBaseID: "kb", TenantID: 7, Attempt: attempt, ChunkIDs: []string{"chunk"},
+				KnowledgeID: "doc", KnowledgeBaseID: "kb", TenantID: 7, Attempt: attempt,
 			}
 			name := "postprocess.question"
 			if path == "batch" {
-				err = f.svc.processQuestionGenerationForChunks(f.ctx, nil, payload)
+				payload.ChunkIDs = []string{"chunk"}
 				name = "postprocess.question.batch[0]"
-			} else {
-				err = f.svc.processQuestionGenerationForKnowledge(f.ctx, nil, payload)
 			}
+			err = f.svc.ProcessQuestionGeneration(f.ctx, questionGenerationTask(t, payload))
 			require.Error(t, err)
 			require.Empty(t, models.chatIDs)
 			var span types.KnowledgeProcessingSpan
 			require.NoError(t, db.Where("knowledge_id = ? AND name = ?", "doc", name).First(&span).Error)
 			require.Equal(t, types.SpanStatusFailed, span.Status)
 			require.Equal(t, "QUESTION_FAILED", span.ErrorCode)
+
+			// Turning the feature off between enqueue and delivery is a skip,
+			// even if the previous model binding is now invalid.
+			f.kbs.values["kb"].QuestionGenerationConfig.Enabled = false
+			_, next, err := tracker.OpenAttempt(f.ctx, "doc", "disabled")
+			require.NoError(t, err)
+			tracker.BeginStage(f.ctx, "doc", next, types.StagePostProcess, nil)
+			payload.Attempt = next
+			require.NoError(t, f.svc.ProcessQuestionGeneration(f.ctx, questionGenerationTask(t, payload)))
+			var skipped types.KnowledgeProcessingSpan
+			err = db.Where("knowledge_id = ? AND attempt = ? AND name = ?", "doc", next, name).First(&skipped).Error
+			require.NoError(t, err)
+			require.Equal(t, types.SpanStatusSkipped, skipped.Status)
 		})
 	}
 }

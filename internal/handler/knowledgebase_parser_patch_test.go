@@ -52,6 +52,15 @@ func TestParserRoutingPatchPreservesOtherRulesAndChunking(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, result.Config.ChunkingConfig.ResolveParserEngineRule("pdf"))
 	assert.Equal(t, "builtin", result.Config.ChunkingConfig.ResolveParserEngine("docx"))
+
+	result, err = parsingPatch(
+		t,
+		kb,
+		`{"parser_file_types":["xlsx","et"],"parser_engine":"builtin","parser_xlsx_first_row_as_header":true}`,
+	)
+	require.NoError(t, err)
+	require.NotNil(t, result.Config.ChunkingConfig.ResolveParserEngineRule("et").XLSXFirstRowAsHeader)
+	assert.True(t, *result.Config.ChunkingConfig.ResolveParserEngineRule("et").XLSXFirstRowAsHeader)
 }
 
 func TestParserRoutingPatchRejectsAmbiguousOrInvalidChanges(t *testing.T) {

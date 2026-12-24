@@ -73,9 +73,29 @@ type Chat interface {
 	GetModelID() string
 }
 
+// OutputLimit resolves protocol-specific output caps through the same
+// client used for dispatch. Zero means the provider chooses its default.
+func OutputLimit(c Chat, opts *ChatOptions) int {
+	for {
+		switch v := c.(type) {
+		case *concurrencyChat:
+			c = v.inner
+		case *langfuseChat:
+			c = v.inner
+		case *debugChat:
+			c = v.inner
+		case interface{ OutputLimit(*ChatOptions) int }:
+			return v.OutputLimit(opts)
+		default:
+			return opts.CompletionBudget()
+		}
+	}
+}
+
 // ChatConfig is the operator-facing configuration of one chat model.
 type ChatConfig struct {
 	Source    types.ModelSource
+	ModelType types.ModelType
 	BaseURL   string
 	ModelName string
 	APIKey    string
@@ -103,6 +123,7 @@ func ConfigFromModel(m *types.Model, appID, appSecret string) *ChatConfig {
 	}
 	return &ChatConfig{
 		ModelID:        m.ID,
+		ModelType:      m.Type,
 		APIKey:         m.Parameters.APIKey,
 		BaseURL:        m.Parameters.BaseURL,
 		ModelName:      m.Name,
@@ -136,6 +157,13 @@ func NewChat(config *ChatConfig, ollamaService *ollama.OllamaService) (Chat, err
 	return wrapChatConcurrency(c, config.MaxConcurrency, err)
 }
 
+func (c *ChatConfig) modelType() types.ModelType {
+	if c != nil && c.ModelType != "" {
+		return c.ModelType
+	}
+	return types.ModelTypeKnowledgeQA
+}
+
 // Resolve looks the configuration up in the catalog. It is exposed so the
 // handler layer can report the effective protocol and capabilities.
 func Resolve(config *ChatConfig) (*modelruntime.Resolved, error) {
@@ -146,7 +174,7 @@ func Resolve(config *ChatConfig) (*modelruntime.Resolved, error) {
 		Provider:  config.Provider,
 		Model:     config.ModelName,
 		BaseURL:   config.BaseURL,
-		ModelType: types.ModelTypeKnowledgeQA,
+		ModelType: config.modelType(),
 		Extra:     config.ExtraConfig,
 		Override:  config.Spec,
 	})
@@ -179,7 +207,7 @@ func NewRemoteChat(config *ChatConfig) (Chat, error) {
 		}
 	}
 
-	endpoint, err := resolved.Endpoint(types.ModelTypeKnowledgeQA, modelruntime.Connection{
+	endpoint, err := resolved.Endpoint(config.modelType(), modelruntime.Connection{
 		ModelID:     config.ModelID,
 		Credentials: api.Credentials{APIKey: config.APIKey, AppID: config.AppID, AppSecret: config.AppSecret},
 		Headers:     config.CustomHeaders,

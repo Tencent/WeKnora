@@ -61,7 +61,7 @@ func (s *mcpServiceService) GetMCPMetadata(ctx context.Context, tenant uint64, i
 	}
 	snapshot, err := repo.GetMetadata(ctx, tenant, id, principal)
 	if err == nil && snapshot != nil {
-		snapshot.Stale = snapshot.ConfigFingerprint != types.MCPConfigFingerprint(service)
+		snapshot.Stale = !types.MatchesMCPConfig(service, snapshot.ConfigFingerprint)
 	}
 	return snapshot, err
 }

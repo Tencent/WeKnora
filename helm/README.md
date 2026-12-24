@@ -471,3 +471,14 @@ This Helm chart follows best practices from:
 ## License
 
 This chart is licensed under the MIT License - see the [LICENSE](https://github.com/Tencent/WeKnora/blob/main/LICENSE) file for details.
+
+
+### DocReader authentication on upgrade
+
+Upgrade the App and DocReader images together with the chart. With the bundled
+reader enabled, both workloads consume `GRPC_AUTH_TOKEN` from the same Secret.
+Add this key before upgrading when using `secrets.existingSecret`. Otherwise
+the chart generates a random value and reuses it on upgrades with cluster
+lookup. For offline GitOps rendering, supply a stable value through a managed
+Secret. Restart both workloads after manual rotation. Restrict network access
+to trusted clients and use encrypted transport across trust boundaries.

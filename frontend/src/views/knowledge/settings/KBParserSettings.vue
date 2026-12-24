@@ -137,9 +137,9 @@ const fileTypeGroups = computed(() => {
   const groups: { key: string; label: string; icon: string; extensions: string[] }[] = []
 
   const pdfExts = ['pdf'].filter(e => ft.has(e))
-  const officeExts = ['docx', 'doc'].filter(e => ft.has(e))
-  const pptExts = ['pptx', 'ppt'].filter(e => ft.has(e))
-  const excelExts = ['xlsx', 'xls'].filter(e => ft.has(e))
+  const officeExts = ['docx', 'doc', 'wps'].filter(e => ft.has(e))
+  const pptExts = ['pptx', 'ppt', 'dps'].filter(e => ft.has(e))
+  const excelExts = ['xlsx', 'xls', 'et'].filter(e => ft.has(e))
   const ebookExts = ['epub'].filter(e => ft.has(e))
   const webArchiveExts = ['mhtml'].filter(e => ft.has(e))
   const csvExts = ['csv'].filter(e => ft.has(e))
@@ -228,6 +228,7 @@ const noAnydocFileTypes = new Set(['pdf'])
 const pinnedEngineByFileType: Record<string, string> = {
   ppt: 'markitdown',
   pptx: 'markitdown',
+  dps: 'markitdown',
 }
 
 function defaultEngineForFileType(
@@ -274,14 +275,26 @@ function getEngineForGroup(extensions: string[]): string {
   return getDefaultEngine(extensions)
 }
 
+function ruleFileTypesForEngine(extensions: string[], engine: string): string[] {
+  const info = parserEngines.value.find(e => e.Name === engine)
+  if (!info?.FileTypes?.length) return [...extensions]
+  const supported = extensions.filter(ext => info.FileTypes.includes(ext))
+  return supported.length > 0 ? supported : [...extensions]
+}
+
 function handleEngineChange(extensions: string[], engine: string) {
   const currentRule = getRuleForGroup(extensions)
-  const otherRules = localEngineRules.value.filter(
-    r => !r.file_types.some(ft => extensions.includes(ft))
-  )
+  const covered = engine ? ruleFileTypesForEngine(extensions, engine) : [...extensions]
+  const otherRules: ParserEngineRule[] = []
+  for (const r of localEngineRules.value) {
+    const kept = r.file_types.filter(ft => !covered.includes(ft))
+    if (kept.length > 0) {
+      otherRules.push({ ...r, file_types: kept })
+    }
+  }
   if (engine) {
     otherRules.push({
-      file_types: [...extensions],
+      file_types: covered,
       engine,
       ...(currentRule?.xlsx_first_row_as_header !== undefined
         ? { xlsx_first_row_as_header: currentRule.xlsx_first_row_as_header }
@@ -318,13 +331,23 @@ function buildCompleteRules(): ParserEngineRule[] {
     const engine = getEngineForGroup(group.extensions)
     if (engine) {
       const currentRule = getRuleForGroup(group.extensions)
+      const covered = ruleFileTypesForEngine(group.extensions, engine)
       rules.push({
-        file_types: [...group.extensions],
+        file_types: covered,
         engine,
         ...(currentRule?.xlsx_first_row_as_header !== undefined
           ? { xlsx_first_row_as_header: currentRule.xlsx_first_row_as_header }
           : {}),
       })
+      const uncovered = group.extensions.filter(ext => !covered.includes(ext))
+      if (uncovered.length > 0) {
+        for (const existing of localEngineRules.value) {
+          const kept = existing.file_types.filter(ft => uncovered.includes(ft))
+          if (kept.length > 0) {
+            rules.push({ ...existing, file_types: kept })
+          }
+        }
+      }
     }
   }
   return rules

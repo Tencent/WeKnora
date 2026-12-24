@@ -39,6 +39,7 @@
       v-else-if="mode === 'file'"
       class="reference-source__preview"
       :knowledge-id="target.knowledgeId"
+      :knowledge-base-id="meta.knowledgeBaseId || target.knowledgeBaseId"
       :file-type="isManual ? 'md' : meta.fileType"
       :file-name="meta.fileName || displayName"
       :active="active"
@@ -118,7 +119,14 @@ const edited = ref(false)
 const imageDigest = ref<string>()
 const imageContext = ref<SourceLocateRequest['imageContext']>()
 let locateToken = 0
-const meta = reactive({ fileName: '', fileType: '', knowledgeSource: '', knowledgeType: '', title: '' })
+const meta = reactive({
+  fileName: '',
+  fileType: '',
+  knowledgeBaseId: '',
+  knowledgeSource: '',
+  knowledgeType: '',
+  title: '',
+})
 let loadVersion = 0
 /** The knowledge whose file the preview currently shows. */
 let shownKnowledgeId = ''
@@ -173,6 +181,7 @@ function isWebUrl(value: string) {
 async function loadMeta(version: number) {
   meta.fileName = props.target.fileName || ''
   meta.fileType = ''
+  meta.knowledgeBaseId = props.target.knowledgeBaseId || ''
   meta.knowledgeSource = props.target.knowledgeSource || ''
   meta.knowledgeType = ''
   meta.title = props.target.title || ''
@@ -194,6 +203,7 @@ async function loadMeta(version: number) {
     sourceHash.value = data.file_hash || ''
     meta.fileName = meta.fileName || data.file_name || ''
     meta.fileType = data.file_type || ''
+    meta.knowledgeBaseId = meta.knowledgeBaseId || data.knowledge_base_id || ''
     meta.knowledgeSource = meta.knowledgeSource || data.source || ''
     meta.knowledgeType = data.type || ''
     meta.title = meta.title || data.title || ''
@@ -239,7 +249,13 @@ async function loadChunk(version: number) {
         const digest = info[0].sha256
         if (typeof digest === 'string' && /^[a-f0-9]{64}$/.test(digest)) imageDigest.value = digest
         else {
-          const request = buildProtectedFileRequest(info[0].url || '', resolveProtectedFileAccess({ mode: 'knowledgeBase', kbId: props.target.knowledgeBaseId || '' }))
+          const request = buildProtectedFileRequest(
+            info[0].url || '',
+            resolveProtectedFileAccess({
+              mode: 'knowledgeBase',
+              kbId: props.target.knowledgeBaseId || current.knowledge_base_id || meta.knowledgeBaseId || '',
+            }),
+          )
           if (request) {
             try {
               const response = await fetch(request.url, { headers: request.headers, credentials: 'include' })

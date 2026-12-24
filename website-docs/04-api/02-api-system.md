@@ -57,7 +57,7 @@ curl -X POST $BASE/api/v1/system/parser-engines/check -H "Authorization: Bearer 
 
 ### POST /api/v1/system/docreader/reconnect
 
-用途：重连 DocReader。权限：Admin+。请求体：`{"addr":"host:port"}`（`binding:"required"`）。
+用途：重连进程全局 DocReader 单例。权限：仅 SystemAdmin（JWT 会话；不支持 API Key）。请求体：`{"addr":"host:port"}`（`binding:"required"`）。
 
 响应：200 `{"code":0,"msg":"连接成功",...,"connected":true}`
 

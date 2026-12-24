@@ -298,6 +298,25 @@ func TestDataTableSummaryHandlePreservesValidOutput(t *testing.T) {
 	require.Equal(t, map[string]string{summary.ID: summary.Content, column.ID: column.Content}, indexedContent)
 }
 
+func TestDataTableSummaryHandleOversizedFirstRow(t *testing.T) {
+	svc, task, f, model, index := newTableSummaryOutputFixture(t,
+		tableSummaryChatResult{response: &types.ChatResponse{Content: "Product notes"}},
+		tableSummaryChatResult{response: &types.ChatResponse{Content: "product, notes"}},
+	)
+	var doc types.Knowledge
+	require.NoError(t, f.db.Where("id = ?", "doc").First(&doc).Error)
+	longNote := strings.Repeat("长", 30000)
+	require.NoError(t, os.WriteFile(doc.FilePath, []byte("product,notes\nbrush,"+longNote+"\n"), 0o600))
+	require.NoError(t, svc.Handle(t.Context(), task))
+	require.Len(t, index.indexed, 2)
+	require.Len(t, model.prompts, 2)
+	for _, prompt := range model.prompts {
+		require.Contains(t, prompt, "- notes (VARCHAR)")
+		require.Contains(t, prompt, "Sample data omitted")
+		require.NotContains(t, prompt, longNote)
+	}
+}
+
 func TestDataTableSummaryHandleMergedHeaderExcel(t *testing.T) {
 	db, err := sql.Open("duckdb", ":memory:")
 	require.NoError(t, err)
