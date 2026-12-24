@@ -92,3 +92,48 @@ func TestChatStream_DeltaWinsOverMessageWhenBothPresent(t *testing.T) {
 	}
 	assert.Equal(t, "delta wins", answer.String())
 }
+
+// A gateway that streams normally and then repeats the whole answer in the
+// final chunk's message must not have it emitted twice: the fallback only
+// fills fields no delta ever carried. Tool calls without an index would
+// otherwise merge into the streamed call and corrupt its arguments.
+func TestChatStream_FinalMessageDoesNotDuplicateStreamedDelta(t *testing.T) {
+	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte(
+			"data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hello\",\"tool_calls\":[" +
+				"{\"index\":0,\"id\":\"call-a\",\"type\":\"function\"," +
+				"\"function\":{\"name\":\"search\",\"arguments\":\"{\\\"q\\\":\\\"a\\\"}\"}}]}}]}\n\n" +
+				"data: {\"choices\":[{\"index\":0,\"delta\":{},\"message\":{\"role\":\"assistant\"," +
+				"\"content\":\"Hello\",\"tool_calls\":[" +
+				"{\"id\":\"call-a\",\"type\":\"function\"," +
+				"\"function\":{\"name\":\"search\",\"arguments\":\"{\\\"q\\\":\\\"a\\\"}\"}}]}," +
+				"\"finish_reason\":\"tool_calls\"}]}\n\n" +
+				"data: [DONE]\n\n"))
+	}))
+	defer server.Close()
+
+	c := New(Config{
+		Endpoint: api.Endpoint{BaseURL: server.URL, Model: "m"}, Settings: api.DefaultOpenAICompletions(),
+	})
+	ch, err := c.ChatStream(context.Background(), []api.Message{{Role: "user", Content: "hi"}}, nil)
+	require.NoError(t, err)
+
+	var answer strings.Builder
+	var last types.StreamResponse
+	for chunk := range ch {
+		switch chunk.ResponseType {
+		case types.ResponseTypeAnswer:
+			answer.WriteString(chunk.Content)
+			if chunk.Done {
+				last = chunk
+			}
+		case types.ResponseTypeError:
+			t.Fatalf("unexpected error: %s", chunk.Content)
+		}
+	}
+	assert.Equal(t, "Hello", answer.String(), "final message must not repeat streamed content")
+	require.Len(t, last.ToolCalls, 1, "final message must not duplicate the streamed call")
+	assert.Equal(t, `{"q":"a"}`, last.ToolCalls[0].Function.Arguments)
+}

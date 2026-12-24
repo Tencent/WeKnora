@@ -432,6 +432,12 @@ func (c *Client) processStream(
 	var reasoningDetails []json.RawMessage
 	toolIndexes := &streamToolIndex{}
 	dsml := &dsmlFilter{options: opts}
+	// Whether any chunk's delta has carried each field so far. The
+	// choice.message fallback below only fills fields the delta stream
+	// never produced: a gateway that streams normally and then repeats
+	// the whole answer in the final chunk's message must not have it
+	// emitted twice.
+	var deltaContentSeen, deltaReasoningSeen, deltaToolCallsSeen, deltaReasoningDetailsSeen bool
 
 	// flushDSML releases the held-back content and, when it carried DSML tool
 	// calls, merges them into the delta so they land before the finish chunk.
@@ -560,23 +566,42 @@ func (c *Client) processStream(
 		// Some gateways "fake" streaming: they send one SSE chunk per round
 		// with the whole answer in choice.message instead of choice.delta —
 		// the non-streaming shape inside a stream. Reading only the delta
-		// makes that round look empty, so the agent answers nothing. When
-		// the delta carried nothing for a field, fill it from the message
-		// instead (Tencent/WeKnora#3570). Only empty fields are filled, so
-		// a chunk that mixes both keeps the delta's own values.
-		if delta.Reasoning == "" {
+		// makes that round look empty, so the agent answers nothing. Fill
+		// each field from the message only when no chunk's delta has
+		// carried it yet (Tencent/WeKnora#3570): judging by this chunk
+		// alone would re-emit the whole answer when a normally streaming
+		// gateway repeats it in the final chunk's message. Judge on
+		// choice.Delta, not the assembled delta: dsml.Feed can hold text
+		// back, leaving delta.Content empty for a chunk that did stream.
+		if choice.Delta.Content.Text != "" || choice.Delta.Refusal != "" {
+			deltaContentSeen = true
+		}
+		if delta.Reasoning != "" {
+			deltaReasoningSeen = true
+		}
+		if len(choice.Delta.ToolCalls) > 0 {
+			deltaToolCallsSeen = true
+		}
+		if len(choice.Delta.ReasoningDetails) > 0 {
+			deltaReasoningDetailsSeen = true
+		}
+		if !deltaReasoningSeen && delta.Reasoning == "" {
 			delta.Reasoning = c.reasoningText(choice.Message)
+			deltaReasoningSeen = delta.Reasoning != ""
 		}
-		if delta.Content == "" {
+		if !deltaContentSeen && delta.Content == "" {
 			delta.Content = dsml.Feed(choice.Message.Content.Text + choice.Message.Refusal)
+			deltaContentSeen = choice.Message.Content.Text != "" || choice.Message.Refusal != ""
 		}
-		if len(choice.Delta.ReasoningDetails) == 0 {
+		if !deltaReasoningDetailsSeen && len(choice.Message.ReasoningDetails) > 0 {
 			appendReasoningDetails(choice.Message.ReasoningDetails)
+			deltaReasoningDetailsSeen = true
 		}
-		if len(delta.ToolCalls) == 0 && len(choice.Message.ToolCalls) > 0 {
+		if !deltaToolCallsSeen && len(delta.ToolCalls) == 0 && len(choice.Message.ToolCalls) > 0 {
 			if !attachToolCalls(choice.Message.ToolCalls) {
 				return
 			}
+			deltaToolCallsSeen = true
 		}
 		if delta.FinishReason != "" {
 			flushDSML(&delta)
