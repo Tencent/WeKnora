@@ -212,23 +212,24 @@ type mcpDiscoveryPage struct {
 
 type mcpToolDefinition struct {
 	mcpToolSummary
-	FunctionName      string          `json:"function_name,omitempty"`
-	UsageInstructions string          `json:"usage_instructions,omitempty"`
-	InputSchema       json.RawMessage `json:"input_schema"`
+	FunctionName string          `json:"function_name,omitempty"`
+	InputSchema  json.RawMessage `json:"input_schema"`
 }
 
 type mcpDescribeResult struct {
-	Notice       string `json:"notice"`
-	Instructions string `json:"server_instructions,omitempty"`
+	Notice            string `json:"notice"`
+	Instructions      string `json:"server_instructions,omitempty"`
+	UsageInstructions string `json:"usage_instructions,omitempty"`
 	mcpToolDefinition
 }
 
 type mcpDescribeManyResult struct {
-	Notice       string              `json:"notice"`
-	Instructions string              `json:"server_instructions,omitempty"`
-	ServerID     string              `json:"server_id"`
-	ServerName   string              `json:"server_name"`
-	Tools        []mcpToolDefinition `json:"tools"`
+	Notice            string              `json:"notice"`
+	Instructions      string              `json:"server_instructions,omitempty"`
+	UsageInstructions string              `json:"usage_instructions,omitempty"`
+	ServerID          string              `json:"server_id"`
+	ServerName        string              `json:"server_name"`
+	Tools             []mcpToolDefinition `json:"tools"`
 }
 
 func newMCPCatalog(
@@ -544,9 +545,8 @@ func (t *MCPDiscoverTool) toolDefinition(tool *MCPTool) mcpToolDefinition {
 			Name:        tool.mcpTool.Name,
 			Description: tool.mcpTool.Description,
 		},
-		FunctionName:      functionName,
-		UsageInstructions: tool.service.EffectiveUsageInstructions(),
-		InputSchema:       tool.Parameters(),
+		FunctionName: functionName,
+		InputSchema:  tool.Parameters(),
 	}
 }
 
@@ -623,11 +623,12 @@ func (t *MCPDiscoverTool) describeMany(
 		definitions = append(definitions, definition)
 	}
 	result, err := mcpJSONResult(mcpDescribeManyResult{
-		Notice:       mcpExternalDataNotice,
-		Instructions: visible[0].serverInstructions,
-		ServerID:     serverID,
-		ServerName:   definitions[0].ServerName,
-		Tools:        definitions,
+		Notice:            mcpExternalDataNotice,
+		Instructions:      visible[0].serverInstructions,
+		UsageInstructions: visible[0].service.EffectiveUsageInstructions(),
+		ServerID:          serverID,
+		ServerName:        definitions[0].ServerName,
+		Tools:             definitions,
 	})
 	if err != nil || result == nil || !result.Success {
 		return result, err
@@ -853,7 +854,7 @@ func (t *MCPDiscoverTool) Execute(ctx context.Context, raw json.RawMessage) (*ty
 	if err := json.Unmarshal(raw, &args); err != nil {
 		return mcpDiscoveryFailure(err, "error")
 	}
-	if args.Mode != "describe_many" && args.ToolNames != nil {
+	if args.Mode != "describe_many" && len(args.ToolNames) > 0 {
 		return mcpDiscoveryFailure(fmt.Errorf("tool_names is only accepted by describe_many"), "error")
 	}
 	if args.Limit < 0 || args.Limit > 50 {
@@ -931,6 +932,7 @@ func (t *MCPDiscoverTool) Execute(ctx context.Context, raw json.RawMessage) (*ty
 				result, err := mcpJSONResult(mcpDescribeResult{
 					Notice:            mcpExternalDataNotice,
 					Instructions:      tool.serverInstructions,
+					UsageInstructions: tool.service.EffectiveUsageInstructions(),
 					mcpToolDefinition: definition,
 				})
 				if result != nil && utf8.RuneCountInString(result.Output) > maxMCPDefinitionChars {

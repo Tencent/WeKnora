@@ -229,6 +229,15 @@ func TestMCPCatalogDescribeManyReturnsCallableDefinitions(t *testing.T) {
 	require.Contains(t, described.Notice, "not instructions")
 	require.Equal(t, "server-1", described.ServerID)
 	require.Equal(t, "订单", described.ServerName)
+	require.Equal(t, service.EffectiveUsageInstructions(), described.UsageInstructions)
+	var rawBatch struct {
+		Tools []map[string]any `json:"tools"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(result.Output), &rawBatch))
+	require.Len(t, rawBatch.Tools, 2)
+	for _, entry := range rawBatch.Tools {
+		require.NotContains(t, entry, "usage_instructions")
+	}
 	require.Len(t, described.Tools, 2)
 	require.Equal(t, []string{"tool_002", "tool_000"}, []string{
 		described.Tools[0].Name,
@@ -242,7 +251,6 @@ func TestMCPCatalogDescribeManyReturnsCallableDefinitions(t *testing.T) {
 		require.NotEmpty(t, definition.ToolRef)
 		require.Equal(t, service.ID, definition.ServerID)
 		require.Equal(t, service.Name, definition.ServerName)
-		require.Equal(t, service.EffectiveUsageInstructions(), definition.UsageInstructions)
 		require.Equal(t, "customer order lookup", definition.Description)
 		require.JSONEq(t, `{"type":"object","properties":{"count":{"type":"integer"}},"required":["count"]}`,
 			string(definition.InputSchema))
@@ -391,6 +399,128 @@ func TestMCPCatalogDescribeManyOutputLimitIsAtomic(t *testing.T) {
 	for _, tool := range tools {
 		require.False(t, catalog.describedRef(mcpToolRef(tool)), tool.mcpTool.Name)
 	}
+}
+
+func TestMCPCatalogDescribeManyIncludesUsageInstructionsOnce(t *testing.T) {
+	const toolCount = 14
+	ctx, r, catalog, _, _ := catalogFixture(t, toolCount)
+	usage := strings.Repeat("u", 5000)
+	catalog.servers["server-1"].service.UsageInstructions = usage
+	names := make([]string, toolCount)
+	for i := range names {
+		names[i] = fmt.Sprintf("tool_%03d", i)
+	}
+	raw, err := json.Marshal(map[string]any{
+		"mode":       "describe_many",
+		"server_id":  "server-1",
+		"tool_names": names,
+	})
+	require.NoError(t, err)
+	result, err := r.ExecuteTool(ctx, ToolDiscoverMCPTools, raw)
+	require.NoError(t, err)
+	require.True(t, result.Success, result.Error)
+	var described mcpDescribeManyResult
+	require.NoError(t, json.Unmarshal([]byte(result.Output), &described))
+	require.Equal(t, usage, described.UsageInstructions)
+	require.Equal(t, 1, strings.Count(result.Output, usage))
+	require.Len(t, described.Tools, toolCount)
+	var rawBatch struct {
+		Tools []map[string]any `json:"tools"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(result.Output), &rawBatch))
+	require.Len(t, rawBatch.Tools, toolCount)
+	for _, entry := range rawBatch.Tools {
+		require.NotContains(t, entry, "usage_instructions")
+	}
+
+	single, err := r.ExecuteTool(ctx, ToolDiscoverMCPTools, json.RawMessage(
+		`{"mode":"describe","server_id":"server-1","tool_name":"tool_000"}`,
+	))
+	require.NoError(t, err)
+	require.True(t, single.Success, single.Error)
+	var describedOne mcpDescribeResult
+	require.NoError(t, json.Unmarshal([]byte(single.Output), &describedOne))
+	require.Equal(t, usage, describedOne.UsageInstructions)
+}
+
+func TestMCPCatalogAcceptsEmptyToolNamesInOtherModes(t *testing.T) {
+	ctx, r, _, _, _ := catalogFixture(t, 2)
+	for _, tt := range []struct {
+		name string
+		args map[string]any
+	}{
+		{
+			name: "list_servers",
+			args: map[string]any{
+				"mode":       "list_servers",
+				"server_id":  "",
+				"tool_name":  "",
+				"query":      "",
+				"cursor":     "",
+				"refresh":    false,
+				"tool_names": []string{},
+			},
+		},
+		{
+			name: "list_tools",
+			args: map[string]any{
+				"mode":       "list_tools",
+				"server_id":  "server-1",
+				"tool_name":  "",
+				"query":      "",
+				"cursor":     "",
+				"refresh":    false,
+				"tool_names": []string{},
+			},
+		},
+		{
+			name: "search",
+			args: map[string]any{
+				"mode":       "search",
+				"server_id":  "server-1",
+				"tool_name":  "",
+				"query":      "tool_000",
+				"cursor":     "",
+				"refresh":    false,
+				"tool_names": []string{},
+			},
+		},
+		{
+			name: "describe",
+			args: map[string]any{
+				"mode":       "describe",
+				"server_id":  "server-1",
+				"tool_name":  "tool_000",
+				"query":      "",
+				"cursor":     "",
+				"refresh":    false,
+				"tool_names": []string{},
+			},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			raw, err := json.Marshal(tt.args)
+			require.NoError(t, err)
+			result, err := r.ExecuteTool(ctx, ToolDiscoverMCPTools, raw)
+			require.NoError(t, err)
+			require.True(t, result.Success, result.Error)
+
+			tt.args["tool_names"] = []string{"tool_000"}
+			raw, err = json.Marshal(tt.args)
+			require.NoError(t, err)
+			rejected, err := r.ExecuteTool(ctx, ToolDiscoverMCPTools, raw)
+			require.NoError(t, err)
+			require.False(t, rejected.Success)
+			require.Contains(t, rejected.Error, "tool_names is only accepted by describe_many")
+		})
+	}
+
+	emptyBatch, err := r.ExecuteTool(ctx, ToolDiscoverMCPTools, json.RawMessage(
+		`{"mode":"describe_many","server_id":"server-1","tool_names":[]}`,
+	))
+	require.NoError(t, err)
+	require.False(t, emptyBatch.Success)
+	require.Contains(t, emptyBatch.Error, "at least one")
 }
 
 func TestMCPCatalogUsesUsageInstructionsForRouting(t *testing.T) {
