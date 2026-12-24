@@ -63,13 +63,20 @@ func supplementMentions(ctx context.Context, profile, nodeID string, blocks []js
 		}
 		return errors.New("cannot start dws for DingTalk mentions")
 	}
+	// A wrapper may leave descendants holding stdout after its own process is
+	// killed. Close the read end on cancellation so ReadAll cannot wait for EOF.
+	stop := context.AfterFunc(run, func() { _ = stdout.Close() })
+	defer stop()
 	data, err := io.ReadAll(io.LimitReader(stdout, maxResponseBytes+1))
 	if err != nil || len(data) > maxResponseBytes {
 		cancel()
 		_ = cmd.Wait()
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		return errors.New("incomplete or oversized DingTalk JSONML response")
 	}
-	if err := cmd.Wait(); err != nil {
+	if err := cmd.Wait(); err != nil || run.Err() != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -210,10 +217,12 @@ func formattedParagraphText(children []json.RawMessage, depth int) (string, bool
 			plain.WriteString(part.Text)
 		case "link":
 			label, canCompare, err := formattedParagraphText(part.Children, depth+1)
-			if err != nil || (canCompare && label == "") {
+			if err != nil {
 				return "", false, errAlignment
 			}
-			comparable = comparable && canCompare
+			// The renderer uses the URL as a fallback label for an empty link.
+			// Leave the paragraph intact when that display text cannot be aligned.
+			comparable = comparable && canCompare && label != ""
 			plain.WriteString(label)
 		default:
 			comparable = false

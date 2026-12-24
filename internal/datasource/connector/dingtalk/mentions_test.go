@@ -6,7 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -126,6 +129,73 @@ func TestDingTalkMentionPreservesNonTextInlineParagraphs(t *testing.T) {
 	require.NotContains(t, got, "private-id")
 }
 
+func TestDingTalkMentionPreservesHrefOnlyLink(t *testing.T) {
+	link := rawJSON(`{"id":"a","blockType":"paragraph","children":[
+		{"elementType":"text","text":"Reference "},
+		{"elementType":"link","properties":{"href":"https://example.com"},"children":[]}]}`)
+	blocks := []json.RawMessage{
+		link,
+		rawJSON(`{"id":"b","blockType":"paragraph","paragraph":{"text":"Ask "}}`),
+		rawJSON(`{"id":"c","blockType":"table","table":{"cells":[["Owner"],[""]]}}`),
+	}
+	data := mentionResponse(t,
+		`["p",{},"Reference ",["a",{"href":"https://example.com"}],`+testMention+`]`,
+		`["p",{},"Ask ",`+testMention+`]`,
+		`["table",{},["tr",{},["tc",{},"Owner"]],["tr",{},["tc",{},`+testMention+`]]]`)
+	require.NoError(t, mergeMentions(blocks, data))
+	require.Equal(t, link, blocks[0])
+	got := renderDocument("", blocks).Markdown
+	require.Contains(t, got, "Reference [https://example.com](https://example.com)")
+	require.Contains(t, got, "Ask @Alex")
+	require.Contains(t, got, "| @Alex |")
+	require.NotContains(t, got, "private-id")
+}
+
+func TestDingTalkMentionReadDeadlineWithInheritedStdout(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixture uses a POSIX shell")
+	}
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	pidFile := filepath.Join(dir, "child.pid")
+	t.Setenv("FIXTURE_CHILD_PID", pidFile)
+	// A wrapper launches a child that inherits stdout. Killing only the wrapper
+	// cannot cause EOF while the child is still alive.
+	script := "#!/bin/sh\n/bin/sleep 8 &\nprintf '%s' \"$!\" > \"$FIXTURE_CHILD_PID\"\nwait\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "dws"), []byte(script), 0o700))
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	start := time.Now()
+	err := supplementMentions(ctx, "demo", "doc", nil)
+	elapsed := time.Since(start)
+	pidData, readErr := os.ReadFile(pidFile)
+	require.NoError(t, readErr, "fixture child did not start")
+	pid, parseErr := strconv.Atoi(strings.TrimSpace(string(pidData)))
+	require.NoError(t, parseErr)
+	if elapsed < 5*time.Second {
+		// Only the test's own child; it otherwise exits by itself at 8 seconds.
+		child, findErr := os.FindProcess(pid)
+		if findErr == nil {
+			_ = child.Kill()
+		}
+	}
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	t.Logf("inherited stdout read returned in %v", elapsed)
+	require.Less(t, elapsed, 5*time.Second, "read waited for the inherited stdout to close")
+}
+
+func TestDingTalkMentionReadRejectsOversizedOutput(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixture uses a POSIX shell")
+	}
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	script := "#!/bin/sh\nexec /usr/bin/head -c " + strconv.Itoa(maxResponseBytes+1) + " /dev/zero\n"
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "dws"), []byte(script), 0o700))
+	err := supplementMentions(t.Context(), "demo", "doc", nil)
+	require.EqualError(t, err, "incomplete or oversized DingTalk JSONML response")
+}
+
 func TestDingTalkMentionOpaqueParagraphStillChecksStructure(t *testing.T) {
 	opaque := rawJSON(`{"id":"a","blockType":"paragraph","children":[
 		{"elementType":"sticker","properties":{"code":"[smile]"}}]}`)
@@ -135,6 +205,17 @@ func TestDingTalkMentionOpaqueParagraphStillChecksStructure(t *testing.T) {
 		data  []byte
 	}{
 		{"malformed JSONML", opaque, mentionResponse(t, `["p",{},{"data-type":"mention"}]`)},
+		{
+			"href-only link with invalid mention",
+			rawJSON(`{"id":"a","blockType":"paragraph","children":[
+				{"elementType":"link","properties":{"href":"https://example.com"},"children":[]}]}`),
+			mentionResponse(t, `["p",{},["span",{"data-type":"mention","name":"Bad\nName"}]]`),
+		},
+		{
+			"malformed link child",
+			rawJSON(`{"id":"a","blockType":"paragraph","children":[{"elementType":"link","children":[7]}]}`),
+			mentionResponse(t, `["p",{},`+testMention+`]`),
+		},
 		{"invalid mention", opaque, mentionResponse(t, `["p",{},["span",{"data-type":"mention","name":"Bad\nName"}]]`)},
 		{"wrong ID", opaque, []byte(`{"success":true,"totalCount":1,"blocks":[{"blockId":"b","jsonml":"mention"}]}`)},
 		{"incomplete page", opaque, []byte(`{"success":true,"hasMore":true,"totalCount":1,
