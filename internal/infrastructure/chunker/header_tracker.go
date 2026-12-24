@@ -21,6 +21,23 @@ type headerTrackerHook struct {
 	priority     int
 }
 
+// htmlTableHeaderPattern matches an HTML table opener plus its header row:
+// an optional caption/colgroup, then either a <thead> block or a first <tr>
+// (optionally inside <tbody>) whose cells are all <th>. The <th> content
+// pattern refuses to cross a <td> cell: with a plain .*? a label/value first
+// row ("<tr><th>name</th><td>value</td></tr>") would keep matching until
+// some later table's </th></tr>, swallowing everything in between into one
+// protected span. A first row that mixes <th> and <td> has no header row to
+// track, so it simply does not match.
+const htmlTableHeaderPattern = `<table\b[^>]*>\s*` +
+	`(?:<caption\b[^>]*>.*?</caption>\s*)?` +
+	`(?:<colgroup\b[^>]*>.*?</colgroup>\s*)?` +
+	`(?:<thead\b[^>]*>.*?</thead>|` +
+	`(?:<tbody\b[^>]*>\s*)?<tr\b[^>]*>(?:\s*<th\b[^>]*>(?:[^<]|<[^t][^>]*>|<t[^d][^>]*>)*</th>)+\s*</tr>)`
+
+// htmlTableHookPriority matches the HTML table hook in defaultHeaderHooks.
+const htmlTableHookPriority = 14
+
 // defaultHeaderHooks returns header tracking hooks matching the Python defaults
 // in docreader/splitter/header_hook.py, plus the HTML table hook below (see
 // #4272: the Python defaults only cover Markdown pipe tables).
@@ -37,14 +54,13 @@ var defaultHeaderHooks = []headerTrackerHook{
 		// first <tr> whose cells are all <th>. The match keeps the <table>
 		// opener so later chunks still render as a table instead of bare rows.
 		// A table whose first row has no <th> has no header to track.
-		startPattern: regexp.MustCompile(`(?si)^\s*<table\b[^>]*>\s*(?:<thead\b[^>]*>.*?</thead>|` +
-			`<tr\b[^>]*>(?:\s*<th\b[^>]*>.*?</th>)+\s*</tr>)`),
+		startPattern: regexp.MustCompile(`(?si)^\s*` + htmlTableHeaderPattern),
 		// The closing </table>, a blank line, or prose that does not start
 		// with a tag. A lone line break must NOT end the header: rows arrive
 		// as "<tr>...</tr>" and "\n" units, and the Markdown hook's blank
 		// rule would end the header on the first break (see #4272).
 		endPattern: regexp.MustCompile(`(?si)</table>|\n\s*\n|^\s*[^<\s]`),
-		priority:   14,
+		priority:   htmlTableHookPriority,
 	},
 }
 
@@ -67,20 +83,35 @@ type headerTracker struct {
 	// headerEndedThisUnit tells mergeUnits to flush before the current unit when a
 	// new table starts (column mismatch or pendingTableBreak + table row).
 	headerEndedThisUnit bool
+	// pendingEndHeaders holds priorities whose header ends after the current
+	// unit: the unit still carries table data rows before its </table>, so
+	// the header must stay available while mergeUnits places that unit and
+	// only clear before the next one.
+	pendingEndHeaders map[int]bool
 }
 
 func newHeaderTracker() *headerTracker {
 	return &headerTracker{
-		hooks:         defaultHeaderHooks,
-		activeHeaders: make(map[int]string),
-		endedHeaders:  make(map[int]bool),
-		pendingExtend: make(map[int]bool),
+		hooks:             defaultHeaderHooks,
+		activeHeaders:     make(map[int]string),
+		endedHeaders:      make(map[int]bool),
+		pendingExtend:     make(map[int]bool),
+		pendingEndHeaders: make(map[int]bool),
 	}
 }
 
 // update checks split text for header start/end markers and updates internal state.
 func (ht *headerTracker) update(split string) {
 	ht.headerEndedThisUnit = false
+
+	// Headers deferred by the previous unit end now, before this unit is
+	// placed: their table's last data rows were in that unit.
+	for p := range ht.pendingEndHeaders {
+		ht.endedHeaders[p] = true
+		delete(ht.activeHeaders, p)
+		delete(ht.pendingExtend, p)
+		delete(ht.pendingEndHeaders, p)
+	}
 
 	if ht.pendingTableBreak {
 		ht.pendingTableBreak = false
@@ -98,6 +129,15 @@ func (ht *headerTracker) update(split string) {
 	for _, hook := range ht.hooks {
 		if _, active := ht.activeHeaders[hook.priority]; active {
 			if hook.endPattern.MatchString(split) {
+				// An HTML unit that still carries data rows before its
+				// </table> needs the header while mergeUnits places it:
+				// ending here would leave a small table's data chunk
+				// headerless whenever the header row is longer than the
+				// overlap that could carry it over. End after this unit.
+				if hook.priority == htmlTableHookPriority && htmlUnitHasRowsBeforeTableClose(split) {
+					ht.pendingEndHeaders[hook.priority] = true
+					continue
+				}
 				ht.endedHeaders[hook.priority] = true
 				delete(ht.activeHeaders, hook.priority)
 				delete(ht.pendingExtend, hook.priority)
@@ -302,4 +342,17 @@ func headerColumnMismatch(headers, nextUnit string) bool {
 	headerCols := headerTableColumnCount(headers)
 	rowCols := firstTableRowColumnCount(nextUnit)
 	return headerCols > 0 && rowCols > 0 && headerCols != rowCols
+}
+
+// htmlUnitHasRowsBeforeTableClose reports whether the unit carries table
+// data rows ahead of its closing </table>, i.e. the header is still needed
+// for this unit itself.
+func htmlUnitHasRowsBeforeTableClose(split string) bool {
+	lower := strings.ToLower(split)
+	idx := strings.Index(lower, "</table>")
+	if idx < 0 {
+		return false
+	}
+	before := lower[:idx]
+	return strings.Contains(before, "<tr") || strings.Contains(before, "<td")
 }
