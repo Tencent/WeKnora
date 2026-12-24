@@ -1016,7 +1016,11 @@ const fetchFailedDocumentCount = async (kbIdValue: string) => {
     if (!isCurrentKb(kbIdValue)) return;
 
     if (res?.success) {
+      const hadFailed = failedDocumentCount.value > 0;
       failedDocumentCount.value = res.total ?? 0;
+      if (hadFailed && failedDocumentCount.value === 0 && selectedParseStatus.value === 'failed') {
+        selectedParseStatus.value = '';
+      }
     }
   } catch (error) {
     if (!isCurrentKb(kbIdValue)) return;
@@ -1052,13 +1056,25 @@ const collectFailedDocumentsIds = async (kbIdValue: string, isActive: () => bool
   return [...ids];
 };
 // Track retries across pages and folders. Zero means the server acknowledged the retry.
-let pendingFailedRetries = new Map<string, number>();
+const FAILED_RETRY_INITIAL_TIMEOUT_MS = 60000;
+const FAILED_RETRY_PROGRESS_TIMEOUT_MS = 15000;
+let failedRetryBatchSeq = 0;
+let pendingFailedRetries = new Map<string, { batchId: number; deadline: number }>();
 const retryingFailed = ref(false);
 watch(kbId, () => {
   pendingFailedRetries = new Map();
   retryingFailed.value = false;
   failedDocumentCount.value = 0;
 }, { flush: 'sync' });
+
+const renewFailedRetryBatch = (batchId: number) => {
+  const renewed = Date.now() + FAILED_RETRY_PROGRESS_TIMEOUT_MS;
+  for (const entry of pendingFailedRetries.values()) {
+    if (entry.batchId === batchId && entry.deadline > 0) {
+      entry.deadline = Math.max(entry.deadline, renewed);
+    }
+  }
+};
 
 const retryAllFailed = async () => {
   if (retryingFailed.value || !canMutateKnowledge.value) return;
@@ -1073,6 +1089,7 @@ const retryAllFailed = async () => {
     if (!isActive() || !ids.length) return;
 
     const batchSize = 200;
+    const batchId = ++failedRetryBatchSeq;
     for (let start = 0; start < ids.length; start += batchSize) {
       const batch = ids.slice(start, start + batchSize);
       const res: any = await batchReparseKnowledge(targetKbId, batch);
@@ -1081,8 +1098,8 @@ const retryAllFailed = async () => {
         throw new Error(res?.message || t('knowledgeBase.batchReparseFailed'));
       }
 
-      const deadline = Date.now() + BATCH_REPARSE_ACK_TIMEOUT_MS;
-      for (const id of batch) retries.set(id, deadline);
+      const deadline = Date.now() + FAILED_RETRY_INITIAL_TIMEOUT_MS;
+      for (const id of batch) retries.set(id, { batchId, deadline });
       applyOptimisticBatchReparse(batch);
       updateStatus(cardList.value.filter(needsStatusPolling));
     }
@@ -1099,6 +1116,15 @@ const retryAllFailed = async () => {
       void fetchFailedDocumentCount(targetKbId);
     }
   }
+};
+
+const toggleFailedDocumentsFilter = () => {
+  if (selectedParseStatus.value === 'failed') {
+    selectedParseStatus.value = '';
+    return;
+  }
+  selectedFolderPath.value = ROOT_FOLDER_PATH;
+  selectedParseStatus.value = 'failed';
 };
 
 const loadFolderTree = async (kbIdValue: string) => {
@@ -1309,7 +1335,6 @@ const loadKnowledgeBaseInfo = async (targetKbId: string, force = false) => {
       loadKnowledgeFiles(targetKbId);
       void loadFolderTree(targetKbId);
       void fetchFailedDocumentCount(targetKbId);
-
     } else {
       cardList.value = [];
       total.value = 0;
@@ -1485,7 +1510,6 @@ const handleFileUploaded = (event: CustomEvent) => {
     loadKnowledgeFiles(uploadedKbId);
     void loadFolderTree(uploadedKbId);
     if (midBatch) return;
-    //Handles an edge case where the failed count banner is not shown after a batch upload, because the failed count is not updated until the next refresh.
     void fetchFailedDocumentCount(uploadedKbId);
     loadTags(uploadedKbId);
     // 启动几次探测，尽快让面包屑的"索引中"亮起。
@@ -1699,7 +1723,7 @@ const updateStatus = (analyzeList: KnowledgeCard[], delay = STATUS_POLL_INTERVAL
     try {
       let shouldRefreshWikiStatus = false;
       let shouldRefreshFailedCount = false;
-      // 整轮串行查询共用一个请求锁，避免监听器或确认定时器插入重叠轮询
+      // 整轮串行查询共用一个请求锁，避免监听器或确认定时器插入重叠轮询。
       for (let offset = 0; offset < requestedIds.length; offset += STATUS_QUERY_BATCH_SIZE) {
         if (!isCurrentRequest()) return;
         const batchIds = requestedIds.slice(offset, offset + STATUS_QUERY_BATCH_SIZE);
@@ -1718,15 +1742,19 @@ const updateStatus = (analyzeList: KnowledgeCard[], delay = STATUS_POLL_INTERVAL
         }
         if (!isCurrentRequest()) return;
         if (!result?.success || !Array.isArray(result.data)) continue;
-
+        for (const item of result.data as KnowledgeCard[]) {
+          if (!batchIdSet.has(item.id) || !hasSameReparse(item.id)) continue;
+          const entry = pendingFailedRetries.get(item.id);
+          if (entry && entry.deadline > 0 && item.parse_status !== 'failed') renewFailedRetryBatch(entry.batchId);
+        }
         (result.data as KnowledgeCard[]).forEach((item: KnowledgeCard) => {
           if (!batchIdSet.has(item.id) || !hasSameReparse(item.id)) return;
-          const deadline = pendingFailedRetries.get(item.id);
-          if (deadline !== undefined) {
+          const entry = pendingFailedRetries.get(item.id);
+          if (entry !== undefined) {
             if (isParseInFlight(item.parse_status)) {
-              if (deadline !== 0) shouldRefreshFailedCount = true;
-              pendingFailedRetries.set(item.id, 0);
-            } else if (item.parse_status !== 'failed' || Date.now() >= deadline) {
+              if (entry.deadline !== 0) shouldRefreshFailedCount = true;
+              entry.deadline = 0;
+            } else if (item.parse_status !== 'failed' || Date.now() >= entry.deadline) {
               pendingFailedRetries.delete(item.id);
               shouldRefreshFailedCount = true;
             } else {
@@ -1739,7 +1767,6 @@ const updateStatus = (analyzeList: KnowledgeCard[], delay = STATUS_POLL_INTERVAL
           let parseStatus = item.parse_status;
           if (pendingReparseAck.has(item.id)) {
             if (isParseInFlight(item.parse_status)) {
-              //When backend confirms a retry has started ,set the flag
               shouldRefreshFailedCount = true;
               clearReparseAck(item.id);
             } else {
@@ -1827,6 +1854,7 @@ useAssistantDataChange((changes) => {
     resetPage();
     void loadKnowledgeFiles(targetKbId);
     void loadFolderTree(targetKbId);
+    void fetchFailedDocumentCount(targetKbId);
     void loadTags(targetKbId, true);
   };
   if (relevant.some(change => change.area === 'knowledge_base')) {
@@ -2006,6 +2034,7 @@ const manualEditorSuccess = ({ kbId: savedKbId }: { kbId: string; knowledgeId: s
   if (savedKbId === kbId.value && !isFAQ.value) {
     resetPage(); // Reset page counter when reloading files after manual edit
     loadKnowledgeFiles(savedKbId);
+    void fetchFailedDocumentCount(savedKbId);
     void loadFolderTree(savedKbId);
   }
 };
@@ -2297,7 +2326,10 @@ const confirmRebuildKnowledge = async (index: number, item: KnowledgeCard) => {
 const submitReparse = async (id: string, processConfig?: KnowledgeProcessOverrides) => {
   try {
     await reparseKnowledge(id, processConfig ? { process_config: processConfig } : undefined);
-    pendingFailedRetries.set(id, Date.now() + BATCH_REPARSE_ACK_TIMEOUT_MS);
+    pendingFailedRetries.set(id, {
+      batchId: ++failedRetryBatchSeq,
+      deadline: Date.now() + FAILED_RETRY_INITIAL_TIMEOUT_MS,
+    });
     delete traceAvailableById[id];
     traceAvailableById[id] = true;
     MessagePlugin.success(t('knowledgeBase.rebuildSubmitted'));
@@ -2937,7 +2969,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                   </t-popconfirm>
                   <t-button
                     variant="text"
-                    @click="selectedParseStatus = selectedParseStatus === 'failed' ? '' : 'failed'"
+                    @click="toggleFailedDocumentsFilter"
                   >
                     {{ $t(selectedParseStatus === 'failed' ? 'knowledgeBase.showAllDocuments' : 'knowledgeBase.viewFailedDocuments') }}
                   </t-button>

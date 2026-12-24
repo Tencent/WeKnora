@@ -814,6 +814,8 @@ test('switching knowledge bases stops remaining retry batches', async t => {
 test('delete the only failed document clears the failed count', async t => {
   const f = await setup(t, [row('doc-1', 'failed')])
   assert.equal(f.vm.failedDocumentCount, 1)
+  f.vm.selectedParseStatus = 'failed'
+  await flush()
 
   await f.vm.deleteKnowledgeDocuments(['doc-1'], async () => {
     f.setScope('kb', '', [])
@@ -822,6 +824,7 @@ test('delete the only failed document clears the failed count', async t => {
   await flush()
 
   assert.equal(f.vm.failedDocumentCount, 0)
+  assert.equal(f.vm.selectedParseStatus, '')
 })
 
 test('single-document retry refreshes the failed count when status changes', async t => {
@@ -834,6 +837,42 @@ test('single-document retry refreshes the failed count when status changes', asy
   assert.equal(f.vm.failedDocumentCount, 1)
 
   f.setScope('kb', '', [row('doc-1', 'processing')])
+  await advance(t, 1500)
+  assert.equal(f.vm.failedDocumentCount, 0)
+})
+
+test('view failed filter resets folder path to root', async t => {
+  const f = await setup(t, [])
+  f.vm.selectedFolderPath = 'other'
+  await flush()
+
+  f.vm.toggleFailedDocumentsFilter()
+  await flush()
+  assert.equal(f.vm.selectedFolderPath, '')
+  assert.equal(f.vm.selectedParseStatus, 'failed')
+
+  f.vm.toggleFailedDocumentsFilter()
+  await flush()
+  assert.equal(f.vm.selectedParseStatus, '')
+})
+
+test('retry renews deadline for remaining batch documents when earlier ones start', async t => {
+  const f = await setup(t, [])
+  f.autoReply()
+  f.setScope('kb', '', [row('doc-a', 'failed'), row('doc-b', 'failed')])
+
+  await f.vm.retryAllFailed()
+  await advance(t, 55000)
+
+  f.setScope('kb', '', [row('doc-a', 'processing'), row('doc-b', 'failed')])
+  await advance(t, 1500)
+  assert.equal(f.vm.failedDocumentCount, 1)
+
+  await advance(t, 8000)
+  await f.vm.retryAllFailed()
+  assert.equal(f.submissions.length, 1)
+
+  f.setScope('kb', '', [row('doc-a', 'completed'), row('doc-b', 'processing')])
   await advance(t, 1500)
   assert.equal(f.vm.failedDocumentCount, 0)
 })
