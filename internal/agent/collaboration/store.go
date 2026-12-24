@@ -26,6 +26,8 @@ var (
 	ErrScope = errors.New("collaboration is outside the caller's scope")
 	// ErrHistoryLimit indicates that an active aggregate cannot accept more history.
 	ErrHistoryLimit = errors.New("collaboration history limit reached")
+	// ErrWakeNotStarted indicates that resuming the parent failed before its engine started.
+	ErrWakeNotStarted = errors.New("parent wake did not start execution")
 )
 
 // maxAggregateBytes bounds one serialized collaboration aggregate.

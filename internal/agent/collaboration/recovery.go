@@ -2,6 +2,7 @@ package collaboration
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -135,6 +136,19 @@ func (r *Runtime) wakeParent(ctx context.Context, scope Scope) {
 			return
 		}
 		if err != nil && ctx.Err() == nil {
+			if errors.Is(err, ErrWakeNotStarted) {
+				// A transient failure before the engine starts must not cancel the
+				// group or clear its checkpoint; release the claim so the next tick retries.
+				_ = r.Store.Change(b.Context(context.WithoutCancel(ctx)), scope, func(g *Group) error {
+					if g.ParentOwner != owner {
+						return nil
+					}
+					g.ParentOwner = ""
+					g.ParentLease = time.Time{}
+					return nil
+				})
+				return
+			}
 			_ = r.Cancel(b.Context(context.WithoutCancel(ctx)), scope)
 		}
 	}()

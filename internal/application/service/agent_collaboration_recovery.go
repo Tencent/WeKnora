@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -272,7 +273,7 @@ func (s *AgentCollaboration) resumeParent(ctx context.Context, b *collaboration.
 	}
 	// SetLiveRun refuses to displace a different user turn.
 	if err = s.streams.SetLiveRun(ctx, session.ID, answer.ID, answer.RequestID); err != nil {
-		return err
+		return fmt.Errorf("%w: %v", collaboration.ErrWakeNotStarted, err)
 	}
 	defer func() {
 		if err := s.streams.ClearLiveRun(context.WithoutCancel(ctx), session.ID, answer.ID); err != nil {

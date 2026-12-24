@@ -3,6 +3,7 @@ package collaboration
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -477,4 +478,40 @@ func TestRecoveryIgnoresFailedSteeringInboxRead(t *testing.T) {
 			require.Equal(t, tc.want, calls.Load())
 		})
 	}
+}
+
+func TestWakeFailureBeforeStartReleasesClaimAndKeepsCheckpoint(t *testing.T) {
+	store, scope := testStore(t)
+	ctx := context.Background()
+	r := New(store, nil)
+	b, err := r.AcquireParent(ctx, scope)
+	require.NoError(t, err)
+	require.NoError(t, b.SaveWait(ctx, []byte("safe"), time.Now().Add(time.Hour)))
+	require.NoError(t, store.Change(ctx, scope, func(g *Group) error {
+		g.ParentLease = time.Now().Add(-time.Second)
+		g.NextSequence++
+		g.Events = append(g.Events, Event{Sequence: g.NextSequence, Kind: "succeeded"})
+		return nil
+	}))
+	var calls atomic.Int32
+	r.WakeParent = func(ctx context.Context, b *Binding, _ []byte) error {
+		if calls.Add(1) == 1 {
+			return fmt.Errorf("%w: redis unavailable", ErrWakeNotStarted)
+		}
+		return b.ClearWait(ctx)
+	}
+	r.Tick(ctx)
+	r.workers.Wait()
+	g := read(t, store, scope)
+	require.Equal(t, "active", g.Status)
+	require.NotNil(t, g.ParentWait)
+	require.Empty(t, g.ParentOwner)
+	require.Equal(t, int32(1), calls.Load())
+
+	r.Tick(ctx)
+	r.workers.Wait()
+	g = read(t, store, scope)
+	require.Equal(t, int32(2), calls.Load())
+	require.Nil(t, g.ParentWait)
+	require.Equal(t, "active", g.Status)
 }

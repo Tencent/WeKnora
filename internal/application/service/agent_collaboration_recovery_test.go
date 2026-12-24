@@ -236,10 +236,13 @@ func TestDelegatedApprovalRecoveryAndLateAnswerCancellation(t *testing.T) {
 
 type collaborationStreams struct {
 	interfaces.StreamManager
+	setLiveRunErr error
 }
 
-func (*collaborationStreams) SetLiveRun(context.Context, string, string, string) error { return nil }
-func (*collaborationStreams) ClearLiveRun(context.Context, string, string) error       { return nil }
+func (s *collaborationStreams) SetLiveRun(context.Context, string, string, string) error {
+	return s.setLiveRunErr
+}
+func (*collaborationStreams) ClearLiveRun(context.Context, string, string) error { return nil }
 func (*collaborationStreams) AppendEvent(context.Context, string, string, interfaces.StreamEvent) error {
 	return nil
 }
@@ -330,6 +333,66 @@ func testCollaborationParentResume(t *testing.T, agentID string) {
 	require.Equal(t, "parent continued", m.Content)
 	s.Runtime.Tick(ctx)
 	require.Equal(t, int32(1), calls.Load())
+}
+
+func TestCollaborationResumeKeepsWaitWhenSetLiveRunFails(t *testing.T) {
+	s, agents, messages, ctx := collaborationService(t)
+	agents.agent.ID = "ordinary-agent"
+	scope := collaboration.Scope{TenantID: 7, UserID: "u", SessionID: "parent", ID: "original-message"}
+	b, err := s.Runtime.AcquireParent(ctx, scope)
+	require.NoError(t, err)
+	require.NoError(
+		t,
+		messages.UpdateMessage(ctx, &types.Message{ID: scope.ID, SessionID: scope.SessionID, Role: "assistant"}),
+	)
+	request, err := json.Marshal(
+		types.ResumableAgentRequest{
+			AgentID:       "ordinary-agent",
+			Query:         "original task",
+			UserMessageID: "original-user",
+		},
+	)
+	require.NoError(t, err)
+	snapshot, err := json.Marshal(
+		agent.RunSnapshot{
+			Version:           agent.RunSnapshotVersion,
+			CollaborationWait: true,
+			BetweenRounds:     true,
+			Query:             "original task",
+			Request:           request,
+		},
+	)
+	require.NoError(t, err)
+	require.NoError(t, b.SaveWait(ctx, snapshot, time.Now().Add(time.Hour)))
+	require.NoError(t, s.Runtime.Store.Change(ctx, scope, func(g *collaboration.Group) error {
+		g.ParentLease = time.Now().Add(-time.Second)
+		g.Events = []collaboration.Event{{Sequence: 1, Kind: "succeeded", Content: "child result"}}
+		g.NextSequence = 1
+		return nil
+	}))
+	s.streams = &collaborationStreams{setLiveRunErr: errors.New("redis unavailable")}
+	s.ParentEvents = func(_ context.Context,
+		_ *types.Session,
+		_ *types.Message,
+		_ *event.EventBus,
+	) func(context.Context) error {
+		return func(context.Context) error { return nil }
+	}
+	var calls atomic.Int32
+	s.Bind(&collaborationSessions{run: func(context.Context, *types.QARequest, *event.EventBus) error {
+		calls.Add(1)
+		return nil
+	}})
+	s.Runtime.Tick(ctx)
+	require.Eventually(t, func() bool {
+		g, err := s.Runtime.Store.Read(ctx, scope)
+		return err == nil && g.ParentOwner == ""
+	}, time.Second, 5*time.Millisecond)
+	g, err := s.Runtime.Store.Read(ctx, scope)
+	require.NoError(t, err)
+	require.Equal(t, "active", g.Status)
+	require.NotNil(t, g.ParentWait)
+	require.Zero(t, calls.Load())
 }
 
 func TestInterruptedChildPromptIsCleanedEvenAfterFollowup(t *testing.T) {
