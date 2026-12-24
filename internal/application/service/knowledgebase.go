@@ -1554,6 +1554,11 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 			cfg := *sourceKB.ProfileConfig
 			profileConfig = &cfg
 		}
+		var retrievalConfig *types.KnowledgeBaseRetrievalConfig
+		if sourceKB.RetrievalConfig != nil && sourceKB.RetrievalConfig.RerankThreshold != nil {
+			threshold := *sourceKB.RetrievalConfig.RerankThreshold
+			retrievalConfig = &types.KnowledgeBaseRetrievalConfig{RerankThreshold: &threshold}
+		}
 		// Preserve VectorStoreID so the cloned KB lands on the same
 		// physical index. GORM `<-:create` permits the value at INSERT.
 		targetKB = &types.KnowledgeBase{
@@ -1573,6 +1578,7 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 			StorageConfig:         sourceKB.StorageConfig,
 			FAQConfig:             faqConfig,
 			ProfileConfig:         profileConfig,
+			RetrievalConfig:       retrievalConfig,
 			VectorStoreID:         sourceKB.VectorStoreID,
 		}
 		// The clone is owned by the caller, not the original creator —
