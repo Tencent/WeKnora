@@ -123,6 +123,12 @@ type MessageRepository interface {
 	ListMessagesBySessionBeforeCursor(
 		ctx context.Context, sessionID string, before time.Time, beforeID string, limit int,
 	) ([]*types.Message, error)
+	// ListMessagesBySessionBeforeCursorForLLM has the same paging contract but
+	// omits Message.Artifacts. LLM history replay does not consume artifact
+	// metadata, so this avoids a side query for every page.
+	ListMessagesBySessionBeforeCursorForLLM(
+		ctx context.Context, sessionID string, before time.Time, beforeID string, limit int,
+	) ([]*types.Message, error)
 	// ListMessagesBySessionUpTo returns every message sorting strictly before
 	// the (boundary, boundaryID) composite cursor, oldest first. Used by
 	// session fork to copy the history preceding a fork point.
@@ -157,10 +163,12 @@ type MessageRepository interface {
 	DeleteMessagesBySessionID(ctx context.Context, sessionID string) error
 	// GetFirstMessageOfUser gets the first message of a user
 	GetFirstMessageOfUser(ctx context.Context, sessionID string) (*types.Message, error)
-	// SearchMessagesByKeyword searches messages by keyword across sessions for a tenant
 	// OwnedSessionIDs narrows a set of session ids to the ones this person owns.
 	OwnedSessionIDs(ctx context.Context, tenantID uint64, ownerID string, sessionIDs []string) (map[string]bool, error)
-	SearchMessagesByKeyword(ctx context.Context, tenantID uint64, ownerID, keyword string, sessionIDs []string, limit int) ([]*types.MessageWithSession, error)
+	// SearchMessagesByKeyword applies session filters before limiting candidate messages.
+	SearchMessagesByKeyword(
+		ctx context.Context, tenantID uint64, params types.MessageSearchParams,
+	) ([]*types.MessageWithSession, error)
 	// GetMessagesByKnowledgeIDs retrieves messages by their associated Knowledge IDs
 	GetMessagesByKnowledgeIDs(ctx context.Context, knowledgeIDs []string) ([]*types.MessageWithSession, error)
 	// GetMessagesByRequestIDs retrieves messages by request ID inside one session

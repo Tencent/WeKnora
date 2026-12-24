@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/infrastructure/chunker"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
@@ -157,6 +158,10 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 		logger.Errorf(ctx, "Invalid filename: %s", fileName)
 		return nil, werrors.NewValidationError("文件名包含非法字符")
 	}
+	if n, tooLong := types.NameTooLong(safeFilename); tooLong {
+		return nil, werrors.NewValidationError(fmt.Sprintf(
+			"文件名长度为 %d 个字符，最多 %d 个", n, types.MaxNameRunes))
+	}
 
 	// The folder path is rendered as sidebar tree labels, so it goes through the
 	// same input validation as the file name before it is stored.
@@ -169,7 +174,8 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 		folderPath = types.NormalizeKnowledgeFolderPath(safeFolderPath)
 	}
 
-	eff, err := resolveFileImportProcessConfig(ctx, kb, getFileType(safeFilename), processOverrides, enableMultimodel)
+	processOverrides = withMultimodalFlag(processOverrides, enableMultimodel)
+	eff, err := resolveFileImportProcessConfig(ctx, kb, getFileType(safeFilename), processOverrides)
 	if err != nil {
 		return nil, err
 	}
@@ -256,7 +262,8 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 	}
 
 	langfuse.InjectTracing(ctx, &taskPayload)
-	payloadBytes, err := json.Marshal(taskPayload)
+	payloadBytes, err := s.marshalDocumentTask(ctx, knowledge, &taskPayload)
+	ctx = withAttempt(ctx, taskPayload.Attempt)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to marshal document process task payload: %v", err)
 		s.markKnowledgeEnqueueFailed(ctx, knowledge)
@@ -299,8 +306,6 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 		knowledge.ID,
 	)
 
-	enqueueDataTableSummaryIfNeeded(ctx, s.task, tenantID, knowledge.ID, safeFilename, getFileType(safeFilename), kb.SummaryModelID, kb.EmbeddingModelID)
-
 	logger.Infof(ctx, "Knowledge from file created successfully, ID: %s", knowledge.ID)
 	return knowledge, nil
 }
@@ -330,6 +335,20 @@ func (s *knowledgeService) CreateKnowledgeFromURL(ctx context.Context,
 		title, tagIDs, channel, processOverrides, nil)
 }
 
+// Duplicate imports only move an existing URL to the top of the list.
+// The lookup snapshot may predate a reparse, cancellation or file change.
+func (s *knowledgeService) touchDuplicateURL(ctx context.Context, k *types.Knowledge) (*types.Knowledge, error) {
+	now := time.Now()
+	if err := s.repo.UpdateKnowledgeColumns(ctx, k.ID, map[string]any{
+		"created_at": now,
+		"updated_at": now,
+	}); err != nil {
+		return nil, err
+	}
+	k.CreatedAt, k.UpdatedAt = now, now
+	return k, types.NewDuplicateURLError(k)
+}
+
 func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 	kbID string, rawURL string, fileName string, fileType string, enableMultimodel *bool,
 	title string, tagIDs []string, channel string,
@@ -347,6 +366,9 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 		)
 	}
 
+	if n, tooLong := types.NameTooLong(title); tooLong {
+		return nil, werrors.NewValidationError(fmt.Sprintf("标题长度为 %d 个字符，最多 %d 个", n, types.MaxNameRunes))
+	}
 	url := rawURL
 
 	// Get knowledge base configuration
@@ -391,13 +413,7 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 	if exists {
 		logger.Infof(ctx, "URL already exists: %s", url)
 		// Update creation time for existing knowledge
-		existingKnowledge.CreatedAt = time.Now()
-		existingKnowledge.UpdatedAt = time.Now()
-		if err := s.repo.UpdateKnowledge(ctx, existingKnowledge); err != nil {
-			logger.Errorf(ctx, "Failed to update existing knowledge: %v", err)
-			return nil, err
-		}
-		return existingKnowledge, types.NewDuplicateURLError(existingKnowledge)
+		return s.touchDuplicateURL(ctx, existingKnowledge)
 	}
 
 	// Check storage quota
@@ -458,6 +474,7 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 		KnowledgeID:              knowledge.ID,
 		KnowledgeBaseID:          kbID,
 		URL:                      url,
+		MultimodalFromDocument:   true,
 		EnableMultimodel:         enableMultimodelValue,
 		EnableQuestionGeneration: enableQuestionGeneration,
 		QuestionCount:            questionCount,
@@ -465,7 +482,8 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 	}
 
 	langfuse.InjectTracing(ctx, &taskPayload)
-	payloadBytes, err := json.Marshal(taskPayload)
+	payloadBytes, err := s.marshalDocumentTask(ctx, knowledge, &taskPayload)
+	ctx = withAttempt(ctx, taskPayload.Attempt)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to marshal URL process task payload: %v", err)
 		s.markKnowledgeEnqueueFailed(ctx, knowledge)
@@ -503,9 +521,6 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 	logger.Infof(ctx, "Knowledge from URL created successfully, ID: %s", knowledge.ID)
 	return knowledge, nil
 }
-
-// maxFileURLSize is the maximum allowed file size for file URL import (10MB)
-const maxFileURLSize = 10 * 1024 * 1024
 
 // extractFileNameFromURL extracts the filename from a URL path
 func extractFileNameFromURL(rawURL string) string {
@@ -614,6 +629,12 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 	if displayName == "" {
 		displayName = fileURL
 	}
+	if n, tooLong := types.NameTooLong(displayName); tooLong {
+		return nil, werrors.NewValidationError(fmt.Sprintf("文件名长度为 %d 个字符，最多 %d 个", n, types.MaxNameRunes))
+	}
+	if n, tooLong := types.NameTooLong(title); tooLong {
+		return nil, werrors.NewValidationError(fmt.Sprintf("标题长度为 %d 个字符，最多 %d 个", n, types.MaxNameRunes))
+	}
 
 	// Check for duplicate (by URL hash)
 	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
@@ -630,13 +651,7 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 	}
 	if exists {
 		logger.Infof(ctx, "File URL already exists: %s", fileURL)
-		existingKnowledge.CreatedAt = time.Now()
-		existingKnowledge.UpdatedAt = time.Now()
-		if err := s.repo.UpdateKnowledge(ctx, existingKnowledge); err != nil {
-			logger.Errorf(ctx, "Failed to update existing knowledge: %v", err)
-			return nil, err
-		}
-		return existingKnowledge, types.NewDuplicateURLError(existingKnowledge)
+		return s.touchDuplicateURL(ctx, existingKnowledge)
 	}
 
 	// Check storage quota
@@ -668,7 +683,8 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 		knowledge.Title = displayName
 	}
 
-	eff, err := resolveFileImportProcessConfig(ctx, kb, fileType, processOverrides, enableMultimodel)
+	processOverrides = withMultimodalFlag(processOverrides, enableMultimodel)
+	eff, err := resolveFileImportProcessConfig(ctx, kb, fileType, processOverrides)
 	if err != nil {
 		return nil, err
 	}
@@ -703,6 +719,7 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 		KnowledgeID:              knowledge.ID,
 		KnowledgeBaseID:          kbID,
 		FileURL:                  fileURL,
+		MultimodalFromDocument:   true,
 		FileName:                 fileName,
 		FileType:                 fileType,
 		EnableMultimodel:         enableMultimodelValue,
@@ -712,7 +729,8 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 	}
 
 	langfuse.InjectTracing(ctx, &taskPayload)
-	payloadBytes, err := json.Marshal(taskPayload)
+	payloadBytes, err := s.marshalDocumentTask(ctx, knowledge, &taskPayload)
+	ctx = withAttempt(ctx, taskPayload.Attempt)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to marshal file URL process task payload: %v", err)
 		s.markKnowledgeEnqueueFailed(ctx, knowledge)
@@ -746,8 +764,6 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 			"processing_status": "pending", "task_id": info.ID, "trigger": kbActivityTrigger(ctx),
 		})
 	logger.Infof(ctx, "Enqueued file URL process task: id=%s queue=%s knowledge_id=%s", info.ID, info.Queue, knowledge.ID)
-
-	enqueueDataTableSummaryIfNeeded(ctx, s.task, tenantID, knowledge.ID, fileName, fileType, kb.SummaryModelID, kb.EmbeddingModelID)
 
 	logger.Infof(ctx, "Knowledge from file URL created successfully, ID: %s", knowledge.ID)
 	return knowledge, nil
@@ -815,7 +831,10 @@ func (s *knowledgeService) CreateKnowledgeFromManual(ctx context.Context,
 		title = fmt.Sprintf("Knowledge-%s", now.Format("20060102-150405"))
 	}
 
-	fileName := ensureManualFileName(title)
+	fileName, err := validatedManualFileName(title)
+	if err != nil {
+		return nil, err
+	}
 	meta := types.NewManualKnowledgeMetadata(cleanContent, status, 1)
 
 	knowledge := &types.Knowledge{
@@ -870,10 +889,6 @@ func (s *knowledgeService) CreateKnowledgeFromManual(ctx context.Context,
 		taskID, err := s.enqueueManualProcessing(ctx, knowledge, cleanContent, false)
 		if err != nil {
 			logger.Errorf(ctx, "Failed to enqueue manual processing task for new knowledge: %v", err)
-			// Non-fatal: mark as failed so user can retry
-			knowledge.ParseStatus = "failed"
-			knowledge.ErrorMessage = "Failed to enqueue processing task"
-			s.repo.UpdateKnowledge(ctx, knowledge)
 			recordKBActivity(ctx, s.audit, tenantID, kbID, types.AuditActionKnowledgeCreated,
 				"knowledge", knowledge.ID, types.AuditOutcomeFailed, map[string]any{
 					"title": knowledge.Title, "source_type": "manual", "status": status,
@@ -996,7 +1011,8 @@ func (s *knowledgeService) createKnowledgeFromPassageInternal(ctx context.Contex
 		}
 
 		langfuse.InjectTracing(ctx, &taskPayload)
-		payloadBytes, err := json.Marshal(taskPayload)
+		payloadBytes, err := s.marshalDocumentTask(ctx, knowledge, &taskPayload)
+		ctx = withAttempt(ctx, taskPayload.Attempt)
 		if err != nil {
 			logger.Errorf(ctx, "Failed to marshal passage process task payload: %v", err)
 			s.markKnowledgeEnqueueFailed(ctx, knowledge)
@@ -1099,13 +1115,19 @@ func (s *knowledgeService) UpdateManualKnowledge(ctx context.Context,
 	} else if existing.Title == "" {
 		existing.Title = fmt.Sprintf("手工知识-%s", time.Now().Format("20060102-150405"))
 	}
-	existing.FileName = ensureManualFileName(existing.Title)
+	fileName, err := validatedManualFileName(existing.Title)
+	if err != nil {
+		return nil, err
+	}
+	existing.FileName = fileName
 	existing.FileType = types.KnowledgeTypeManual
 	existing.Type = types.KnowledgeTypeManual
 	existing.Source = types.KnowledgeTypeManual
-	existing.EnableStatus = "disabled"
 	existing.UpdatedAt = time.Now()
-	existing.EmbeddingModelID = kb.EmbeddingModelID
+	if status == types.ManualKnowledgeStatusDraft || !hasPreviousIndexedContent(existing) {
+		existing.EnableStatus = "disabled"
+		existing.EmbeddingModelID = kb.EmbeddingModelID
+	}
 
 	if status == types.ManualKnowledgeStatusDraft {
 		existing.ParseStatus = types.ManualKnowledgeStatusDraft
@@ -1124,10 +1146,9 @@ func (s *knowledgeService) UpdateManualKnowledge(ctx context.Context,
 		return existing, nil
 	}
 
-	// Publish: persist pending status and enqueue async task for cleanup + re-indexing
-	existing.ParseStatus = "pending"
-	existing.Description = ""
-	existing.ProcessedAt = nil
+	// Keep the live index and its metadata visible until publication succeeds.
+	existing.ParseStatus = types.ParseStatusPending
+	existing.ErrorMessage = ""
 
 	if _, err := ApplyKnowledgeProcessOverrides(ctx, kb, existing, payload.ProcessConfig, nil, nil); err != nil {
 		return nil, err
@@ -1142,10 +1163,6 @@ func (s *knowledgeService) UpdateManualKnowledge(ctx context.Context,
 	taskID, err := s.enqueueManualProcessing(ctx, existing, cleanContent, true)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to enqueue manual processing task: %v", err)
-		// Non-fatal: mark as failed so user can retry
-		existing.ParseStatus = "failed"
-		existing.ErrorMessage = "Failed to enqueue processing task"
-		s.repo.UpdateKnowledge(ctx, existing)
 		recordKBActivity(ctx, s.audit, tenantID, existing.KnowledgeBaseID, types.AuditActionKnowledgeUpdated,
 			"knowledge", existing.ID, types.AuditOutcomeFailed, map[string]any{
 				"title": existing.Title, "status": status,
@@ -1161,7 +1178,21 @@ func (s *knowledgeService) UpdateManualKnowledge(ctx context.Context,
 	return existing, nil
 }
 
-// enqueueManualProcessing enqueues a manual:process Asynq task for async cleanup + re-indexing.
+// Allocate before enqueue so late deliveries cannot claim a newer attempt.
+func (s *knowledgeService) marshalDocumentTask(
+	ctx context.Context,
+	knowledge *types.Knowledge,
+	p *types.DocumentProcessPayload,
+) ([]byte, error) {
+	_, attempt, err := s.tracker().OpenAttempt(ctx, p.KnowledgeID, p.LangfuseTraceID, knowledge)
+	if err != nil {
+		return nil, err
+	}
+	p.Attempt = attempt
+	return json.Marshal(p)
+}
+
+// enqueueManualProcessing submits an immutable revision of manual content.
 func (s *knowledgeService) enqueueManualProcessing(ctx context.Context,
 	knowledge *types.Knowledge, content string, needCleanup bool, options ...asynq.Option,
 ) (string, error) {
@@ -1173,10 +1204,26 @@ func (s *knowledgeService) enqueueManualProcessing(ctx context.Context,
 		KnowledgeBaseID: knowledge.KnowledgeBaseID,
 		Content:         content,
 		NeedCleanup:     needCleanup,
+		Language:        types.LanguageFromContextOrDefault(ctx),
 	}
 	langfuse.InjectTracing(ctx, &payload)
+	payload.Attempt = attemptFromCtx(ctx)
+	// Transfers already have a stable, retained task ID. A duplicate submission
+	// must not allocate a new root and invalidate the one queued by the first.
+	transfer := len(options) > 0
+	if payload.Attempt == 0 && !transfer {
+		_, n, err := s.tracker().OpenAttempt(ctx, knowledge.ID, payload.LangfuseTraceID, knowledge)
+		if err != nil {
+			s.markKnowledgeEnqueueFailed(ctx, knowledge)
+			return "", err
+		}
+		payload.Attempt = n
+	}
 	payloadBytes, err := json.Marshal(payload)
 	if err != nil {
+		if !transfer {
+			s.markKnowledgeEnqueueFailed(withAttempt(ctx, payload.Attempt), knowledge)
+		}
 		return "", fmt.Errorf("failed to marshal manual process payload: %w", err)
 	}
 
@@ -1184,6 +1231,9 @@ func (s *knowledgeService) enqueueManualProcessing(ctx context.Context,
 		asynq.Queue(types.QueueDefault), asynq.MaxRetry(3), asynq.Timeout(30*time.Minute))
 	info, err := s.task.Enqueue(task, options...)
 	if err != nil {
+		if !transfer {
+			s.markKnowledgeEnqueueFailed(withAttempt(ctx, payload.Attempt), knowledge)
+		}
 		return "", fmt.Errorf("failed to enqueue manual process task: %w", err)
 	}
 	logger.Infof(ctx, "Enqueued manual process task: knowledge_id=%s, asynq_id=%s", knowledge.ID, info.ID)
@@ -1199,18 +1249,33 @@ func (s *knowledgeService) markKnowledgeEnqueueFailed(ctx context.Context, knowl
 	}
 	knowledge.ParseStatus = "failed"
 	knowledge.ErrorMessage = "Failed to enqueue processing task"
-	if err := s.repo.UpdateKnowledge(ctx, knowledge); err != nil {
+	var err error
+	if store, ok := s.repo.(repository.KnowledgeIndexStore); ok {
+		err = store.FailPendingParse(ctx, knowledge, attemptFromCtx(ctx))
+	} else {
+		err = s.repo.UpdateKnowledge(ctx, knowledge)
+	}
+	if err != nil {
 		logger.Errorf(ctx, "Failed to mark knowledge as failed after enqueue error: %v", err)
 	}
 }
 
 func usesSourceIdentityDuplicateCheck(channel string) bool {
 	switch channel {
-	case types.ConnectorTypeGitLab, types.ChannelConfluence, types.ChannelSeafile, types.ChannelNextcloud:
+	case types.ConnectorTypeGitLab, types.ChannelConfluence, types.ChannelSeafile,
+		types.ChannelNextcloud, types.ChannelWecomDrive:
 		return true
 	default:
 		return false
 	}
+}
+
+func validatedManualFileName(title string) (string, error) {
+	fileName := ensureManualFileName(title)
+	if n, tooLong := types.NameTooLong(fileName); tooLong {
+		return "", werrors.NewValidationError(fmt.Sprintf("文件名长度为 %d 个字符，最多 %d 个", n, types.MaxNameRunes))
+	}
+	return fileName, nil
 }
 
 func ensureManualFileName(title string) string {
@@ -1344,6 +1409,9 @@ func (s *knowledgeService) triggerManualProcessing(ctx context.Context,
 ) error {
 	clean := strings.TrimSpace(content)
 	if clean == "" {
+		if _, ok := s.repo.(repository.KnowledgeIndexStore); ok {
+			return s.failIndexBuild(ctx, knowledge, errors.New("manual knowledge content is empty"))
+		}
 		// The caller already marked the row processing; with nothing to
 		// index no later stage would ever move it on.
 		if err := s.repo.UpdateKnowledgeColumns(ctx, knowledge.ID, map[string]interface{}{

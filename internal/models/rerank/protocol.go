@@ -67,7 +67,10 @@ func (r *protocolReranker) Rerank(
 	group.SetLimit(r.concurrency())
 	for i, batch := range batches {
 		group.Go(func() error {
-			out, err := r.inner.Rerank(groupCtx, query, batch.Items)
+			out, err := api.RunBatch(groupCtx, query, batch.Items, 0,
+				func(sub context.Context) ([]api.RerankResult, error) {
+					return r.inner.Rerank(sub, query, batch.Items)
+				})
 			if err != nil {
 				return err
 			}

@@ -67,6 +67,7 @@ export const TOOL_CAPABILITY_REQUIREMENTS: Record<string, ToolRequirement> = {
   // Retired names kept so stale agent configs / stored history still resolve.
   // The editor normalizes them to the new names on load (see
   // `@/utils/legacy-tool-names`).
+  data_analysis:         { anyOf: ['vector', 'keyword'], consumesFiles: true },
   knowledge_search:      { anyOf: ['vector', 'keyword'], consumesFiles: true },
   grep_chunks:           { anyOf: ['vector', 'keyword'], consumesFiles: true },
   list_knowledge_chunks: { anyOf: ['vector', 'keyword'], consumesFiles: true },
@@ -89,8 +90,8 @@ export const TOOL_CAPABILITY_REQUIREMENTS: Record<string, ToolRequirement> = {
   wiki_update_issue:    { allOf: ['wiki'] },
 
   // ---- Data analysis (reads table summary/column chunks produced by RAG ingest) ----
-  data_analysis: { anyOf: ['vector', 'keyword'], consumesFiles: true },
-  data_schema:   { anyOf: ['vector', 'keyword'], consumesFiles: true },
+  query_table: { anyOf: ['vector', 'keyword'], consumesFiles: true },
+  data_schema: { anyOf: ['vector', 'keyword'], consumesFiles: true },
 };
 
 /**

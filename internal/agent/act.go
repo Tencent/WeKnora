@@ -194,7 +194,7 @@ var toolDisplayNames = map[string]string{
 	agenttools.ToolBrowserFillSecret:         "填写登录凭据",
 	agenttools.ToolSearchMemory:              "查询长期记忆",
 	agenttools.ToolDatabaseQuery:             "查询数据",
-	agenttools.ToolDataAnalysis:              "数据分析",
+	agenttools.ToolQueryTable:                "数据分析",
 	agenttools.ToolDataSchema:                "查看数据结构",
 	agenttools.ToolWebSearch:                 "搜索网页",
 	agenttools.ToolWebFetch:                  "获取网页",

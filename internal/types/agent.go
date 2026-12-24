@@ -2,6 +2,7 @@ package types
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql/driver"
 	"encoding/json"
 	"strings"
@@ -29,6 +30,17 @@ func AgentMaxContextTokens(configured, modelContextWindow int) int {
 		return modelContextWindow
 	}
 	return DefaultMaxContextTokens
+}
+
+// ScaleWithContextWindow grows a limit on retrieved evidence in proportion to
+// the part of the context window above DefaultMaxContextTokens. Up to that
+// window, which is also what a model without a declared one gets, the limit
+// keeps its reference value. It never shrinks a limit.
+func ScaleWithContextWindow(reference, maxContextTokens int) int {
+	if maxContextTokens <= DefaultMaxContextTokens {
+		return reference
+	}
+	return int(int64(reference) * int64(maxContextTokens) / DefaultMaxContextTokens)
 }
 
 // DefaultSmartReasoningMaxCompletionTokens is the per-round budget when the
@@ -204,8 +216,10 @@ type AgentConfig struct {
 	// or zero when unknown. It caps the round budget and is resolved per run.
 	ModelMaxOutputTokens int `json:"-"`
 
-	// Maximum character length for tool output (default: 16000).
-	// Outputs exceeding this limit are truncated with head + tail preservation.
+	// Maximum character length of one tool result. Zero means
+	// tools.DefaultMaxToolOutput (24000), grown by ScaleWithContextWindow for
+	// windows above DefaultMaxContextTokens. Longer outputs are truncated with
+	// head + tail preservation.
 	MaxToolOutputChars int `json:"max_tool_output_chars,omitempty"`
 
 	// Maximum context window tokens for the agent. Zero means "use the
@@ -390,6 +404,12 @@ type Cleanable interface {
 
 // ToolResult represents the result of a tool execution
 type ToolResult struct {
+	// ShellOutputDigest excludes timing and transient IDs from otherwise identical shell output.
+	ShellOutputDigest *[sha256.Size]byte `json:"-"`
+	// WaitPending means a blocking wait elapsed while external work was still pending.
+	WaitPending bool `json:"-"`
+	// PollPending is a nonblocking status check. Repeated polls still need a limit.
+	PollPending bool `json:"-"`
 	// OutputFiles holds sandbox references for this live result only. History
 	// uses the final answer's persistent resource references instead.
 	// A non-nil empty slice means output inspection found no eligible changes;
@@ -482,8 +502,10 @@ type BackgroundInjection struct {
 
 // AgentStep represents one iteration of the ReAct loop
 type AgentStep struct {
-	Iteration int    `json:"iteration"` // Iteration number (0-indexed)
-	Thought   string `json:"thought"`   // LLM's reasoning/thinking (Think phase)
+	// ReplayModelKey binds signed assistant state to the backup model and endpoint.
+	ReplayModelKey string `json:"replay_model_key,omitempty"`
+	Iteration      int    `json:"iteration"` // Iteration number (0-indexed)
+	Thought        string `json:"thought"`   // LLM's reasoning/thinking (Think phase)
 	// Progress is user-facing commentary from a non-terminal round. Thought stays intact for model replay.
 	Progress        string `json:"progress,omitempty"`
 	ProgressEventID string `json:"progress_event_id,omitempty"`
@@ -577,8 +599,19 @@ func (s *AgentStep) GetObservations() []string {
 	return observations
 }
 
+// ToolLoopStopReason is set only when the engine forcibly ends tool use.
+// An ordinary answer after a warning, or a spent iteration budget, leaves it empty.
+type ToolLoopStopReason string
+
+// Tool loop stops distinguish repeated errors from unchanged successful or mixed results.
+const (
+	ToolLoopRepeatedFailures ToolLoopStopReason = "repeated tool failures"
+	ToolLoopNoProgress       ToolLoopStopReason = "repeated tool calls without progress"
+)
+
 // AgentState tracks the execution state of an agent across iterations
 type AgentState struct {
+	ToolLoopStop         ToolLoopStopReason    `json:"-"`
 	PendingSteerMessages []string              `json:"-"`
 	PendingBackground    []BackgroundInjection `json:"-"`
 	CurrentRound         int                   `json:"current_round"`  // Current round number

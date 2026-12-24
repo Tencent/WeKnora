@@ -141,6 +141,7 @@ func TestAppendToolResults_PreservesReasoningContent(t *testing.T) {
 		step := types.AgentStep{
 			Iteration:        0,
 			Thought:          "I will call search.",
+			ReplayModelKey:   "backup",
 			ReasoningContent: "Detailed chain of thought from MiMo/DeepSeek.",
 			ToolCalls: []types.ToolCall{{
 				ID:               "call_1",
@@ -160,6 +161,7 @@ func TestAppendToolResults_PreservesReasoningContent(t *testing.T) {
 		require.Len(t, out, 2, "expect one assistant + one tool message")
 		assert.Equal(t, "assistant", out[0].Role)
 		assert.Equal(t, "I will call search.", out[0].Content)
+		assert.Equal(t, "backup", out[0].ReplayModelKey)
 		assert.Equal(t, "Detailed chain of thought from MiMo/DeepSeek.", out[0].ReasoningContent,
 			"reasoning_content must be propagated to the assistant message so providers like MiMo "+
 				"and DeepSeek thinking-mode see it on the next round (issue #1302)")

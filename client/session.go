@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // SummaryConfig defines summary configuration
@@ -177,6 +178,67 @@ func (c *Client) BatchDeleteSessions(ctx context.Context, sessionIDs []string) e
 	return parseResponse(resp, &response)
 }
 
+// SessionSecretStatus reports that a session secret is set. The API never
+// returns the value itself.
+type SessionSecretStatus struct {
+	Configured bool       `json:"configured"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
+}
+
+// SetSessionSecret creates or replaces a write-only secret of a session the
+// caller owns. MCP services whose auth_config.dynamic_headers map name receive
+// the value as a request header on tool calls. Only map trusted services.
+// expiresAt is optional and must be in the future.
+func (c *Client) SetSessionSecret(
+	ctx context.Context, sessionID, name, secret string, expiresAt *time.Time,
+) (*SessionSecretStatus, error) {
+	body := struct {
+		Secret    string     `json:"secret"`
+		ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	}{Secret: secret, ExpiresAt: expiresAt}
+	resp, err := c.doRequest(ctx, http.MethodPut, sessionSecretPath(sessionID, name), body, nil)
+	if err != nil {
+		return nil, err
+	}
+	var response struct {
+		Data SessionSecretStatus `json:"data"`
+	}
+	if err := parseResponse(resp, &response); err != nil {
+		return nil, err
+	}
+	return &response.Data, nil
+}
+
+// DeleteSessionSecret removes a session secret.
+func (c *Client) DeleteSessionSecret(ctx context.Context, sessionID, name string) error {
+	resp, err := c.doRequest(ctx, http.MethodDelete, sessionSecretPath(sessionID, name), nil, nil)
+	if err != nil {
+		return err
+	}
+	return parseResponse(resp, nil)
+}
+
+// ListSessionSecrets lists unexpired, decryptable secrets by name, without values.
+func (c *Client) ListSessionSecrets(ctx context.Context, sessionID string) (map[string]SessionSecretStatus, error) {
+	path := fmt.Sprintf("/api/v1/sessions/%s/secrets", url.PathEscape(sessionID))
+	resp, err := c.doRequest(ctx, http.MethodGet, path, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	var response struct {
+		Data map[string]SessionSecretStatus `json:"data"`
+	}
+	if err := parseResponse(resp, &response); err != nil {
+		return nil, err
+	}
+	return response.Data, nil
+}
+
+func sessionSecretPath(sessionID, name string) string {
+	return fmt.Sprintf("/api/v1/sessions/%s/secrets/%s", url.PathEscape(sessionID), url.PathEscape(name))
+}
+
 // GenerateTitleRequest title generation request
 type GenerateTitleRequest struct {
 	Messages []Message `json:"messages"`
@@ -232,6 +294,16 @@ type QuestionOrigin struct {
 // PageContext identifies the open page. Knowledge-base resources must be in
 // the retrieval scope; agents must be visible in the current tenant.
 type PageContext struct {
+	Page         string         `json:"page,omitempty"`
+	Section      string         `json:"section,omitempty"`
+	ModelID      string         `json:"model_id,omitempty"`
+	MCPServiceID string         `json:"mcp_service_id,omitempty"`
+	SessionID    string         `json:"session_id,omitempty"`
+	MessageID    string         `json:"message_id,omitempty"`
+	Title        string         `json:"title,omitempty"`
+	View         string         `json:"view,omitempty"`
+	Selection    *PageSelection `json:"selection,omitempty"`
+
 	AgentID         string   `json:"agent_id,omitempty"`
 	KnowledgeBaseID string   `json:"knowledge_base_id,omitempty"`
 	KnowledgeID     string   `json:"knowledge_id,omitempty"`
@@ -284,6 +356,8 @@ const (
 
 // StreamResponse streaming response
 type StreamResponse struct {
+	Usage *TokenUsage `json:"usage,omitempty"`
+
 	ID                  string                 `json:"id"`                             // Unique identifier
 	ResponseType        ResponseType           `json:"response_type"`                  // Response type
 	Content             string                 `json:"content"`                        // Current content fragment
@@ -580,4 +654,13 @@ func (c *Client) SearchKnowledgeDetailed(
 
 	debugLogger.Debug("search_knowledge_completed", "result_count", len(response.Data))
 	return &response, nil
+}
+
+// PageSelection describes the location supplied by the API.
+type PageSelection struct {
+	Text      string `json:"text"`
+	Field     string `json:"field,omitempty"`      // the field's label
+	Ref       string `json:"ref,omitempty"`        // the field's read_page ref
+	StartLine int    `json:"start_line,omitempty"` // 1-based, multi-line fields only
+	EndLine   int    `json:"end_line,omitempty"`
 }

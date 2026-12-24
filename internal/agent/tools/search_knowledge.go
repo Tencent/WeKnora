@@ -31,7 +31,12 @@ const (
 
 const (
 	searchKnowledgeDefaultLimit = 10
-	searchKnowledgeMaxLimit     = 30
+	// searchKnowledgeMaxLimit is the largest limit up to the default context
+	// window; WithContextWindow grows it for a larger one.
+	searchKnowledgeMaxLimit = 30
+	// searchKnowledgeCeiling bounds the grown limit, which also sizes the
+	// candidate pool of every knowledge base searched.
+	searchKnowledgeCeiling = 200
 )
 
 // errSearchPanicked reports a retrieval adapter that panicked. The barrier
@@ -61,7 +66,13 @@ var searchKnowledgeTool = BaseTool{
 		"document from its start. Retrieval " +
 		"matches chunk text; the relevance model also " +
 		"sees the document title. To find a document by its title or file name use list_documents(keyword=...).",
-	schema: json.RawMessage(`{
+	schema: searchKnowledgeSchema(searchKnowledgeMaxLimit),
+}
+
+// searchKnowledgeSchema renders the parameter schema with the limit the tool
+// accepts, so the model is told the bound that clampSearchLimit applies.
+func searchKnowledgeSchema(maxLimit int) json.RawMessage {
+	return json.RawMessage(fmt.Sprintf(`{
   "type": "object",
   "properties": {
     "query": {
@@ -82,13 +93,13 @@ var searchKnowledgeTool = BaseTool{
     },
     "limit": {
       "type": "integer",
-      "description": "Maximum chunks to return (default 10, max 30)",
+      "description": "Maximum chunks to return (default %d, max %d)",
       "minimum": 1,
-      "maximum": 30
+      "maximum": %d
     }
   },
   "required": ["query"]
-}`),
+}`, searchKnowledgeDefaultLimit, maxLimit, maxLimit))
 }
 
 // SearchKnowledgeInput defines the input parameters for search_knowledge.
@@ -125,6 +136,31 @@ type SearchKnowledgeTool struct {
 	// contextImages attaches the images of results found by an image's own
 	// vector, for a model that can see them; see WithContextImages.
 	contextImages bool
+	// maxLimit is the largest limit this instance accepts; zero means
+	// searchKnowledgeMaxLimit. See WithContextWindow.
+	maxLimit int
+}
+
+// WithContextWindow grows the largest accepted limit for a context window above
+// types.DefaultMaxContextTokens (types.ScaleWithContextWindow), capped at
+// searchKnowledgeCeiling, and advertises it in the schema. A model with a large
+// window would otherwise need repeated searches to see what one search found.
+func (t *SearchKnowledgeTool) WithContextWindow(maxContextTokens int) *SearchKnowledgeTool {
+	limit := min(types.ScaleWithContextWindow(searchKnowledgeMaxLimit, maxContextTokens), searchKnowledgeCeiling)
+	if limit == t.limitCeiling() {
+		return t
+	}
+	t.maxLimit = limit
+	t.schema = searchKnowledgeSchema(limit)
+	return t
+}
+
+// limitCeiling is the largest limit this instance accepts.
+func (t *SearchKnowledgeTool) limitCeiling() int {
+	if t.maxLimit > 0 {
+		return t.maxLimit
+	}
+	return searchKnowledgeMaxLimit
 }
 
 // WithContextImages attaches to the result the images of the results that
@@ -177,13 +213,13 @@ func normalizeSearchMode(mode string) (string, error) {
 	}
 }
 
-// clampSearchLimit applies the default and upper bound for limit.
-func clampSearchLimit(limit int) int {
+// clampSearchLimit applies the default and the upper bound maxLimit.
+func clampSearchLimit(limit, maxLimit int) int {
 	if limit <= 0 {
-		return searchKnowledgeDefaultLimit
+		return min(searchKnowledgeDefaultLimit, maxLimit)
 	}
-	if limit > searchKnowledgeMaxLimit {
-		return searchKnowledgeMaxLimit
+	if limit > maxLimit {
+		return maxLimit
 	}
 	return limit
 }
@@ -203,7 +239,7 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 	if err != nil {
 		return &types.ToolResult{Success: false, Error: err.Error()}, err
 	}
-	limit := clampSearchLimit(input.Limit)
+	limit := clampSearchLimit(input.Limit, t.limitCeiling())
 
 	// Optional KB filter: reject hallucinated or out-of-scope handles.
 	searchTargets := t.searchTargets
@@ -248,7 +284,7 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 
 	retrievalLimit := limit
 	if t.patternFilter != nil {
-		retrievalLimit = searchKnowledgeMaxLimit
+		retrievalLimit = t.limitCeiling()
 	}
 	topK, vectorThreshold, keywordThreshold := t.retrievalParams(retrievalLimit)
 	logger.Infof(ctx,
@@ -421,19 +457,26 @@ func (t *SearchKnowledgeTool) formatWithinBudget(
 	query, mode string,
 ) (*types.ToolResult, int) {
 	budget := OutputBudget(ctx) * 4 / 5
-	kept := results
-	result := t.formatOutput(ctx, kept, kbIDs, query, mode)
-	for len(kept) > 1 {
-		size := utf8.RuneCountInString(result.Output)
-		if size <= budget {
-			break
-		}
-		// Shrink in proportion to the overshoot, at least one row per round.
-		n := min(len(kept)-1, max(1, len(kept)*budget/size))
-		kept = kept[:n]
-		result = t.formatOutput(ctx, kept, kbIDs, query, mode)
+	result := t.formatOutput(ctx, results, kbIDs, query, mode)
+	if len(results) <= 1 || utf8.RuneCountInString(result.Output) <= budget {
+		return result, 0
 	}
-	return result, len(results) - len(kept)
+
+	// Each added row increases the rendered size. Search for the longest
+	// ranked prefix that fits, keeping the first row even if it is oversized.
+	best := 1
+	result = t.formatOutput(ctx, results[:best], kbIDs, query, mode)
+	for low, high := 2, len(results)-1; low <= high; {
+		mid := low + (high-low)/2
+		candidate := t.formatOutput(ctx, results[:mid], kbIDs, query, mode)
+		if utf8.RuneCountInString(candidate.Output) <= budget {
+			best, result = mid, candidate
+			low = mid + 1
+		} else {
+			high = mid - 1
+		}
+	}
+	return result, len(results) - best
 }
 
 // emptySearchStatement describes an empty result, including any mode
@@ -563,7 +606,7 @@ func (t *SearchKnowledgeTool) retrievalParams(limit int) (topK int, vectorThresh
 		keywordThreshold = t.config.Conversation.KeywordThreshold
 	}
 	if topK <= 0 {
-		topK = searchKnowledgeMaxLimit
+		topK = t.limitCeiling()
 	}
 	if topK < limit {
 		topK = limit
@@ -687,6 +730,8 @@ func (t *SearchKnowledgeTool) concurrentSearchByTargets(
 			// panic from it is contained and every target still pending in the
 			// group is reported as failed instead of ending the process.
 			defer RecoverGoroutine(ctx, "search knowledge embedding group", func() {
+				// Embedding can panic before any retrieval attempt is counted.
+				attempt()
 				ids := make([]string, 0, len(targets))
 				for _, st := range targets {
 					ids = append(ids, st.KnowledgeBaseID)
@@ -1163,6 +1208,12 @@ func (t *SearchKnowledgeTool) formatOutput(
 		} else {
 			row["chunk_id"] = result.ID
 			row["chunk_index"] = result.ChunkIndex
+			if result.KnowledgeFilename != "" {
+				row["knowledge_filename"] = result.KnowledgeFilename
+			}
+			if len(result.SourceLocators) > 0 {
+				row["source_locators"] = result.SourceLocators
+			}
 		}
 		formattedResults = append(formattedResults, row)
 	}

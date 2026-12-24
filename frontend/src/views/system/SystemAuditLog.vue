@@ -199,6 +199,8 @@ const auditError = ref('')
 const auditCursor = ref<number>(0)
 const auditHasMore = ref(true)
 const AUDIT_PAGE_SIZE = 50
+let isUnmounted = false
+let auditRequestSeq = 0
 
 const auditScrollRoot = ref<HTMLElement | null>(null)
 const auditLoadSentinelEl = ref<HTMLElement | null>(null)
@@ -534,16 +536,21 @@ function auditDetailsJSON(row: AuditLog): string {
 }
 
 async function loadAuditLog(reset: boolean) {
-  if (auditLoading.value) return
-  if (!reset && !auditHasMore.value) return
+  if (isUnmounted) return
+  if (!reset && (auditLoading.value || !auditHasMore.value)) return
 
+  // A refresh supersedes any in-flight request without discarding the current page state.
+  const seq = ++auditRequestSeq
   auditLoading.value = true
   auditError.value = ''
+  const afterId = reset ? undefined : auditCursor.value || undefined
   try {
     const resp = await listSystemAuditLog({
-      after_id: reset ? undefined : auditCursor.value || undefined,
+      after_id: afterId,
       limit: AUDIT_PAGE_SIZE,
     })
+    if (isUnmounted || seq !== auditRequestSeq) return
+
     if (resp.success) {
       const rows = resp.data || []
       auditEntries.value = reset ? rows : [...auditEntries.value, ...rows]
@@ -553,6 +560,8 @@ async function loadAuditLog(reset: boolean) {
       auditError.value = resp.message || t('system.globalSettings.audit.errors.generic')
     }
   } catch (err: any) {
+    if (isUnmounted || seq !== auditRequestSeq) return
+
     const status = err?.status
     if (status === 403) {
       auditError.value = t('system.globalSettings.audit.forbidden')
@@ -560,7 +569,9 @@ async function loadAuditLog(reset: boolean) {
       auditError.value = err?.message || t('system.globalSettings.audit.errors.generic')
     }
   } finally {
-    auditLoading.value = false
+    if (!isUnmounted && seq === auditRequestSeq) {
+      auditLoading.value = false
+    }
   }
 }
 
@@ -571,6 +582,8 @@ function detachAuditInfiniteScroll() {
 
 function attachAuditInfiniteScroll() {
   detachAuditInfiniteScroll()
+  if (isUnmounted || auditError.value) return
+
   const root = auditScrollRoot.value
   const sentinel = auditLoadSentinelEl.value
   if (!root || !sentinel) return
@@ -587,19 +600,14 @@ function attachAuditInfiniteScroll() {
 }
 
 function reloadAuditLog() {
-  auditCursor.value = 0
-  auditHasMore.value = true
-  void loadAuditLog(true)
+  return loadAuditLog(true)
 }
 
 watch(
   () => [auditEntries.value.length, auditError.value],
   async () => {
     await nextTick()
-    if (auditError.value) {
-      detachAuditInfiniteScroll()
-      return
-    }
+    if (isUnmounted) return
     attachAuditInfiniteScroll()
   },
   { flush: 'post' },
@@ -607,11 +615,15 @@ watch(
 
 onMounted(async () => {
   await loadAuditLog(true)
+  if (isUnmounted) return
   await nextTick()
+  if (isUnmounted) return
   attachAuditInfiniteScroll()
 })
 
 onUnmounted(() => {
+  isUnmounted = true
+  auditRequestSeq += 1
   detachAuditInfiniteScroll()
 })
 </script>

@@ -106,7 +106,7 @@ func LoadAgentHistory(
 	)
 	replay.locale = types.LanguageFromContextOrDefault(ctx)
 	for len(rows) < agentHistoryMaxRows {
-		page, err := messageRepo.ListMessagesBySessionBeforeCursor(
+		page, err := messageRepo.ListMessagesBySessionBeforeCursorForLLM(
 			ctx, sessionID, before, beforeID, agentHistoryPageSize,
 		)
 		if err != nil {
@@ -540,6 +540,7 @@ func buildAgentStepMessages(step types.AgentStep) []chat.Message {
 		if step.IntermediateAnswer && strings.TrimSpace(step.Thought) != "" {
 			return []chat.Message{{
 				Role: "assistant", Content: step.Thought, ReasoningContent: step.ReasoningContent,
+				ReplayModelKey:     step.ReplayModelKey,
 				ReasoningSignature: step.ReasoningSignature, ReasoningMetadata: step.ReasoningMetadata,
 			}}
 		}
@@ -549,6 +550,7 @@ func buildAgentStepMessages(step types.AgentStep) []chat.Message {
 		Role:               "assistant",
 		Content:            step.Thought,
 		ReasoningContent:   step.ReasoningContent,
+		ReplayModelKey:     step.ReplayModelKey,
 		ReasoningSignature: step.ReasoningSignature,
 		ReasoningMetadata:  step.ReasoningMetadata,
 		ToolCalls:          make([]chat.ToolCall, 0, len(nonTerminalCalls)),
@@ -601,6 +603,7 @@ func finalAnswerHistoryMessage(m *types.Message) *chat.Message {
 	// not in conflict: nothing thinking-shaped is added back to Content.
 	if step := finalAnswerReasoningStep(m.AgentSteps); step != nil {
 		final.ReasoningContent = step.ReasoningContent
+		final.ReplayModelKey = step.ReplayModelKey
 		final.ReasoningSignature = step.ReasoningSignature
 		final.ReasoningMetadata = step.ReasoningMetadata
 	}
