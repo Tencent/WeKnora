@@ -96,8 +96,8 @@ func filterHistoryResults(
 
 // rerankHistoryResults scores the token-filtered history candidates with the
 // session's rerank model and keeps only those whose relevance score reaches
-// the rerank threshold — the same bar the fresh candidates had to clear at
-// the CHUNK_RERANK stage. History injection runs in CHUNK_MERGE, after
+// the configured threshold, without the fallback to lower scores used for
+// fresh candidates. History injection runs in CHUNK_MERGE, after
 // PluginRerank, so before this gate a chunk that merely shared generic
 // domain words with the query (TokenOverlapRatio >= 0.3) entered the context
 // without any relevance judgment (#5613).
@@ -111,6 +111,11 @@ func (p *PluginMerge) rerankHistoryResults(
 	history []*types.SearchResult,
 ) []*types.SearchResult {
 	if p.modelService == nil || chatManage.RerankModelID == "" || len(history) == 0 {
+		return history
+	}
+	// Don't make the turn wait on the same failing model twice.
+	if d := chatManage.RerankDiagnostics; d != nil &&
+		(d.Outcome == types.RerankOutcomeModelError || d.Outcome == types.RerankOutcomeModelUnavailable) {
 		return history
 	}
 	rerankModel, err := p.modelService.GetRerankModel(ctx, chatManage.RerankModelID)
@@ -142,9 +147,6 @@ func (p *PluginMerge) rerankHistoryResults(
 		return history
 	}
 	threshold := chatManage.RerankThreshold
-	if threshold <= 0 {
-		threshold = reranking.DefaultThreshold
-	}
 	scored := make(map[int]float64, len(scores))
 	for _, s := range scores {
 		if s.Index >= 0 && s.Index < len(history) {

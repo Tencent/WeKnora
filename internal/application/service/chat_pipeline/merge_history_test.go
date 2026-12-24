@@ -3,11 +3,13 @@ package chatpipeline
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/models/rerank"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
 
 // A follow-up question shares a few terms with last turn's long reference.
@@ -40,9 +42,13 @@ func TestFilterHistoryResultsKeepsReferenceCoveringTheQuery(t *testing.T) {
 // contentScoredReranker stands in for a semantic rerank model: it scores a
 // passage 0.9 when it mentions the topic of the follow-up query and 0.05
 // otherwise, which the token-overlap filter cannot distinguish.
-type contentScoredReranker struct{ err error }
+type contentScoredReranker struct {
+	err   error
+	calls int
+}
 
 func (r *contentScoredReranker) Rerank(_ context.Context, _ string, documents []string) ([]rerank.RankResult, error) {
+	r.calls++
 	if r.err != nil {
 		return nil, r.err
 	}
@@ -130,6 +136,94 @@ func TestInjectHistoryResultsReranksHistoryCandidates(t *testing.T) {
 	}
 	if !containsIDString(ids, "fresh-1") {
 		t.Fatalf("current retrieval result fresh-1 missing from merged results: %v", ids)
+	}
+}
+
+func TestInjectHistoryResultsUsesConfiguredThreshold(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		threshold float64
+		scores    []float64
+		want      []string
+	}{
+		{"negative", -2, []float64{-3, -0.5}, []string{"hist-mental"}},
+		{"zero", 0, []float64{-0.1, 0.1}, []string{"hist-mental"}},
+		{"at negative threshold", -2, []float64{-3, -2}, []string{"hist-mental"}},
+		{"at zero", 0, []float64{-0.1, 0}, []string{"hist-mental"}},
+		{"both below", 0.5, []float64{0.1, 0.4}, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cm := historyRerankChatManage()
+			cm.RerankThreshold = tt.threshold
+			plugin := &PluginMerge{modelService: &rerankOnlyModelService{
+				reranker: &fixedReranker{scores: tt.scores},
+			}}
+			got := mergeResultIDs(plugin.injectHistoryResults(context.Background(), cm, nil))
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("history IDs = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+type recordingHistoryModelService struct {
+	interfaces.ModelService
+	model   *contentScoredReranker
+	loadErr error
+	loads   int
+}
+
+func (s *recordingHistoryModelService) GetRerankModel(context.Context, string) (rerank.Reranker, error) {
+	s.loads++
+	if s.loadErr != nil {
+		return nil, s.loadErr
+	}
+	return s.model, nil
+}
+
+// A second failed request would produce the same merged IDs but make the user
+// wait twice. Count both model lookups and calls across the two stages.
+func TestHistoryRerankAfterFreshRetrieval(t *testing.T) {
+	fallback := []string{"fresh-1", "hist-food", "hist-mental"}
+	for _, tt := range []struct {
+		outcome              types.RerankOutcome
+		loadErr, callErr     error
+		wantLoads, wantCalls int
+		wantIDs              []string
+	}{
+		{types.RerankOutcomeModelUnavailable, errors.New("model deleted"), nil, 1, 0, fallback},
+		{types.RerankOutcomeModelError, nil, errors.New("model down"), 1, 1, fallback},
+		{types.RerankOutcomeOK, nil, nil, 2, 2, []string{"fresh-1", "hist-mental"}},
+		{types.RerankOutcomeNoCandidates, nil, nil, 1, 1, []string{"hist-mental"}},
+	} {
+		t.Run(string(tt.outcome), func(t *testing.T) {
+			cm := historyRerankChatManage()
+			cm.RerankResult = nil
+			if tt.outcome != types.RerankOutcomeNoCandidates {
+				cm.SearchResult = []*types.SearchResult{{ID: "fresh-1", Content: "psychological support", Score: 0.7}}
+			}
+			svc := &recordingHistoryModelService{model: &contentScoredReranker{err: tt.callErr}, loadErr: tt.loadErr}
+			events := NewEventManager()
+			NewPluginRerank(events, svc, nil)
+			NewPluginMerge(events, nil, nil, svc)
+			for _, stage := range []types.EventType{types.CHUNK_RERANK, types.CHUNK_MERGE} {
+				if err := events.Trigger(context.Background(), stage, cm); err != nil {
+					t.Fatalf("%s: %v", stage, err)
+				}
+			}
+			if d := cm.RerankDiagnostics; d == nil || d.Outcome != tt.outcome {
+				t.Fatalf("rerank diagnostics = %+v, want %s", d, tt.outcome)
+			}
+			if svc.loads != tt.wantLoads || svc.model.calls != tt.wantCalls {
+				t.Errorf("model loads/calls = %d/%d, want %d/%d",
+					svc.loads, svc.model.calls, tt.wantLoads, tt.wantCalls)
+			}
+			ids := mergeResultIDs(cm.MergeResult)
+			slices.Sort(ids)
+			if !slices.Equal(ids, tt.wantIDs) {
+				t.Errorf("merged IDs = %v, want %v", ids, tt.wantIDs)
+			}
+		})
 	}
 }
 
