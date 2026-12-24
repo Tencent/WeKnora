@@ -163,3 +163,173 @@ func TestLogout_NoNameFlag(t *testing.T) {
 	assert.Nil(t, cmd.Flags().Lookup("name"), "--name flag must be removed")
 	assert.NotNil(t, cmd.Flags().Lookup("all"), "--all flag must remain")
 }
+
+// TestLogout_ProfileOverridePreservesPersistedCurrentProfile guards the
+// one-shot contract of --profile / WEKNORA_PROFILE: logging out an overridden
+// profile (or --all while an override is active) must leave current_profile on
+// disk pointing at the user's original default profile.
+func TestLogout_ProfileOverridePreservesPersistedCurrentProfile(t *testing.T) {
+	t.Run("single profile", func(t *testing.T) {
+		isolateConfig(t)
+		_, _ = iostreams.SetForTest(t)
+		t.Setenv("WEKNORA_PROFILE", "")
+
+		store := secrets.NewMemStore()
+		require.NoError(t, store.Set("prod", "access", "jwt-prod"))
+		require.NoError(t, store.Set("staging", "api_key", "sk-staging"))
+		require.NoError(t, config.Save(&config.Config{
+			CurrentProfile: "prod",
+			Profiles: map[string]config.Profile{
+				"prod":    {Host: "https://prod.example.com", TokenRef: store.Ref("prod", "access")},
+				"staging": {Host: "https://staging.example.com", APIKeyRef: store.Ref("staging", "api_key")},
+			},
+		}))
+
+		f := cmdutil.New()
+		f.ProfileOverride = "staging"
+		f.Secrets = func() (secrets.Store, error) { return store, nil }
+		f.Prompter = func() prompt.Prompter { return prompt.AgentPrompter{} }
+
+		require.NoError(t, runLogout(&LogoutOptions{Yes: true}, &cmdutil.FormatOptions{Mode: cmdutil.FormatText}, f))
+
+		diskCfg, err := config.Load()
+		require.NoError(t, err)
+		assert.Equal(t, "prod", diskCfg.CurrentProfile, "--profile override must not overwrite current_profile on disk")
+		require.Contains(t, diskCfg.Profiles, "staging", "staging profile must stay registered after logout")
+		assert.Equal(t, "https://staging.example.com", diskCfg.Profiles["staging"].Host, "staging host must be preserved")
+		assert.Empty(t, diskCfg.Profiles["staging"].APIKeyRef, "staging credential ref should be cleared")
+		require.Contains(t, diskCfg.Profiles, "prod", "prod profile must stay registered")
+		assert.Equal(t, "https://prod.example.com", diskCfg.Profiles["prod"].Host, "prod host must be preserved")
+		assert.Equal(t, store.Ref("prod", "access"), diskCfg.Profiles["prod"].TokenRef, "prod profile must stay untouched")
+
+		_, err = store.Get("staging", "api_key")
+		assert.Error(t, err, "staging secret should be deleted")
+		gotProd, err := store.Get("prod", "access")
+		require.NoError(t, err)
+		assert.Equal(t, "jwt-prod", gotProd)
+	})
+
+	t.Run("all profiles", func(t *testing.T) {
+		isolateConfig(t)
+		_, _ = iostreams.SetForTest(t)
+		t.Setenv("WEKNORA_PROFILE", "")
+
+		store := secrets.NewMemStore()
+		require.NoError(t, store.Set("prod", "access", "jwt-prod"))
+		require.NoError(t, store.Set("staging", "api_key", "sk-staging"))
+		require.NoError(t, config.Save(&config.Config{
+			CurrentProfile: "prod",
+			Profiles: map[string]config.Profile{
+				"prod":    {Host: "https://prod.example.com", TokenRef: store.Ref("prod", "access")},
+				"staging": {Host: "https://staging.example.com", APIKeyRef: store.Ref("staging", "api_key")},
+			},
+		}))
+
+		f := cmdutil.New()
+		f.ProfileOverride = "staging"
+		f.Secrets = func() (secrets.Store, error) { return store, nil }
+		f.Prompter = func() prompt.Prompter { return prompt.AgentPrompter{} }
+
+		require.NoError(t, runLogout(&LogoutOptions{All: true, Yes: true}, &cmdutil.FormatOptions{Mode: cmdutil.FormatText}, f))
+
+		diskCfg, err := config.Load()
+		require.NoError(t, err)
+		assert.Equal(t, "prod", diskCfg.CurrentProfile, "--profile override must not overwrite current_profile on --all logout")
+		require.Contains(t, diskCfg.Profiles, "prod", "prod profile must stay registered")
+		assert.Equal(t, "https://prod.example.com", diskCfg.Profiles["prod"].Host)
+		assert.Empty(t, diskCfg.Profiles["prod"].TokenRef)
+		require.Contains(t, diskCfg.Profiles, "staging", "staging profile must stay registered")
+		assert.Equal(t, "https://staging.example.com", diskCfg.Profiles["staging"].Host)
+		assert.Empty(t, diskCfg.Profiles["staging"].APIKeyRef)
+	})
+}
+
+// TestLogout_ProfileOverrideIncludedInRetryArgv verifies that exit-10
+// confirmation envelopes preserve the --profile override so approving
+// retry_argv logs out the intended profile rather than the persisted default.
+func TestLogout_ProfileOverrideIncludedInRetryArgv(t *testing.T) {
+	seed := func(t *testing.T) *cmdutil.Factory {
+		t.Helper()
+		isolateConfig(t)
+		_, _ = iostreams.SetForTest(t)
+		t.Setenv("WEKNORA_PROFILE", "")
+		require.NoError(t, config.Save(&config.Config{
+			CurrentProfile: "prod",
+			Profiles: map[string]config.Profile{
+				"prod":    {Host: "https://prod.example.com", TokenRef: "mem://prod/access"},
+				"staging": {Host: "https://staging.example.com", APIKeyRef: "mem://staging/api_key"},
+			},
+		}))
+		f := cmdutil.New()
+		f.Secrets = func() (secrets.Store, error) { return secrets.NewMemStore(), nil }
+		f.Prompter = func() prompt.Prompter { return prompt.AgentPrompter{} }
+		return f
+	}
+
+	t.Run("single profile override carries --profile", func(t *testing.T) {
+		f := seed(t)
+		f.ProfileOverride = "staging"
+		err := runLogout(&LogoutOptions{}, &cmdutil.FormatOptions{Mode: cmdutil.FormatJSON}, f)
+		require.Error(t, err)
+		var typed *cmdutil.Error
+		require.ErrorAs(t, err, &typed)
+		assert.Equal(t, cmdutil.CodeInputConfirmationRequired, typed.Code)
+		assert.Equal(t, []string{"weknora", "--profile", "staging", "auth", "logout", "-y"}, typed.RetryArgv)
+	})
+
+	t.Run("no override keeps default retry_argv", func(t *testing.T) {
+		f := seed(t)
+		err := runLogout(&LogoutOptions{}, &cmdutil.FormatOptions{Mode: cmdutil.FormatJSON}, f)
+		require.Error(t, err)
+		var typed *cmdutil.Error
+		require.ErrorAs(t, err, &typed)
+		assert.Equal(t, cmdutil.CodeInputConfirmationRequired, typed.Code)
+		assert.Equal(t, []string{"weknora", "auth", "logout", "-y"}, typed.RetryArgv)
+	})
+
+	t.Run("all ignores override in retry_argv", func(t *testing.T) {
+		f := seed(t)
+		f.ProfileOverride = "staging"
+		err := runLogout(&LogoutOptions{All: true}, &cmdutil.FormatOptions{Mode: cmdutil.FormatJSON}, f)
+		require.Error(t, err)
+		var typed *cmdutil.Error
+		require.ErrorAs(t, err, &typed)
+		assert.Equal(t, cmdutil.CodeInputConfirmationRequired, typed.Code)
+		assert.Equal(t, []string{"weknora", "auth", "logout", "--all", "-y"}, typed.RetryArgv)
+	})
+
+	t.Run("invalid override profile name rejected before retry_argv", func(t *testing.T) {
+		isolateConfig(t)
+		_, _ = iostreams.SetForTest(t)
+		t.Setenv("WEKNORA_PROFILE", "")
+		require.NoError(t, config.Save(&config.Config{
+			CurrentProfile: "prod",
+			Profiles: map[string]config.Profile{
+				"prod":     {Host: "https://prod.example.com"},
+				"bad;name": {Host: "https://staging.example.com", APIKeyRef: "mem://bad/api_key"},
+			},
+		}))
+		f := cmdutil.New()
+		f.ProfileOverride = "bad;name"
+		f.Secrets = func() (secrets.Store, error) { return secrets.NewMemStore(), nil }
+		f.Prompter = func() prompt.Prompter { return prompt.AgentPrompter{} }
+
+		err := runLogout(&LogoutOptions{}, &cmdutil.FormatOptions{Mode: cmdutil.FormatJSON}, f)
+		require.Error(t, err)
+		var typed *cmdutil.Error
+		require.ErrorAs(t, err, &typed)
+		assert.Equal(t, cmdutil.CodeInputInvalidArgument, typed.Code)
+		assert.Empty(t, typed.RetryArgv)
+
+		// --dry-run must reject the same invalid override identically.
+		cmd := NewCmdLogout(f)
+		cmd.SilenceUsage = true
+		cmd.SilenceErrors = true
+		cmd.SetArgs([]string{"--dry-run"})
+		dryErr := cmd.Execute()
+		require.Error(t, dryErr)
+		var dryTyped *cmdutil.Error
+		require.ErrorAs(t, dryErr, &dryTyped)
+		assert.Equal(t, cmdutil.CodeInputInvalidArgument, dryTyped.Code)
+	})
+}
