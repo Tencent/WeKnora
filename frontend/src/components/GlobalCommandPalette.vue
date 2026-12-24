@@ -113,7 +113,7 @@
           <ResultGroup v-if="isGroupVisible('agents') && agentMatches.length" :label="t('commandPalette.group.agents')">
             <ResultItem v-for="(a, i) in agentMatches" :key="'a-' + a.id" :index="flatIndexFor('agents', i)"
               :selected="selectedIndex === flatIndexFor('agents', i)" :shortcut="shortcutFor(flatIndexFor('agents', i))"
-              icon-name="user-circle" :title="a.name" :subtitle="a.description" @primary="openAgent(a.id)"
+              icon-name="user-circle" :title="a.name" :subtitle="a.description" @primary="openAgent(a)"
               @hover="selectItemAt($event)" />
           </ResultGroup>
 
@@ -186,6 +186,7 @@ import { storeToRefs } from 'pinia'
 import { useCommandPaletteStore } from '@/stores/commandPalette'
 import { useAuthStore } from '@/stores/auth'
 import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities'
+import { useSettingsStore } from '@/stores/settings'
 import { useCmdkSearch, type CmdkFileGroup, type CmdkChunk, type CmdkMsgGroup } from './GlobalCommandPalette/useSearch'
 import { highlightText } from './GlobalCommandPalette/useHighlight'
 import { useStartChat } from './GlobalCommandPalette/useStartChat'
@@ -205,6 +206,7 @@ const router = useRouter()
 const commandPaletteStore = useCommandPaletteStore()
 const authStore = useAuthStore()
 const deploymentCapabilities = useDeploymentCapabilitiesStore()
+const settingsStore = useSettingsStore()
 const { open, initialQuery, recentQueries } = storeToRefs(commandPaletteStore)
 const { startChat } = useStartChat()
 
@@ -381,7 +383,7 @@ const flatItems = computed<FlatItem[]>(() => {
       })
     } else if (g === 'agents') {
       agentMatches.value.forEach((a) => {
-        out.push({ key: `agent:${a.id}`, group: g, run: () => openAgent(a.id) })
+        out.push({ key: `agent:${a.id}`, group: g, run: () => openAgent(a) })
       })
     } else if (g === 'sessions') {
       sessionMatches.value.forEach((s) => {
@@ -481,10 +483,16 @@ const openKb = (kbId: string) => {
 // Agents have no standalone detail route; the natural "jump" is opening a new
 // chat pre-scoped to that agent — the agent editor is a modal that requires
 // more context (permissions, edit intent) so we don't trigger it from ⌘K.
-const openAgent = (agentId: string) => {
+const openAgent = (agent: { id: string; sourceTenantId?: string | null }) => {
   commandPaletteStore.pushRecent(query.value)
   commandPaletteStore.closePalette()
-  router.push({ path: '/platform/creatChat', query: { agent_id: agentId } })
+  // Navigate first, then apply the selection imperatively: keeping the
+  // selection in the URL re-applied it on every remount and never
+  // re-triggered for a repeated pick of the same agent, and the query could
+  // not carry the shared agent's source tenant.
+  router.push('/platform/creatChat').then(() => {
+    settingsStore.selectAgent(agent.id, agent.sourceTenantId ?? null)
+  })
 }
 
 const openSession = (sessionId: string) => {

@@ -19,6 +19,8 @@ export interface CmdkAgent {
   isBuiltin: boolean
   source: 'own' | 'shared'
   orgName?: string
+  /** 共享智能体的来源空间 ID（own 智能体为空）。 */
+  sourceTenantId?: string | null
 }
 
 export interface CmdkSessionItem {
@@ -187,6 +189,7 @@ export function useCmdkSearch(options: {
             isBuiltin: !!s.agent.is_builtin,
             source: 'shared' as const,
             orgName: s.org_name,
+            sourceTenantId: s.source_tenant_id != null ? String(s.source_tenant_id) : null,
           }))
           .filter((a: CmdkAgent) => !ownIds.has(a.id))
         agents.value = [...own, ...sharedList]

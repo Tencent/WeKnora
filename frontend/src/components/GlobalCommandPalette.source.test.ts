@@ -22,9 +22,16 @@ type Host = {
   querySelector(): null
 }
 
-async function fixture(options: { kbId?: string; unsupported?: boolean; missingKb?: boolean } = {}) {
+async function fixture(options: { kbId?: string; unsupported?: boolean; missingKb?: boolean; agentMatches?: any[] } = {}) {
   const route = reactive({ fullPath: '/platform/creatChat', params: { kbId: options.kbId || '' } })
   const pushed: unknown[] = [], requests: string[] = [], recent: string[] = [], events: any[] = [], chats: unknown[][] = []
+  const settingsSelection = {
+    selectedAgentId: '', selectedAgentSourceTenantId: null as string | null,
+    selectAgent(id: string, sourceTenantId: string | null) {
+      this.selectedAgentId = id
+      this.selectedAgentSourceTenantId = sourceTenantId
+    },
+  }
   const store = reactive({
     open: true, initialQuery: '', recentQueries: [] as string[],
     closePalette() { this.open = false },
@@ -40,7 +47,7 @@ async function fixture(options: { kbId?: string; unsupported?: boolean; missingK
   const search = {
     query, loading: ref(false), hasSearched: ref(true), searchFailures: ref([]), retrySearch() {},
     fileGroups: ref([group]), messageGroups: ref([]), kbMatches: ref([]), knowledgeBases: ref([]),
-    agentMatches: ref([]), sessionMatches: ref([]), totalChunks: ref(2), totalMessages: ref(0), clearResults() {},
+    agentMatches: ref(options.agentMatches || []), sessionMatches: ref([]), totalChunks: ref(2), totalMessages: ref(0), clearResults() {},
   }
   let preview: any = null
   const Preview = defineComponent({
@@ -56,7 +63,7 @@ async function fixture(options: { kbId?: string; unsupported?: boolean; missingK
       return () => h('result', { index: props.index, onClick: () => emit('primary') }, slots.title?.())
     },
   })
-  const router = { push: (target: unknown) => pushed.push(target), resolve: () => ({ href: '/knowledge' }) }
+  const router = { push: (target: unknown) => { pushed.push(target); return Promise.resolve() }, resolve: () => ({ href: '/knowledge' }) }
   const window = { addEventListener() {}, removeEventListener() {}, dispatchEvent: (event: any) => events.push(event) }
   class CustomEvent {
     type: string
@@ -80,6 +87,7 @@ async function fixture(options: { kbId?: string; unsupported?: boolean; missingK
         if (name === 'pinia') return { storeToRefs: () => toRefs(store) }
         if (name === '@/stores/commandPalette') return { useCommandPaletteStore: () => store }
         if (name === '@/stores/auth') return { useAuthStore: () => ({ hasRole: () => false }) }
+        if (name === '@/stores/settings') return { useSettingsStore: () => settingsSelection }
         if (name === '@/stores/deploymentCapabilities') {
           return { useDeploymentCapabilitiesStore: () => ({ isSupported: () => true }) }
         }
@@ -154,7 +162,7 @@ async function fixture(options: { kbId?: string; unsupported?: boolean; missingK
     await flush()
   }
   const open = async () => { store.initialQuery = 'travel'; store.open = true; await flush() }
-  return { store, route, requests, pushed, recent, events, chats, find, click, key, open, preview: () => preview, hasDrawer: () => descendants(root).some(el => el.tag === 'drawer'), dispose: () => app.unmount() }
+  return { store, route, requests, pushed, recent, events, chats, find, click, key, open, settingsSelection, preview: () => preview, hasDrawer: () => descendants(root).some(el => el.tag === 'drawer'), dispose: () => app.unmount() }
 }
 
 test('mouse and keyboard open different chunks of the same document using current source evidence', async t => {
@@ -230,4 +238,21 @@ test('a result without a knowledge base closes the palette without opening a sou
   assert.equal(f.hasDrawer(), false)
   assert.equal(f.requests.length, 0)
   assert.deepEqual(f.pushed, [])
+})
+
+test('opening a shared agent applies the selection with its source tenant', async t => {
+  const agentMatches = [
+    { id: 'shared-x', name: '共享甲', description: '来自其他空间', source: 'shared', sourceTenantId: '10160' },
+  ]
+  const f = await fixture({ agentMatches })
+  t.after(f.dispose)
+
+  // 智能体排在两条文件命中之后（flatIndex 2）
+  await f.click('result', 2)
+  await flush()
+
+  // 导航不带选择参数（选择改为导航完成后直接 selectAgent）。
+  assert.deepEqual(f.pushed, ['/platform/creatChat'])
+  assert.equal(f.settingsSelection.selectedAgentId, 'shared-x')
+  assert.equal(f.settingsSelection.selectedAgentSourceTenantId, '10160')
 })
