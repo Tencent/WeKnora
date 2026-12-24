@@ -1492,7 +1492,8 @@ func TestSplitTextParentChild_WithTableHeaders(t *testing.T) {
 // header on sight left that chunk headerless (review on #6331).
 func TestSplitText_HTMLSmallTableKeepsHeader(t *testing.T) {
 	prose := strings.Repeat("Intro sentence about the results. ", 5) + "\n\n"
-	header := "<table>\n<tr><th>Long column name one</th><th>Long column name two</th><th>Long column name three</th></tr>\n"
+	header := "<table>\n<tr><th>Long column name one</th><th>Long column name two</th>" +
+		"<th>Long column name three</th></tr>\n"
 	var rows strings.Builder
 	for i := 0; i < 6; i++ {
 		fmt.Fprintf(&rows, "<tr><td>value-%d-a</td><td>value-%d-b</td><td>value-%d-c</td></tr>\n", i, i, i)
