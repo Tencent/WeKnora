@@ -43,7 +43,7 @@ func (s *diskFileService) GetFile(_ context.Context, filePath string) (io.ReadCl
 // TestLoadFromExcel_MergedTitleRowEndToEnd reproduces issue #5627 end-to-end
 // against real DuckDB: an .xlsx whose row 1 is a cross-column merged banner
 // (A1:D1) above the real header on row 2 must expose all real columns to
-// schema inspection and support accurate SQL aggregation through Execute.
+// schema inspection and support accurate aggregation through Execute.
 func TestLoadFromExcel_MergedTitleRowEndToEnd(t *testing.T) {
 	db := newTestDuckDB(t)
 	xlsxPath := saveTestXLSX(t, "sales_2026.xlsx", func(wb *excelize.File) {
@@ -72,29 +72,25 @@ func TestLoadFromExcel_MergedTitleRowEndToEnd(t *testing.T) {
 		FileName: "sales_2026.xlsx",
 		FilePath: xlsxPath,
 	}
-	tool := NewDataAnalysisTool(
-		nil,
-		&mapKnowledgeService{docs: map[string]*types.Knowledge{knowledge.ID: knowledge}},
-		nil,
-		&diskFileService{},
-		db,
-		"test-5627-e2e",
-	)
+	tool := testTableTool(knowledge, &diskFileService{}, db, "test-5627-e2e")
 	ctx := context.Background()
 	t.Cleanup(func() { tool.Cleanup(ctx) })
 
-	schema, err := tool.LoadFromKnowledge(ctx, knowledge)
+	schema, err := tool.loader.LoadFromKnowledge(ctx, knowledge)
 	require.NoError(t, err)
 	require.Equal(t, []string{"月份", "地区", "销售额", "占比", excelSheetNameColumn}, schemaColumnNames(schema))
 	require.EqualValues(t, 5, schema.RowCount)
 
-	args, err := json.Marshal(DataAnalysisInput{
+	args, err := json.Marshal(QueryTableInput{
 		KnowledgeID: knowledge.ID,
-		SQL: `SELECT "地区", ` +
-			`SUM(CAST("销售额" AS DOUBLE PRECISION)) AS "销售额总和", ` +
-			`ROUND(SUM(CAST("销售额" AS DOUBLE PRECISION)) * 100.0 / ` +
-			`SUM(SUM(CAST("销售额" AS DOUBLE PRECISION))) OVER (), 2) AS "占比" ` +
-			`FROM dataset GROUP BY "地区" ORDER BY "地区"`,
+		Query: &TableQuery{
+			GroupBy: []TableGroup{{Field: "地区"}},
+			Aggregates: []TableAggregate{
+				{Fn: "sum", Field: "销售额", As: "销售额总和"},
+				{Fn: "share_pct", Field: "销售额", As: "占比"},
+			},
+			OrderBy: []TableOrder{{Field: "地区"}},
+		},
 	})
 	require.NoError(t, err)
 
@@ -122,7 +118,7 @@ func TestLoadFromExcel_PreambleLayoutsEndToEnd(t *testing.T) {
 		build        func(wb *excelize.File)
 		wantCols     []string
 		wantRowCount int64
-		checkQuery   string
+		checkQuery   *TableQuery
 		wantRows     []map[string]string
 	}{
 		{
@@ -229,7 +225,7 @@ func TestLoadFromExcel_PreambleLayoutsEndToEnd(t *testing.T) {
 			},
 			wantCols:     []string{"C0", "华东", "华南", "华北", excelSheetNameColumn},
 			wantRowCount: 1,
-			checkQuery:   `SELECT "C0", "华东" FROM dataset`,
+			checkQuery:   &TableQuery{Fields: []string{"C0", "华东"}},
 			wantRows:     []map[string]string{{"C0": "1月", "华东": "100"}},
 		},
 		{
@@ -312,7 +308,10 @@ func TestLoadFromExcel_PreambleLayoutsEndToEnd(t *testing.T) {
 			},
 			wantCols:     []string{"月份", "地区", "销售额", excelSheetNameColumn, "目标", "Report Cover"},
 			wantRowCount: 2,
-			checkQuery:   `SELECT "地区", "销售额", "目标", "__sheet_name" FROM dataset ORDER BY "__sheet_name"`,
+			checkQuery: &TableQuery{
+				Fields:  []string{"地区", "销售额", "目标", "__sheet_name"},
+				OrderBy: []TableOrder{{Field: "__sheet_name"}},
+			},
 			wantRows: []map[string]string{
 				{"地区": "华东", "销售额": "100", "目标": "<nil>", "__sheet_name": "Sales"},
 				{"地区": "华东", "销售额": "<nil>", "目标": "500", "__sheet_name": "Target"},
@@ -356,8 +355,10 @@ func TestLoadFromExcel_PreambleLayoutsEndToEnd(t *testing.T) {
 			},
 			wantCols:     []string{"月份", "地区", "销售额", "C3", excelSheetNameColumn},
 			wantRowCount: 35,
-			checkQuery:   `SELECT "C3" FROM dataset WHERE "C3" IS NOT NULL`,
-			wantRows:     []map[string]string{{"C3": "late-note"}},
+			checkQuery: &TableQuery{
+				Fields: []string{"C3"}, Where: []TableFilter{{Field: "C3", Op: "not_null"}},
+			},
+			wantRows: []map[string]string{{"C3": "late-note"}},
 		},
 		{
 			name: "plain pivot table with blank A1 is not skipped",
@@ -422,22 +423,21 @@ func TestLoadFromExcel_PreambleLayoutsEndToEnd(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			xlsxPath := saveTestXLSX(t, "case.xlsx", tc.build)
 			tableName := "t_hdr_" + string(rune('a'+i))
-			tool := &DataAnalysisTool{
-				BaseTool:  dataAnalysisTool,
+			tool := &TableLoader{
 				db:        db,
 				sessionID: "test-header-layouts",
 			}
 			t.Cleanup(func() { tool.Cleanup(ctx) })
 
-			schema, err := tool.LoadFromExcel(ctx, xlsxPath, tableName)
+			schema, err := tool.loadFromExcel(ctx, xlsxPath, tableName)
 			require.NoError(t, err)
 			require.Equal(t, tc.wantCols, schemaColumnNames(schema))
 			require.EqualValues(t, tc.wantRowCount, schema.RowCount)
 
-			if tc.checkQuery != "" {
-				rows, err := tool.executeSingleQuery(ctx, tc.checkQuery, tableName)
+			if tc.checkQuery != nil {
+				res, err := tool.Query(ctx, schema, *tc.checkQuery)
 				require.NoError(t, err)
-				require.Equal(t, tc.wantRows, rows)
+				require.Equal(t, tc.wantRows, res.Data["rows"])
 			}
 		})
 	}
@@ -464,20 +464,14 @@ func TestDataAnalysisExecute_ConsistencyWarnings(t *testing.T) {
 	db := newPlainDuckDB(t)
 	ctx := context.Background()
 
-	runQuery := func(t *testing.T, docID, csvContent, sql string) *types.ToolResult {
+	runQuery := func(t *testing.T, docID, csvContent string, query TableQuery) *types.ToolResult {
 		t.Helper()
 		knowledge := &types.Knowledge{ID: docID, FileType: "csv", FilePath: docID + ".csv"}
-		tool := NewDataAnalysisTool(
-			nil,
-			&mapKnowledgeService{docs: map[string]*types.Knowledge{docID: knowledge}},
-			nil,
-			&csvFileService{files: map[string]string{docID + ".csv": csvContent}},
-			db,
-			"consistency-"+docID,
-		)
+		files := &csvFileService{files: map[string]string{docID + ".csv": csvContent}}
+		tool := testTableTool(knowledge, files, db, "consistency-"+docID)
 		t.Cleanup(func() { tool.Cleanup(ctx) })
 
-		args, err := json.Marshal(DataAnalysisInput{KnowledgeID: docID, SQL: sql})
+		args, err := json.Marshal(QueryTableInput{KnowledgeID: docID, Query: &query})
 		require.NoError(t, err)
 		res, err := tool.Execute(ctx, args)
 		require.NoError(t, err)
@@ -487,7 +481,7 @@ func TestDataAnalysisExecute_ConsistencyWarnings(t *testing.T) {
 
 	t.Run("warns when total row disagrees with detail sum", func(t *testing.T) {
 		csv := "地区,销售额,单价\n华东,100,10\n华南,200,12\n合计,450,11\n"
-		res := runQuery(t, "tot-bad", csv, `SELECT "地区", "销售额", "单价" FROM dataset`)
+		res := runQuery(t, "tot-bad", csv, TableQuery{})
 		require.Contains(t, res.Output, "=== Consistency Warnings ===")
 		require.Contains(t, res.Output, `Column "销售额"`)
 		require.NotContains(t, res.Output, `Column "单价"`, "non-additive price column must not warn")
@@ -498,20 +492,20 @@ func TestDataAnalysisExecute_ConsistencyWarnings(t *testing.T) {
 
 	t.Run("no warning when total row matches detail sum", func(t *testing.T) {
 		csv := "地区,销售额,单价\n华东,100,10\n华南,200,12\n合计,300,11\n"
-		res := runQuery(t, "tot-ok", csv, `SELECT "地区", "销售额", "单价" FROM dataset`)
+		res := runQuery(t, "tot-ok", csv, TableQuery{})
 		require.NotContains(t, res.Output, "Consistency Warnings")
 		require.Nil(t, res.Data["warnings"])
 	})
 
 	t.Run("warns when share column does not sum to 1 or 100 percent", func(t *testing.T) {
 		csv := "地区,占比\n华东,0.50\n华南,0.35\n"
-		res := runQuery(t, "share-bad", csv, `SELECT "地区", "占比" FROM dataset`)
+		res := runQuery(t, "share-bad", csv, TableQuery{})
 		require.Contains(t, res.Output, "=== Consistency Warnings ===")
 		require.Contains(t, res.Output, `Column "占比"`)
 		require.Contains(t, res.Output, "0.85")
 
 		csvPct := "地区,占比\n华东,50%\n华南,35%\n"
-		resPct := runQuery(t, "share-pct-bad", csvPct, `SELECT "地区", "占比" FROM dataset`)
+		resPct := runQuery(t, "share-pct-bad", csvPct, TableQuery{})
 		require.Contains(t, resPct.Output, "85%")
 		require.Contains(t, resPct.Output, "~100%")
 	})
@@ -519,46 +513,23 @@ func TestDataAnalysisExecute_ConsistencyWarnings(t *testing.T) {
 	t.Run("no false alarm on filtered or limited share queries or non-share rates and weights", func(t *testing.T) {
 		csv := "地区,占比,同比增长率,weight\n华东,0.50,0.15,12.5\n华南,0.35,0.20,8.3\n华北,0.15,0.10,4.2\n"
 		// Filtered subset: WHERE skips share-sum warning
-		resFiltered := runQuery(t, "share-where", csv, `SELECT "地区", "占比" FROM dataset WHERE "地区" <> '华北'`)
+		resFiltered := runQuery(t, "share-where", csv, TableQuery{
+			Fields: []string{"地区", "占比"}, Where: []TableFilter{{Field: "地区", Op: "ne", Value: new("华北")}},
+		})
 		require.Nil(t, resFiltered.Data["warnings"])
 		// Limited subset: LIMIT skips share-sum warning
-		resLimited := runQuery(t, "share-limit", csv, `SELECT "地区", "占比" FROM dataset LIMIT 2`)
+		resLimited := runQuery(t, "share-limit", csv, TableQuery{Fields: []string{"地区", "占比"}, Limit: 2})
 		require.Nil(t, resLimited.Data["warnings"])
 		// Full table with valid share sum + growth rate + weight: zero warnings
-		resFull := runQuery(t, "share-full", csv, `SELECT "地区", "占比", "同比增长率", "weight" FROM dataset`)
+		resFull := runQuery(t, "share-full", csv, TableQuery{})
 		require.Nil(t, resFull.Data["warnings"])
-	})
-
-	t.Run("existing SQL security validation remains enforced", func(t *testing.T) {
-		knowledge := &types.Knowledge{ID: "sec-doc", FileType: "csv", FilePath: "sec.csv"}
-		tool := NewDataAnalysisTool(
-			nil,
-			&mapKnowledgeService{docs: map[string]*types.Knowledge{knowledge.ID: knowledge}},
-			nil,
-			&csvFileService{files: map[string]string{"sec.csv": "id,amount\n1,10\n"}},
-			db,
-			"consistency-sec",
-		)
-		t.Cleanup(func() { tool.Cleanup(ctx) })
-
-		for _, badSQL := range []string{
-			`DROP TABLE dataset`,
-			`SELECT * FROM read_xlsx('/etc/passwd')`,
-			`SELECT * FROM other_table`,
-		} {
-			args, err := json.Marshal(DataAnalysisInput{KnowledgeID: knowledge.ID, SQL: badSQL})
-			require.NoError(t, err)
-			res, err := tool.Execute(ctx, args)
-			require.Error(t, err, badSQL)
-			require.False(t, res.Success, badSQL)
-		}
 	})
 }
 
 func TestDataAnalysisExcelHeader_SupportsLegacyXLSWithTitleRow(t *testing.T) {
 	// Convert a workbook with an unmerged title row (the exact structure produced
 	// when convertLegacyXLSToXLSX converts a BIFF .xls file with a merged banner)
-	// and verify LoadFromExcel recovers the real columns cleanly.
+	// and verify loadFromExcel recovers the real columns cleanly.
 	db := newTestDuckDB(t)
 	ctx := context.Background()
 	xlsxPath := saveTestXLSX(t, "converted_legacy.xlsx", func(wb *excelize.File) {
@@ -577,10 +548,10 @@ func TestDataAnalysisExcelHeader_SupportsLegacyXLSWithTitleRow(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(renamedXLS, raw, 0o600))
 
-	tool := &DataAnalysisTool{BaseTool: dataAnalysisTool, db: db, sessionID: "legacy-title"}
+	tool := &TableLoader{db: db, sessionID: "legacy-title"}
 	t.Cleanup(func() { tool.Cleanup(ctx) })
 
-	schema, err := tool.LoadFromExcel(ctx, renamedXLS, "t_renamed_xls")
+	schema, err := tool.loadFromExcel(ctx, renamedXLS, "t_renamed_xls")
 	require.NoError(t, err)
 	require.Equal(t, []string{"月份", "地区", "销售额", excelSheetNameColumn}, schemaColumnNames(schema))
 	require.EqualValues(t, 1, schema.RowCount)

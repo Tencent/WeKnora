@@ -64,7 +64,7 @@ func TestQuickAnswerDataAnalysisUsesWorkspaceStorage(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	model := &scriptedChat{replies: []string{
-		`{"needs_analysis":true,"sql":"SELECT COUNT(*) AS total FROM dataset"}`,
+		`{"needs_analysis":true,"query":{"aggregates":[{"fn":"count","as":"total"}]}}`,
 	}}
 	plugin := NewPluginDataAnalysis(
 		NewEventManager(), &stubModelService{model: model},
@@ -86,7 +86,7 @@ func TestQuickAnswerDataAnalysisUsesWorkspaceStorage(t *testing.T) {
 	})
 	require.Nil(t, pluginErr)
 	require.True(t, continued)
-	require.NotZero(t, resolver.calls)
+	require.Equal(t, 1, resolver.calls, "reuse the document already loaded by the pipeline")
 	require.Len(t, turn.MergeResult, 2)
 	require.Equal(t, types.MatchTypeDataAnalysis, turn.MergeResult[1].MatchType)
 	require.Contains(t, turn.MergeResult[1].Content, `{"total":"2"}`)

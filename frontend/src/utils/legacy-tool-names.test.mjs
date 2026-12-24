@@ -54,3 +54,8 @@ test('allowedToolsInclude matches by current or retired name', () => {
   assert.equal(allowedToolsInclude([], 'search_knowledge'), false)
   assert.equal(allowedToolsInclude(undefined, 'search_knowledge'), false)
 })
+
+test('saved data-analysis allowlists keep one structured query tool', () => {
+  assert.deepEqual(normalizeLegacyToolNames(['data_schema', 'data_analysis', 'query_table']), ['data_schema', 'query_table'])
+  assert.equal(allowedToolsInclude(['data_analysis'], 'query_table'), true)
+})

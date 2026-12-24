@@ -119,11 +119,42 @@ export default {
       keyPlaceholder: 'Header 名稱',
       valuePlaceholder: 'Header 值'
     },
+    dynamicHeaders: {
+      label: '動態請求頭（可選）',
+      desc: '每次呼叫工具時附加請求頭。會話密鑰由發起對話的應用程式透過會話密鑰介面寫入；內建值由 WeKnora 依呼叫者填入。模型始終看不到這些值。',
+      add: '新增對應',
+      headerPlaceholder: '請求頭名稱，如 X-Scope-Token',
+      secretPlaceholder: '會話密鑰名稱，如 scope_token',
+      required: '必填',
+      clearedOnMove: '更換位址或傳輸方式後儲存會清除這些對應。請先儲存新位址，再重新新增對應並儲存。',
+      sources: {
+        sessionSecret: '會話密鑰',
+        builtin: '內建值'
+      },
+      builtinValues: {
+        principalType: '呼叫者類型',
+        principalId: '呼叫者 ID',
+        actingVia: '代為執行（如自動化）',
+        conversationId: '對話 ID'
+      },
+      builtinNotice: '使用此服務的智慧體共享給其他空間後，內建值同樣會傳送，因此該伺服器也會收到那些呼叫者的 ID。',
+      errors: {
+        incomplete: '每條動態請求頭都需要填寫請求頭名稱與值',
+        invalidHeader: '「{header}」不是合法的請求頭名稱',
+        invalidSecretName: '會話密鑰名稱「{name}」只能包含 1–64 個小寫字母、數字或底線',
+        duplicate: '請求頭「{header}」被重複對應',
+        reserved: '請求頭「{header}」為保留請求頭，不能用作動態請求頭',
+        staticConflict: '請求頭「{header}」已被此服務的自定義請求頭或 API Key 請求頭使用',
+        rejected: '伺服器拒絕了動態請求頭：{reason}',
+        tooMany: '動態請求頭最多 {max} 條'
+      }
+    },
     toasts: {
       created: 'MCP 服務已建立',
       updated: 'MCP 服務已更新',
       createFailed: '建立 MCP 服務失敗',
       updateFailed: '更新 MCP 服務失敗',
+      conflict: '此 MCP 服務已在別處被修改，已載入最新的動態請求頭，請檢查後重新儲存。',
       oauthRequired: '該服務需要 OAuth 授權，已自動切換為 OAuth 2.0，請儲存後點擊「去授權」。',
       authorized: '授權成功',
       authorizeFailed: '發起授權失敗',

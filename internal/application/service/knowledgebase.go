@@ -139,6 +139,10 @@ func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 	if err := ValidateChunkSize(kb.ChunkingConfig.ChunkSize); err != nil {
 		return nil, err
 	}
+	if n, tooLong := types.NameTooLong(kb.Name); tooLong {
+		return nil, apperrors.NewBadRequestError(fmt.Sprintf(
+			"name is %d characters; the maximum is %d", n, types.MaxNameRunes))
+	}
 
 	// Generate UUID and set creation timestamps
 	if kb.ID == "" {
@@ -607,7 +611,6 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 	}
 
 	logger.Infof(ctx, "Updating knowledge base, ID: %s, name: %s", id, name)
-
 	// Get existing knowledge base
 	kb, err := s.repo.GetKnowledgeBaseByID(ctx, id)
 	if err != nil {
@@ -615,6 +618,13 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 			"knowledge_base_id": id,
 		})
 		return nil, err
+	}
+
+	if name != kb.Name {
+		if n, tooLong := types.NameTooLong(name); tooLong {
+			return nil, apperrors.NewBadRequestError(fmt.Sprintf(
+				"name is %d characters; the maximum is %d", n, types.MaxNameRunes))
+		}
 	}
 
 	// PATCH carries forward untouched settings, including values saved before validation.

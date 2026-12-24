@@ -1,0 +1,31 @@
+package types
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestNameTooLong(t *testing.T) {
+	cases := []struct {
+		name     string
+		value    string
+		wantLen  int
+		wantLong bool
+	}{
+		{"empty", "", 0, false},
+		{"ascii at the bound", strings.Repeat("a", MaxNameRunes), MaxNameRunes, false},
+		{"ascii over the bound", strings.Repeat("a", MaxNameRunes+1), MaxNameRunes + 1, true},
+		{"chinese at the bound", strings.Repeat("文", MaxNameRunes), MaxNameRunes, false},
+		{"chinese over the bound", strings.Repeat("文", MaxNameRunes+1), MaxNameRunes + 1, true},
+		{"emoji counted as runes", strings.Repeat("\U0001F642", MaxNameRunes+2), MaxNameRunes + 2, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gotLen, gotLong := NameTooLong(tc.value)
+			if gotLen != tc.wantLen || gotLong != tc.wantLong {
+				t.Fatalf("NameTooLong(%d chars) = (%d, %v), want (%d, %v)",
+					len(tc.value), gotLen, gotLong, tc.wantLen, tc.wantLong)
+			}
+		})
+	}
+}

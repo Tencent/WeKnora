@@ -45,17 +45,18 @@ func TestLoadFromExcelWithoutSpatial(t *testing.T) {
 			}
 			order = append(order, "Q1'24 数据")
 			writeWorkbook(t, file, sheets, order)
-			tool := &DataAnalysisTool{BaseTool: dataAnalysisTool, db: db, sessionID: "sheet-discovery"}
-			schema, err := tool.LoadFromExcel(context.Background(), file, "workbook")
+			tool := &TableLoader{db: db, sessionID: "sheet-discovery"}
+			schema, err := tool.loadFromExcel(context.Background(), file, "workbook")
 			require.NoError(t, err)
 			require.EqualValues(t, 2, schema.RowCount, "all data sheets must be loaded even without spatial")
-			rows, err := tool.executeSingleQuery(context.Background(),
-				"SELECT id, amount, __sheet_name FROM dataset ORDER BY id", "workbook")
+			result, err := tool.Query(context.Background(), schema, TableQuery{
+				Fields: []string{"id", "amount", "__sheet_name"}, OrderBy: []TableOrder{{Field: "id"}},
+			})
 			require.NoError(t, err)
 			require.Equal(t, []map[string]string{
 				{"id": "1", "amount": "100", "__sheet_name": "Data"},
 				{"id": "2", "amount": "250", "__sheet_name": "Q1'24 数据"},
-			}, rows)
+			}, result.Data["rows"])
 		})
 	}
 }
@@ -69,7 +70,7 @@ func TestListExcelSheetsRecoversFromEmptyMetadata(t *testing.T) {
 	writeWorkbook(t, file, map[string][][]any{
 		"Second": {{"id"}, {2}}, "First": {{"id"}, {1}},
 	}, []string{"Second", "First"})
-	tool := &DataAnalysisTool{db: db}
+	tool := &TableLoader{db: db}
 	names, err := tool.listExcelSheets(context.Background(), file)
 	require.NoError(t, err)
 	require.Equal(t, []string{"Second", "First"}, names)
@@ -96,8 +97,8 @@ func TestLoadFromExcelDoesNotFallBackToFirstSheetAfterDiscoveryFailure(t *testin
 				}
 				return name, data
 			})
-			tool := &DataAnalysisTool{db: db}
-			_, err = tool.LoadFromExcel(context.Background(), file, "broken")
+			tool := &TableLoader{db: db}
+			_, err = tool.loadFromExcel(context.Background(), file, "broken")
 			require.ErrorContains(t, err, "enumerate Excel worksheets")
 			require.False(t, strings.Contains(err.Error(), "was not expected"),
 				"discovery failure must not attempt CREATE TABLE from the first sheet")

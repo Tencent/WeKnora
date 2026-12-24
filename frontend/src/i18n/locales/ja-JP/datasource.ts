@@ -139,6 +139,7 @@ export default {
       updated: 'MCPサービスを更新しました',
       createFailed: 'MCPサービスの作成に失敗しました',
       updateFailed: 'MCPサービスの更新に失敗しました',
+      conflict: 'この MCP サービスは別の場所で変更されました。最新の動的ヘッダーを読み込みました。確認してから再度保存してください。',
       oauthRequired: 'このサーバはOAuthが必要です。OAuth 2.0に切り替えました。保存してから「認可」をクリックしてください。',
       authorized: '認可が完了しました',
       authorizeFailed: '認可の開始に失敗しました',
@@ -151,6 +152,36 @@ export default {
       add: 'ヘッダーを追加',
       keyPlaceholder: 'ヘッダー名',
       valuePlaceholder: 'ヘッダーの値'
+    },
+    dynamicHeaders: {
+      label: '動的ヘッダー（任意）',
+      desc: 'ツール呼び出しのたびにヘッダーを付与します。セッションシークレットは会話を開始するアプリケーションがセッションシークレットAPIで設定し、組み込み値はWeKnoraが呼び出し元の情報から設定します。どちらの値もモデルからは見えません。',
+      add: 'マッピングを追加',
+      headerPlaceholder: 'ヘッダー名（例: X-Scope-Token）',
+      secretPlaceholder: 'セッションシークレット名（例: scope_token）',
+      required: '必須',
+      clearedOnMove: 'URL または転送方式を変更して保存すると、これらのマッピングは削除されます。先に新しいアドレスを保存してから、マッピングを追加し直して保存してください。',
+      sources: {
+        sessionSecret: 'セッションシークレット',
+        builtin: '組み込み値'
+      },
+      builtinValues: {
+        principalType: '呼び出し元の種類',
+        principalId: '呼び出し元ID',
+        actingVia: '代理実行（自動化など）',
+        conversationId: '会話ID'
+      },
+      builtinNotice: 'このサービスを使うエージェントを他のワークスペースに共有すると、組み込み値も送信されるため、このサーバーはそのワークスペースの呼び出し元IDも受け取ります。',
+      errors: {
+        incomplete: '各動的ヘッダーにはヘッダー名と値が必要です',
+        invalidHeader: '「{header}」は有効なヘッダー名ではありません',
+        invalidSecretName: 'セッションシークレット名「{name}」には1〜64文字の英小文字・数字・アンダースコアのみ使用できます',
+        duplicate: 'ヘッダー「{header}」が重複してマッピングされています',
+        reserved: 'ヘッダー「{header}」は予約済みのため、動的ヘッダーには使えません',
+        staticConflict: 'ヘッダー「{header}」はこのサービスのカスタムヘッダーまたは API キーヘッダーで既に使われています',
+        rejected: 'サーバーが動的ヘッダーを拒否しました: {reason}',
+        tooMany: '動的ヘッダーは最大{max}件までです'
+      }
     },
     codeImport: {
       toggle: 'コードからインポート',

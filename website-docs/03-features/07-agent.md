@@ -87,7 +87,7 @@ smart-reasoning 下还可选**类型预设**（`Config.AgentType`，定义在 `c
 | `rag-qa` | `progressive_rag_agent` | 0.7 | 30 | search_knowledge、read_document、list_documents | 由工具派生：any_of vector/keyword |
 | `wiki-qa` | `wiki_researcher` | 0.7 | 30 | wiki_search、wiki_read_page、read_document、wiki_flag_issue | 由工具派生：any_of wiki |
 | `hybrid-rag-wiki` | `hybrid_rag_wiki_agent` | 0.7 | 40 | wiki_search、wiki_read_page、search_knowledge、read_document、list_documents、wiki_flag_issue | any_of vector/keyword/wiki |
-| `data-analysis` | `data_analyst` | 0.3 | 30 | data_schema、data_analysis；关闭 web 搜索；限定文件类型 csv/xlsx | 显式 `none_of: [faq]` |
+| `data-analysis` | `data_analyst` | 0.3 | 30 | data_schema、query_table；关闭 web 搜索；限定文件类型 csv/xlsx | 显式 `none_of: [faq]` |
 | `custom` | 无 | — | — | 不预填 | 不限制 |
 
 `thinking` 和 `todo_write` 默认不包含在预设工具中，使用时需手动选择；启用会增加 token 开销。
@@ -142,7 +142,7 @@ Handler 层（`internal/handler/custom_agent.go`）提供 `CreateAgent`、`GetAg
 | --- | --- | --- | --- |
 | `builtin-quick-answer` | 快速问答 | `quick-answer` | 模板 `default_kb` + `default_context`；temperature 0.7；FAQ 优先（直接回答阈值 0.9、加权 1.2）；query expansion + rewrite；web 搜索开、5 条；不进 Agent 引擎 |
 | `builtin-smart-reasoning` | 智能推理 | `smart-reasoning` / `rag-qa` | `max_iterations: 50`；工具：search_knowledge、read_document、list_documents、query_knowledge_graph；web 搜索开；多轮（历史按上下文窗口加载） |
-| `builtin-data-analyst` | 数据分析师 | `smart-reasoning` / `data-analysis` | 模板 `data_analyst`；temperature 0.3；`max_iterations: 30`；工具仅 data_schema + data_analysis；限定 csv/xlsx；关闭 web 搜索；多轮（历史按上下文窗口加载） |
+| `builtin-data-analyst` | 数据分析师 | `smart-reasoning` / `data-analysis` | 模板 `data_analyst`；temperature 0.3；`max_iterations: 30`；工具仅 data_schema + query_table；限定 csv/xlsx；关闭 web 搜索；多轮（历史按上下文窗口加载） |
 | `builtin-wiki-researcher` | 维基问答 | `smart-reasoning` / `wiki-qa` | 模板 `wiki_researcher`；`max_iterations: 30`；工具：wiki_search、wiki_read_page、read_document、wiki_flag_issue（只读 + 报障）；关闭 web 搜索 |
 | `builtin-wiki-fixer` | 维基修订 | `smart-reasoning` / `custom` | 模板 `wiki_fixer`；`retain_retrieval_history: true`（修订需要跨轮记住页面内容）；工具共 9 个：wiki_search、wiki_read_page、read_document、wiki_write_page、wiki_replace_text、wiki_rename_page、wiki_delete_page、wiki_read_issue、wiki_update_issue（不含 wiki_flag_issue）；`kb_selection_mode: selected` |
 | `builtin-skill-installer` | 技能安装器 | `smart-reasoning` / `custom` | 模板 `skill_installer`；temperature 0.2；`max_completion_tokens: 24576`；`max_iterations: 30`；工具：shell_exec、write_skill_file、edit_skill_file；`kb_selection_mode: none`；由沙箱配置的技能上传流程调用 |
@@ -265,7 +265,7 @@ flowchart TB
         KB["KB 检索工具<br/>search_knowledge / read_document / list_documents"]
         WIKI["Wiki 工具 x9"]
         WEB["web_search / web_fetch"]
-        DATA["data_schema / data_analysis（DuckDB）"]
+        DATA["data_schema / query_table（DuckDB）"]
         SKILL["read_file / shell_exec / 沙箱文件工具"]
         MCP["MCP 目录与按需加载工具"]
     end
@@ -302,7 +302,7 @@ flowchart TB
 
 `AgentEngine.Execute`（`internal/agent/engine.go`）流程：
 
-1. `defer e.toolRegistry.Cleanup(ctx)` —— 执行结束时清理实现了 `types.Cleanable` 的工具（如 `data_analysis` 会 DROP 本会话建的 DuckDB 表）；
+1. `defer e.toolRegistry.Cleanup(ctx)` —— 执行结束时清理实现了 `types.Cleanable` 的工具（如 `query_table` 会 DROP 本会话建的 DuckDB 表）；
 2. 开启 Langfuse `agent.execute` span；
 3. 初始化 `types.AgentState`（`RoundSteps`、`KnowledgeRefs`、`IsComplete=false`、`CurrentRound=0`）；
 4. `buildSystemPrompt` + `buildMessagesWithLLMContext`（system + 历史 + 当前用户消息，附图片 URL）；
@@ -435,8 +435,8 @@ flowchart TD
 | `list_documents` | `knowledge_base_id`\*（`bN`）、`keyword`（按标题或文件名子串过滤）、`page`（默认 1）、`page_size`（默认 20，上限 100） | 分页列出单个知识库的文档，返回可直接交给 `read_document` 的 `dN` 句柄 |
 | `query_knowledge_graph` | `knowledge_base_ids[]`\*（1–10 个 `bN`）、`query`\*（实体名或包含实体名的问题） | 并发查询各 KB 知识图谱：用查询本身及其分词后的较长词条在图存储中按名称匹配实体，返回实体间关系（`relations`，模型视图中为 `<relation>`）与实体来源分块（排在最前），再附上文本检索命中；各 KB 的失败以 `<error>` 告知模型；只有当作用域内存在启用图谱的 KB 时才会提供给模型（`agent_service.go` 装配白名单时移除），能力要求 `all_of: [graph]` |
 | `database_query` | `sql`\*（仅 SELECT） | 只读查询白名单表（`knowledge_bases`/`knowledges`/`chunks`），自动注入 tenant_id 过滤与 `deleted_at IS NULL`；SQL 参数在 UI/Langfuse 中脱敏 |
-| `data_schema` | `knowledge_id`\*（`dN`） | 读取 CSV/Excel 文件的 `table_summary` + `table_column` 类型分块，返回列信息与行数；并告知模型该文档在 `data_analysis` 中固定以表名 `dataset` 访问 |
-| `data_analysis` | `knowledge_id`\*、`sql`\* | 把 CSV/Excel 载入 DuckDB 后执行 SQL。文档由 `knowledge_id` 选定，SQL 中固定以表名 `dataset` 引用它（每次查询在独立连接上建临时视图映射到物理表，模型永远不需要在 SQL 里写文档 ID）；多 Sheet Excel 合并为一张表并暴露 `__sheet_name` 列；自动纠正列名大小写/空格差异；会话结束 Cleanup 时 DROP 所建表 |
+| `data_schema` | `knowledge_id`\*（`doc://N`） | 获取 CSV/Excel 的表格摘要和列说明。启用 `query_table` 时，同时返回当前文件的实际列名和行数 |
+| `query_table` | `knowledge_id`\*、`query`\* | 对指定文档执行结构化筛选、分组、统计和排序。仅允许访问本轮授权的文档。Excel 的工作表名称可通过 `__sheet_name` 查询 |
 | `web_search` | `query`\*，可选 `count`（不超过配置上限，最多 20）、`country`（两位国家码或 `ALL`）、`freshness`（`pd`/`pw`/`pm`/`py`，Brave 另支持日期区间）、`content` | 联网搜索，直接返回提供商的标题、摘要和 `wN` 页面短 ID；按任务需要选择知识库或联网检索，Agent 搜索不再自动进行 RAG 压缩；`country`/`freshness` 仅出现在 Brave、Serply 与 SearchApi 的 schema 中；`content=true` 在 15 秒内并行抓取前 3 条结果、各取 5000 字符正文摘录（DeepSeek 经其 Fetch API 读取） |
 | `web_fetch` | `items[]`\*（每项 `url`\*=`wN` 或 HTTP(S) URL，可选 `offset`、`limit`；`limit` 按字符计，默认且最多 8000，多项共享输出预算） | 并发抓取最多 8 个网页（SSRF 安全客户端 + DNS pinning，必要时 chromedp 渲染），直接返回 Markdown 或支持的文本正文；单页预算默认 3 分钟（`WEKNORA_WEB_FETCH_TIMEOUT`，HTTP 与 chromedp 共用）。按字符分页，使用 `next_offset` 续读；完整正文保存在 `full_output_path`（`web://` 地址，仅同一会话可读），可用 `read_file` 跨轮按行读取；逐 URL 返回 `success`/`failed`/`skipped` 状态与可重试错误码（如快照已过期的 `snapshot_expired`），部分失败不影响其它页面 |
 | `read_file` | `path`\*、`offset`（从 1 开始的行号）、`limit`（默认 2000 行）、`max_bytes`（上限 64 KiB，网页快照 50 KiB）；网页可带 `line_offset` | 读取工作区文本、skill:// 资源、web:// 网页快照及 attachment:// 会话附件，按结果续读；附件支持按需阅读、等待后台解析及指定图片读取，见[会话体验](18-chat-experience.md#使用临时附件提问) |
@@ -470,6 +470,27 @@ flowchart TD
 
 **推荐的检索工作流**：`search_knowledge`（按问题选择 `mode`：默认 `hybrid`，精确词 / 报错信息 / 标识符用 `keyword`，改写或概念性问题用 `semantic`）→ `read_document`（按 `dN` 分页阅读上下文，或用 `query` 在文档内定位）→ 在答案里以 `cN` 句柄引用。Wiki 知识库则是 `wiki_search` → `wiki_read_page` → `read_document` 回读原始来源。
 
+#### 表格查询示例
+
+先用 `data_schema` 确认文档的实际列名，再把同一个文档句柄传给 `query_table`。下面的查询汇总各地区销售额，按总额降序返回前十名。
+
+```json
+{
+  "knowledge_id": "doc://1",
+  "query": {
+    "group_by": [{ "field": "地区" }],
+    "aggregates": [{ "fn": "sum", "field": "销售额", "as": "total" }],
+    "order_by": [{ "field": "total", "dir": "desc" }],
+    "limit": 10
+  }
+}
+```
+
+- 明细查询用 `fields` 选择列。`where` 的条件同时生效，支持 `eq`、`ne`、`lt`、`lte`、`gt`、`gte`、`contains`、`starts_with`、`is_null` 和 `not_null`。筛选值用字符串表示，判空时不传 `value`。原始列按文本读取，比较或排序数值时用 `numeric: true`。数值运算先把非空值转为 `DECIMAL(38,10)`，无法转换时会报告错误。
+- 分组查询用 `group_by` 和 `aggregates`，省略 `fields`。日期分组支持 `day`、`week`、`month` 和 `year`。统计操作支持 `count`、`count_distinct`、`sum`、`avg`、`min`、`max` 和 `share_pct`。占比按筛选后的全部数据计算，分页只影响返回结果。
+- 默认返回 50 行，单次最多 200 行。排序值相同时，明细按原表行序排列，分组结果按分组键排列。结果被截断时，保持原查询条件和排序，将返回的 `next_offset` 填入 `offset` 继续查询。
+- 旧智能体配置中的 `data_analysis` 会自动映射到 `query_table`。工具调用必须使用新的结构化参数，不能传入 SQL、表达式或文件路径。
+
 #### 工具注册表（ToolRegistry） {#_3-2-工具注册表-toolregistry}
 
 `internal/agent/tools/registry.go`：
@@ -497,7 +518,7 @@ var ToolCapabilityRequirements = map[string]ToolRequirement{
 	// ...
 	"wiki_search":          {AllOf: []KBCapability{CapWiki}},
 	// ...
-	"data_analysis": {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
+	"query_table": {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
 }
 ```
 
@@ -513,7 +534,7 @@ var ToolCapabilityRequirements = map[string]ToolRequirement{
 1. 起点是 `config.AllowedTools`（用户可编辑的白名单，preset 只做初始填充），经 `EffectiveAllowedTools` 解析：未设置/null 回退 `DefaultAllowedTools()`，显式空数组不回退；旧工具名自动映射；共享智能体的只读调用、或作用域内没有可写 Wiki 库时，移除 Wiki 写工具（`wiki_write_page`、`wiki_replace_text`、`wiki_rename_page`、`wiki_delete_page`、`wiki_flag_issue`、`wiki_update_issue`）；
 2. 若本轮**没有任何知识检索 scope**（Pure Agent 模式），过滤掉全部 KB/Wiki/数据工具；若同时未开 Web 搜索，连 `todo_write` 也一并去掉；
 3. 按运行时开关注入：开启联网搜索时追加 `web_search` + `web_fetch`，记忆可用时追加 `search_memory`（白名单里写了也会先剔除）；
-4. 从本轮 `SearchTargets` 中成功解析的知识库汇总能力，按工具目录中的声明筛选工具。仅启用图谱的库可使用 `query_knowledge_graph`。`search_knowledge`、`database_query`、`data_analysis` 和 `data_schema` 需要向量或关键词索引。仅启用 Wiki 的库仍支持 `read_document` 和 `list_documents`。工具执行时仍须遵守具体的知识库、文档和标签范围。
+4. 从本轮 `SearchTargets` 中成功解析的知识库汇总能力，按工具目录中的声明筛选工具。仅启用图谱的库可使用 `query_knowledge_graph`。`search_knowledge`、`database_query`、`query_table` 和 `data_schema` 需要向量或关键词索引。仅启用 Wiki 的库仍支持 `read_document` 和 `list_documents`。工具执行时仍须遵守具体的知识库、文档和标签范围。
 5. 去重后逐个实例化并注册；MCP 工具按 `MCPSelectionMode`（all/selected/none）另行注册；沙箱 shell/文件工具按会话能力注册（有 `shell_exec` 时不再注册 `list_sandbox_files`），`read_file` 再叠加技能、网页和会话附件数据源（附件读取不要求沙箱）；`local_browser` 与技能安装器的文件工具走各自的注册条件；旧技能工具名仅作兼容识别，不再注册。
 
 ### 记忆与上下文压缩 {#_4-记忆与上下文压缩}

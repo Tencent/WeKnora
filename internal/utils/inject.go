@@ -2414,7 +2414,7 @@ func (v *sqlValidator) validateFuncCall(fc *pg_query.FuncCall, result *SQLValida
 			"pg_catalog":         true,
 			"information_schema": true,
 
-			// DuckDB file-access functions (data_analysis tool runs on DuckDB).
+			// DuckDB file-access functions.
 			// The user's data is already loaded into a session table, so these
 			// arbitrary-path readers are never legitimately needed and would
 			// allow reading any file on the app container.

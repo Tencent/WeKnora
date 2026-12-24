@@ -88,9 +88,9 @@ ID-bearing and which handle space they register into; per-tool `sourceIDKeys`
 contracts gate which of those keys each tool may use.
 `database_query.sql` has an explicit policy: handles anywhere in the SQL text
 decode to bare durable IDs so the model can filter the real
-`knowledges`/`chunks` tables. `data_analysis.sql` carries no handles: the
-selected document is always exposed as the fixed table `dataset`, so only
-`knowledge_id` is decoded. Wiki issue IDs use the same lifecycle via an `iN`
+`knowledges`/`chunks` tables. `query_table` uses a structured query on one
+authorized document. Only `knowledge_id` is a source selector. Field names
+and filter values never act as document selectors. Wiki issue IDs use the same lifecycle via an `iN`
 handle space.
 
 ## Handles in free text
