@@ -24,6 +24,8 @@ def detect_excel_format(content: bytes) -> str | None:
     if not content:
         return None
 
+    from io import BytesIO
+
     from pandas.io.excel._base import inspect_excel_format
 
     # pandas 3 refuses raw bytes ("Expected file path name or file-like
