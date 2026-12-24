@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/stretchr/testify/require"
 )
 
 // newPlainDuckDB opens an in-memory DuckDB without optional extensions; CSV
@@ -52,192 +54,344 @@ func (s *csvFileService) GetFile(_ context.Context, filePath string) (io.ReadClo
 	return io.NopCloser(strings.NewReader(content)), nil
 }
 
-func TestValidateDataAnalysisSQLAcceptsLogicalAndPhysicalTables(t *testing.T) {
-	schema := &TableSchema{TableName: "k_doc_a"}
-	for _, query := range []string{
-		`SELECT COUNT(*) FROM dataset`,
-		`SELECT * FROM "dataset" WHERE "amount" > 1`,
-		`SELECT * FROM "k_doc_a" LIMIT 10`,
-	} {
-		if err := validateDataAnalysisSQL(query, schema); err != nil {
-			t.Errorf("%s: unexpected error %v", query, err)
-		}
-	}
+func testTableTool(doc *types.Knowledge, files interfaces.FileService, db *sql.DB, session string) *QueryTableTool {
+	doc.KnowledgeBaseID = "kb"
+	loader := NewTableLoader(nil, nil, files, db, session)
+	service := &mapKnowledgeService{docs: map[string]*types.Knowledge{doc.ID: doc}}
+	return NewQueryTableTool(loader, service, types.SearchTargets{
+		{Type: types.SearchTargetTypeKnowledge, KnowledgeBaseID: "kb", KnowledgeIDs: []string{doc.ID}},
+	})
 }
 
-func TestValidateDataAnalysisSQLRejectsOtherTablesWithGuidance(t *testing.T) {
-	schema := &TableSchema{TableName: "k_doc_a"}
-	for _, query := range []string{
-		`SELECT * FROM d1`,
-		`SELECT * FROM "d1"`,
-		`SELECT * FROM k_doc_b`,
-		`SELECT * FROM "3f1c2a8e-0000-4000-8000-000000000001"`,
-	} {
-		err := validateDataAnalysisSQL(query, schema)
-		if err == nil {
-			t.Errorf("%s: must be rejected", query)
-			continue
-		}
-		if !strings.Contains(err.Error(), `"dataset"`) {
-			t.Errorf("%s: error must tell the model to use the dataset table, got %v", query, err)
-		}
-	}
-	if err := validateDataAnalysisSQL(`DROP TABLE dataset`, schema); err == nil {
-		t.Error("non-SELECT statements must be rejected")
-	}
-	if err := validateDataAnalysisSQL(`SELECT * FROM 'd1'`, schema); err == nil {
-		t.Error("a quoted literal in FROM must be rejected")
-	}
-}
-
-func TestExecuteSingleQueryExposesSelectedDocumentAsDataset(t *testing.T) {
-	db := newPlainDuckDB(t)
-	tool := &DataAnalysisTool{BaseTool: dataAnalysisTool, db: db, sessionID: "test-dataset"}
+func TestQueryTableRejectsUnknownInputBeforeLoading(t *testing.T) {
 	ctx := context.Background()
-	t.Cleanup(func() { tool.Cleanup(ctx) })
+	service := &mapKnowledgeService{}
+	tool := NewQueryTableTool(nil, service, nil)
+	for _, raw := range []string{
+		`{"knowledge_id":"a","sql":"SELECT 1"}`,
+		`{"knowledge_id":"a","query":{"sql":"SELECT 1"}}`,
+		`{"knowledge_id":"a","query":{"fields":["id"],"table":"other"}}`,
+		`{"knowledge_id":"a","query":{"where":[{"field":"id","op":"eq","value":"1","expression":"1"}]}}`,
+		`{"knowledge_id":"a","query":{"aggregates":[{"fn":"count","sql":"SELECT 1"}]}}`,
+		`{"knowledge_id":"a","query":{"path":"other.csv"}}`,
+		`{"knowledge_id":"a","query":null}`,
+		`{"knowledge_id":"a","query":{}} {}`,
+	} {
+		result, err := tool.Execute(ctx, []byte(raw))
+		require.Error(t, err, raw)
+		require.False(t, result.Success)
+	}
+	require.Zero(t, service.lookups)
+	registry := NewToolRegistry()
+	registry.RegisterTool(tool)
+	_, err := registry.GetTool("data_analysis")
+	require.Error(t, err)
+	require.NotContains(t, string(tool.schema), `"sql"`)
+	res, err := registry.ExecuteTool(ctx, "data_analysis", []byte(`{"knowledge_id":"a","sql":"SELECT 1"}`))
+	require.NoError(t, err)
+	require.False(t, res.Success)
+	require.Contains(t, res.Error, "query_table")
+	for _, raw := range []string{
+		`{"knowledge_id":"a","query":{},"sql":"SELECT 1"}`,
+		`{"knowledge_id":"a","query":{"where":[{"field":"id","op":"is_null","sql":"SELECT 1"}]}}`,
+	} {
+		res, _ = registry.ExecuteTool(ctx, ToolQueryTable, []byte(raw))
+		require.False(t, res.Success)
+		require.Contains(t, res.Error, "sql")
+	}
+	require.Zero(t, service.lookups)
+}
 
-	if _, err := tool.LoadFromCSV(ctx, writeCSV(t, "a.csv", "id,amount", "1,10", "2,20"), "k_doc_a"); err != nil {
-		t.Fatalf("load a: %v", err)
-	}
-	if _, err := tool.LoadFromCSV(ctx, writeCSV(t, "b.csv", "id,amount", "1,5", "2,6", "3,7"), "k_doc_b"); err != nil {
-		t.Fatalf("load b: %v", err)
-	}
-
-	rowsA, err := tool.executeSingleQuery(ctx, `SELECT COUNT(*) AS n FROM dataset`, "k_doc_a")
-	if err != nil || len(rowsA) != 1 || rowsA[0]["n"] != "2" {
-		t.Fatalf("doc a via dataset: rows=%v err=%v", rowsA, err)
-	}
-	rowsB, err := tool.executeSingleQuery(ctx, `SELECT COUNT(*) AS n FROM "dataset"`, "k_doc_b")
-	if err != nil || len(rowsB) != 1 || rowsB[0]["n"] != "3" {
-		t.Fatalf("doc b via dataset: rows=%v err=%v", rowsB, err)
-	}
-	// The physical name keeps working for internal callers.
-	rowsPhys, err := tool.executeSingleQuery(ctx, `SELECT COUNT(*) AS n FROM "k_doc_a"`, "k_doc_a")
-	if err != nil || len(rowsPhys) != 1 || rowsPhys[0]["n"] != "2" {
-		t.Fatalf("doc a via physical table: rows=%v err=%v", rowsPhys, err)
-	}
-	// The view never outlives the query: nothing named dataset is visible on
-	// the shared pool afterwards.
-	if _, err := db.ExecContext(ctx, `SELECT COUNT(*) FROM dataset`); err == nil {
-		t.Fatal("temporary dataset view leaked past the query")
+func TestQueryTableHasNoImplicitSourceScope(t *testing.T) {
+	doc := &types.Knowledge{ID: "doc", KnowledgeBaseID: "kb"}
+	service := &mapKnowledgeService{docs: map[string]*types.Knowledge{doc.ID: doc}}
+	for _, targets := range []types.SearchTargets{
+		nil,
+		{{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "other"}},
+		{{Type: types.SearchTargetTypeKnowledge, KnowledgeBaseID: "kb", KnowledgeIDs: []string{"other-doc"}}},
+	} {
+		tool := NewQueryTableTool(nil, service, targets)
+		result, err := tool.Execute(context.Background(), []byte(`{"knowledge_id":"doc","query":{}}`))
+		require.Error(t, err)
+		require.False(t, result.Success)
 	}
 }
 
-func TestExecuteSingleQueryIsolatesConcurrentDocuments(t *testing.T) {
-	db := newPlainDuckDB(t)
-	tool := &DataAnalysisTool{BaseTool: dataAnalysisTool, db: db, sessionID: "test-concurrent"}
-	ctx := context.Background()
-	t.Cleanup(func() { tool.Cleanup(ctx) })
+func TestQueryTableLoadErrorsKeepStorageDetailsPrivate(t *testing.T) {
+	doc := &types.Knowledge{ID: "a", FilePath: "private-storage/orders.csv", FileType: "csv"}
+	tool := testTableTool(doc, &csvFileService{}, newPlainDuckDB(t), "private")
+	defer tool.Cleanup(t.Context())
+	result, err := tool.Execute(t.Context(), []byte(`{"knowledge_id":"a","query":{}}`))
+	require.Error(t, err)
+	require.False(t, result.Success)
+	require.NotContains(t, err.Error(), doc.FilePath)
+	require.NotContains(t, result.Error, doc.FilePath)
+}
 
-	const docs = 4
-	for i := 0; i < docs; i++ {
-		rows := []string{"id"}
-		for j := 0; j <= i; j++ {
-			rows = append(rows, fmt.Sprint(j))
-		}
+func TestTableLoaderRejectsUnsupportedFilesBeforeOpening(t *testing.T) {
+	loader := NewTableLoader(nil, nil, &csvFileService{}, nil, "non-table")
+	_, err := loader.LoadFromKnowledge(t.Context(), &types.Knowledge{ID: "a", FileType: "pdf"})
+	require.ErrorContains(t, err, "unsupported file type")
+}
+
+func TestQueryTableKeepsLabelsAndValuesOutOfStatements(t *testing.T) {
+	header := "Order \"Status\"\u00a0列"
+	value := "A\u00a0B's 20%_"
+	alias := "合计 \"人民币\""
+	schema := &TableSchema{TableName: "k_docs", Columns: []ColumnInfo{{Name: header}, {Name: "amount"}}}
+	q := TableQuery{
+		Where:      []TableFilter{{Field: header, Op: "eq", Value: &value}},
+		Aggregates: []TableAggregate{{Field: "amount", Fn: "sum", As: alias}},
+		OrderBy:    []TableOrder{{Field: alias, Dir: "desc"}},
+	}
+	plan, err := compileTableQuery(schema, q)
+	require.NoError(t, err)
+	for _, token := range []string{header, value, alias, "amount"} {
+		require.NotContains(t, plan.statement, token)
+	}
+	require.Equal(t, []any{value, 51, 0}, plan.args)
+	q.Where[0].Value = new("different")
+	other, err := compileTableQuery(schema, q)
+	require.NoError(t, err)
+	require.Equal(t, plan.statement, other.statement)
+
+	doc := &types.Knowledge{ID: "source-1", FilePath: "orders.csv", FileType: "csv"}
+	csv := "\"Order \"\"Status\"\"\u00a0列\",amount\n" + value + ",10\nA B's 20%_,200\n" + value + ",50\n"
+	files := &csvFileService{files: map[string]string{doc.FilePath: csv}}
+	tool := testTableTool(doc, files, newPlainDuckDB(t), "labels")
+	defer tool.Cleanup(context.Background())
+	q.Where[0].Value = &value
+	args, err := json.Marshal(QueryTableInput{KnowledgeID: doc.ID, Query: &q})
+	require.NoError(t, err)
+	result, err := tool.Execute(context.Background(), args)
+	require.NoError(t, err)
+	require.Equal(t, []map[string]string{{alias: "60"}}, result.Data["rows"])
+	require.NotContains(t, result.Output, doc.ID)
+	require.Equal(t, 1, tool.knowledgeService.(*mapKnowledgeService).lookups)
+}
+
+func TestTablePlanRejectsInvalidOperations(t *testing.T) {
+	schema := &TableSchema{TableName: "k_doc", Columns: []ColumnInfo{{Name: "id"}, {Name: "region"}}}
+	for _, q := range []TableQuery{
+		{Fields: []string{"missing"}},
+		{Fields: []string{"id", "id"}},
+		{Fields: []string{"region"}, Aggregates: []TableAggregate{{Fn: "count"}}},
+		{Where: []TableFilter{{Field: "id", Op: "unknown", Value: new("1")}}},
+		{Where: []TableFilter{{Field: "id", Op: "eq"}}},
+		{Where: []TableFilter{{Field: "id", Op: "is_null", Value: new("1")}}},
+		{Where: []TableFilter{{Field: "id", Op: "contains", Numeric: true, Value: new("1")}}},
+		{Where: make([]TableFilter, 21)},
+		{GroupBy: make([]TableGroup, 4)},
+		{GroupBy: []TableGroup{{Field: "id", Bucket: "decade"}}},
+		{Aggregates: []TableAggregate{{Fn: "other", Field: "id"}}},
+		{Aggregates: []TableAggregate{{Fn: "sum"}}},
+		{Aggregates: []TableAggregate{{Fn: "count", As: "n"}, {Fn: "count", As: "n"}}},
+		{OrderBy: []TableOrder{{Field: "missing"}}},
+		{OrderBy: []TableOrder{{Field: "id", Dir: "random"}}},
+		{Limit: -1},
+		{Limit: 201},
+		{Offset: -1},
+	} {
+		_, err := compileTableQuery(schema, q)
+		require.Error(t, err, "%+v", q)
+	}
+}
+
+func TestTableQueryIsolatesConcurrentDocuments(t *testing.T) {
+	db := newPlainDuckDB(t)
+	loader := NewTableLoader(nil, nil, nil, db, "concurrent")
+	ctx := context.Background()
+	defer loader.Cleanup(ctx)
+	var schemas []*TableSchema
+	for i := 1; i <= 4; i++ {
 		name := fmt.Sprintf("k_doc_%d", i)
-		if _, err := tool.LoadFromCSV(ctx, writeCSV(t, name+".csv", rows...), name); err != nil {
-			t.Fatalf("load %s: %v", name, err)
-		}
+		schema, err := loader.loadFromCSV(ctx, writeCSV(t, name+".csv", "id", strconv.Itoa(i)), name)
+		require.NoError(t, err)
+		schemas = append(schemas, schema)
 	}
-
 	var wg sync.WaitGroup
-	errs := make(chan error, docs*20)
-	for round := 0; round < 20; round++ {
-		for i := 0; i < docs; i++ {
-			wg.Add(1)
-			go func(i int) {
-				defer wg.Done()
-				rows, err := tool.executeSingleQuery(
-					ctx, `SELECT COUNT(*) AS n FROM dataset`, fmt.Sprintf("k_doc_%d", i),
-				)
-				if err != nil {
-					errs <- err
-					return
+	for range 20 {
+		for i, schema := range schemas {
+			wg.Go(func() {
+				result, err := loader.Query(ctx, schema, TableQuery{})
+				if err != nil || !strings.Contains(result.Output, fmt.Sprintf(`"id":"%d"`, i+1)) {
+					t.Errorf("unexpected document %d: %+v %v", i, result, err)
 				}
-				if want := fmt.Sprint(i + 1); len(rows) != 1 || rows[0]["n"] != want {
-					errs <- fmt.Errorf("doc %d saw rows=%v, want n=%s", i, rows, want)
-				}
-			}(i)
+			})
 		}
 	}
 	wg.Wait()
-	close(errs)
-	for err := range errs {
-		t.Error(err)
-	}
+	foreign := NewTableLoader(nil, nil, nil, db, "other")
+	_, err := foreign.Query(ctx, schemas[0], TableQuery{})
+	require.Error(t, err)
 }
 
-func TestDataAnalysisExecuteEndToEndUsesDatasetTable(t *testing.T) {
-	db := newPlainDuckDB(t)
-	knowledge := &types.Knowledge{ID: "3f1c2a8e-0000-4000-8000-000000000001", FileType: "csv", FilePath: "doc-a.csv"}
-	tool := NewDataAnalysisTool(
-		nil,
-		&mapKnowledgeService{docs: map[string]*types.Knowledge{knowledge.ID: knowledge}},
-		nil,
-		&csvFileService{files: map[string]string{"doc-a.csv": "id,amount\n1,10\n2,20\n3,30\n"}},
-		db,
-		"test-e2e",
-	)
+func TestTableSchemaAndQueryShareTheAuthorizedSnapshot(t *testing.T) {
 	ctx := context.Background()
-	t.Cleanup(func() { tool.Cleanup(ctx) })
+	doc := &types.Knowledge{ID: "snapshot", FilePath: "snapshot.csv", FileType: "csv"}
+	files := &csvFileService{files: map[string]string{doc.FilePath: "销售额,订单编号\n10,001\n20,002\n"}}
+	tool := testTableTool(doc, files, newPlainDuckDB(t), "snapshot")
+	defer tool.Cleanup(ctx)
+	schemaTool := NewDataSchemaTool(tool.knowledgeService, &readDocChunkRepo{}).WithTableLoader(tool.loader)
+	_, err := schemaTool.Execute(ctx, []byte(`{"knowledge_id":"snapshot"}`))
+	require.Error(t, err, "a schema request without search targets must fail closed")
+	require.Empty(t, tool.loader.loadedTables)
+	schemaTool.WithSearchTargets(tool.targets)
+	schemaResult, err := schemaTool.Execute(ctx, []byte(`{"knowledge_id":"snapshot"}`))
+	require.NoError(t, err)
+	require.Contains(t, schemaResult.Output, "- 订单编号 (VARCHAR)")
+	require.EqualValues(t, 2, schemaResult.Data["row_count"])
+	require.NotContains(t, schemaResult.Output, tool.loader.tableName(doc))
 
-	args, _ := json.Marshal(DataAnalysisInput{
-		KnowledgeID: knowledge.ID,
-		SQL:         `SELECT COUNT(*) AS total FROM dataset WHERE "amount" <> '20'`,
-	})
-	result, err := tool.Execute(ctx, args)
-	if err != nil || result == nil || !result.Success {
-		t.Fatalf("execute failed: result=%+v err=%v", result, err)
-	}
-	if !strings.Contains(result.Output, `"total":"2"`) {
-		t.Fatalf("unexpected output:\n%s", result.Output)
-	}
-	// Neither the physical table name nor the knowledge ID is echoed back to
-	// the model through the query text.
-	if strings.Contains(result.Output, "k_3f1c2a8e") || strings.Contains(result.Output, knowledge.ID) {
-		t.Fatalf("output leaks the physical table or knowledge ID:\n%s", result.Output)
-	}
-
-	// The legacy shape (document ID substituted into SQL) now fails with
-	// guidance instead of being blindly rewritten.
-	args, _ = json.Marshal(DataAnalysisInput{
-		KnowledgeID: knowledge.ID,
-		SQL:         fmt.Sprintf(`SELECT COUNT(*) FROM "%s"`, knowledge.ID),
-	})
-	result, err = tool.Execute(ctx, args)
-	if err == nil || result == nil || result.Success {
-		t.Fatalf("knowledge ID inside SQL must be rejected: result=%+v err=%v", result, err)
-	}
-	if !strings.Contains(result.Error, `"dataset"`) {
-		t.Fatalf("rejection must name the dataset table: %s", result.Error)
-	}
+	// Reading the same file twice could change which header a column index refers to.
+	delete(files.files, doc.FilePath)
+	result, err := tool.Execute(ctx, []byte(`{"knowledge_id":"snapshot","query":{"fields":["订单编号"]}}`))
+	require.NoError(t, err)
+	require.Contains(t, result.Output, `"订单编号":"001"`)
+	schemaTool.WithSearchTargets(nil)
+	_, err = schemaTool.Execute(ctx, []byte(`{"knowledge_id":"snapshot"}`))
+	require.Error(t, err)
 }
 
-func TestDataAnalysisExecuteAggregatesTextNumbers(t *testing.T) {
-	db := newPlainDuckDB(t)
-	knowledge := &types.Knowledge{ID: "cast-doc", FileName: "amounts.csv", FileType: "csv", FilePath: "amounts.csv"}
-	tool := NewDataAnalysisTool(nil,
-		&mapKnowledgeService{docs: map[string]*types.Knowledge{knowledge.ID: knowledge}}, nil,
-		&csvFileService{files: map[string]string{"amounts.csv": "amount\n10\n20\n30\n"}}, db, "test-casts")
+func TestTableQueryOperations(t *testing.T) {
 	ctx := context.Background()
-	t.Cleanup(func() { tool.Cleanup(ctx) })
-	for _, typ := range []string{"INTEGER", "BIGINT", "DOUBLE PRECISION", "DECIMAL(12,2)"} {
-		t.Run(typ, func(t *testing.T) {
-			args, err := json.Marshal(DataAnalysisInput{
-				KnowledgeID: knowledge.ID,
-				SQL:         "SELECT SUM(CAST(amount AS " + typ + ")) AS total FROM dataset",
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			result, err := tool.Execute(ctx, args)
-			if err != nil || result == nil || !result.Success {
-				t.Fatalf("execute failed: result=%+v err=%v", result, err)
-			}
-			if !strings.Contains(result.Output, `"total":"60"`) {
-				t.Fatalf("unexpected aggregate: %s", result.Output)
-			}
-		})
+	loader := NewTableLoader(nil, nil, nil, newPlainDuckDB(t), "operations")
+	defer loader.Cleanup(ctx)
+	path := writeCSV(t, "sales.csv", "id,region,amount,day,note",
+		"01,East,10,2026-01-05,first",
+		"02,West,2,2026-02-06,second",
+		"03,East,0.10,2026-01-07,",
+		"04,West,0.20,2026-02-08,100%_real",
+		"05,East,,2026-02-09,last")
+	schema, err := loader.loadFromCSV(ctx, path, "sales")
+	require.NoError(t, err)
+	query := func(q TableQuery) *types.ToolResult {
+		t.Helper()
+		result, err := loader.Query(ctx, schema, q)
+		require.NoError(t, err)
+		require.True(t, result.Success)
+		return result
 	}
+	stats := query(TableQuery{
+		Aggregates: []TableAggregate{
+			{Fn: "sum", Field: "amount"},
+			{Fn: "avg", Field: "amount"},
+			{Fn: "min", Field: "amount"},
+			{Fn: "max", Field: "amount"},
+			{Fn: "count_distinct", Field: "region"},
+			{Fn: "count"},
+			{Fn: "count", Field: "amount"},
+		},
+	})
+	require.Equal(t, []map[string]string{{
+		"sum_amount": "12.3", "avg_amount": "3.075", "min_amount": "0.1", "max_amount": "10",
+		"count_distinct_region": "2", "count": "5", "count_amount": "4",
+	}}, stats.Data["rows"])
+	filtered := query(TableQuery{
+		Where:   []TableFilter{{Field: "amount", Op: "gte", Value: new("2"), Numeric: true}},
+		GroupBy: []TableGroup{{Field: "region"}},
+		Aggregates: []TableAggregate{
+			{Fn: "sum", Field: "amount", As: "total"}, {Fn: "share_pct", Field: "amount", As: "pct"},
+		},
+		OrderBy: []TableOrder{{Field: "total", Dir: "desc"}},
+		Limit:   1,
+	})
+	require.Equal(t, []map[string]string{{"region": "East", "total": "10", "pct": "83.33"}}, filtered.Data["rows"])
+	require.Equal(t, true, filtered.Data["truncated"])
+	require.Equal(t, 1, filtered.Data["next_offset"])
+	paged := query(TableQuery{
+		Fields: []string{"id", "amount"}, Where: []TableFilter{{Field: "amount", Op: "not_null"}},
+		OrderBy: []TableOrder{{Field: "amount", Dir: "desc", Numeric: true}}, Limit: 1, Offset: 1,
+	})
+	require.Equal(t, []map[string]string{{"id": "02", "amount": "2"}}, paged.Data["rows"])
+	buckets := query(TableQuery{
+		GroupBy: []TableGroup{{Field: "day", Bucket: "month"}}, OrderBy: []TableOrder{{Field: "day"}},
+	})
+	require.Equal(t, []map[string]string{
+		{"day": "2026-01-01", "count": "2"}, {"day": "2026-02-01", "count": "3"},
+	}, buckets.Data["rows"])
+	matches := query(TableQuery{
+		Fields: []string{"id"},
+		Where: []TableFilter{
+			{Field: "note", Op: "contains", Value: new("%_")}, {Field: "region", Op: "starts_with", Value: new("W")},
+		},
+	})
+	require.Equal(t, []map[string]string{{"id": "04"}}, matches.Data["rows"])
+	empty := query(TableQuery{Where: []TableFilter{{Field: "id", Op: "eq", Value: new("never")}}})
+	require.Equal(t, 0, empty.Data["row_count"])
+	require.Contains(t, empty.Output, "No matching records")
+	_, err = loader.Query(ctx, schema, TableQuery{Aggregates: []TableAggregate{{Fn: "sum", Field: "region"}}})
+	require.Error(t, err, "invalid numeric data must not silently give a partial total")
+	require.NotContains(t, err.Error(), "East")
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	_, err = loader.Query(canceled, schema, TableQuery{})
+	require.ErrorIs(t, err, context.Canceled)
+}
+
+func TestTableQueryPagesRemainStableForTiedResults(t *testing.T) {
+	loader := NewTableLoader(nil, nil, nil, newPlainDuckDB(t), "pages")
+	defer loader.Cleanup(t.Context())
+	path := writeCSV(t, "pages.csv", "rowid,region,units", "03,West,2", "02,East,2", "01,North,2")
+	schema, err := loader.loadFromCSV(t.Context(), path, "pages")
+	require.NoError(t, err)
+
+	checkPages := func(q TableQuery, field string, want []string) {
+		t.Helper()
+		q.Limit = 1
+		for offset, value := range want {
+			q.Offset = offset
+			result, err := loader.Query(t.Context(), schema, q)
+			require.NoError(t, err)
+			rows := result.Data["rows"].([]map[string]string)
+			require.Len(t, rows, 1)
+			require.Equal(t, value, rows[0][field])
+			require.Equal(t, offset < len(want)-1, result.Data["truncated"])
+		}
+	}
+	// Preserve source order for detail ties, including documents with a rowid header.
+	checkPages(TableQuery{
+		Fields: []string{"rowid", "units"}, OrderBy: []TableOrder{{Field: "units", Numeric: true}},
+	}, "rowid", []string{"03", "02", "01"})
+	// Equal aggregates must have a stable secondary sort across separate runs.
+	checkPages(TableQuery{
+		GroupBy: []TableGroup{{Field: "region"}}, OrderBy: []TableOrder{{Field: "count", Dir: "desc"}},
+	}, "region", []string{"East", "North", "West"})
+}
+
+func TestTableQueryBoundsOutput(t *testing.T) {
+	ctx := WithOutputBudget(context.Background(), maxTableOutputBytes)
+	loader := NewTableLoader(nil, nil, nil, newPlainDuckDB(t), "bounds")
+	defer loader.Cleanup(ctx)
+	large := strings.Repeat("a", maxTableOutputBytes/2+1)
+	path := writeCSV(t, "large.csv", "id,note", "1,"+large, "2,"+large, "3,"+large+large)
+	schema, err := loader.loadFromCSV(ctx, path, "large_rows")
+	require.NoError(t, err)
+	result, err := loader.Query(ctx, schema, TableQuery{OrderBy: []TableOrder{{Field: "id"}}})
+	require.NoError(t, err)
+	require.Equal(t, 1, result.Data["row_count"])
+	require.Equal(t, true, result.Data["truncated"])
+	require.Equal(t, 1, result.Data["next_offset"])
+	_, err = loader.Query(ctx, schema, TableQuery{Where: []TableFilter{{Field: "id", Op: "eq", Value: new("3")}}})
+	require.ErrorIs(t, err, ErrTableRowTooLarge)
+}
+
+func TestTableQueryRespectsRegistryBudget(t *testing.T) {
+	ctx := context.Background()
+	doc := &types.Knowledge{ID: "doc", FilePath: "rows.csv", FileType: "csv"}
+	large := strings.Repeat("表", 100)
+	files := &csvFileService{files: map[string]string{"rows.csv": "id,note\n1," + large + "\n2," + large + "\n"}}
+	tool := testTableTool(doc, files, newPlainDuckDB(t), "budget")
+	defer tool.Cleanup(ctx)
+	registry := NewToolRegistry()
+	registry.RegisterTool(tool)
+	registry.SetMaxToolOutputSize(220)
+	result, err := registry.ExecuteTool(ctx, ToolQueryTable, []byte(`{"knowledge_id":"doc","query":{}}`))
+	require.NoError(t, err)
+	require.True(t, result.Success, result.Error)
+	require.Equal(t, 1, result.Data["next_offset"])
+	first, footer, _ := strings.Cut(result.Output, "\n")
+	require.True(t, json.Valid([]byte(first)))
+	require.Contains(t, first, large)
+	require.Contains(t, footer, "offset 1")
 }

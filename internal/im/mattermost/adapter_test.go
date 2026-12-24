@@ -6,8 +6,10 @@ import (
 	stderrors "errors"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/im"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
 )
 
@@ -189,6 +191,89 @@ func TestParseFileIDs(t *testing.T) {
 				if got[i] != tt.want[i] {
 					t.Errorf("parseFileIDs()[%d] = %q, want %q", i, got[i], tt.want[i])
 				}
+			}
+		})
+	}
+}
+
+func TestFinalizeStream_ReturnsEditError(t *testing.T) {
+	withMattermostSSRFWhitelist(t, "127.0.0.1")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, `{"message":"post not found"}`, http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	client, err := NewClient(srv.URL, "bot-token")
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	a := NewAdapter(client, "", "", false)
+	mmStreamsMu.Lock()
+	mmStreams["s1"] = &mmStreamState{postID: "p1", channel: "c1"}
+	mmStreamsMu.Unlock()
+	defer func() {
+		mmStreamsMu.Lock()
+		delete(mmStreams, "s1")
+		mmStreamsMu.Unlock()
+	}()
+
+	if err := a.FinalizeStream(context.Background(), &im.IncomingMessage{}, "s1", "final"); err == nil {
+		t.Fatal("FinalizeStream returned nil although the final edit failed; caller cannot fall back to a plain reply")
+	}
+	// Intermediate chunks stay best-effort.
+	if err := a.UpdateStreamContent(context.Background(), &im.IncomingMessage{}, "s1", "partial"); err != nil {
+		t.Fatalf("UpdateStreamContent should swallow transient edit errors, got %v", err)
+	}
+}
+
+func TestFinalizeStream_AnswerIsNotSentTwice(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		failures int32
+		wantErr  bool
+	}{
+		{"retry succeeds", 1, false},
+		{"retry fails", 2, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withMattermostSSRFWhitelist(t, "127.0.0.1")
+			var calls atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if calls.Add(1) <= tc.failures {
+					http.Error(w, `{"message":"boom"}`, http.StatusInternalServerError)
+					return
+				}
+				_, _ = w.Write([]byte(`{}`))
+			}))
+			defer srv.Close()
+
+			client, err := NewClient(srv.URL, "bot-token")
+			if err != nil {
+				t.Fatalf("NewClient: %v", err)
+			}
+			a := NewAdapter(client, "", "", false)
+			mmStreamsMu.Lock()
+			mmStreams["r1"] = &mmStreamState{postID: "p1", channel: "c1"}
+			mmStreamsMu.Unlock()
+
+			err = a.FinalizeStream(context.Background(), &im.IncomingMessage{}, "r1", "final")
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("FinalizeStream error = %v, wantErr %v", err, tc.wantErr)
+			}
+			if got := calls.Load(); got != 2 {
+				t.Fatalf("edit calls = %d, want 2", got)
+			}
+			if err := a.EndStream(context.Background(), &im.IncomingMessage{}, "r1"); err != nil {
+				t.Fatalf("EndStream: %v", err)
+			}
+			want := int32(2)
+			if !tc.wantErr {
+				want = 3
+			}
+			if got := calls.Load(); got != want {
+				t.Fatalf("edit calls after EndStream = %d, want %d", got, want)
 			}
 		})
 	}

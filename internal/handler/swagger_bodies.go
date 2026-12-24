@@ -62,7 +62,7 @@ type SuccessResponse struct {
 
 // UpdateIMChannelResponse is the JSON body written by this handler.
 type UpdateIMChannelResponse struct {
-	Data im.IMChannel `json:"data"`
+	Data im.IMChannelSummary `json:"data"`
 }
 
 // UpdateKnowledgeResponse is the JSON body written by this handler.

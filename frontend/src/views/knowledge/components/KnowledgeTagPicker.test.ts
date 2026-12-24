@@ -61,7 +61,10 @@ async function fixture() {
         return { data: tag }
       },
       updateKnowledgeBaseTag: async (...args: any[]) => { calls.rename.push(args); rows.find(r => r.id === args[1])!.name = args[2].name },
-      deleteKnowledgeBaseTag: async (...args: any[]) => { calls.remove.push(args); rows = rows.filter(r => r.seq_id !== args[1]) },
+      deleteKnowledgeBaseTag: async (...args: any[]) => {
+        calls.remove.push(args)
+        rows = rows.filter(r => typeof args[1] === 'number' ? r.seq_id !== args[1] : r.id !== args[1])
+      },
     }
     throw new Error('Unexpected import: ' + name)
   } })
@@ -148,7 +151,7 @@ test('used tags cannot be deleted; unused deletion never requests cascading cont
   assert.equal(all(f.root, el => el.type === 'popconfirm').length, 1)
   f.selectedIds.value = ['used', 'free']; await vue.nextTick()
   await f.fire(f.find(el => el.type === 'popconfirm'), 'onConfirm')
-  assert.deepEqual(JSON.parse(JSON.stringify(f.calls.remove)), [['kb', 2]])
+  assert.deepEqual(JSON.parse(JSON.stringify(f.calls.remove)), [['kb', 'free']])
   assert.deepEqual([...f.selectedIds.value], ['used'])
   assert.equal(all(f.root, el => hasClass(el, 'tag-picker-row')).length, 1)
 })

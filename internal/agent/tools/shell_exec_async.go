@@ -2,10 +2,12 @@ package tools
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"strings"
 	"time"
@@ -292,12 +294,31 @@ func (t *ShellExecAsyncTool) Execute(ctx context.Context, args json.RawMessage) 
 	if err != nil {
 		return &types.ToolResult{Success: false, Error: "encode shell job result: " + err.Error()}, nil
 	}
-	return &types.ToolResult{
+	result := &types.ToolResult{
 		Success:     true,
 		Output:      string(raw),
 		OutputFiles: submission.Result.OutputFiles,
 		Data:        map[string]interface{}{"shell_job": body},
-	}, nil
+	}
+	if !submission.Background && submission.Result.Terminal {
+		// A command that finished inline has no live handle to follow up.
+		// Keep all fields in the reply, including the ID for diagnostics.
+		stable := maps.Clone(body)
+		delete(stable, "work_id")
+		delete(stable, "started_at")
+		delete(stable, "duration_ms")
+		result.ShellOutputDigest = shellResultDigest(stable)
+	}
+	return result, nil
+}
+
+func shellResultDigest(evidence any) *[sha256.Size]byte {
+	data, err := json.Marshal(evidence)
+	if err != nil {
+		return nil
+	}
+	sum := sha256.Sum256(data)
+	return &sum
 }
 
 func asyncOutputBaseline(
