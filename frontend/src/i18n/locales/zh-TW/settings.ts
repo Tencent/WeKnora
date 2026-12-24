@@ -247,6 +247,7 @@ export default {
     consolidateNoCandidates: '沒有發現意思相近的記憶，無需合併',
     consolidateModelDeclined: '模型看過了，這些記憶說的不是同一件事，未做合併',
     consolidateTooSoon: '剛整理過，請稍後再試',
+    consolidateConcurrentEdit: '整理期間有記憶被手動修改，為保留你的修改，本次未做合併',
     consolidateModelUnavailable: '模型不可用，為避免誤合併，本次沒有改動任何記憶',
     consolidateFailed: '整理失敗',
     clear: '清空',

@@ -127,6 +127,13 @@ type MemoryRepository interface {
 	) error
 	// SupersedeItem marks an outdated item as replaced by another one.
 	SupersedeItem(ctx context.Context, scope MemoryScope, id, supersededBy string) error
+	// SupersedeItemIfUnchanged supersedes only while the item is still active
+	// with exactly the expected content, reporting whether it did. A manual
+	// edit that lands after the caller's snapshot makes it a no-op instead
+	// of superseding the correction.
+	SupersedeItemIfUnchanged(
+		ctx context.Context, scope MemoryScope, id, supersededBy, expectedContent string,
+	) (bool, error)
 	// DeleteItem physically removes one item. Forgetting means forgetting.
 	DeleteItem(ctx context.Context, scope MemoryScope, id string) error
 	// DeleteAll removes every item in the scope and returns how many were removed.

@@ -1023,6 +1023,7 @@ export default {
     consolidateNoCandidates: '統合できるほど内容が近いメモリは見つかりませんでした',
     consolidateModelDeclined: 'モデルが確認した結果、これらは別の内容と判断されたため、統合は行われませんでした',
     consolidateTooSoon: '整理を実行したばかりです。しばらくしてから再試行してください。',
+    consolidateConcurrentEdit: 'モデルが判断している間に手動で編集された記憶があったため、その編集を守るために今回は統合しませんでした',
     consolidateModelUnavailable: 'モデルを利用できなかったため、誤った統合を避けて何も変更しませんでした',
     consolidateFailed: '整理に失敗しました',
     clear: 'すべて削除',

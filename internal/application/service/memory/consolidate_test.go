@@ -2,6 +2,7 @@ package memory
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -311,4 +312,31 @@ func TestScheduledConsolidationIgnoresAHandfulOfMemories(t *testing.T) {
 	_, total, err := svc.ListItems(ctx, types.MemoryStatusActive, 10, 0)
 	require.NoError(t, err)
 	require.Equal(t, int64(2), total)
+}
+
+// Demotion earlier in the same review rewrites updated_at through
+// UpdateItemContent. That is maintenance, not a manual edit: stale tasks
+// demoted this round must still merge in the same round instead of being
+// discarded as a concurrent edit (review on #6414).
+func TestConsolidationMergesTasksDemotedInSameReview(t *testing.T) {
+	svc, tenantRepo, _ := newConsolidationHarness(t)
+	ctx := enabledCtx(t, tenantRepo, 1, "alice")
+	scope := scopeFor(t, ctx)
+	_, err := svc.repo.EnsureSubject(ctx, scope)
+	require.NoError(t, err)
+	for i, content := range []string{"回答直接给结论不要铺垫", "回答直接给结论不用铺垫"} {
+		require.NoError(t, svc.repo.CreateItem(ctx, &types.MemoryItem{
+			ID: uuid.New().String(), TenantID: scope.TenantID, SubjectID: scope.SubjectID,
+			Kind: types.MemoryKindTask, Topic: "回答风格", Content: content,
+			NormalizedKey: fmt.Sprintf("stale-%d", i), Status: types.MemoryStatusActive,
+			Origin: types.MemoryOriginExtracted, Importance: 3,
+			ValidFrom: time.Now().Add(-60 * 24 * time.Hour),
+		}))
+	}
+
+	result, err := svc.ConsolidateNow(ctx)
+	require.NoError(t, err)
+	require.Equal(t, 2, result.Demoted)
+	require.Equal(t, 1, result.Merged, "demoted tasks merge in the same review, not a day later")
+	require.NotEqual(t, types.MemoryConsolidationSkipConcurrentEdit, result.Skipped)
 }
