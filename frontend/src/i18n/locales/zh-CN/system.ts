@@ -135,7 +135,9 @@ export default {
           apply: '筛选',
           clear: '清除',
         },
-        capped: '仅显示最近 {count} 条，请用筛选查看更早记录。',
+        capped: '当前显示 {count} 条。可收窄筛选，或继续加载更早的记录。',
+        emptyFiltered: '没有匹配当前筛选条件的审计事件。',
+        loadOlder: '加载更早的记录',
         drawer: {
           sectionSummary: '事件概要',
           sectionIdentifiers: '关联标识',

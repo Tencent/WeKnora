@@ -96,7 +96,7 @@ test('filters are sent and reset the cursor', async t => {
   }
 })
 
-test('retained rows are capped and stop further loading', async t => {
+test('retained rows are capped and can load older events', async t => {
   const f = await fixture(t)
   try {
     f.respond(rows(0, 50), 100)
@@ -110,7 +110,13 @@ test('retained rows are capped and stop further loading', async t => {
 
     const before = f.calls.length
     await f.vm.loadAuditLog(false)
-    assert.equal(f.calls.length, before)
+    assert.equal(f.calls.length, before, 'auto-load stays paused at the cap')
+
+    f.respond(rows(500, 20), 0)
+    await f.vm.loadOlderAuditPage()
+    assert.equal(f.calls.at(-1)?.after_id, 109)
+    assert.deepEqual(f.vm.auditEntries.map((r: { id: number }) => r.id), rows(500, 20).map(r => r.id))
+    assert.equal(f.vm.auditCapped, false)
   } finally {
     f.close()
   }

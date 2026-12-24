@@ -135,7 +135,9 @@ export default {
           apply: '篩選',
           clear: '清除',
         },
-        capped: '僅顯示最近 {count} 筆，請用篩選查看更早紀錄。',
+        capped: '目前顯示 {count} 筆。可收窄篩選，或繼續載入更早的紀錄。',
+        emptyFiltered: '沒有符合目前篩選條件的稽核事件。',
+        loadOlder: '載入更早的紀錄',
         drawer: {
           sectionSummary: '事件概要',
           sectionIdentifiers: '關聯標識',

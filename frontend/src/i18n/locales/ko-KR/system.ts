@@ -135,7 +135,9 @@ export default {
           apply: '필터',
           clear: '초기화',
         },
-        capped: '최근 {count}개만 표시합니다. 필터로 이전 기록을 확인하세요.',
+        capped: '{count}개를 표시 중입니다. 필터를 좁히거나 더 오래된 기록을 불러오세요.',
+        emptyFiltered: '현재 필터와 일치하는 감사 이벤트가 없습니다.',
+        loadOlder: '더 오래된 기록 불러오기',
         drawer: {
           sectionSummary: '이벤트 요약',
           sectionIdentifiers: '관련 식별자',

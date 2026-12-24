@@ -580,7 +580,9 @@ export default {
           apply: 'Filter',
           clear: 'Clear',
         },
-        capped: 'Showing the latest {count} rows. Use the filters to reach older events.',
+        capped: 'Showing {count} rows. Narrow the filters or load older events.',
+        emptyFiltered: 'No audit events match the current filters.',
+        loadOlder: 'Load older events',
         errors: {
           generic: 'Failed to load audit log'
         },
