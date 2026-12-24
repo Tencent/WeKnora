@@ -73,3 +73,34 @@ func TestParentChildBreadcrumbCrossesSiblingHeading(t *testing.T) {
 		t.Fatal("image child was not produced; check fixture sizing")
 	}
 }
+
+func TestParentChildBreadcrumbIgnoresHeadingBeyondChildOverlap(t *testing.T) {
+	para := strings.Repeat("本期净值增长率数据表明基金表现稳定。", 7)
+	text := "# 基金报告\n## 3 目录\n" +
+		"### 3.1 基金概况\n" + strings.Repeat("基金概况说明。", 8) + "\n\n" +
+		"### 3.2 基金净值表现\n" +
+		"#### 3.2.1 本报告期\n" +
+		strings.Repeat(para+"\n\n", 3) +
+		"#### 3.2.2 自基金合同生效以来\n" +
+		strings.Repeat("本图展示基金合同生效以来的累计净值走势与同期业绩比较基准。", 6) + "\n\n" +
+		"### 3.3 其他说明\n" + strings.Repeat("其他说明内容。", 8) + "\n"
+	parentCfg := SplitterConfig{ChunkSize: 400, ChunkOverlap: 20, Strategy: StrategyAuto}
+	parentCfg, childCfg := DeriveParentChildConfigs(parentCfg, 400, 384)
+	found := false
+	for _, child := range SplitParentChild(text, parentCfg, childCfg).Children {
+		offset := strings.Index(child.Content, "#### 3.2.2")
+		if offset <= childCfg.ChunkOverlap {
+			continue
+		}
+		found = true
+		if !strings.Contains(child.ContextHeader, "#### 3.2.1 本报告期") {
+			t.Fatalf("child starting in 3.2.1 lost its heading: %q", child.ContextHeader)
+		}
+		if strings.Contains(child.ContextHeader, "3.2.2") {
+			t.Fatalf("child starting in 3.2.1 was labelled with later heading: %q", child.ContextHeader)
+		}
+	}
+	if !found {
+		t.Fatal("fixture did not produce a child crossing deeply into 3.2.2; check fixture sizing")
+	}
+}

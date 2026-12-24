@@ -183,7 +183,13 @@ func splitParentChild(text string, parentCfg, childCfg SplitterConfig, withDiagn
 				offset := subs[i].Start
 				for _, line := range strings.Split(subs[i].Content, "\n") {
 					if MarkdownHeadingPattern.MatchString(line) {
-						lookup = offset
+						// Only advance the lookup when the heading is reached by
+						// the overlap tail. Otherwise the child starts well inside
+						// the previous section and labelling it with the later
+						// heading would embed most of its text under the wrong one.
+						if offset-subs[i].Start <= childCfg.ChunkOverlap {
+							lookup = offset
+						}
 						break
 					}
 					offset += len([]rune(line)) + 1
