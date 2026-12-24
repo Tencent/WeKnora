@@ -31,6 +31,7 @@ const (
 
 func init() {
 	types.SetPreferParserEngine(preferAnydocWhenAvailable)
+	types.SetParserEngineSupportsType(engineDeclaresFileType)
 	RegisterEngine(&builtinEngine{})
 	RegisterEngine(&simpleEngine{})
 	RegisterEngine(&anydocEngine{})
@@ -52,6 +53,26 @@ func init() {
 // tables and layout are gone. The builtin parser classifies pages
 // individually and routes scanned ones through OCR/VLM, so it is the better
 // default for the one type anydoc cannot model.
+// engineDeclaresFileType reports whether a locally registered engine still
+// lists the file type among its declared inputs. Used by the types-layer
+// rule resolution to ignore saved rules that pin a type to an engine whose
+// capability list no longer includes it.
+func engineDeclaresFileType(engine, fileType string) bool {
+	registration, ok := lookupEngine(engine)
+	if !ok {
+		// Unknown (remote-only) engines stay authoritative for their own
+		// capabilities: keep the saved rule.
+		return true
+	}
+	ft := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(fileType), "."))
+	for _, declared := range registration.FileTypes(false) {
+		if strings.ToLower(strings.TrimPrefix(strings.TrimSpace(declared), ".")) == ft {
+			return true
+		}
+	}
+	return false
+}
+
 func preferAnydocWhenAvailable(fileType string) string {
 	ft := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(fileType), "."))
 	if IsSimpleFormat(ft) || ft == "pdf" {

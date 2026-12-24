@@ -319,6 +319,20 @@ func SetPreferParserEngine(fn func(fileType string) string) {
 	preferParserEngine = fn
 }
 
+// parserEngineSupportsType, if set, reports whether an engine still declares
+// the given file type. Saved rules pin file types to engines; when an engine
+// stops declaring a type (capability list corrected in an upgrade), saved
+// rules pointing at it must be ignored instead of forcing a parse that the
+// engine rejects. The docparser package registers this so types does not
+// import the engine catalog.
+var parserEngineSupportsType func(engine, fileType string) bool
+
+// SetParserEngineSupportsType registers the declaration check used by
+// ResolveParserEngine. Pass nil to clear. Intended to be called from init().
+func SetParserEngineSupportsType(fn func(engine, fileType string) bool) {
+	parserEngineSupportsType = fn
+}
+
 // DefaultParserEngine returns the engine used when no parser_engine_rules
 // match. Empty string means builtin (docreader) or Go simple-format routing.
 // When the anydoc binding is linked it is preferred for every type it
@@ -336,9 +350,16 @@ func DefaultParserEngine(fileType string) string {
 
 // ResolveParserEngine returns the engine name for the given file type
 // based on the configured rules. When no rule matches it returns the
-// type-level default (see DefaultParserEngine).
+// type-level default (see DefaultParserEngine). A rule whose engine no
+// longer declares the file type (capability list corrected in an upgrade)
+// is ignored so the type falls back to the default routing instead of a
+// guaranteed parse failure.
 func (c ChunkingConfig) ResolveParserEngine(fileType string) string {
 	if rule := c.ResolveParserEngineRule(fileType); rule != nil {
+		if parserEngineSupportsType != nil &&
+			!parserEngineSupportsType(rule.Engine, fileType) {
+			return DefaultParserEngine(fileType)
+		}
 		return rule.Engine
 	}
 	return DefaultParserEngine(fileType)
