@@ -1,6 +1,7 @@
 package dingtalk
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -128,14 +129,22 @@ func mergeMentions(blocks []json.RawMessage, data []byte) error {
 					plain.WriteString(part.Text)
 				}
 				original = plain.String()
-				if renderInlines(base.Children, 0, map[string]struct{}{}) != escapeText(original) {
-					// Verify the visible text even when the Markdown contains formatting.
-					// Link labels live in child runs rather than the top-level Text field.
-					var err error
-					original, err = formattedParagraphText(base.Children, 0)
-					if err != nil {
+				visible, comparable, err := formattedParagraphText(base.Children, 0)
+				if err != nil {
+					return err
+				}
+				if !comparable {
+					// A valid non-text inline cannot be aligned without risking loss
+					// of its content. Still reject malformed JSONML, then keep the
+					// source block unchanged and supplement the remaining blocks.
+					if _, _, err := mentionStrings(root); err != nil {
 						return err
 					}
+					continue
+				}
+				if renderInlines(base.Children, 0, map[string]struct{}{}) != escapeText(original) {
+					// Link labels live in child runs rather than the top-level Text field.
+					original = visible
 					formatted = true
 				}
 			}
@@ -182,37 +191,45 @@ func mergeMentions(blocks []json.RawMessage, data []byte) error {
 	return nil
 }
 
-// Recover the visible text of the formatting we can safely compare. Other
-// inline types may represent non-text content, so do not treat them as aligned.
-func formattedParagraphText(children []json.RawMessage, depth int) (string, error) {
+// Recover visible text when it can be compared, and distinguish valid non-text
+// content from malformed inline structure. Check all children even after an
+// incomparable element so it cannot mask a malformed sibling or nested run.
+func formattedParagraphText(children []json.RawMessage, depth int) (string, bool, error) {
 	if depth > maxRenderDepth {
-		return "", errAlignment
+		return "", false, errAlignment
 	}
 	var plain strings.Builder
+	comparable := true
 	for _, raw := range children {
 		var part inline
-		if json.Unmarshal(raw, &part) != nil {
-			return "", errAlignment
+		if !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) || json.Unmarshal(raw, &part) != nil {
+			return "", false, errAlignment
 		}
 		switch strings.ToLower(strings.TrimSpace(part.ElementType)) {
 		case "", "text":
 			plain.WriteString(part.Text)
 		case "link":
-			label, err := formattedParagraphText(part.Children, depth+1)
-			if err != nil || label == "" {
-				return "", errAlignment
+			label, canCompare, err := formattedParagraphText(part.Children, depth+1)
+			if err != nil || (canCompare && label == "") {
+				return "", false, errAlignment
 			}
+			comparable = comparable && canCompare
 			plain.WriteString(label)
 		default:
-			return "", errAlignment
+			comparable = false
+			if len(part.Children) > 0 {
+				if _, _, err := formattedParagraphText(part.Children, depth+1); err != nil {
+					return "", false, err
+				}
+			}
 		}
 	}
-	return plain.String(), nil
+	return plain.String(), comparable, nil
 }
 
 // Only use display names. Neither login IDs nor other attributes belong in
 // Markdown, item metadata, or diagnostics.
-func mentionText(root []any, original string) (string, error) {
+func mentionStrings(root []any) (string, string, error) {
 	var plain, full strings.Builder
 	var walk func([]any, int) error
 	walk = func(node []any, depth int) error {
@@ -253,13 +270,21 @@ func mentionText(root []any, original string) (string, error) {
 		return nil
 	}
 	if err := walk(root, 0); err != nil {
+		return "", "", err
+	}
+	return plain.String(), full.String(), nil
+}
+
+func mentionText(root []any, original string) (string, error) {
+	plain, full, err := mentionStrings(root)
+	if err != nil {
 		return "", err
 	}
-	if strings.TrimSpace(original) == strings.TrimSpace(full.String()) {
+	if strings.TrimSpace(original) == strings.TrimSpace(full) {
 		return original, nil
 	}
-	if strings.TrimSpace(original) != strings.TrimSpace(plain.String()) {
+	if strings.TrimSpace(original) != strings.TrimSpace(plain) {
 		return "", errAlignment
 	}
-	return full.String(), nil
+	return full, nil
 }

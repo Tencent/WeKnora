@@ -92,6 +92,65 @@ func TestDingTalkMentionPreservesFormattedParagraphs(t *testing.T) {
 	require.NotContains(t, got, "private-id")
 }
 
+func TestDingTalkMentionPreservesNonTextInlineParagraphs(t *testing.T) {
+	sticker := rawJSON(`{"id":"a","blockType":"paragraph","children":[
+		{"elementType":"text","text":"Contact "},{"elementType":"sticker","properties":{"code":"[smile]"}}]}`)
+	image := rawJSON(`{"id":"b","blockType":"paragraph","children":[
+		{"elementType":"text","text":"Image "},
+		{"elementType":"image","properties":{"src":"https://example.com/fixture.png"}}]}`)
+	slot := rawJSON(`{"id":"c","blockType":"paragraph","children":[
+		{"elementType":"text","text":"Slot "},
+		{"elementType":"slot","children":[{"elementType":"text","text":"label"}]}]}`)
+	// A slot may also render exactly like its top-level text; it still must not be flattened.
+	textSlot := rawJSON(`{"id":"d","blockType":"paragraph","children":[{"elementType":"slot","text":"Opaque "}]}`)
+	blocks := []json.RawMessage{
+		sticker, image, slot, textSlot,
+		rawJSON(`{"id":"e","blockType":"paragraph","paragraph":{"text":"Ask "}}`),
+		rawJSON(`{"id":"f","blockType":"table","table":{"cells":[["Owner"],[""]]}}`),
+	}
+	data := mentionResponse(t,
+		`["p",{},"Contact ",["sticker",{"code":"[smile]"}],`+testMention+`]`,
+		`["p",{},"Image ",["img",{"src":"https://example.com/fixture.png"}],`+testMention+`]`,
+		`["p",{},"Slot ",["slot",{},"label"],`+testMention+`]`,
+		`["p",{},"Opaque ",`+testMention+`]`,
+		`["p",{},"Ask ",`+testMention+`]`,
+		`["table",{},["tr",{},["tc",{},"Owner"]],["tr",{},["tc",{},`+testMention+`]]]`)
+	require.NoError(t, mergeMentions(blocks, data))
+	require.Equal(t, []json.RawMessage{sticker, image, slot, textSlot}, blocks[:4])
+	got := renderDocument("", blocks).Markdown
+	require.Contains(t, got, `\[smile\]`)
+	require.Contains(t, got, "![image](https://example.com/fixture.png)")
+	require.Contains(t, got, "Slot label")
+	require.Contains(t, got, "Ask @Alex")
+	require.Contains(t, got, "| @Alex |")
+	require.NotContains(t, got, "private-id")
+}
+
+func TestDingTalkMentionOpaqueParagraphStillChecksStructure(t *testing.T) {
+	opaque := rawJSON(`{"id":"a","blockType":"paragraph","children":[
+		{"elementType":"sticker","properties":{"code":"[smile]"}}]}`)
+	for _, tc := range []struct {
+		name  string
+		block json.RawMessage
+		data  []byte
+	}{
+		{"malformed JSONML", opaque, mentionResponse(t, `["p",{},{"data-type":"mention"}]`)},
+		{"invalid mention", opaque, mentionResponse(t, `["p",{},["span",{"data-type":"mention","name":"Bad\nName"}]]`)},
+		{"wrong ID", opaque, []byte(`{"success":true,"totalCount":1,"blocks":[{"blockId":"b","jsonml":"mention"}]}`)},
+		{"incomplete page", opaque, []byte(`{"success":true,"hasMore":true,"totalCount":1,
+			"blocks":[{"blockId":"a","jsonml":"mention"}]}`)},
+		{
+			"malformed nested Blocks child",
+			rawJSON(`{"id":"a","blockType":"paragraph","children":[{"elementType":"slot","children":[7]}]}`),
+			mentionResponse(t, `["p",{},`+testMention+`]`),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.ErrorIs(t, mergeMentions([]json.RawMessage{tc.block}, tc.data), errAlignment)
+		})
+	}
+}
+
 func TestDingTalkMentionFormattedParagraphStillChecksAlignment(t *testing.T) {
 	for _, tree := range []string{
 		`["p",{},"Changed",` + testMention + `]`,
