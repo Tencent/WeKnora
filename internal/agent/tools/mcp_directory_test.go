@@ -19,15 +19,21 @@ import (
 
 func TestLoadMCPDirectoryUsesFreshSnapshotWithoutConnecting(t *testing.T) {
 	ctx := catalogTestContext()
-	service := &types.MCPService{ID: "svc", Name: "Orders", Enabled: true}
+	url := "https://example.org/mcp"
+	service := &types.MCPService{
+		ID: "svc", Name: "Orders", Enabled: true, TransportType: types.MCPTransportHTTPStreamable,
+		URL: &url, AuthConfig: &types.MCPAuthConfig{},
+	}
+	// Saved before an empty auth_config and an absent one shared a fingerprint.
+	const legacy = "348dffe94c61ed23e5eb5371dce284d2184fe0d20da2abd59d9b8218cc4ac47f"
 	want := []*types.MCPTool{{Name: "get_order", Description: "lookup"}}
 	var gets atomic.Int32
-	directory, err := loadMCPDirectory(ctx, service, nil, nil, nil, &MCPMetadataIO{
+	directory, err := loadMCPDirectory(ctx, service, nil, nil, nil, nil, &MCPMetadataIO{
 		Get: func(_ context.Context, tenant uint64, id string) (*types.MCPMetadata, error) {
 			gets.Add(1)
 			require.Equal(t, uint64(7), tenant)
 			require.Equal(t, "svc", id)
-			return &types.MCPMetadata{Tools: want, Instructions: "from-db"}, nil
+			return &types.MCPMetadata{ConfigFingerprint: legacy, Tools: want, Instructions: "from-db"}, nil
 		},
 		Put: func(
 			context.Context, uint64, *types.MCPService, []*types.MCPTool, string, types.MCPServerInfo, time.Time,
@@ -46,7 +52,7 @@ func TestLoadMCPDirectoryUsesFreshSnapshotWithoutConnecting(t *testing.T) {
 func TestLoadMCPDirectoryDoesNotLiveFillStaleSnapshot(t *testing.T) {
 	ctx := catalogTestContext()
 	service := &types.MCPService{ID: "svc", Name: "Orders", Enabled: true}
-	_, err := loadMCPDirectory(ctx, service, nil, nil, nil, &MCPMetadataIO{
+	_, err := loadMCPDirectory(ctx, service, nil, nil, nil, nil, &MCPMetadataIO{
 		Get: func(context.Context, uint64, string) (*types.MCPMetadata, error) {
 			return &types.MCPMetadata{
 				Stale: true,
@@ -91,7 +97,7 @@ func TestLoadMCPDirectoryLiveFillsMissingNonOAuthDirectory(t *testing.T) {
 	}
 	var put atomic.Int32
 	ctx := catalogTestContext()
-	directory, err := loadMCPDirectory(ctx, service, manager, nil, nil, &MCPMetadataIO{
+	directory, err := loadMCPDirectory(ctx, service, manager, nil, nil, nil, &MCPMetadataIO{
 		Get: func(context.Context, uint64, string) (*types.MCPMetadata, error) { return nil, nil },
 		Put: func(
 			_ context.Context, tenant uint64, source *types.MCPService,
@@ -131,13 +137,13 @@ func TestLoadMCPDirectoryOAuthMissingRequiresToolExecContext(t *testing.T) {
 			return nil
 		},
 	}
-	_, err := loadMCPDirectory(catalogTestContext(), service, nil, nil, nil, io, false)
+	_, err := loadMCPDirectory(catalogTestContext(), service, nil, nil, nil, nil, io, false)
 	require.ErrorContains(t, err, "MCP directory is missing")
 
 	manager := internalmcp.NewMCPManager(nil)
 	t.Cleanup(manager.Shutdown)
 	execCtx := WithToolExecContext(catalogTestContext(), &ToolExecContext{ToolCallID: "describe-1"})
-	_, err = loadMCPDirectory(execCtx, service, manager, nil, nil, io, false)
+	_, err = loadMCPDirectory(execCtx, service, manager, nil, nil, nil, io, false)
 	require.Error(t, err)
 	require.NotContains(t, err.Error(), "MCP directory is missing")
 }
@@ -190,7 +196,7 @@ func TestLoadMCPDirectoryExplicitRefreshRelistsExistingAndStaleSnapshots(t *test
 		},
 	}
 	ctx := catalogTestContext()
-	directory, err := loadMCPDirectory(ctx, service, manager, nil, nil, io, true)
+	directory, err := loadMCPDirectory(ctx, service, manager, nil, nil, nil, io, true)
 	require.NoError(t, err)
 	require.Greater(t, upstream.Load(), int32(0))
 	require.Equal(t, int32(1), put.Load())

@@ -141,6 +141,87 @@ func TestMCPCatalogRefreshRejectsConcurrentConnectionChange(t *testing.T) {
 	require.Equal(t, "tool_b", stored.Tools[0].Name)
 }
 
+func TestMCPCatalogInvalidToolNamesStayLocalToTheSourceConnection(t *testing.T) {
+	utils.SetSSRFWhitelistFromRaw("127.0.0.1")
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
+	// The SDK normally indexes tools by name. Model a peer that sends duplicate
+	// and unnamed entries on the wire alongside usable tools.
+	hooks := &sdkserver.Hooks{}
+	hooks.AddAfterListTools(func(_ context.Context, _ any, _ *sdkmcp.ListToolsRequest, result *sdkmcp.ListToolsResult) {
+		result.Tools = []sdkmcp.Tool{
+			sdkmcp.NewTool("lookup", sdkmcp.WithDescription("first definition")),
+			sdkmcp.NewTool(""),
+			sdkmcp.NewTool("lookup", sdkmcp.WithDescription("duplicate")),
+			sdkmcp.NewTool("search"),
+		}
+	})
+	server := sdkserver.NewMCPServer("orders", "1", sdkserver.WithToolCapabilities(false), sdkserver.WithHooks(hooks))
+	upstream := httptest.NewServer(sdkserver.NewStreamableHTTPServer(server, sdkserver.WithStateLess(true)))
+	t.Cleanup(upstream.Close)
+
+	for _, edit := range []string{"unchanged", "url", "disable", "delete"} {
+		t.Run(edit, func(t *testing.T) {
+			_, repo := newCatalogRefreshRepository(t)
+			manager := mcp.NewMCPManager(nil)
+			t.Cleanup(manager.Shutdown)
+			settings := NewMCPServiceService(repo, manager, nil)
+			metadata := settings.(interfaces.MCPMetadataService)
+			ctx := context.WithValue(t.Context(), types.TenantIDContextKey, uint64(1))
+			service := &types.MCPService{
+				ID: "orders", Name: "Orders", TenantID: 1, Enabled: true,
+				URL: &upstream.URL, TransportType: types.MCPTransportHTTPStreamable,
+			}
+			require.NoError(t, repo.Create(ctx, service))
+			io := &tools.MCPMetadataIO{Get: metadata.GetMCPMetadata}
+			var persistErr error
+			io.Put = func(
+				ctx context.Context, tenant uint64, source *types.MCPService, listed []*types.MCPTool,
+				instructions string, info types.MCPServerInfo, started time.Time,
+			) error {
+				change := *source
+				switch edit {
+				case "url":
+					url := upstream.URL + "/other"
+					change.URL = &url
+					require.NoError(t, repo.Update(ctx, &change))
+				case "disable":
+					change.Enabled = false
+					require.NoError(t, repo.Update(ctx, &change))
+				case "delete":
+					require.NoError(t, repo.Delete(ctx, tenant, source.ID))
+				}
+				persistErr = metadata.PersistMCPMetadata(ctx, tenant, source, listed, instructions, info, started)
+				return persistErr
+			}
+			registry := tools.NewToolRegistry()
+			_, err := tools.RegisterMCPTools(
+				ctx, registry, []*types.MCPService{service}, manager, nil, 0, settings.GetMCPServiceByID, io,
+			)
+			require.NoError(t, err)
+			args := json.RawMessage(`{"mode":"list_tools","server_id":"orders"}`)
+			result, err := registry.ExecuteTool(ctx, tools.ToolDiscoverMCPTools, args)
+			require.NoError(t, err)
+			require.ErrorIs(t, persistErr, types.ErrMCPMetadataInvalidTools)
+			stored, err := repo.(interfaces.MCPMetadataRepository).GetMetadata(ctx, 1, service.ID, "")
+			require.NoError(t, err)
+			require.Nil(t, stored, "a filtered directory must not be persisted")
+			if edit != "unchanged" {
+				require.False(t, result.Success, result.Output)
+				return
+			}
+			require.True(t, result.Success, result.Error)
+			var page struct {
+				Tools []struct{ Name, Description string }
+			}
+			require.NoError(t, json.Unmarshal([]byte(result.Output), &page))
+			require.Len(t, page.Tools, 2)
+			require.Equal(t, "lookup", page.Tools[0].Name)
+			require.Equal(t, "first definition", page.Tools[0].Description)
+			require.Equal(t, "search", page.Tools[1].Name)
+		})
+	}
+}
+
 func TestMCPMetadataSaveRollsBackOnReadbackFailure(t *testing.T) {
 	db, repo := newCatalogRefreshRepository(t)
 	ctx := t.Context()

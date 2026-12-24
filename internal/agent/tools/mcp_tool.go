@@ -790,6 +790,7 @@ func loadMCPDirectory(
 	mcpManager *mcp.MCPManager,
 	gate approval.MCPApproval,
 	oauthSess *MCPOAuthSession,
+	lookup MCPServiceLookup,
 	metadata *MCPMetadataIO,
 	live bool,
 ) (*mcpDirectory, error) {
@@ -807,7 +808,7 @@ func loadMCPDirectory(
 		}
 		if snapshot != nil {
 			// Get reads the latest configuration independently of the catalog lookup.
-			if snapshot.ConfigFingerprint != "" && snapshot.ConfigFingerprint != types.MCPConfigFingerprint(service) {
+			if snapshot.ConfigFingerprint != "" && !types.MatchesMCPConfig(service, snapshot.ConfigFingerprint) {
 				return nil, types.ErrMCPMetadataConnectionChanged
 			}
 			return &mcpDirectory{
@@ -837,12 +838,25 @@ func loadMCPDirectory(
 		if persistErr := metadata.Put(
 			loadCtx, tenant, service, directory.tools, directory.instructions, directory.server, listedAt,
 		); persistErr != nil {
-			// Only a storage outage allows a valid live directory to be used
-			// for this run. Validation and connection checks must succeed.
 			if loadCtx.Err() != nil {
 				return nil, loadCtx.Err()
 			}
-			if !errors.Is(persistErr, types.ErrMCPMetadataStorage) {
+			if errors.Is(persistErr, types.ErrMCPMetadataInvalidTools) {
+				// Invalid names fail before the transaction checks the connection.
+				// Recheck it before letting the catalog skip those entries in memory.
+				if lookup == nil {
+					return nil, types.ErrMCPMetadataConnectionUnverified
+				}
+				current, err := lookup(loadCtx, tenant, service.ID)
+				if err != nil {
+					return nil, fmt.Errorf("%w: %w", types.ErrMCPMetadataConnectionUnverified, err)
+				}
+				if current == nil || !current.Enabled || current.ID != service.ID ||
+					current.TenantID != service.TenantID ||
+					types.MCPConfigFingerprint(current) != types.MCPConfigFingerprint(service) {
+					return nil, types.ErrMCPMetadataConnectionChanged
+				}
+			} else if !errors.Is(persistErr, types.ErrMCPMetadataStorage) {
 				return nil, persistErr
 			}
 			logger.GetLogger(loadCtx).Warnf(
@@ -944,7 +958,7 @@ func RegisterMCPTools(
 			meta, _ := ToolExecFromContext(loadCtx)
 			oauthSess := oauthSessionFromToolExec(loadCtx, meta).withAuthWaitTimeout(authWaitTimeoutSeconds)
 			directory, err := loadMCPDirectory(
-				loadCtx, service, mcpManager, gate, oauthSess, metadata, live,
+				loadCtx, service, mcpManager, gate, oauthSess, lookup, metadata, live,
 			)
 			if err != nil {
 				return nil, err
