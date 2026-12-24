@@ -85,3 +85,32 @@ func TestExpandShortContextKeepsSourceCoordinates(t *testing.T) {
 		}
 	}
 }
+
+func TestExpandShortContextKeepsParentExpandedContent(t *testing.T) {
+	parent := &types.Chunk{
+		ID: "parent", KnowledgeID: "doc", ChunkType: types.ChunkTypeParentText,
+		Content: "Parent context paragraph.\n\n## 截图\n\n![shot](u1)",
+	}
+	child := &types.Chunk{
+		ID: "child-a", KnowledgeID: "doc", ChunkType: types.ChunkTypeText,
+		ParentChunkID: "parent", Content: strings.Repeat("文", 200),
+	}
+	repo := &expandChunkRepo{chunks: map[string]*types.Chunk{"parent": parent, "child-a": child}}
+	plugin := &PluginMerge{chunkRepo: repo}
+	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(1))
+	result := &types.SearchResult{
+		ID: "child-a", KnowledgeID: "doc", ChunkType: string(types.ChunkTypeText),
+		ParentChunkID: "parent", Content: child.Content,
+	}
+
+	resolved := plugin.resolveParentChunks(ctx, &types.ChatManage{}, []*types.SearchResult{result})
+	before := resolved[0].Content
+	if !strings.Contains(before, "Parent context paragraph.") {
+		t.Fatalf("parent context was not resolved: %q", before)
+	}
+	expanded := plugin.expandShortContextWithNeighbors(ctx, resolved)
+	if expanded[0].Content != before {
+		t.Fatalf("expandShortContextWithNeighbors overwrote parent-expanded content: got %q, want %q",
+			expanded[0].Content, before)
+	}
+}
