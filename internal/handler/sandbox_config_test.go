@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -162,6 +163,32 @@ func TestSkillSnapshotBlocksTemplateMapsTo409(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &payload))
 	require.Equal(t, "skill_snapshot_blocks_template", payload.Error.Code)
 	require.Contains(t, payload.Error.Message, "不能更换连接")
+}
+
+func TestSkillSnapshotBlocksNetworkMapsTo409(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.PUT("/sandbox-configs/cfg-1", func(c *gin.Context) {
+		if !respondSandboxConfigRefusal(c, service.ErrSkillSnapshotBlocksNetworkChange) {
+			t.Fatal("expected skill snapshot network lock to map as a refusal")
+		}
+	})
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPut, "/sandbox-configs/cfg-1", nil)
+	router.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusConflict, w.Code)
+
+	var payload struct {
+		Error struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &payload))
+	require.Equal(t, "skill_snapshot_blocks_network", payload.Error.Code)
+	require.Contains(t, payload.Error.Message, "0.0.0.0/0")
 }
 
 func TestSandboxConfigDeletePassesForceQuery(t *testing.T) {
@@ -424,5 +451,190 @@ func TestCordonAndInFlightCreateMapToLocked(t *testing.T) {
 		}
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &payload))
 		require.Equal(t, "sandbox_config_cordoned", payload.Error.Code)
+	}
+}
+
+func TestSandboxConfigRemoteErrorSurfacesProviderDetails(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	for _, tc := range []struct {
+		name       string
+		remoteErr  *sandbox.RemoteError
+		wantStatus int
+		wantSubstr string
+	}{
+		{
+			name: "provider 404 protocol mismatch",
+			remoteErr: &sandbox.RemoteError{
+				Kind:       sandbox.RemoteErrorKindNotFound,
+				Provider:   sandbox.SandboxTypeE2B,
+				Op:         "ListTemplates",
+				StatusCode: http.StatusNotFound,
+				Message:    "404 page not found",
+			},
+			wantStatus: http.StatusBadGateway,
+			wantSubstr: "e2b ListTemplates failed (HTTP 404): 404 page not found",
+		},
+		{
+			name: "provider auth failure does not return 401",
+			remoteErr: &sandbox.RemoteError{
+				Kind:       sandbox.RemoteErrorKindAuthentication,
+				Provider:   sandbox.SandboxTypeE2B,
+				Op:         "ListTemplates",
+				StatusCode: http.StatusUnauthorized,
+				Message:    "invalid API key",
+			},
+			wantStatus: http.StatusBadGateway,
+			wantSubstr: "e2b ListTemplates failed (HTTP 401): invalid API key",
+		},
+		{
+			name: "provider timeout maps to 504",
+			remoteErr: &sandbox.RemoteError{
+				Kind:     sandbox.RemoteErrorKindTimeout,
+				Provider: sandbox.SandboxTypeE2B,
+				Op:       "ListTemplates",
+				Message:  "context deadline exceeded",
+			},
+			wantStatus: http.StatusGatewayTimeout,
+			wantSubstr: "e2b ListTemplates failed (timeout): context deadline exceeded",
+		},
+		{
+			name: "provider invalid request maps to 400",
+			remoteErr: &sandbox.RemoteError{
+				Kind:       sandbox.RemoteErrorKindInvalidRequest,
+				Provider:   sandbox.SandboxTypeE2B,
+				Op:         "ListTemplates",
+				StatusCode: http.StatusBadRequest,
+				Message:    "bad template filter",
+			},
+			wantStatus: http.StatusBadRequest,
+			wantSubstr: "e2b ListTemplates failed (HTTP 400): bad template filter",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			respondSandboxConfigServiceError(c, tc.remoteErr)
+
+			require.Len(t, c.Errors, 1)
+			var appErr *apperrors.AppError
+			require.ErrorAs(t, c.Errors[0].Err, &appErr)
+			require.Equal(t, tc.wantStatus, appErr.HTTPCode)
+			require.Contains(t, appErr.Message, tc.wantSubstr)
+			details, ok := appErr.Details.(gin.H)
+			require.True(t, ok)
+			require.Equal(t, string(tc.remoteErr.Provider), details["provider"])
+			require.Equal(t, string(tc.remoteErr.Kind), details["kind"])
+			_, hasDetail := details["detail"]
+			require.False(t, hasDetail)
+		})
+	}
+}
+
+func TestSandboxConfigRemoteErrorTruncatesLongUTF8MessageAndOmitsRawDiagnostics(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	const marker = "SENSITIVE_TAIL_MARKER"
+	longMsg := strings.Repeat("上游异常信息", 400) + " " + marker
+	require.Greater(t, len(longMsg), 4096)
+
+	remoteErr := &sandbox.RemoteError{
+		Kind:       sandbox.RemoteErrorKindUnavailable,
+		Provider:   sandbox.SandboxTypeE2B,
+		Op:         "ListTemplates",
+		StatusCode: http.StatusBadGateway,
+		Message:    longMsg,
+	}
+
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	respondSandboxConfigServiceError(c, remoteErr)
+
+	require.Len(t, c.Errors, 1)
+	var appErr *apperrors.AppError
+	require.ErrorAs(t, c.Errors[0].Err, &appErr)
+	require.Equal(t, http.StatusBadGateway, appErr.HTTPCode)
+	require.True(t, utf8.ValidString(appErr.Message))
+	require.True(t, strings.HasSuffix(appErr.Message, "..."))
+	require.NotContains(t, appErr.Message, marker)
+
+	details, ok := appErr.Details.(gin.H)
+	require.True(t, ok)
+	_, hasDetail := details["detail"]
+	require.False(t, hasDetail)
+	require.Equal(t, "e2b", details["provider"])
+	require.Equal(t, "ListTemplates", details["op"])
+	require.Equal(t, http.StatusBadGateway, details["status_code"])
+}
+
+func TestSandboxConfigRemoteErrorRedactsCredentials(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	for _, tc := range []struct {
+		name      string
+		message   string
+		forbidden []string
+		wantSub   string
+	}{
+		{
+			name:      "JSON credential fields",
+			message:   `e2b: status 401: {"error":{"api_key":"mock-key","accessToken":"mock-token"}}`,
+			forbidden: []string{"mock-key", "mock-token"},
+			wantSub:   "[REDACTED]",
+		},
+		{
+			name:      "basic authorization",
+			message:   "Authorization: Basic dGVzdDp0ZXN0 rejected",
+			forbidden: []string{"dGVzdDp0ZXN0"},
+			wantSub:   "[REDACTED]",
+		},
+		{
+			name:      "pagination token in request URL",
+			message:   "GET https://example.test/v2/templates?nextToken=private%2Fcursor&limit=2: timeout",
+			forbidden: []string{"private", "cursor"},
+			wantSub:   "nextToken=[REDACTED]",
+		},
+		{
+			name:      "ampersand inside an unquoted secret",
+			message:   "password=first&second rejected",
+			forbidden: []string{"first", "second"},
+			wantSub:   "password=[REDACTED] rejected",
+		},
+		{
+			name:      "bearer token at start",
+			message:   "Bearer sk-secret-12345 rejected by gateway",
+			forbidden: []string{"sk-secret-12345"},
+			wantSub:   "Bearer [REDACTED] rejected by gateway",
+		},
+		{
+			name:      "api_key and token key-value",
+			message:   "api_key=my_api_key_999 token=tok_abc_123 invalid credentials",
+			forbidden: []string{"my_api_key_999", "tok_abc_123"},
+			wantSub:   "api_key=[REDACTED] token=[REDACTED] invalid credentials",
+		},
+		{
+			name:      "url userinfo",
+			message:   "https://admin:hunter2@sandbox.internal/v2/templates unreachable",
+			forbidden: []string{"admin:hunter2", "hunter2"},
+			wantSub:   "https://[REDACTED]@sandbox.internal/v2/templates unreachable",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			remoteErr := &sandbox.RemoteError{
+				Kind:       sandbox.RemoteErrorKindAuthentication,
+				Provider:   sandbox.SandboxTypeE2B,
+				Op:         "ListTemplates",
+				StatusCode: http.StatusUnauthorized,
+				Message:    tc.message,
+			}
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			respondSandboxConfigServiceError(c, remoteErr)
+
+			require.Len(t, c.Errors, 1)
+			var appErr *apperrors.AppError
+			require.ErrorAs(t, c.Errors[0].Err, &appErr)
+			for _, secret := range tc.forbidden {
+				require.NotContains(t, appErr.Message, secret)
+			}
+			require.Contains(t, appErr.Message, tc.wantSub)
+		})
 	}
 }

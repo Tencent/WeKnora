@@ -1787,7 +1787,7 @@ export default {
       dbQuery: 'データベースを照会',
       dbQueryDesc: 'データベースから情報を照会します',
       dataAnalysis: 'データ分析',
-      dataAnalysisDesc: 'データファイルを理解し、データ分析を実行します',
+      dataAnalysisDesc: 'CSV または Excel ファイルの行を絞り込み、グループ化して集計します',
       dataSchema: 'データスキーマを表示',
       dataSchemaDesc: '表形式ファイルのメタデータを取得します',
       requiresKb: '（ナレッジベースの設定が必要）',
@@ -2023,7 +2023,7 @@ export default {
     },
     dataAnalysis: {
       enableLabel: '表形式データ分析を有効化',
-      enableDesc: '検索されたチャンクがCSV/Excelファイル由来の場合、回答前にLLMにDuckDB SQLクエリを生成させます。LLMの呼び出しが1回増え、数秒の遅延が発生するため、SQLによる分析が本当に必要な場合のみ有効にしてください。'
+      enableDesc: 'CSV または Excel ファイルが見つかると、構造化クエリでデータの絞り込みや集計を行ってから回答します。モデルの呼び出しが増え、回答に時間がかかる場合があります。'
     },
     fallback: {
       fixed: '固定応答',

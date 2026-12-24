@@ -1,24 +1,30 @@
 # BrowserSkill upstream integration
 
-The extension and daemon are based on the official `ext-v0.4.1` and
-`cli-v0.4.1` tags, both at commit
-`b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5`. Both report version `0.4.1`
-and protocol `1.8`; the exact source baseline is recorded in
+The extension and daemon are based on the official `ext-v0.6.0` and
+`cli-v0.6.0` tags, both at commit
+`84e3a245ad27e0482ec2763d623ac6e0fd885f92`. Both report version `0.6.0`
+and protocol `2.0`; the exact source baseline is recorded in
 `scripts/browserskill-release.json`. The daemon is built with
 `cargo build --locked --release -p bsk` from the same commit as the extension.
 Native builds require Rust/Cargo and a C compiler (plus CMake on Linux).
 Docker builds on the target architecture.
 
-The 0.4.1 extension requires daemon protocol 1.6 or later, so the previous
-0.3.1 daemon (protocol 1.3) cannot connect. Target-policy actions require
-protocol 1.8 on both peers. End active tasks, rebuild/redeploy the app and
-restart it to replace its running daemon, then update the frontend and extension.
-Updating a binary on disk alone does not replace a running daemon.
+Both peers require wire protocol major 2 (`min_compatible_protocol` 2.0),
+so extension 0.4.1 (protocol 1.8) and 0.5.0 (protocol 1.9) are rejected with
+`version_too_old`, and 1.x daemons reject the 0.6.0 extension the same way.
+The daemon sends a structured error frame before kicking the socket; the
+WeKnora gateway logs the reason and relays the frame to the extension. End
+active tasks, rebuild/redeploy the app and restart it to replace its running
+daemon, then update the frontend and extension. Updating a binary on disk
+alone does not replace a running daemon.
 
 ## Shared control
 
-Upgrading the daemon alone is insufficient: new sessions enable shared control
-and reject page actions without an explicit observation/control receipt.
+The 2.0 daemon can supply cached control contexts for some page actions.
+WeKnora requires callers to pass their own context after synchronization.
+The extension checks whether a new blank tab still permits initial navigation
+or a failed load permits recovery without a receipt. On a live page the daemon
+cannot supply the required observation ID for these actions.
 WeKnora exposes the official `tool.cooperate` RPC as `local_browser` method
 `cooperate`, with `action:sync`, `action:status` and `action:wait`.
 
@@ -27,17 +33,21 @@ WeKnora exposes the official `tool.cooperate` RPC as `local_browser` method
 - Sync defaults to `control_policy:auto`, selecting `target` for a new session
   and retaining the negotiated policy thereafter. Pass the returned `context_id`
   on page actions. DOM-targeted actions can reuse it across actions and reads.
-- Scripts, subsequent navigation and untargeted actions also need the sync's
+- Under target policy, scripts, navigation and untargeted actions need the sync's
   single-use `observation_id`. Synchronize and inspect again before the next
   such action. Passive `observe`/`snapshot` do not replace synchronization.
 - Preserve caller-supplied `expect` conditions literally. `depends_on` is only
   available with `control_policy:strict`, whose contexts authorize one action.
 - Human input and navigation revoke control. Wait for hand-back, synchronize and
   reconsider the live result. WeKnora never silently obtains a fresh receipt or
-  retries a rejected action. A stopped/held BrowserSkill overlay requires the
+  retries a rejected page action. A stopped/held BrowserSkill overlay requires the
   user to return control in the browser before resuming in WeKnora. If a browser
   stop hid its toolbar, clicking Continue in WeKnora restores it with a passive
   observe and keeps the task paused until the browser returns control.
+  After resume, call `cooperate` with `action:sync` on the affected tab and
+  inspect it before acting. A passive read cannot clear `uncertain_prior_effect`.
+- If a native browser dialog suspends a command, WeKnora requests cancellation
+  of that command and pauses the task for the user to inspect the dialog.
 - Pages with human participation survive session stop. Moving a controlled tab
   out of its Agent Window ends its upstream session and preserves the pages.
 
@@ -77,7 +87,7 @@ stops preview polling in WeKnora. Completed tasks use native session stop.
 
 The preview and focus side channel is now the official optional UI channel
 documented in the upstream
-[remote connection contract](https://github.com/Tencent/BrowserSkill/blob/b8f2d4f0fa35c8c7c866229e1cf3b3329ae39de5/docs/remote-extension-connection.md#optional-ui-channel).
+[remote connection contract](https://github.com/Tencent/BrowserSkill/blob/84e3a245ad27e0482ec2763d623ac6e0fd885f92/docs/remote-extension-connection.md#optional-ui-channel).
 Only authenticated remote sockets handle these request frames; they bypass the
 native automation queue and never start a session:
 
@@ -98,9 +108,9 @@ error except `unknown_method` to a transient preview failure. Extensions built
 before PR #296 answer `unknown_method`;
 WeKnora then disables preview polling and reports the extension as outdated.
 
-## Behavior of the 0.4.1 extension
+## Extension behavior
 
-- Remote tasks use official dedicated Agent Windows. No `tabGroups` permission.
+- Remote tasks use official dedicated Agent Windows.
 - Popup attribution follows upstream PR #297: only a main-frame navigation
   target from a controlled source during native click/key input, within the
   same Agent Window, becomes an observed tab. Observed tabs are readable and
@@ -123,10 +133,14 @@ WeKnora then disables preview polling and reports the extension as outdated.
 - Human help follows the upstream focus/confirmation behavior.
 - Remote upload/download remain unsupported, as defined upstream.
 
-Users need extension 0.4.1 or later, from the Chrome Web Store, Edge Add-ons or
+Users need extension 0.6.0 or later, from the Chrome Web Store, Edge Add-ons or
 the bundled ZIP. Upgrade unpacked installs by replacing the existing extension
 directory and reloading it after ending active tasks. Keeping the extension ID preserves the
-migrated credentials; installing under a new ID requires pairing again.
+migrated credentials. Installing under a new ID requires pairing again.
+The connection settings show upgrade options even when the handshake fails.
+For versioned WeKnora ZIP paths, the server looks for the pinned build in the
+same directory. A missing build disables the download. Custom filenames are
+used as configured.
 
 ## Validation
 
@@ -138,17 +152,14 @@ pnpm --filter @browser-skill/extension compile
 pnpm --filter @browser-skill/extension test
 pnpm --filter @browser-skill/vom test
 pnpm ext:build:zip
-BSK_GEOMETRY_CHROME=/path/to/test-chrome BSK_BACKGROUND_CHROME=/path/to/test-chrome \
-  pnpm --filter @browser-skill/extension exec vitest run --maxWorkers=1 \
-  src/tools/__tests__/background-execution.browser.test.ts \
-  src/tools/__tests__/background-screenshot.browser.test.ts \
-  src/tools/__tests__/background-full-page.browser.test.ts
+BSK_TEST_CHROME=/path/to/test-chrome BSK_TEST_CLI=/path/to/bsk pnpm ext:test:browser
 cargo test --locked -p bsk daemon::ipc::tests
 ```
 
 Run WeKnora's `TestRealExtension` with the built extension, pinned daemon and an
 isolated Chromium profile. It exercises actual pairing, explicit shared-control
-receipts, context reuse, rejected expectations, screenshot and input RPC,
+receipts, context reuse, rejected expectations, new blank tabs, failed-load
+recovery, screenshot and input RPC,
 same-window target selection/read/close, independent popup borrow/read/return and
 access revocation, unrelated user-tab routing followed by borrow approval/revocation,
 independent preview during help waits, focus, pause/resume, retained-session

@@ -405,9 +405,10 @@ func TestRegistryDecodesCanonicalArgumentsForEveryBuiltInReferenceTool(t *testin
 			`{"knowledge_base_ids":["kb-real"],"query":"topic"}`,
 		},
 		{
-			"data analysis SQL", "data_analysis",
-			`{"knowledge_id":"doc://1","sql":"SELECT COUNT(*) FROM dataset WHERE label = 'doc://1'"}`,
-			`{"knowledge_id":"doc-real","sql":"SELECT COUNT(*) FROM dataset WHERE label = 'weknora://doc/doc-real'"}`,
+			"structured table query", "query_table",
+			`{"knowledge_id":"doc://1","query":{"where":[{"field":"label","op":"eq","value":"doc://1"}]}}`,
+			`{"knowledge_id":"doc-real","query":{"where":[` +
+				`{"field":"label","op":"eq","value":"weknora://doc/doc-real"}]}}`,
 		},
 		{"data schema", "data_schema", `{"knowledge_id":"doc://1"}`, `{"knowledge_id":"doc-real"}`},
 		{

@@ -9,10 +9,14 @@ import (
 
 func TestSQLiteAutomationAssistantRemovesExecutorSelection(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)
-	chdirAndRestore(t, copySQLiteMigrationsThrough(t, repoRoot, 49))
+	legacyRoot := copySQLiteMigrationsThrough(t, repoRoot, 49)
 	dbPath := filepath.Join(t.TempDir(), "automations.db")
 	opts := MigrationOptions{SQLiteDBPath: dbPath}
-	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
+	legacyOpts := MigrationOptions{
+		SQLiteDBPath:  dbPath,
+		MigrationsDir: filepath.Join(legacyRoot, "migrations", "sqlite"),
+	}
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", legacyOpts))
 	db := openSQLiteDB(t, dbPath)
 	_, err := db.Exec(`INSERT INTO automations
 		(id, tenant_id, owner_user_id, name, agent_id, model_id, instruction, trigger_config, created_at, updated_at)
@@ -20,7 +24,6 @@ func TestSQLiteAutomationAssistantRemovesExecutorSelection(t *testing.T) {
 			CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`)
 	require.NoError(t, err)
 
-	chdirAndRestore(t, repoRoot)
 	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
 	var count int
 	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('automations')

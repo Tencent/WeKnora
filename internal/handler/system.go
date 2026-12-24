@@ -29,11 +29,12 @@ import (
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
 	"github.com/gin-gonic/gin"
+	"github.com/hibiken/asynq"
 	"github.com/neo4j/neo4j-go-driver/v6/neo4j"
 )
 
 type runtimeKnowledgeCanceller interface {
-	CancelKnowledgeParse(ctx context.Context, knowledgeID string) (*types.Knowledge, error)
+	CancelKnowledgeParseAttempt(ctx context.Context, knowledgeID string, attempt int) (*types.Knowledge, error)
 }
 
 // SystemHandler handles system-related requests
@@ -2247,9 +2248,10 @@ func (h *SystemHandler) mutateRuntimeTask(c *gin.Context, action types.RuntimeTa
 			return
 		}
 		cancelCtx := context.WithValue(c.Request.Context(), types.TenantIDContextKey, task.TenantID)
-		if _, err = h.knowledgeSvc.CancelKnowledgeParse(cancelCtx, task.KnowledgeID); err != nil {
+		_, err = h.knowledgeSvc.CancelKnowledgeParseAttempt(cancelCtx, task.KnowledgeID, task.ParseAttempt)
+		if err != nil {
 			if isKnowledgeGone(err) {
-				if h.purgeOrphanRuntimeTask(c.Request.Context(), inspector, queue, taskID, task.KnowledgeID) {
+				if h.purgeOrphanRuntimeTask(cancelCtx, inspector, queue, taskID, task.KnowledgeID) {
 					logger.Warnf(c.Request.Context(),
 						"cancel runtime queue task queue=%s task=%s: knowledge gone, purged queue record",
 						queue, taskID)
@@ -2304,7 +2306,7 @@ func isKnowledgeGone(err error) bool {
 }
 
 // purgeOrphanRuntimeTask removes queue records for a task whose knowledge row
-// is already gone. CancelTasksForKnowledge sweeps sibling tasks best-effort;
+// is already gone. Sibling cleanup is best-effort and may run asynchronously;
 // success is reported only once the requested task ID is gone.
 func (h *SystemHandler) purgeOrphanRuntimeTask(
 	ctx context.Context,
@@ -2312,7 +2314,9 @@ func (h *SystemHandler) purgeOrphanRuntimeTask(
 	queue, taskID, knowledgeID string,
 ) bool {
 	if h.taskInspector != nil && knowledgeID != "" {
-		if _, _, err := h.taskInspector.CancelTasksForKnowledge(ctx, knowledgeID); err != nil {
+		if cleaner, ok := h.taskInspector.(interfaces.KnowledgeTaskCleaner); ok {
+			cleaner.ScheduleKnowledgeCleanup(ctx, types.MustTenantIDFromContext(ctx), map[string]int{knowledgeID: 0})
+		} else if _, _, err := h.taskInspector.CancelTasksForKnowledge(ctx, knowledgeID); err != nil {
 			logger.Warnf(ctx, "purge orphan tasks for knowledge %s: %v", knowledgeID, err)
 		}
 	}
@@ -2324,7 +2328,8 @@ func (h *SystemHandler) purgeOrphanRuntimeTask(
 		return true
 	}
 	// The knowledge-wide sweep may have already removed this task ID.
-	if _, available, getErr := inspector.GetRuntimeTask(ctx, queue, taskID); available && getErr != nil {
+	_, available, getErr := inspector.GetRuntimeTask(ctx, queue, taskID)
+	if available && (errors.Is(getErr, asynq.ErrTaskNotFound) || errors.Is(getErr, asynq.ErrQueueNotFound)) {
 		return true
 	}
 	logger.Warnf(ctx, "force delete orphan task queue=%s task=%s: %v", queue, taskID, err)

@@ -18,7 +18,7 @@ const script = compileScript(descriptor, { id: 'mcp-settings-test' }).content
 const compiled = ts.transpileModule(script, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
 
 async function fixture(
-  update: () => Promise<void> = async () => {}, admin = true,
+  update: () => Promise<unknown> = async () => undefined, admin = true,
   options: {
     query?: Record<string, string>
     draft?: unknown
@@ -82,7 +82,7 @@ async function fixture(
           lists++
           return options.list ? await options.list() : [service]
         },
-        updateMCPService: async (id: string, data: unknown) => { calls.push({ id, data }); await update() },
+        updateMCPService: async (id: string, data: unknown) => { calls.push({ id, data }); return await update() },
         deleteMCPService: async (id: string) => {
           removedIds.push(id)
           if (options.remove) await options.remove(id)
@@ -529,5 +529,45 @@ test('a stale in-flight list load cannot overwrite a completed status toggle', a
     await nextTick()
     assert.equal(f.vm.loading, false)
     assert.equal(f.vm.services[0].enabled, false)
+  } finally { f.close() }
+})
+
+test('toggling a service gates edit while pending and keeps updated_at fresh afterwards', async () => {
+  let resolve!: (value: unknown) => void
+  const pending = new Promise<unknown>(done => { resolve = done })
+  const f = await fixture(() => pending)
+  try {
+    const saving = f.vm.handleToggleEnabled(f.service)
+    f.vm.handleEdit(f.service)
+    assert.equal(f.vm.dialogVisible, false, 'edit cannot open with pre-toggle updated_at while toggle is pending')
+    resolve({ id: 'one', name: 'Logs', enabled: false, is_builtin: false, updated_at: '2026-01-01T00:00:02Z' })
+    await saving
+    assert.equal(f.service.enabled, false)
+    assert.equal((f.service as any).updated_at, '2026-01-01T00:00:02Z')
+    f.vm.handleEdit(f.service)
+    assert.equal(f.vm.dialogVisible, true)
+    assert.equal(f.vm.currentService.updated_at, '2026-01-01T00:00:02Z')
+
+    f.vm.handleServiceUpdated({
+      id: 'one', name: 'Logs', enabled: false, is_builtin: false,
+      updated_at: '2026-01-01T00:00:03Z', credentials: { api_key: { configured: true } },
+    })
+    assert.equal((f.service as any).updated_at, '2026-01-01T00:00:03Z')
+    assert.equal(f.vm.currentService.updated_at, '2026-01-01T00:00:03Z')
+
+    // An older out-of-order snapshot must not roll back the list item.
+    f.vm.handleServiceUpdated({
+      id: 'one', name: 'Stale', enabled: false, is_builtin: false,
+      updated_at: '2026-01-01T00:00:01Z',
+    })
+    assert.equal((f.service as any).updated_at, '2026-01-01T00:00:03Z')
+    assert.equal(f.service.name, 'Logs')
+
+    // A late created callback after switching to Add must not replace the new draft.
+    const createdSync = f.vm.handleDialogCreated({ id: 'one', name: 'Logs', enabled: false })
+    f.vm.handleAdd()
+    await createdSync
+    assert.equal(f.vm.dialogMode, 'add')
+    assert.equal(f.vm.currentService, null)
   } finally { f.close() }
 })

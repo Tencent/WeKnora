@@ -23,3 +23,11 @@ test('document readers do not widen a RAG agent KB filter to wiki-only bases', (
 
   assert.equal(deriveKbFilterFromTools(['thinking']), null)
 })
+
+test('structured and legacy table tool settings require a chunk index', () => {
+  for (const name of ['query_table', 'data_analysis', 'data_schema']) {
+    assert.equal(evaluateToolRequirement(name, wikiOnly, true).ok, false)
+    assert.equal(evaluateToolRequirement(name, { ...wikiOnly, keyword: true }, true).ok, true)
+    assert.deepEqual([...deriveKbFilterFromTools([name]).any_of].sort(), ['keyword', 'vector'])
+  }
+})

@@ -38,7 +38,10 @@
 // unverified: `tool_choice`, `parallel_tool_calls`, `response_format` and
 // `prompt_cache_key` are not described on the OpenAI surface, so the
 // protocol defaults stand untested;
-// unverified: max output caps. The model table publishes context windows but
+// MiniMax-M4 uses max_tokens for its 262144-token output cap, replays
+// reasoning_content on tool turns, and takes five efforts on both facades.
+// See its model-specific catalog overrides.
+// unverified for the older models: max output caps. The model table publishes context windows but
 // no per-model output cap, so the max_output_tokens in models.json are
 // carried over unconfirmed;
 // The mainland Anthropic facade is documented at
@@ -72,10 +75,10 @@ func newMinimaxProvider() *Definition {
 		ID:    MinimaxID,
 		Name:  "MiniMax",
 		Names: map[string]string{"zh-CN": "MiniMax"},
-		Description: "MiniMax-M3, MiniMax-M2.7, MiniMax-M2.7-highspeed, etc. Global endpoint " +
+		Description: "MiniMax-M4, MiniMax-M3, MiniMax-M2.7, etc. Global endpoint " +
 			MinimaxGlobalBaseURL + "; Anthropic-compatible facade " + MinimaxAnthropicBaseURL,
 		Descriptions: map[string]string{
-			"zh-CN": "MiniMax-M3, MiniMax-M2.7, MiniMax-M2.7-highspeed 等。国际版 " +
+			"zh-CN": "MiniMax-M4、MiniMax-M3、MiniMax-M2.7 等。国际版 " +
 				MinimaxGlobalBaseURL + "；Anthropic 兼容接口 " + MinimaxAnthropicBaseURL,
 		},
 		Website:      "https://platform.minimax.cn",

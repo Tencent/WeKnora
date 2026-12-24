@@ -4,9 +4,9 @@ import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 
-const source = readFileSync(new URL('./WikiBrowser.vue', import.meta.url), 'utf8')
+const source = readFileSync(new URL('./useWikiGraphCanvas.ts', import.meta.url), 'utf8')
 const start = source.indexOf('// ─── Hover Highlight ───')
-const end = source.indexOf('// graphSearchOptions drives', start)
+const end = source.indexOf('function focusNode(', start)
 const positionStart = source.indexOf('function createGraphPositionWriter(')
 const positionEnd = source.indexOf('// ─── Drag ───', positionStart)
 const controller = ts.transpileModule(`${source.slice(start, end)}\n${source.slice(positionStart, positionEnd)}`, {

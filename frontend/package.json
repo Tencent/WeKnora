@@ -32,7 +32,6 @@
     "marked": "^17.0.5",
     "marked-katex-extension": "^5.1.8",
     "mermaid": "^11.15.0",
-    "pagefind": "^1.5.2",
     "papaparse": "^5.5.3",
     "pdfjs-dist": "^6.3.289",
     "pinia": "^3.0.4",
@@ -44,7 +43,6 @@
     "vue-i18n": "^11.4.2",
     "vue-router": "^4.5.0",
     "vue-virtual-scroller": "^2.0.0-beta.8",
-    "webpack": "^5.106.2",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.2/xlsx-0.20.2.tgz"
   },
   "devDependencies": {
@@ -55,7 +53,6 @@
     "@vue/tsconfig": "^0.9.1",
     "@xmldom/xmldom": "0.9.12",
     "less": "^4.6.4",
-    "less-loader": "^12.3.2",
     "npm-run-all2": "^8.0.4",
     "tsx": "^4.23.1",
     "typescript": "~6.0.3",

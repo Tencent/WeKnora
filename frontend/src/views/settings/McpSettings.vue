@@ -119,6 +119,7 @@
       :initial-step="dialogInitialStep"
       @success="handleDialogSuccess"
       @created="handleDialogCreated"
+      @service-updated="handleServiceUpdated"
     />
   </div>
 </template>
@@ -157,12 +158,12 @@ const dialogVisible = ref(false)
 const dialogMode = ref<'add' | 'edit'>('add')
 const currentService = ref<MCPService | null>(null)
 const dialogInitialStep = ref<0 | 1>(0)
+let dialogSession = 0
 const togglingIds = ref(new Set<string>())
 const deletingIds = ref(new Set<string>())
 const isServiceBusy = (id?: string) => Boolean(id && (togglingIds.value.has(id) || deletingIds.value.has(id)))
 let isUnmounted = false
 let servicesRequestSeq = 0
-let dialogSessionSeq = 0
 
 const serviceUsage = (service: MCPService) => service.usage_instructions?.trim() || service.description?.trim() || ''
 const query = ref('')
@@ -200,7 +201,7 @@ const loadServices = async () => {
 
 // Handle add button click
 const handleAdd = () => {
-  dialogSessionSeq++
+  dialogSession++
   currentService.value = null
   dialogMode.value = 'add'
   dialogInitialStep.value = 0
@@ -210,7 +211,7 @@ const handleAdd = () => {
 // Explicit buttons keep selecting card text separate from editing a service.
 const handleEdit = (service: MCPService, initialStep: 0 | 1 = 0) => {
   if (!authStore.hasRole('admin') || isServiceBusy(service.id)) return
-  dialogSessionSeq++
+  dialogSession++
   currentService.value = { ...service }
   dialogMode.value = 'edit'
   dialogInitialStep.value = initialStep
@@ -219,7 +220,7 @@ const handleEdit = (service: MCPService, initialStep: 0 | 1 = 0) => {
 
 // Handle dialog success (edit-mode update): close + refresh.
 const handleDialogSuccess = () => {
-  dialogSessionSeq++
+  dialogSession++
   dialogVisible.value = false
   void loadServices()
 }
@@ -230,13 +231,40 @@ const handleDialogSuccess = () => {
 // refreshed in the background; we prefer the freshly-fetched record so the
 // edit form sees server-side fields (e.g. credential metadata).
 const handleDialogCreated = async (created: MCPService) => {
-  const sessionSeq = ++dialogSessionSeq
+  const sessionSeq = ++dialogSession
   currentService.value = { ...created }
   dialogMode.value = 'edit'
   await loadServices()
-  if (isUnmounted || sessionSeq !== dialogSessionSeq) return
+  if (isUnmounted || !dialogVisible.value || sessionSeq !== dialogSession) return
   const full = services.value.find((s) => s.id === created.id)
   if (full) currentService.value = { ...full }
+}
+
+// Keep an existing list row's identity while syncing all fields returned by the server.
+const applyServiceSnapshot = (target: MCPService, updated: MCPService) => {
+  for (const key of Object.keys(target) as (keyof MCPService)[]) {
+    if (!(key in updated)) delete target[key]
+  }
+  Object.assign(target, updated)
+}
+
+// Sync in-place server changes (e.g. credential saves or 409 reloads) into the
+// list so closing and reopening the same card does not pass a stale updated_at
+// or stale credential metadata.
+const handleServiceUpdated = (updated: MCPService) => {
+  const existing = services.value.find((s) => s.id === updated.id)
+  if (!existing) {
+    void loadServices()
+    return
+  }
+  if (existing.updated_at && updated.updated_at &&
+    Date.parse(updated.updated_at) < Date.parse(existing.updated_at)) {
+    return
+  }
+  applyServiceSnapshot(existing, updated)
+  if (dialogVisible.value && currentService.value?.id === updated.id) {
+    currentService.value = { ...updated }
+  }
 }
 
 // Commit the visible state only after saving; reject duplicate toggles while pending.
@@ -245,9 +273,13 @@ const handleToggleEnabled = async (service: MCPService) => {
   const enabled = !service.enabled
   togglingIds.value.add(service.id)
   try {
-    await updateMCPService(service.id, { enabled })
+    const updated = await updateMCPService(service.id, { enabled })
     if (isUnmounted) return
-    service.enabled = enabled
+    if (updated && typeof updated === 'object') {
+      applyServiceSnapshot(service, { ...updated, enabled: updated.enabled ?? enabled })
+    } else {
+      service.enabled = enabled
+    }
     MessagePlugin.success(enabled ? t('mcpSettings.toasts.enabled') : t('mcpSettings.toasts.disabled'))
     if (loading.value) {
       void loadServices()
@@ -276,7 +308,7 @@ const handleDelete = (service: MCPService) => {
         await deleteMCPService(service.id)
         if (isUnmounted) return
         if (dialogVisible.value && currentService.value?.id === service.id) {
-          dialogSessionSeq++
+          dialogSession++
           dialogVisible.value = false
           currentService.value = null
         }
@@ -321,7 +353,7 @@ const openRequestedService = () => {
 
 const openServiceDraft = (draft: AssistantMcpServiceDraft) => {
   if (!authStore.hasRole('admin') || isUnmounted) return
-  dialogSessionSeq++
+  dialogSession++
   currentService.value = {
     id: '',
     name: draft.name,
@@ -341,7 +373,7 @@ const openServiceDraft = (draft: AssistantMcpServiceDraft) => {
 }
 
 watch(dialogVisible, (visible) => {
-  if (!visible) dialogSessionSeq++
+  if (!visible) dialogSession++
 })
 watch(() => assistant.pageDraft, () => {
   const draft = assistant.takePageDraft('mcp_service')
@@ -355,7 +387,7 @@ onMounted(() => {
 onUnmounted(() => {
   isUnmounted = true
   servicesRequestSeq++
-  dialogSessionSeq++
+  dialogSession++
 })
 useAssistantDataChange(() => { void loadServices() }, { areas: ['mcp_service'] })
 

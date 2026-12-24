@@ -208,6 +208,12 @@ type Definition struct {
 	Validate func(cfg *Config) error
 	// Headers are static headers sent on every request (vendor betas).
 	Headers map[string]string
+	// OverlayHeaderKeys marks header names injected from deployment overlays
+	// (config/models.json). Because overlays may carry env-interpolated secrets,
+	// these headers are only attached when BaseURL matches the vendor's
+	// configured default origin (unlike built-in protocol headers such as
+	// X-Pinecone-Api-Version).
+	OverlayHeaderKeys map[string]bool
 	// DefaultAPIKey is a deployment-level key from config/models.json used
 	// when the model row stores none.
 	DefaultAPIKey string
