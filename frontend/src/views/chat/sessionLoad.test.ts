@@ -82,6 +82,7 @@ function fixture(
     sessionActivity: { detach() {}, update() {} },
     activitySessionId: ref('A'),
     stopStream() {},
+    pinOutgoingStreamMode() {},
     referencesDrawer: { close() {} },
     fullContent: ref(''),
     recoverPollTimer: null,

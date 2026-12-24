@@ -1201,6 +1201,7 @@ const {
     prepareForNewOutgoingMessage,
     prepareResumedMessage,
     markInFlightAssistantStopped,
+    pinOutgoingStreamMode,
 } = useChatStreamHandler({
     messagesList,
     loading,
@@ -1859,6 +1860,9 @@ const sendMsg = async (
     const suggestionAttribution = pendingSuggestionAttribution;
     pendingSuggestionAttribution = null;
     pendingSuggestionKnowledgeBaseIds = [];
+    // This question's answer displays in the mode it was asked in; switching
+    // agents while it streams no longer changes the layout (see handler).
+    pinOutgoingStreamMode(!!agentEnabled);
     await startStream({
         session_id: session_id.value,
         knowledge_base_ids: kbIds,
@@ -2113,6 +2117,9 @@ const clearData = () => {
     if (!props.embeddedMode) sessionActivity.detach(activitySessionId.value);
     activitySessionId.value = '';
     stopStream();
+    // Leaving or switching sessions: don't carry the previous question's
+    // display mode into the next one.
+    pinOutgoingStreamMode(null);
     referencesDrawer.close();
     isReplying.value = false;
     fullContent.value = '';
