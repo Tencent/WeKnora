@@ -241,6 +241,10 @@ const expandedGroups = ref<Record<string, boolean>>({})
 const isExpanded = (group: string): boolean => !!expandedGroups.value[group]
 const expandGroup = (group: string): void => {
   expandedGroups.value = { ...expandedGroups.value, [group]: true }
+  // Expanding removes the button (v-if), which drops focus to <body> and
+  // detaches keyboard navigation from the .cmdk container — refocus the
+  // input, same as clearKbScope does.
+  nextTick(() => inputRef.value?.focus?.())
 }
 const remainingIn = (group: string, shown: number, total: number): number =>
   isExpanded(group) ? 0 : Math.max(0, total - shown)
@@ -695,6 +699,10 @@ watch(open, (val) => {
     query.value = ''
     settingsVisible.value = false
     activeKbScope.value = null
+    // Reset on close here rather than only in handleClose: the most common
+    // close paths (openChunk/openKb/… and every command) call
+    // closePalette() directly and never run handleClose.
+    expandedGroups.value = {}
   }
 })
 

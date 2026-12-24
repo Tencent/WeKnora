@@ -248,4 +248,13 @@ test('a capped group shows a show-more row that reveals the rest', async t => {
   await flush()
   assert.equal(f.results().length, 2 + 7)
   assert.equal(f.showMoreButton(), undefined)
+
+  // Opening a result closes the palette; reopening must start compact again
+  // (the most common close paths call closePalette() directly, bypassing
+  // handleClose, so the reset lives on the open watcher).
+  f.store.closePalette()
+  await flush()
+  await f.open()
+  assert.equal(f.results().length, 2 + 4)
+  assert.ok(f.showMoreButton(), 'show-more row is back after reopen')
 })
