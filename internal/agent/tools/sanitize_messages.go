@@ -29,6 +29,22 @@ func SanitizeMessages(messages []chat.Message) []chat.Message {
 			continue
 		}
 
+		// Verify tool result messages reference a valid tool call. This runs
+		// before the same-role merge so an orphaned result, which becomes a
+		// `user` message, also merges with a preceding `user` message. Doing it
+		// afterwards left two consecutive user turns, which strict providers
+		// reject.
+		if msg.Role == "tool" && msg.ToolCallID != "" {
+			if !hasMatchingToolCall(messages[:i], msg.ToolCallID) {
+				// Preserve recoverable data without promoting external output to policy.
+				msg.Role = "user"
+				msg.Content = "<untrusted_tool_result name=\"" + html.EscapeString(msg.Name) +
+					"\">\n" + html.EscapeString(msg.Content) + "\n</untrusted_tool_result>"
+				msg.ToolCallID = ""
+				msg.Name = ""
+			}
+		}
+
 		// Prevent consecutive same-role messages (except tool results)
 		if len(result) > 0 && msg.Role != "tool" {
 			prev := result[len(result)-1]
@@ -61,18 +77,6 @@ func SanitizeMessages(messages []chat.Message) []chat.Message {
 				}
 				result[len(result)-1] = merged
 				continue
-			}
-		}
-
-		// Verify tool result messages reference a valid tool call
-		if msg.Role == "tool" && msg.ToolCallID != "" {
-			if !hasMatchingToolCall(messages[:i], msg.ToolCallID) {
-				// Preserve recoverable data without promoting external output to policy.
-				msg.Role = "user"
-				msg.Content = "<untrusted_tool_result name=\"" + html.EscapeString(msg.Name) +
-					"\">\n" + html.EscapeString(msg.Content) + "\n</untrusted_tool_result>"
-				msg.ToolCallID = ""
-				msg.Name = ""
 			}
 		}
 
