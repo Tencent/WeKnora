@@ -541,8 +541,22 @@ function postToParent(payload: Record<string, unknown>, opts?: { sensitive?: boo
 }
 
 /** Notify the parent page that the embed widget is ready. */
-export function postEmbedReady(channelId: string) {
-  postToParent({ type: 'ready', channel_id: channelId })
+export function postEmbedReady(
+  channelId: string,
+  epoch?: number,
+  opts?: { visitorSwitched?: boolean },
+) {
+  postToParent({
+    type: 'ready',
+    channel_id: channelId,
+    ...(typeof epoch === 'number' ? { epoch } : {}),
+    ...(opts?.visitorSwitched ? { visitor_switched: true } : {}),
+  })
+}
+
+/** Notify the parent page when the embed iframe document is unloading/reloading. */
+export function postEmbedUnloading(channelId: string) {
+  postToParent({ type: 'unloading', channel_id: channelId })
 }
 
 /** Request a publish token from the parent host page. */
@@ -788,12 +802,13 @@ export function onEmbedHostContext(handler: (payload: Record<string, unknown>) =
 }
 
 /** Listen for a publish token provided by the parent host page. */
-export function onEmbedHostToken(handler: (token: string, channelId?: string) => void) {
+export function onEmbedHostToken(handler: (token: string, channelId?: string, epoch?: number) => void) {
   const listener = (e: MessageEvent) => {
     if (!isTrustedParentMessage(e) || e.data.type !== 'provide_token') return
     const token = String(e.data.token || '').trim()
     if (!token) return
-    handler(token, e.data.channel_id)
+    const epoch = typeof e.data.epoch === 'number' ? e.data.epoch : undefined
+    handler(token, e.data.channel_id, epoch)
   }
   window.addEventListener('message', listener)
   return () => window.removeEventListener('message', listener)
@@ -828,6 +843,16 @@ export function onEmbedHostOpenWithQuery(handler: (query: string) => void) {
     const query = String(e.data.payload?.query || e.data.query || '').trim()
     if (!query) return
     handler(query)
+  }
+  window.addEventListener('message', listener)
+  return () => window.removeEventListener('message', listener)
+}
+
+/** Listen for pending query cancellation when the host closes the widget panel. */
+export function onEmbedHostCancelPendingQueries(handler: (channelId?: string) => void) {
+  const listener = (e: MessageEvent) => {
+    if (!isTrustedParentMessage(e) || e.data.type !== 'cancel_pending_queries') return
+    handler(e.data.channel_id)
   }
   window.addEventListener('message', listener)
   return () => window.removeEventListener('message', listener)

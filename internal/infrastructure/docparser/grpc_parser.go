@@ -61,7 +61,10 @@ func NewGRPCDocumentReader(addr string) (*GRPCDocumentReader, error) {
 }
 
 func (p *GRPCDocumentReader) dial(addr string) (*grpc.ClientConn, error) {
-	authConfig := docclient.LoadAuthConfigFromEnv()
+	authConfig, err := docclient.LoadAuthConfigForAddress(addr)
+	if err != nil {
+		return nil, err
+	}
 	opts, err := authConfig.BuildDialOptions(getMaxMessageSize())
 	if err != nil {
 		return nil, fmt.Errorf("failed to build docreader dial options: %w", err)

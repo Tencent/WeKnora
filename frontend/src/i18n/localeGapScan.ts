@@ -9,6 +9,12 @@ import {
   collectReferencedLocaleKeys,
   collectStaticI18nKeysFromSources,
 } from './localeKeyAudit.ts'
+import embedEnUS from './locales/embed/en-US.ts'
+import embedJaJP from './locales/embed/ja-JP.ts'
+import embedKoKR from './locales/embed/ko-KR.ts'
+import embedRuRU from './locales/embed/ru-RU.ts'
+import embedZhCN from './locales/embed/zh-CN.ts'
+import embedZhTW from './locales/embed/zh-TW.ts'
 
 const SOURCE_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const EXT = /\.(vue|ts|js|mjs)$/
@@ -157,12 +163,14 @@ for (const [root, files] of tmRoots) {
 }
 
 // embed bundle audit
-const embedFile = join(dirname(fileURLToPath(import.meta.url)), 'embed.ts')
-const embedSource = readFileSync(embedFile, 'utf8')
-const embedMessagesMatch = embedSource.match(/const messages = (\{[\s\S]*?\n\}) as const/)
-const embedMessages = embedMessagesMatch
-  ? (Function(`"use strict"; return (${embedMessagesMatch[1]});`)() as Record<string, unknown>)
-  : {}
+const embedMessages: Record<string, unknown> = {
+  'zh-CN': embedZhCN,
+  'zh-TW': embedZhTW,
+  'en-US': embedEnUS,
+  'ko-KR': embedKoKR,
+  'ja-JP': embedJaJP,
+  'ru-RU': embedRuRU,
+}
 
 const embedKeysByLocale = Object.fromEntries(
   Object.entries(embedMessages).map(([locale, bundle]) => [locale, flattenMessages(bundle)]),
@@ -170,7 +178,14 @@ const embedKeysByLocale = Object.fromEntries(
 
 const embedStaticKeys = new Set<string>()
 const EMBED_STATIC_RE = /(?:\$t|(?<![.\w])t)\(\s*['"]([^'"]+)['"]/g
-for (const file of walk(join(SOURCE_ROOT, 'views/embed'))) {
+const embedAuditFiles = [
+  ...walk(join(SOURCE_ROOT, 'views/embed')),
+  join(SOURCE_ROOT, 'components/EmbedInputField.vue'),
+  join(SOURCE_ROOT, 'components/ProtectedResourcePreview.vue'),
+  join(SOURCE_ROOT, 'composables/useEmbedBridge.ts'),
+  join(SOURCE_ROOT, 'composables/useEmbedChatSession.ts'),
+]
+for (const file of embedAuditFiles) {
   const content = readFileSync(file, 'utf8')
   let match: RegExpExecArray | null
   EMBED_STATIC_RE.lastIndex = 0

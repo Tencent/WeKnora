@@ -11,7 +11,7 @@ import (
 
 const (
 	toolDatabaseQuery   = "database_query"
-	toolDataAnalysis    = "data_analysis"
+	toolQueryTable      = "query_table"
 	toolWikiReadIssue   = "wiki_read_issue"
 	toolWikiUpdateIssue = "wiki_update_issue"
 )
@@ -116,9 +116,8 @@ var toolHandlePolicies = map[string]toolHandlePolicy{
 		sourceTextKeys: map[string]struct{}{"sql": {}},
 		sourceOutput:   true,
 	},
-	// data_analysis exposes the selected document as a fixed table name, so
-	// its SQL never carries a document handle; only knowledge_id is decoded.
-	toolDataAnalysis: {
+	// Only the selected document handle identifies a source. Filter values are data.
+	toolQueryTable: {
 		sourceIDKeys: map[string]struct{}{"knowledge_id": {}},
 	},
 	"data_schema": {

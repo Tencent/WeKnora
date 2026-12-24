@@ -42,9 +42,9 @@ func TestDataAnalysisResolvesWorkspaceStorage(t *testing.T) {
 			resolver := &dataAnalysisStorageResolver{
 				service: filesvc.NewBackendScopedFileService(backendID, workspaceFiles),
 			}
-			tool := NewDataAnalysisTool(
+			tool := NewTableLoader(
 				&stubKnowledgeBaseService{kb: &types.KnowledgeBase{ID: "kb", TenantID: 7}},
-				nil, nil, filesvc.NewLocalFileService(t.TempDir(), ""), nil, "storage-test", resolver,
+				nil, filesvc.NewLocalFileService(t.TempDir(), ""), nil, "storage-test", resolver,
 			)
 			ctx = context.WithValue(ctx, types.TenantInfoContextKey, &types.Tenant{
 				ID: 7, DefaultStorageBackendID: &backendID,

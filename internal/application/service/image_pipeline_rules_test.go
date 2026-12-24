@@ -145,8 +145,8 @@ func TestImagePipelineValidationMatchesExecution(t *testing.T) {
 					EnableMultimodel: &enabled, ImagePipelineID: &id,
 					ImagePipelineParams: tc.params,
 				}
-				validationErr := ValidateProcessOverrides(
-					context.Background(), &types.KnowledgeBase{}, overrides, []string{"pdf"})
+				kb := &types.KnowledgeBase{VLMConfig: types.VLMConfig{Enabled: true, ModelID: "vision"}}
+				validationErr := ValidateProcessOverrides(context.Background(), kb, overrides, []string{"pdf"})
 				pipelineErr := defaultPipeline{}.Validate(tc.params)
 				if tc.wantCalls == 0 {
 					require.ErrorContains(t, validationErr, "noActionEnabled")
@@ -161,7 +161,7 @@ func TestImagePipelineValidationMatchesExecution(t *testing.T) {
 				out := types.JSONMap{}
 				err := svc.processImage(context.Background(), &types.ImageMultimodalPayload{
 					ImageURL: "local://test.png", ImagePipelineID: id, ImagePipelineParams: tc.params,
-				}, model, types.VLMConfig{}, noopSpanTracker{}, out)
+				}, model, kb.VLMConfig, noopSpanTracker{}, out)
 				require.NoError(t, err)
 				require.Len(t, model.prompts, tc.wantCalls)
 				require.Len(t, repo.created, tc.wantCalls)

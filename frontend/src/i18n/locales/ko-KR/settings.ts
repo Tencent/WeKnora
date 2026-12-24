@@ -760,6 +760,7 @@ export default {
       desktopTemplateTag: '데스크톱',
       replaceDesktopTemplateConfirm: '현재 설정(DNS 포함)으로 WeKnora 데스크톱 템플릿을 다시 만듭니다. 새 템플릿이 준비되기 전에는 기존에 쓸 수 있는 데스크톱 템플릿을 삭제하지 않으며, CLI 템플릿은 그대로 둡니다.',
       templateLockedBySkills: '이 샌드박스에는 이미 Skill이 설치되어 있습니다. 스킬 환경이 현재 스냅샷에 묶여 있어 런타임 템플릿을 바꾸거나 재구축할 수 없습니다. 새 샌드박스를 만들고 새 템플릿에서 Skill을 다시 설치하세요.',
+      networkLockedBySkills: '이 Cube 샌드박스에는 이미 Skill이 설치되어 있어 스냅샷에 기존 아웃바운드 거부 규칙이 남아 있을 수 있습니다. 스냅샷 생성 당시의 규칙 목록을 별도로 기록하지 않으므로, 현재 설정의 모든 아웃바운드 거부 항목(0.0.0.0/0 포함)이 동결되어 직접 제거할 수 없습니다. 깨끗한 기본 템플릿으로 새 샌드박스를 만들고 Skill을 다시 설치하세요.',
       templateLockedByInFlight: 'Skill을 설치하거나 제거하는 중입니다. 끝날 때까지 런타임 템플릿을 바꾸거나 재구축할 수 없습니다.',
       templateUnnamed: '이름 없는 템플릿',
       templateFieldImage: '이미지',

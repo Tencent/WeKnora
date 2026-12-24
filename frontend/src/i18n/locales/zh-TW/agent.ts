@@ -696,7 +696,7 @@ export default {
     },
     dataAnalysis: {
       enableLabel: '啟用表格資料分析',
-      enableDesc: '命中 CSV/Excel 類檔案時，先呼叫大型語言模型生成 DuckDB SQL 進行統計或篩選，再據此回答。會額外增加一次模型呼叫與幾秒延遲，僅在確實需要時開啟。'
+      enableDesc: '找到 CSV 或 Excel 檔案時，先根據問題產生結構化查詢，完成篩選、分組或統計後再回答。這會增加模型呼叫和等候時間。'
     },
     faq: {
       title: 'FAQ 優先策略',
@@ -907,7 +907,7 @@ export default {
       dbQuery: '查詢資料庫',
       dbQueryDesc: '查詢資料庫中的資訊',
       dataAnalysis: '資料分析',
-      dataAnalysisDesc: '理解資料檔案並進行資料分析',
+      dataAnalysisDesc: '篩選、分組及彙總 CSV 或 Excel 表格中的資料',
       dataSchema: '查看資料元資訊',
       dataSchemaDesc: '獲取表格檔案的元資訊',
       requiresKb: '（需要設定知識庫）',

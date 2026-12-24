@@ -153,6 +153,8 @@ type KnowledgeService interface {
 	// is already cancelled. Returns an error when the knowledge is in a
 	// terminal state (completed / failed) or being deleted.
 	CancelKnowledgeParse(ctx context.Context, knowledgeID string) (*types.Knowledge, error)
+	// CancelKnowledgeParseAttempt binds a runtime queue action to the selected delivery.
+	CancelKnowledgeParseAttempt(ctx context.Context, knowledgeID string, attempt int) (*types.Knowledge, error)
 	// CloneKnowledgeBase clones knowledge to another knowledge base.
 	CloneKnowledgeBase(ctx context.Context, srcID, dstID string) error
 	// UpdateImageInfo updates image information for a knowledge chunk.
@@ -341,10 +343,10 @@ type KnowledgeRepository interface {
 	// "finalizing" and writes the initial pending_subtasks_count. Returns
 	// whether the transition took place (false when the row's parse_status
 	// was no longer "processing", e.g. user cancelled / deleted in flight).
-	SetFinalizing(ctx context.Context, id string, expectedSubtasks int) (bool, error)
+	SetFinalizing(ctx context.Context, id string, expectedSubtasks, attempt int) (bool, error)
 	// CompleteProcessingWithoutSubtasks atomically completes a still-processing
 	// document that has no enrichment tasks, without overriding cancel/delete.
-	CompleteProcessingWithoutSubtasks(ctx context.Context, id string) (bool, error)
+	CompleteProcessingWithoutSubtasks(ctx context.Context, id string, attempt int) (bool, error)
 	// CountKnowledgeByKnowledgeBaseID counts the number of knowledge items in a knowledge base.
 	CountKnowledgeByKnowledgeBaseID(ctx context.Context, tenantID uint64, kbID string) (int64, error)
 	// CountAllKnowledgeByKnowledgeBaseID includes entries still marked deleting.

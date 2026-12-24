@@ -201,10 +201,9 @@ func (r *ImageResolver) ResolveAndStore(
 	savedRefs := make(map[string]StoredImage)
 
 	matches := scanMarkdownImageTargets(markdown)
+	var rewrites []inlineRewrite
 
-	// Process in reverse order to preserve positions when replacing
-	for i := len(matches) - 1; i >= 0; i-- {
-		match := matches[i]
+	for _, match := range matches {
 		rawTarget := markdown[match.TargetStart:match.TargetEnd]
 		refPath, pathStart, pathEnd, ok := splitMarkdownImageTarget(rawTarget, refMap)
 		if !ok {
@@ -224,15 +223,19 @@ func (r *ImageResolver) ResolveAndStore(
 		}
 		images = appendStoredImage(images, stored)
 
-		// Replace in markdown
-		absolutePathStart := match.TargetStart + pathStart
-		absolutePathEnd := match.TargetStart + pathEnd
-		markdown = markdown[:absolutePathStart] + stored.ServingURL + markdown[absolutePathEnd:]
+		rewrites = append(rewrites, inlineRewrite{
+			start: match.TargetStart + pathStart,
+			end:   match.TargetStart + pathEnd,
+			value: stored.ServingURL,
+		})
 	}
+	markdown = applyInlineRewrites(markdown, rewrites)
 
 	md5, imgRelativeHTML, _ := r.ResolveRelativeHTMLImages(ctx, markdown, fileSvc, tenantID, refMap, savedRefs)
 	markdown = md5
-	images = append(images, imgRelativeHTML...)
+	for _, img := range imgRelativeHTML {
+		images = appendStoredImage(images, img)
+	}
 
 	return markdown, SortImagesByPosition(markdown, images), nil
 }
@@ -643,8 +646,8 @@ func (r *ImageResolver) ResolveRelativeHTMLImages(
 		return markdown, nil, nil
 	}
 
-	for i := len(matches) - 1; i >= 0; i-- {
-		m := matches[i]
+	var rewrites []inlineRewrite
+	for _, m := range matches {
 		src := strings.TrimSpace(markdown[m[4]:m[5]])
 		if src == "" || strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") ||
 			isProviderScheme(src) || strings.HasPrefix(strings.ToLower(src), "data:image/") {
@@ -656,10 +659,14 @@ func (r *ImageResolver) ResolveRelativeHTMLImages(
 			continue
 		}
 		images = appendStoredImage(images, stored)
-		markdown = markdown[:m[4]] + stored.ServingURL + markdown[m[5]:]
+		rewrites = append(rewrites, inlineRewrite{
+			start: m[4],
+			end:   m[5],
+			value: stored.ServingURL,
+		})
 	}
 
-	return markdown, images, nil
+	return applyInlineRewrites(markdown, rewrites), images, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -1821,8 +1828,8 @@ func (s *remotePassStats) report(syntax string) {
 // resolveRemoteImagePass rewrites every remote http(s) reference matched by
 // spec.Pattern, replacing the span of its URL capture group with the URL the
 // image will be served from: the storage URL, or the normalized original for a
-// whitelisted host. Matches are walked in reverse so the spans still to be
-// processed stay valid after each replacement.
+// whitelisted host. Matches are walked in document order and applied in one
+// pass via applyInlineRewrites to avoid quadratic string copying.
 func resolveRemoteImagePass(
 	ctx context.Context,
 	markdown string,
@@ -1837,12 +1844,12 @@ func resolveRemoteImagePass(
 	}
 
 	var (
-		images []StoredImage
-		stats  remotePassStats
+		images   []StoredImage
+		rewrites []inlineRewrite
+		stats    remotePassStats
 	)
 
-	for i := len(matches) - 1; i >= 0; i-- {
-		m := matches[i]
+	for _, m := range matches {
 		start, end := m[2*spec.URLGroup], m[2*spec.URLGroup+1]
 		if start < 0 {
 			continue
@@ -1889,11 +1896,15 @@ func resolveRemoteImagePass(
 			ServingURL:  servingURL,
 			MimeType:    res.MimeType,
 		})
-		markdown = markdown[:start] + servingURL + markdown[end:]
+		rewrites = append(rewrites, inlineRewrite{
+			start: start,
+			end:   end,
+			value: servingURL,
+		})
 	}
 
 	stats.report(spec.Syntax)
-	return markdown, images
+	return applyInlineRewrites(markdown, rewrites), images
 }
 
 // htmlAttrSrc normalizes an HTML src attribute value into the URL to request.
