@@ -450,16 +450,56 @@ function skipHtmlBlock(text: string, lineStart: number, open: HtmlBlockOpen): nu
   return text.length;
 }
 
-function matchOpeningFence(
-  text: string,
-  lineStart: number,
-): { marker: string; length: number; bodyStart: number } | null {
+// 列表项 / 引用块里的围栏要跟着容器缩进走：`> ```html` 和列表项内 4 空格缩进的
+// 围栏在 marked 里都是代码块。这里记录每行的容器前缀，供围栏识别使用。
+type LineContainer = {
+  quoteDepth: number;
+  quoteEnd: number;
+  indentEnd: number;
+  indent: number;
+};
+
+function parseLineContainer(text: string, lineStart: number): LineContainer {
   let index = lineStart;
-  let indent = 0;
-  while (indent < 3 && text[index] === ' ') {
-    index++;
-    indent++;
+  let quoteDepth = 0;
+  // 引用标记：前导最多 3 空格 + '>'，可连续嵌套。
+  for (;;) {
+    let probe = index;
+    let spaces = 0;
+    while (spaces < 3 && text[probe] === ' ') {
+      probe++;
+      spaces++;
+    }
+    if (text[probe] !== '>') {
+      break;
+    }
+    quoteDepth++;
+    index = probe + 1;
+    if (text[index] === ' ') {
+      index++;
+    }
   }
+  const quoteEnd = index;
+  let indent = 0;
+  let cursor = index;
+  while (cursor < text.length && text[cursor] !== '\n') {
+    if (text[cursor] === ' ') {
+      indent++;
+    } else if (text[cursor] === '\t') {
+      indent += 4 - (indent % 4);
+    } else {
+      break;
+    }
+    cursor++;
+  }
+  return { quoteDepth, quoteEnd, indentEnd: cursor, indent };
+}
+
+type Fence = { marker: string; length: number; bodyStart: number; container: LineContainer };
+
+function matchOpeningFence(text: string, lineStart: number): Fence | null {
+  const container = parseLineContainer(text, lineStart);
+  const index = container.indentEnd;
   const marker = text[index];
   if (marker !== '`' && marker !== '~') {
     return null;
@@ -473,46 +513,52 @@ function matchOpeningFence(
   if (marker === '`' && text.slice(index + length, bodyStart).includes('`')) {
     return null;
   }
-  return { marker, length, bodyStart };
+  return { marker, length, bodyStart, container };
 }
 
-function findClosingFence(
-  text: string,
-  bodyStart: number,
-  marker: string,
-  minLength: number,
-): number | null {
-  let lineStart = text[bodyStart] === '\n' ? bodyStart + 1 : bodyStart;
+function isBlankLine(text: string, lineStart: number, contentStart: number): boolean {
+  return text.slice(contentStart, lineEndFrom(text, lineStart)).replace(/\r$/, '').trim() === '';
+}
+
+// 返回代码段结束位置。围栏不能跨出所属容器：遇到容器结束的行，代码段就截止在那里，
+// 后面的正文必须继续剥离——marked 在容器结束时同样终止代码块，会把后面的裸标签当
+// HTML 透传出去（这是真正的 XSS 入口，不能按"代码到文末"处理）。
+function findClosingFence(text: string, fence: Fence): number {
+  const { marker, length, bodyStart, container } = fence;
+  let lineStart = bodyStart + 1;
   while (lineStart <= text.length) {
-    let index = lineStart;
-    let indent = 0;
-    while (indent < 3 && text[index] === ' ') {
-      index++;
-      indent++;
+    if (lineStart > text.length || text[lineStart - 1] !== '\n') {
+      break;
     }
-    if (text[index] === marker) {
-      const length = countMarkerRun(text, index, marker);
-      if (length >= minLength) {
-        let after = index + length;
-        while (text[after] === ' ' || text[after] === '\t') {
-          after++;
-        }
-        // CRLF：闭合围栏行末是 \r\n，跳过 \r 后仍以 \n 定位行尾。
-        if (text[after] === '\r') {
-          after++;
-        }
-        if (after >= text.length || text[after] === '\n') {
-          return after;
+    const line = parseLineContainer(text, lineStart);
+    if (line.quoteDepth < container.quoteDepth) {
+      return lineStart;
+    }
+    if (line.quoteDepth === container.quoteDepth) {
+      const blank = isBlankLine(text, lineStart, line.indentEnd);
+      if (!blank && text[line.indentEnd] === marker) {
+        const runLength = countMarkerRun(text, line.indentEnd, marker);
+        if (runLength >= length) {
+          let after = line.indentEnd + runLength;
+          while (text[after] === ' ' || text[after] === '\t') {
+            after++;
+          }
+          // CRLF：闭合围栏行末是 \r\n，跳过 \r 后仍以 \n 定位行尾。
+          if (text[after] === '\r') {
+            after++;
+          }
+          if (after >= text.length || text[after] === '\n') {
+            return after;
+          }
         }
       }
+      if (!blank && line.indent < container.indent) {
+        return lineStart;
+      }
     }
-    const newline = text.indexOf('\n', lineStart);
-    if (newline === -1) {
-      return null;
-    }
-    lineStart = newline + 1;
+    lineStart = lineEndFrom(text, lineStart) + 1;
   }
-  return null;
+  return text.length;
 }
 
 // 行内代码：开头 N 个反引号必须由恰好 N 个闭合；找不到闭合就当普通文本（与
@@ -587,12 +633,11 @@ function splitMarkdownCodeSegments(markdown: string): MarkdownCodeSegment[] {
 
       const fence = matchOpeningFence(markdown, index);
       if (fence) {
-        const closeEnd = findClosingFence(markdown, fence.bodyStart, fence.marker, fence.length);
-        const codeEnd = closeEnd ?? markdown.length;
+        const closeEnd = findClosingFence(markdown, fence);
         push(false, proseStart, index);
-        push(true, index, codeEnd);
-        proseStart = codeEnd;
-        index = codeEnd;
+        push(true, index, closeEnd);
+        proseStart = closeEnd;
+        index = closeEnd;
         continue;
       }
     }

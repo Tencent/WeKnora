@@ -146,6 +146,60 @@ test('safeMarkdownToHTML keeps a real fence that follows an inline HTML line', (
   assert.strictEqual(result, markdown)
 })
 
+test('safeMarkdownToHTML keeps fences nested in list items and blockquotes', () => {
+  // Skill files commonly show fenced samples inside lists and quotes; marked renders
+  // those as <pre><code>, so the sample tags are escaped and must not be stripped.
+  const cases = [
+    '- 项\n\n  ```html\n  <iframe src="https://example.com/embed/a"></iframe>\n  ```',
+    '- 项\n\n    ```html\n    <iframe src="https://example.com/embed/a"></iframe>\n    ```',
+    '> ```html\n> <iframe src="https://example.com/embed/a"></iframe>\n> ```',
+    '- a\n  - b\n\n    ```html\n    <iframe src="https://example.com/embed/a"></iframe>\n    ```',
+  ]
+
+  for (const markdown of cases) {
+    assert.strictEqual(safeMarkdownToHTML(markdown), markdown)
+  }
+})
+
+test('safeMarkdownToHTML does not let a container fence swallow following prose', () => {
+  // A fence inside a list ends with the container; prose after it is rendered as
+  // HTML, so its bare tags must still be stripped (a fenced-to-EOF read would leak).
+  const cases = [
+    {
+      markdown: '- 项\n\n  ```html\n  <iframe src="https://example.com/embed/a"></iframe>\n\n<script>alert("xss")</script>',
+      kept: '<iframe src="https://example.com/embed/a"></iframe>',
+    },
+    {
+      markdown: '> ```html\n> <iframe src="https://example.com/embed/a"></iframe>\n> ```\n>\n> <script>alert("xss")</script>',
+      kept: '<iframe src="https://example.com/embed/a"></iframe>',
+    },
+    {
+      markdown: '- a\n\n  ```html\n  x\n  ```\n\n  - b <script>alert("xss")</script>',
+      kept: 'x',
+    },
+  ]
+
+  for (const { markdown, kept } of cases) {
+    const result = safeMarkdownToHTML(markdown)
+    assert.ok(!/<script\b/i.test(result), markdown)
+    assert.ok(result.includes(kept), markdown)
+  }
+})
+
+test('safeMarkdownToHTML keeps indented fenced samples and strips following prose', () => {
+  // A fence indented by four spaces still renders escaped by marked, so the sample
+  // must survive; prose after it is real HTML and must still be stripped.
+  const kept = 'text\n\n    ```html\n    <iframe src="https://example.com/embed/a"></iframe>\n    ```'
+  assert.ok(safeMarkdownToHTML(kept).includes('<iframe src="https://example.com/embed/a"></iframe>'))
+
+  const followed = 'text\n\n    code\n\n<script>alert("xss")</script>'
+  assert.ok(!/<script\b/i.test(safeMarkdownToHTML(followed)))
+
+  // A four-space line after prose is a lazy paragraph continuation, not code.
+  const continuation = 'para text\n    <script>alert("xss")</script>'
+  assert.ok(!/<script\b/i.test(safeMarkdownToHTML(continuation)))
+})
+
 test('safeMarkdownToHTML handles CRLF documents', () => {
   // Windows-edited skill files arrive with CRLF; a closing fence followed by \r
   // must still close the block, otherwise the rest of the document stays "code"
