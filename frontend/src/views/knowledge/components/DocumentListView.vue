@@ -114,6 +114,7 @@ const getSourceInfo = (item: KnowledgeItem): { icon: string; label: string } => 
   if (ch === 'gitlab') return { icon: 'cloud-download', label: t('knowledgeBase.channelGitLab') };
   if (ch === 'seafile') return { icon: 'cloud-download', label: t('knowledgeBase.channelSeafile') };
   if (ch === 'nextcloud') return { icon: 'cloud-download', label: t('knowledgeBase.channelNextcloud') };
+  if (ch === 'wecom_drive') return { icon: 'cloud-download', label: t('knowledgeBase.channelWecomDrive') };
   if (ch === 'ima') return { icon: 'cloud-download', label: t('knowledgeBase.channelIma') };
   if (ch === 'wechat') return { icon: 'cloud-download', label: t('knowledgeBase.channelWechat') };
   if (ch === 'wecom') return { icon: 'cloud-download', label: t('knowledgeBase.channelWecom') };
@@ -121,6 +122,7 @@ const getSourceInfo = (item: KnowledgeItem): { icon: string; label: string } => 
   if (ch === 'slack') return { icon: 'cloud-download', label: t('knowledgeBase.channelSlack') };
   if (ch === 'im') return { icon: 'cloud-download', label: t('knowledgeBase.channelIm') };
   if (item.type === 'url') return { icon: 'link', label: t('knowledgeBase.channelUrl') };
+  if (item.type === 'file_url') return { icon: 'link', label: t('knowledgeBase.sourceUrl') };
   if (item.type === 'manual') return { icon: 'edit', label: t('knowledgeBase.channelManual') };
   return { icon: 'upload', label: t('knowledgeBase.channelUpload') };
 };

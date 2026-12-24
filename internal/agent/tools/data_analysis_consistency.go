@@ -6,21 +6,11 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-
-	pg_query "github.com/pganalyze/pg_query_go/v6"
 )
 
-// checkQueryResultConsistency inspects SQL query results for common statistical
-// self-consistency anomalies (grand-total row vs detail sum mismatch, or a
-// share/proportion column that does not sum to ~1 / ~100%). Warnings are purely
-// advisory and never fail a query; filtered/limited queries are skipped to
-// avoid false alarms on legitimate subsets.
-func checkQueryResultConsistency(sqlQuery string, results []map[string]string) []string {
+// Only check complete results. Filtered partitions need not add up to 100%.
+func checkQueryResultConsistency(filtered bool, results []map[string]string) []string {
 	if len(results) < 2 {
-		return nil
-	}
-	hasLimit, hasWhere, ok := inspectQueryResultScope(sqlQuery)
-	if !ok || hasLimit {
 		return nil
 	}
 
@@ -40,7 +30,7 @@ func checkQueryResultConsistency(sqlQuery string, results []map[string]string) [
 	}
 
 	// 2. Check full-partition share/proportion columns (unfiltered queries only).
-	if !hasWhere && len(totalRows) <= 1 {
+	if !filtered && len(totalRows) <= 1 {
 		detailRows := results
 		if len(totalRows) == 1 {
 			totalIdx := totalRows[0]
@@ -57,57 +47,6 @@ func checkQueryResultConsistency(sqlQuery string, results []map[string]string) [
 	}
 
 	return warnings
-}
-
-func inspectQueryResultScope(sqlQuery string) (hasLimit, hasWhere, ok bool) {
-	tree, err := pg_query.Parse(sqlQuery)
-	if err != nil || tree == nil || len(tree.Stmts) != 1 {
-		return false, false, false
-	}
-	selectStmt := tree.Stmts[0].GetStmt().GetSelectStmt()
-	if selectStmt == nil {
-		return false, false, false
-	}
-	walkSelectScope(selectStmt, &hasLimit, &hasWhere)
-	return hasLimit, hasWhere, true
-}
-
-func walkSelectScope(stmt *pg_query.SelectStmt, hasLimit, hasWhere *bool) {
-	if stmt == nil {
-		return
-	}
-	if stmt.LimitCount != nil || stmt.LimitOffset != nil {
-		*hasLimit = true
-	}
-	if stmt.WhereClause != nil {
-		*hasWhere = true
-	}
-	if stmt.WithClause != nil {
-		for _, cteNode := range stmt.WithClause.Ctes {
-			if cte := cteNode.GetCommonTableExpr(); cte != nil {
-				if cteSelect := cte.GetCtequery().GetSelectStmt(); cteSelect != nil {
-					var cteLimit bool
-					walkSelectScope(cteSelect, &cteLimit, hasWhere)
-					if cteLimit {
-						*hasLimit = true
-					}
-				}
-			}
-		}
-	}
-	for _, fromNode := range stmt.FromClause {
-		if sub := fromNode.GetRangeSubselect(); sub != nil {
-			if subSelect := sub.GetSubquery().GetSelectStmt(); subSelect != nil {
-				walkSelectScope(subSelect, hasLimit, hasWhere)
-			}
-		}
-	}
-	if stmt.Larg != nil {
-		walkSelectScope(stmt.Larg, hasLimit, hasWhere)
-	}
-	if stmt.Rarg != nil {
-		walkSelectScope(stmt.Rarg, hasLimit, hasWhere)
-	}
 }
 
 func sortedResultColumns(firstRow map[string]string) []string {

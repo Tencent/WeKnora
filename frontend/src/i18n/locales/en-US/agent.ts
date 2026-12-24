@@ -1787,7 +1787,7 @@ export default {
       dbQuery: 'Query Database',
       dbQueryDesc: 'Query information from the database',
       dataAnalysis: 'Data Analysis',
-      dataAnalysisDesc: 'Understand data files and perform data analysis',
+      dataAnalysisDesc: 'Filter, group and aggregate rows from CSV or Excel files',
       dataSchema: 'View Data Schema',
       dataSchemaDesc: 'Get metadata of tabular files',
       requiresKb: '(requires knowledge base configuration)',
@@ -2023,7 +2023,7 @@ export default {
     },
     dataAnalysis: {
       enableLabel: 'Enable Tabular Data Analysis',
-      enableDesc: 'When the retrieved chunks come from a CSV/Excel file, ask the LLM to generate a DuckDB SQL query before answering. This adds one extra LLM call and several seconds of latency, so only enable it when you actually need SQL-style analysis.'
+      enableDesc: 'For CSV or Excel results, plan a structured query to filter, group or aggregate rows before answering. This adds a model call and may increase latency.'
     },
     fallback: {
       fixed: 'Fixed Response',

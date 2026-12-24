@@ -39,14 +39,21 @@ const (
 // caller asks for, and the protocol package decides how (or whether) the
 // vendor can honour it.
 type Options struct {
+	// RequireImageInput forbids flattening or retrying a vision request as text.
+	RequireImageInput bool `json:"-"`
+
 	// RuntimeNotice is trusted, request-scoped recovery context. Adapters append
 	// it after the conversation so stable instructions/history retain their cache
 	// prefix. Never populate it with user input or external tool output.
 	RuntimeNotice string `json:"-"`
 
 	Temperature float64 `json:"temperature"` // 温度参数
-	TopP        float64 `json:"top_p"`       // Top P 参数
-	Seed        int     `json:"seed"`        // 随机种子
+	// TemperatureSet distinguishes an explicit 0 temperature from an unset
+	// zero value so adapters emit temperature=0 instead of falling back to the
+	// provider default.
+	TemperatureSet bool    `json:"-"`
+	TopP           float64 `json:"top_p"` // Top P 参数
+	Seed           int     `json:"seed"`  // 随机种子
 	// MaxTokens and MaxCompletionTokens are aliases for one completion budget.
 	// Callers may set either; CompletionBudget() prefers MaxCompletionTokens.
 	// The outbound JSON carries exactly one field, named per vendor.

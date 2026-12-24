@@ -119,11 +119,42 @@ export default {
       keyPlaceholder: 'Header 名称',
       valuePlaceholder: 'Header 值'
     },
+    dynamicHeaders: {
+      label: '动态请求头（可选）',
+      desc: '每次调用工具时附加请求头。会话密钥由发起对话的应用通过会话密钥接口写入；内置值由 WeKnora 根据调用者填入。模型始终看不到这些值。',
+      add: '添加映射',
+      headerPlaceholder: '请求头名称，如 X-Scope-Token',
+      secretPlaceholder: '会话密钥名称，如 scope_token',
+      required: '必需',
+      clearedOnMove: '更换地址或传输方式后保存会清除这些映射。请先保存新地址，再重新添加映射并保存。',
+      sources: {
+        sessionSecret: '会话密钥',
+        builtin: '内置值'
+      },
+      builtinValues: {
+        principalType: '调用者类型',
+        principalId: '调用者 ID',
+        actingVia: '代为执行（如自动化）',
+        conversationId: '对话 ID'
+      },
+      builtinNotice: '使用此服务的智能体共享给其他空间后，内置值同样会发送，因此该服务器也会收到那些调用者的 ID。',
+      errors: {
+        incomplete: '每条动态请求头都需要填写请求头名称和值',
+        invalidHeader: '「{header}」不是合法的请求头名称',
+        invalidSecretName: '会话密钥名称「{name}」只能包含 1–64 个小写字母、数字或下划线',
+        duplicate: '请求头「{header}」被重复映射',
+        reserved: '请求头「{header}」为保留请求头，不能用作动态请求头',
+        staticConflict: '请求头「{header}」已被该服务的自定义请求头或 API Key 请求头使用',
+        rejected: '服务器拒绝了动态请求头：{reason}',
+        tooMany: '动态请求头最多 {max} 条'
+      }
+    },
     toasts: {
       created: 'MCP 服务已创建',
       updated: 'MCP 服务已更新',
       createFailed: '创建 MCP 服务失败',
       updateFailed: '更新 MCP 服务失败',
+      conflict: '该 MCP 服务已在别处被修改，已载入最新的动态请求头，请检查后重新保存。',
       oauthRequired: '该服务需要 OAuth 授权，已自动切换为 OAuth 2.0，请保存后点击「去授权」。',
       authorized: '授权成功',
       authorizeFailed: '发起授权失败',
@@ -642,6 +673,26 @@ export default {
       addProject: '添加项目',
       projectRequired: '请至少添加一个 GitLab 项目'
     },
+    wecomDrive: {
+      botId: 'Bot ID',
+      botSecret: 'Secret',
+      setup: '在企微「工作台 → 智能机器人 → 创建机器人 → 手动创建」选择「API 模式 → 使用长连接」，获取 Bot ID 和 Secret。',
+      authorization: '编辑机器人，在「可使用权限 → 去授权」中启用「搜索与获取微盘文件内容」和「搜索与获取文档内容」。部分企业需管理员审批。权限到期后请重新授权。',
+      permissionsGuide: '查看授权说明',
+      replaceHint: '更换机器人凭证后需重新选择同步内容。',
+      scopeHint: '勾选空间或文件夹会同步其下的内容，包括后续新增的文件。点击名称可逐层查看。',
+      searchPlaceholder: '按名称搜索微盘文件和在线文档',
+      rateLimited: '微盘请求过于频繁，请稍后重试。',
+      search: '搜索',
+      spaces: '微盘空间',
+      space: '空间',
+      folder: '文件夹',
+      doc: '在线文档',
+      sheet: '在线表格',
+      smartsheet: '智能表格',
+      selectionRequired: '请至少勾选一项同步内容',
+      syncHint: '同步后按知识库权限控制访问。微盘中的删除和权限变更不会自动移除已同步的内容。'
+    },
     nextcloud: {
       baseUrl: 'Nextcloud 地址',
       baseUrlHint: '填写安装地址，如 https://nextcloud.example.com/cloud，不含 /remote.php/dav。私网部署请使用现有的 SSRF_WHITELIST 配置。',
@@ -818,6 +869,7 @@ export default {
       cloudFolderLimitation: 'Confluence Cloud 暂不支持在此列出空间顶层文件夹等容器下的页面；选择整个空间仍会同步它们。'
     },
     connectorDesc: {
+      wecom_drive: '同步已有微盘空间、文件夹、文件、在线文档和表格',
       feishu: '同步飞书知识库中的文档、表格、文件',
       lark: '同步 Lark 知识库中的文档、表格、文件（飞书国际版）',
       feishu_drive: '同步飞书云盘文件夹中的文档、表格、文件',
@@ -833,6 +885,7 @@ export default {
       seafile: '同步 Seafile 资料库中的目录与文件'
     },
     connector: {
+      wecom_drive: '企业微信微盘',
       feishu: '飞书',
       lark: 'Lark（飞书国际版）',
       feishu_drive: '飞书云盘',
@@ -919,6 +972,7 @@ export default {
       invalid_url: '链接无效或被安全策略拦截',
       invalid_json_content: 'JSON 文件内容为空或格式无效',
       storage_quota_exceeded: '存储空间配额已满',
+      wecom_drive_file_too_large: '企业微信微盘文件超过 MAX_FILE_SIZE_MB 限制。',
       nextcloud_permission_denied: '无权访问该 Nextcloud 文件，请检查账号权限。',
       nextcloud_not_found: 'Nextcloud 文件在扫描后消失，下次同步将重试。',
       nextcloud_file_too_large: 'Nextcloud 文件超过 MAX_FILE_SIZE_MB 限制。',

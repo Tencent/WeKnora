@@ -340,8 +340,10 @@ func validateSummary(content, finishReason string) error {
 		return errors.New("empty response from LLM")
 	}
 	switch strings.ToLower(strings.TrimSpace(finishReason)) {
-	case types.FinishReasonIncomplete:
+	case types.FinishReasonIncomplete, "network_error":
 		return errors.New(types.StreamEndedEarlyError)
+	case "content_filter", "sensitive":
+		return errors.New("summary stopped by the provider's content filter")
 	// model_context_window_exceeded is z.ai's length stop; #4589 normalized it
 	// for the engine and the Anthropic adapter, and a truncated summary is
 	// exactly as unusable here.

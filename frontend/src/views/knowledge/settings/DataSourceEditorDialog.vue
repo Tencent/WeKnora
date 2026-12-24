@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import {
@@ -10,6 +10,7 @@ import {
   validateConnection,
   validateCredentials,
   listResources,
+  listResourcePage,
   resolveResourceAncestors,
   deleteDataSource,
   putDataSourceCredentials,
@@ -27,7 +28,7 @@ const props = defineProps<{
 }>()
 
 const visible = defineModel<boolean>('visible', { default: false })
-const emit = defineEmits<{ saved: [] }>()
+const emit = defineEmits<{ saved: []; refresh: [] }>()
 const { t } = useI18n()
 
 const isEdit = computed(() => !!props.dataSource)
@@ -92,6 +93,7 @@ async function confirmRemoveCredentials() {
     replaceCredentialsMode.value = false
     pendingRemoveCredentials.value = false
     form.value.config.credentials = {}
+    if (form.value.type === 'wecom_drive') emit('refresh')
     MessagePlugin.success(t('credential.removedToast'))
   } catch (e: any) {
     MessagePlugin.error(e?.message || t('credential.removeFailed'))
@@ -101,6 +103,9 @@ async function confirmRemoveCredentials() {
 }
 
 function cancelReplaceCredentials() {
+  if (form.value.type === 'wecom_drive') {
+    resetWecomPicker(wecomBeforeReplace)
+  }
   replaceCredentialsMode.value = false
   pendingRemoveCredentials.value = false
   form.value.config.credentials = {}
@@ -186,6 +191,12 @@ function syncConfluencePublicFieldsToSettings() {
 function enterReplaceCredentials() {
   pendingRemoveCredentials.value = false
   replaceCredentialsMode.value = true
+  if (form.value.type === 'wecom_drive') {
+    // Props can still describe the previous bot after a successful credential
+    // replacement followed by a failed scope PUT. Restore only this bot's picks.
+    wecomBeforeReplace = { ids: selectedResourceIds.value, names: wecomNames.value }
+    resetWecomPicker()
+  }
   hydrateConfluenceCredentialsFromSettings()
   testResult.value = ''
   testErrorMsg.value = ''
@@ -613,6 +624,114 @@ const prereqExpanded = ref(false)
 // Temp data source for resource listing
 const tempDsId = ref('')
 
+// A replacement must be searchable before save without changing the live bot.
+// Keep its paused preview separate from the ID used for the final update.
+const wecomPreviewId = ref('')
+const wecomKeyword = ref('')
+const wecomRoot = ref('spaces')
+const wecomFolders = ref<Resource[]>([])
+const wecomLoadError = ref('')
+const wecomNextCursor = ref<string>()
+const wecomListedIds = new Set<string>()
+let wecomRequest: AbortController | undefined
+const wecomNames = ref<Record<string, { name: string; path?: string }>>({})
+let wecomBeforeReplace: { ids: string[]; names: typeof wecomNames.value } | undefined
+const savingWecom = computed(() => form.value.type === 'wecom_drive' && submitting.value)
+
+function dataSourceError(error: { $httpStatus?: number; message?: string; error?: string }, fallback = '') {
+  if (form.value.type === 'wecom_drive' && error?.$httpStatus === 429) {
+    return t('datasource.wecomDrive.rateLimited')
+  }
+  return error?.message || error?.error || fallback
+}
+
+function discardDraft(draft: typeof tempDsId) {
+  const id = draft.value
+  draft.value = ''
+  if (id) return deleteDataSource(id).catch(() => { /* best-effort cleanup */ })
+}
+
+function cancelWecomRequest() {
+  if (!wecomRequest) return
+  wecomRequest.abort()
+  wecomRequest = undefined
+  loadingResources.value = false
+}
+
+function resetWecomPicker(saved?: typeof wecomBeforeReplace) {
+  invalidateDrawerSession()
+  discardDraft(isEdit.value ? wecomPreviewId : tempDsId)
+  loadingResources.value = false
+  resources.value = []
+  wecomKeyword.value = ''
+  wecomRoot.value = 'spaces'
+  wecomFolders.value = []
+  wecomLoadError.value = ''
+  wecomNextCursor.value = undefined
+  wecomListedIds.clear()
+  selectedResourceIds.value = saved?.ids || []
+  wecomNames.value = saved?.names || {}
+}
+
+function loadWecom(root = wecomRoot.value, folders = wecomFolders.value) {
+  if (root === 'spaces' && !folders.length) wecomKeyword.value = ''
+  if (wecomRequest && root === wecomRoot.value &&
+    folders.at(-1)?.external_id === wecomFolders.value.at(-1)?.external_id) return
+  cancelWecomRequest()
+  resources.value = []
+  wecomListedIds.clear()
+  wecomNextCursor.value = undefined
+  wecomRoot.value = root
+  wecomFolders.value = folders
+  return loadWecomPage()
+}
+
+async function loadWecomPage() {
+  if (wecomRequest) return
+  wecomRequest = new AbortController()
+  const { signal } = wecomRequest
+  loadingResources.value = true
+  wecomLoadError.value = ''
+  const parent = wecomFolders.value.at(-1)?.external_id || wecomRoot.value
+  try {
+    const dsId = await ensureTempDataSource()
+    if (!dsId || signal.aborted) return
+    const page = await listResourcePage(dsId, parent, wecomNextCursor.value, signal)
+    if (signal.aborted) return
+    for (const item of page.resources) {
+      if (wecomListedIds.has(item.external_id)) continue
+      wecomListedIds.add(item.external_id)
+      resources.value.push(item)
+    }
+    // A filtered page may have no visible items. Only the cursor indicates completion.
+    wecomNextCursor.value = page.next_cursor
+  } catch (e: any) {
+    if (!signal.aborted) {
+      wecomLoadError.value = dataSourceError(e, t('datasource.resourceLoadFailed'))
+    }
+  } finally {
+    if (!signal.aborted) {
+      wecomRequest = undefined
+      loadingResources.value = false
+    }
+  }
+}
+
+function searchWecom() {
+  const keyword = wecomKeyword.value.trim()
+  return loadWecom(keyword ? `search:${keyword}` : 'spaces', [])
+}
+
+function toggleWecomResource(id: string, resource?: Resource) {
+  if (selectedResourceIds.value.includes(id)) {
+    selectedResourceIds.value = selectedResourceIds.value.filter(item => item !== id)
+    delete wecomNames.value[id]
+  } else if (resource) {
+    selectedResourceIds.value = [...selectedResourceIds.value, id]
+    wecomNames.value[id] = { name: resource.name, path: resource.metadata?.path }
+  }
+}
+
 // Schedule presets
 const schedulePresets = computed(() => [
   { label: t('datasource.schedule30min'), value: '0 */30 * * * *' },
@@ -820,6 +939,16 @@ const connectorDefs = computed<ConnectorDef[]>(() => [
     ],
   },
   {
+    type: 'wecom_drive', available: true,
+    docUrl: 'https://open.work.weixin.qq.com/help2/pc/cat?doc_id=21677',
+    permissionDocUrl: 'https://open.work.weixin.qq.com/help2/pc/21676',
+    permissionPageUrl: '', requiredPermissions: [],
+    fields: [
+      { key: 'bot_id', labelKey: 'datasource.wecomDrive.botId', placeholder: '' },
+      { key: 'bot_secret', labelKey: 'datasource.wecomDrive.botSecret', placeholder: '', secret: true },
+    ],
+  },
+  {
     type: 'nextcloud', available: true,
     docUrl: 'https://docs.nextcloud.com/server/stable/user_manual/en/files/access_webdav.html',
     permissionDocUrl: '', permissionPageUrl: '', requiredPermissions: [],
@@ -861,24 +990,32 @@ const displayedCredentialFields = computed(() => {
 // then be closed — or reopened with a different form.
 let drawerSession = 0
 let tempDsPromise: Promise<string> | null = null
+let keepWecomPaused = false
 
-watch(visible, async (v) => {
-  // Both edges start a new session: opening begins one, closing ends it.
+function invalidateDrawerSession() {
+  cancelWecomRequest()
   drawerSession++
+  testing.value = false
   // A create from the session that was just left is not something a session
   // starting now may join, so the shared slot is emptied on both edges.
   tempDsPromise = null
-  if (!v) {
-    if (!isEdit.value && tempDsId.value) {
-      try {
-        await deleteDataSource(tempDsId.value)
-      } catch {
-        // Ignore cleanup errors
-      }
-      tempDsId.value = ''
-    }
-    return
-  }
+}
+
+function closeDrawerSession() {
+  invalidateDrawerSession()
+  if (!isEdit.value && !savingWecom.value) discardDraft(tempDsId)
+  discardDraft(wecomPreviewId)
+}
+
+onBeforeUnmount(() => {
+  if (form.value.type === 'wecom_drive') closeDrawerSession()
+})
+
+watch(visible, (v) => {
+  if (!v) return closeDrawerSession()
+  invalidateDrawerSession()
+  // Replacing a bot may temporarily pause an active source while its scope is reset.
+  keepWecomPaused = props.dataSource?.type === 'wecom_drive' && props.dataSource.status === 'paused'
   step.value = isEdit.value ? 1 : 0
   testResult.value = ''
   testErrorMsg.value = ''
@@ -893,6 +1030,7 @@ watch(visible, async (v) => {
   treeFullyLoaded.value = false
   unavailableResourceIds.value = []
   refreshedSyncDeletedItems.value = []
+  wecomBeforeReplace = undefined
   driveFolderToken.value = ''
   driveFolderTokenError.value = ''
   driveRootLoaded.value = false
@@ -924,6 +1062,10 @@ watch(visible, async (v) => {
       sync_deletions: props.dataSource.sync_deletions,
     }
     selectedResourceIds.value = form.value.config?.resource_ids || []
+    if (form.value.type === 'wecom_drive') {
+      form.value.sync_deletions = false
+      resetWecomPicker({ ids: [...selectedResourceIds.value], names: { ...editConfig.settings?.wecom_names } })
+    }
     if (isGitLabConnector(form.value.type)) {
       const savedProjects = Array.isArray(form.value.config.settings.projects) ? form.value.config.settings.projects : []
       gitlabProjects.value = savedProjects.map((project: any) => ({
@@ -963,11 +1105,15 @@ watch(
   () => form.value.config.credentials,
   () => {
     if (needsConnectionTest()) {
+      if (form.value.type === 'wecom_drive' && step.value === 1 && (!isEdit.value || replaceCredentialsMode.value)) {
+        resetWecomPicker()
+      }
       testResult.value = ''
       testErrorMsg.value = ''
     }
   },
-  { deep: true },
+  // Invalidate old credentials before a validation can start for the new ones.
+  { deep: true, flush: 'sync' },
 )
 
 watch(
@@ -994,6 +1140,15 @@ watch(
 
 function selectType(def: ConnectorDef) {
   if (!def.available) return
+  if (def.type === 'wecom_drive' || form.value.type === 'wecom_drive') {
+    resetWecomPicker()
+    driveFolderToken.value = ''
+    driveFolderTokenError.value = ''
+    driveRootLoaded.value = false
+    form.value.config.settings = {}
+    form.value.config.resource_ids = []
+    form.value.sync_deletions = def.type !== 'wecom_drive'
+  }
   form.value.type = def.type
   form.value.name = t(`datasource.connector.${def.type}`)
   form.value.config.credentials = def.type === "confluence" ? { edition: "server" } : {}
@@ -1034,6 +1189,8 @@ async function testConnection() {
     }
   }
 
+  const ownSession = drawerSession
+  const current = () => ownSession === drawerSession && (form.value.type !== 'wecom_drive' || step.value === 1)
   testing.value = true
   testResult.value = ''
   testErrorMsg.value = ''
@@ -1042,11 +1199,13 @@ async function testConnection() {
     // connection when keeping its credentials; test replacements directly
     // without persisting them until the user saves the data source.
     if (isEdit.value && tempDsId.value && !needsConnectionTest()) {
-      await updateDataSource(tempDsId.value, {
-        ...form.value,
-        knowledge_base_id: props.kbId,
-      } as any)
-      await validateConnection(tempDsId.value)
+      if (form.value.type !== 'wecom_drive') {
+        await updateDataSource(tempDsId.value, {
+          ...form.value,
+          knowledge_base_id: props.kbId,
+        } as any)
+      }
+      await validateConnection(tempDsId.value, form.value.type)
     } else {
       const creds = { ...form.value.config.credentials }
       if (form.value.type === 'rss') {
@@ -1055,14 +1214,18 @@ async function testConnection() {
       }
       await validateCredentials(form.value.type, creds)
     }
+    if (!current()) return false
     testResult.value = 'success'
     MessagePlugin.success(t('datasource.testSuccess'))
+    return true
   } catch (e: any) {
+    if (!current()) return false
     testResult.value = 'error'
-    testErrorMsg.value = e?.message || e?.error || ''
+    testErrorMsg.value = dataSourceError(e)
     MessagePlugin.error(t('datasource.testFailed'))
+  } finally {
+    if (ownSession === drawerSession) testing.value = false
   }
-  testing.value = false
 }
 
 // --- Load resources ---
@@ -1097,7 +1260,11 @@ function canCreateTempDataSource(): boolean {
 // no id is handed back, so a late answer can neither be adopted by a new
 // session nor be left behind as an orphan.
 async function ensureTempDataSource(persist = false): Promise<string> {
-  if (tempDsId.value) {
+  const wecom = form.value.type === 'wecom_drive'
+  const draft = wecom && isEdit.value && replaceCredentialsMode.value ? wecomPreviewId : tempDsId
+  if (draft.value) {
+    // WeCom searches use only the bot credentials. A normal PUT cannot rotate them.
+    if (wecom) return draft.value
     if (persist || !isEdit.value) {
       await updateDataSource(tempDsId.value, {
         ...form.value,
@@ -1128,6 +1295,7 @@ async function ensureTempDataSource(persist = false): Promise<string> {
     pending = (async () => {
       const res = await createDataSource({
         ...form.value,
+        ...(wecom && { config: { credentials: { ...form.value.config.credentials }, resource_ids: [], settings: {} } }),
         knowledge_base_id: props.kbId,
         status: 'paused',
       } as any)
@@ -1153,7 +1321,7 @@ async function ensureTempDataSource(persist = false): Promise<string> {
         // tempDsId unset, so the next attempt can create a usable draft.
         throw new Error(t('datasource.saveFailed'))
       }
-      tempDsId.value = createdId
+      draft.value = createdId
       return createdId
     })().finally(() => {
       // A settled attempt is never cached — a failed create must stay
@@ -1412,8 +1580,7 @@ async function nextStep() {
   if (step.value === 1) {
     if (!validateStep1Fields()) return
     if (needsConnectionTest() && testResult.value !== 'success') {
-      await testConnection()
-      if ((testResult.value as string) !== 'success') return
+      if (!await testConnection()) return
     }
   }
   if (step.value === 2 && isDriveConnector(form.value.type)) {
@@ -1441,6 +1608,10 @@ async function nextStep() {
     MessagePlugin.warning(t('datasource.nextcloud.selectionRequired'))
     return
   }
+  if (step.value === 2 && form.value.type === 'wecom_drive' && selectedResourceIds.value.length === 0) {
+    MessagePlugin.warning(t('datasource.wecomDrive.selectionRequired'))
+    return
+  }
   step.value++
   if (step.value === 2) {
     // Drive connectors need a user-supplied folder_token before listing.
@@ -1454,6 +1625,10 @@ async function nextStep() {
       return
     }
     if (isGitLabConnector(form.value.type)) return
+    if (form.value.type === 'wecom_drive') {
+      void loadWecom()
+      return
+    }
     loadResources()
   }
 }
@@ -1474,6 +1649,18 @@ function prevStep() {
 function buildConfigPayload(): Record<string, unknown> {
   syncGitLabProjectsToSettings()
   syncConfluencePublicFieldsToSettings()
+  if (form.value.type === 'wecom_drive') {
+    return {
+      credentials: tempDsId.value ? {} : { ...form.value.config.credentials },
+      resource_ids: selectedResourceIds.value,
+      settings: {
+        ...form.value.config.settings,
+        wecom_names: Object.fromEntries(selectedResourceIds.value
+          .filter(id => wecomNames.value[id])
+          .map(id => [id, wecomNames.value[id]])),
+      },
+    }
+  }
   return {
     credentials: isEdit.value ? {} : { ...form.value.config.credentials },
     resource_ids: form.value.config.resource_ids,
@@ -1493,14 +1680,14 @@ async function commitCredentialsIfNeeded(dsId: string): Promise<boolean> {
   )
   if (filled.length === 0) return true
   try {
-    await putDataSourceCredentials(dsId, Object.fromEntries(filled))
+    await putDataSourceCredentials(dsId, Object.fromEntries(filled), form.value.type)
     credentialsConfigured.value = true
     replaceCredentialsMode.value = false
     form.value.config.credentials = {}
     rssAuthHeaders.value = []
     return true
   } catch (e: any) {
-    MessagePlugin.error(e?.message || e?.error || t('credential.saveFailed'))
+    MessagePlugin.error(dataSourceError(e, t('credential.saveFailed')))
     return false
   }
 }
@@ -1525,7 +1712,7 @@ async function handleSubmit() {
         ...form.value,
         config: buildConfigPayload(),
         knowledge_base_id: props.kbId,
-        status: 'active',
+        status: keepWecomPaused ? 'paused' : 'active',
       } as any)
     } else {
       const res = await createDataSource({
@@ -1536,10 +1723,13 @@ async function handleSubmit() {
       } as any)
       const created = res?.data || res
       dataSourceId = created.id
-      tempDsId.value = created.id
     }
 
+    // The row has been saved. Closing during the first sync must not discard it.
+    tempDsId.value = ''
     if (isEdit.value) {
+      // The parent reloads the source list as soon as it receives "saved".
+      if (wecomPreviewId.value) await discardDraft(wecomPreviewId)
       MessagePlugin.warning(t('datasource.updateSuccessSyncHint'))
     } else {
       try {
@@ -1551,19 +1741,21 @@ async function handleSubmit() {
     }
 
     emit('saved')
-    // Clear before close — otherwise the visible watcher treats the just-saved
-    // row as an abandoned temp draft and DELETEs it (loadResources creates the
-    // row early at step 2 with tempDsId).
-    tempDsId.value = ''
     visible.value = false
   } catch (e: any) {
-    MessagePlugin.error(e?.message || e?.error || t('datasource.saveFailed'))
+    if (wecomPreviewId.value && !replaceCredentialsMode.value) {
+      // /credentials succeeded, so a changed bot is already paused on the
+      // server with an empty scope. Keep the editor's new selection for retry.
+      await discardDraft(wecomPreviewId)
+      emit('refresh')
+    }
+    MessagePlugin.error(dataSourceError(e, t('datasource.saveFailed')))
   }
   submitting.value = false
 }
 
 function handleClose() {
-  visible.value = false
+  if (!savingWecom.value) visible.value = false
 }
 
 async function handleDrawerConfirm() {
@@ -1716,17 +1908,18 @@ const drawerConfirmText = computed(() => {
 
 <template>
   <SettingDrawer
-    v-model:visible="visible"
+    :visible="visible"
     :title="drawerTitle"
     :description="drawerDescription"
     :class="[form.type ? `datasource-editor-drawer datasource-editor-drawer--${form.type}` : 'datasource-editor-drawer', { 'ds-fixed-step': step === 2 && !isGitLabConnector(form.type) }]"
     :hide-footer="step === 0"
     :confirm-text="drawerConfirmText"
     :confirm-loading="submitting || (step === 1 && testing)"
+    :cancel-disabled="savingWecom"
     storage-key="setting-drawer:width:datasource-editor"
     width="640px"
     @confirm="handleDrawerConfirm"
-    @cancel="handleClose"
+    @update:visible="!$event && handleClose()"
   >
     <template v-if="form.type && getDatasourceIconUrl(form.type)" #headerIcon>
       <img
@@ -1769,7 +1962,7 @@ const drawerConfirmText = computed(() => {
     </template>
 
     <template v-else-if="step === 2 || step === 3" #footer-left>
-      <t-button variant="outline" @click="prevStep">
+      <t-button variant="outline" :disabled="savingWecom" @click="prevStep">
         {{ t('datasource.back') }}
       </t-button>
     </template>
@@ -1880,7 +2073,9 @@ const drawerConfirmText = computed(() => {
 
         <div v-if="currentDef?.docUrl" class="inline-alert">
           <t-icon name="info-circle-filled" class="inline-alert__icon" />
-          <span class="inline-alert__text">{{ t('datasource.docHint') }}</span>
+          <span class="inline-alert__text">
+            {{ form.type === 'wecom_drive' ? t('datasource.wecomDrive.setup') : t('datasource.docHint') }}
+          </span>
           <a
             :href="currentDef.docUrl"
             target="_blank"
@@ -1915,6 +2110,15 @@ const drawerConfirmText = computed(() => {
 
       <section class="setting-drawer__section">
         <h4 class="setting-drawer__section-title">{{ t('datasource.credentialsLabel') }}</h4>
+
+        <div v-if="form.type === 'wecom_drive'" class="form-item">
+          <p class="form-desc">{{ t('datasource.wecomDrive.authorization') }}</p>
+          <a :href="currentDef?.permissionDocUrl" target="_blank" rel="noopener" class="doc-link">
+            {{ t('datasource.wecomDrive.permissionsGuide') }}
+            <t-icon name="link" class="link-icon" />
+          </a>
+          <p v-if="replaceCredentialsMode" class="form-desc">{{ t('datasource.wecomDrive.replaceHint') }}</p>
+        </div>
 
         <div v-if="isEdit && credentialsConfigured && !replaceCredentialsMode" class="form-item">
           <div
@@ -2091,6 +2295,89 @@ const drawerConfirmText = computed(() => {
             <t-textarea v-model="project.pathsText" :placeholder="t('datasource.gitlab.pathsPlaceholder')" :autosize="{ minRows: 2, maxRows: 5 }" />
           </div>
           <t-button variant="outline" @click="addGitLabProject"><template #icon><t-icon name="add" /></template>{{ t('datasource.gitlab.addProject') }}</t-button>
+        </div>
+      </template>
+      <template v-else-if="form.type === 'wecom_drive'">
+        <h4 class="setting-drawer__section-title">{{ t('datasource.step.resources') }}</h4>
+        <p class="ds-resource-hint">{{ t('datasource.wecomDrive.scopeHint') }}</p>
+        <div class="wecom-search">
+          <t-input
+            v-model="wecomKeyword"
+            :placeholder="t('datasource.wecomDrive.searchPlaceholder')"
+            clearable
+            @clear="loadWecom('spaces', [])"
+            @enter="searchWecom"
+          />
+          <t-button @click="searchWecom">{{ t('datasource.wecomDrive.search') }}</t-button>
+        </div>
+        <div class="wecom-path-nav">
+          <t-button
+            variant="text" size="small" :theme="wecomRoot === 'spaces' ? 'primary' : 'default'"
+            @click="loadWecom('spaces', [])"
+          >
+            {{ t('datasource.wecomDrive.spaces') }}
+          </t-button>
+          <t-button
+            v-if="wecomRoot.startsWith('search:')" variant="text" size="small" theme="primary"
+            @click="loadWecom(wecomRoot, [])"
+          >
+            {{ t('datasource.wecomDrive.search') }} · {{ wecomRoot.slice(7) }}
+          </t-button>
+          <template v-for="(folder, index) in wecomFolders" :key="folder.external_id">
+            <t-icon name="chevron-right" />
+            <t-button
+              variant="text" size="small"
+              @click="loadWecom(wecomRoot, wecomFolders.slice(0, index + 1))"
+            >{{ folder.name }}</t-button>
+          </template>
+        </div>
+        <div class="resource-picker">
+          <div v-if="resources.length" class="resource-picker__list">
+            <div
+              v-for="r in resources" :key="r.external_id"
+              class="resource-picker__row wecom-row"
+              :class="{ 'is-checked': selectedResourceIds.includes(r.external_id) }"
+            >
+              <t-checkbox
+                :checked="selectedResourceIds.includes(r.external_id)"
+                :aria-label="r.name"
+                @change="toggleWecomResource(r.external_id, r)"
+              />
+              <button
+                type="button" class="wecom-entry"
+                @click="r.has_children ? loadWecom(wecomRoot, [...wecomFolders, r]) : toggleWecomResource(r.external_id, r)"
+              >
+                <span class="wecom-item">
+                  <span class="resource-picker__label">
+                    <span class="resource-picker__name" :title="r.name">{{ r.name || t('datasource.untitled') }}</span>
+                    <span class="resource-picker__type">
+                      {{ r.type === 'file' ? t('common.file') : t(`datasource.wecomDrive.${r.type}`) }}
+                    </span>
+                  </span>
+                  <span v-if="r.metadata?.path" class="wecom-path" :title="r.metadata.path">{{ r.metadata.path }}</span>
+                </span>
+                <t-icon v-if="r.has_children" name="chevron-right" />
+              </button>
+            </div>
+          </div>
+          <div v-else-if="loadingResources && !wecomNextCursor" class="ds-loading-center"><t-loading /></div>
+          <div v-else-if="!wecomLoadError && !wecomNextCursor" class="ds-resource-empty">{{ t('common.noResult') }}</div>
+          <div v-if="wecomLoadError || wecomNextCursor" class="wecom-pagination">
+            <span v-if="wecomLoadError" role="alert">{{ wecomLoadError }}</span>
+            <t-button variant="text" theme="primary" :loading="loadingResources" @click="loadWecomPage">
+              {{ wecomLoadError ? t('common.retry') : t('common.loadMore') }}
+            </t-button>
+          </div>
+        </div>
+        <div class="resource-picker__count">{{ t('knowledgeBase.selectedCount', { count: selectedResourceIds.length }) }}</div>
+        <div v-if="selectedResourceIds.length" class="wecom-selected">
+          <div v-for="id in selectedResourceIds" :key="id" class="wecom-selected__row">
+            <div class="wecom-item">
+              <span class="resource-picker__name" :title="wecomNames[id]?.name || id">{{ wecomNames[id]?.name || id }}</span>
+              <span v-if="wecomNames[id]?.path" class="wecom-path" :title="wecomNames[id].path">{{ wecomNames[id].path }}</span>
+            </div>
+            <t-button size="small" variant="text" @click="toggleWecomResource(id)">{{ t('common.remove') }}</t-button>
+          </div>
         </div>
       </template>
       <template v-else>
@@ -2414,7 +2701,8 @@ const drawerConfirmText = computed(() => {
           <p class="form-desc">{{ t('datasource.parseModeHint') }}</p>
         </div>
 
-        <div class="form-item form-item--flat">
+        <p v-if="form.type === 'wecom_drive'" class="form-desc">{{ t('datasource.wecomDrive.syncHint') }}</p>
+        <div v-else class="form-item form-item--flat">
           <t-checkbox v-model="form.sync_deletions">{{ t('datasource.syncDeletions') }}</t-checkbox>
         </div>
       </section>
@@ -2903,6 +3191,66 @@ const drawerConfirmText = computed(() => {
   font-size: var(--app-text-sm);
   line-height: 1.5;
   color: var(--td-text-color-placeholder);
+}
+
+.wecom-search,
+.wecom-path-nav,
+.wecom-entry,
+.wecom-selected__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wecom-path-nav {
+  overflow-x: auto;
+  flex-shrink: 0;
+  gap: 2px;
+}
+
+.wecom-pagination {
+  flex-shrink: 0;
+  text-align: center;
+  color: var(--td-text-color-secondary);
+  font-size: var(--app-text-sm);
+}
+
+.resource-picker__row.wecom-row {
+  grid-template-columns: 16px minmax(0, 1fr);
+}
+
+.wecom-entry {
+  padding: 0;
+  border: 0;
+  text-align: left;
+  color: var(--td-text-color-secondary);
+  background: transparent;
+  cursor: inherit;
+}
+
+.wecom-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.wecom-path {
+  color: var(--td-text-color-secondary);
+  font-size: var(--app-text-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wecom-selected {
+  max-height: 25%;
+  overflow-y: auto;
+}
+
+.wecom-selected__row {
+  padding: 4px 8px;
 }
 
 /* Drive (云盘) root folder_token input - shown before the lazy-load tree. */

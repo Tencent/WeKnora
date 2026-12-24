@@ -1821,7 +1821,7 @@
             </div>
           </div>
 
-          <!-- 表格数据分析（仅普通模式，命中 CSV/Excel 时会多一次 LLM 调用生成 SQL） -->
+          <!-- 表格数据分析（仅普通模式，命中 CSV/Excel 时会多一次模型调用来规划结构化查询） -->
           <div v-if="!isAgentMode" class="setting-row">
             <div class="setting-info">
               <label>{{ $t('agentEditor.dataAnalysis.enableLabel') }}</label>
@@ -2565,7 +2565,7 @@ const toolTexts = computed<Record<string, ToolText>>(() => ({
   wiki_delete_page: { label: t('agentEditor.tools.wikiDeletePage'), description: t('agentEditor.tools.wikiDeletePageDesc') },
   wiki_read_issue: { label: t('agentEditor.tools.wikiReadIssue'), description: t('agentEditor.tools.wikiReadIssueDesc') },
   wiki_update_issue: { label: t('agentEditor.tools.wikiUpdateIssue'), description: t('agentEditor.tools.wikiUpdateIssueDesc') },
-  data_analysis: { label: t('agentEditor.tools.dataAnalysis'), description: t('agentEditor.tools.dataAnalysisDesc') },
+  query_table: { label: t('agentEditor.tools.dataAnalysis'), description: t('agentEditor.tools.dataAnalysisDesc') },
   data_schema: { label: t('agentEditor.tools.dataSchema'), description: t('agentEditor.tools.dataSchemaDesc') },
 }));
 

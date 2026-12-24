@@ -209,7 +209,8 @@ func NewCmdCreate(f *cmdutil.Factory) *cobra.Command {
 	cmd.Flags().StringSliceVar(&opts.KBs, "attach-kb", nil, "Attach a knowledge base id (repeatable); aligns with 'agent update --add-kb'")
 	cmd.Flags().StringVar(&opts.KBSelectionMode, "kb-selection-mode", "", "KB selection mode: "+strings.Join(kbSelectionModeValues, " | "))
 	cmd.Flags().StringVar(&opts.RerankModel, "rerank-model", "", "Rerank model id or name")
-	cmd.Flags().Float64Var(&opts.Temperature, "temperature", 0.0, "Generation temperature (0.0..2.0)")
+	cmd.Flags().Float64Var(&opts.Temperature, "temperature", 0.0,
+		"Generation temperature (0.0..2.0; default 0.7 unless --from or --config-file sets it)")
 
 	// Power-user / utility
 	cmd.Flags().StringVar(&opts.From, "from", "", "Copy from existing agent id (then apply other flags)")
@@ -236,12 +237,13 @@ func runCreate(ctx context.Context, opts *CreateOptions, fopts *cmdutil.FormatOp
 		return cmdutil.GenerateAgentSkeleton(iostreams.IO.Out)
 	}
 
-	// 1. Build base AgentConfig from --config-file (if any), else zero.
+	// 1. Build base AgentConfig from --config-file (if any), else defaults.
+	// The SDK always sends temperature, so an omitted one is defaulted here.
 	// (For --from, the copied agent's existing config becomes the base
 	// instead — set after CopyAgent below, before MergeAgentConfig.)
-	var base sdk.AgentConfig
+	base := sdk.AgentConfig{Temperature: 0.7}
 	if opts.ConfigFileBody != nil {
-		parsed, err := cmdutil.LoadAgentConfig(opts.ConfigFileBody, opts.ConfigFileKind)
+		parsed, err := cmdutil.LoadAgentConfigOver(base, opts.ConfigFileBody, opts.ConfigFileKind)
 		if err != nil {
 			return cmdutil.NewError(cmdutil.CodeInputInvalidArgument, err.Error())
 		}
@@ -292,7 +294,7 @@ func runCreate(ctx context.Context, opts *CreateOptions, fopts *cmdutil.FormatOp
 	}
 
 	// 4. Plain create path: apply hot-path flag overrides onto base
-	// (zero-valued unless --config-file supplied content).
+	// (defaults unless --config-file supplied content).
 	cfg := applyCreateOverrides(&base, opts)
 
 	req := &sdk.CreateAgentRequest{

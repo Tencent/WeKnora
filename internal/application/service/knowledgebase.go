@@ -136,6 +136,14 @@ func (s *knowledgeBaseService) GetRepository() interfaces.KnowledgeBaseRepositor
 func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 	kb *types.KnowledgeBase,
 ) (*types.KnowledgeBase, error) {
+	if err := ValidateChunkSize(kb.ChunkingConfig.ChunkSize); err != nil {
+		return nil, err
+	}
+	if n, tooLong := types.NameTooLong(kb.Name); tooLong {
+		return nil, apperrors.NewBadRequestError(fmt.Sprintf(
+			"name is %d characters; the maximum is %d", n, types.MaxNameRunes))
+	}
+
 	// Generate UUID and set creation timestamps
 	if kb.ID == "" {
 		kb.ID = uuid.New().String()
@@ -603,7 +611,6 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 	}
 
 	logger.Infof(ctx, "Updating knowledge base, ID: %s, name: %s", id, name)
-
 	// Get existing knowledge base
 	kb, err := s.repo.GetKnowledgeBaseByID(ctx, id)
 	if err != nil {
@@ -611,6 +618,20 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 			"knowledge_base_id": id,
 		})
 		return nil, err
+	}
+
+	if name != kb.Name {
+		if n, tooLong := types.NameTooLong(name); tooLong {
+			return nil, apperrors.NewBadRequestError(fmt.Sprintf(
+				"name is %d characters; the maximum is %d", n, types.MaxNameRunes))
+		}
+	}
+
+	// PATCH carries forward untouched settings, including values saved before validation.
+	if config != nil && config.ChunkingConfig.ChunkSize != kb.ChunkingConfig.ChunkSize {
+		if err := ValidateChunkSize(config.ChunkingConfig.ChunkSize); err != nil {
+			return nil, err
+		}
 	}
 
 	changedFields := make([]string, 0, 3)
@@ -1198,7 +1219,9 @@ func (s *knowledgeBaseService) ProcessKBDelete(ctx context.Context, t *asynq.Tas
 			}
 
 			for key, knowledgeGroup := range embeddingGroups {
-				embeddingModel, err := s.modelService.GetEmbeddingModel(ctx, key.EmbeddingModelID)
+				embeddingModel, err := getEmbeddingModelForTenant(
+					ctx, s.modelService, key.EmbeddingModelID, payload.TenantID,
+				)
 				if err != nil {
 					logger.Warnf(ctx, "Failed to get embedding model %s: %v", key.EmbeddingModelID, err)
 					continue

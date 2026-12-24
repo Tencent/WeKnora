@@ -472,7 +472,7 @@ func modelDebugChatAcceptsImages(model *types.Model) bool {
 // by production calls and returns the complete normalized response. Credentials
 // stay server-side; the request preview contains only non-secret fields.
 func (h *ModelHandler) DebugModel(c *gin.Context) {
-	ctx := c.Request.Context()
+	ctx := types.WithModelActivity(c.Request.Context(), types.ModelActivity{Source: "debug"})
 	started := time.Now()
 	id := secutils.SanitizeForLog(c.Param("id"))
 	if id == "" {
