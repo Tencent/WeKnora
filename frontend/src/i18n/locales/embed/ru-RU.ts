@@ -967,6 +967,7 @@ export default {
       "filterEntity": "Сущности",
       "filterSummary": "Резюме",
       "filterSynthesis": "Синтез",
+      "sources": "Исходные документы",
       "version": "v{ver}",
       "viewInGraph": "Открыть в графе"
     }

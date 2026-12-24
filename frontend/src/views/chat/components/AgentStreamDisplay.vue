@@ -770,6 +770,7 @@
       </div>
       <div ref="wikiDrawerBodyRef" class="wiki-reader-body" v-html="wikiDrawerContent" @click="handleWikiDrawerClick">
       </div>
+      <WikiSourceNotes :page="wikiDrawerPage" />
     </template>
   </t-drawer>
   <ChatArtifactsDrawer
@@ -832,6 +833,7 @@ import { useChatReferencesDrawer } from '@/composables/useChatReferencesDrawer';
 import { mergeDocumentReferences, type KnowledgeReferenceLike, type ReferenceHighlightTarget } from '@/utils/referenceSources';
 import { resolveCitationChunkId } from '@/utils/citationMarkdown';
 import { citationAnchorText } from '@/utils/citationAnchor';
+import WikiSourceNotes from '@/views/knowledge/wiki/WikiSourceNotes.vue';
 import { getWikiPage, type WikiPage } from '@/api/wiki';
 import { MessagePlugin } from 'tdesign-vue-next/es/message';
 import { useUIStore } from '@/stores/ui';
@@ -952,7 +954,8 @@ const TOOL_NAME_KEYS: Record<string, string> = {
   shell_exec: 'agentStream.tools.shellExec',
   shell_exec_async: 'agentStream.tools.shellExec',
   local_browser: 'localBrowser.local',
-  data_analysis: 'agentStream.tools.dataAnalysis',
+  query_table: 'agentStream.tools.dataAnalysis',
+  data_analysis: 'agentStream.tools.dataAnalysis', // Historical calls.
   data_schema: 'agentStream.tools.dataSchema',
   database_query: 'agentStream.tools.databaseQuery',
   find_operations: 'agentStream.tools.findOperations',

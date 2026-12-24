@@ -55,7 +55,7 @@ func (s *DocumentProgressService) StartWiki(
 		Where(s.wikiAutoGenerateSQL()).
 		Where(`NOT EXISTS(SELECT 1 FROM task_pending_ops held WHERE held.task_type=p.task_type
 			AND held.scope=p.scope AND held.scope_id=p.scope_id AND held.dedup_key=p.dedup_key
-			AND held.claimed_at>=?)`, time.Now().UTC().Add(-wikiClaimStaleAfter))
+			AND held.claimed_at>=?)`, time.Now().UTC().Add(-wikiClaimLifetime()))
 	if request.KnowledgeID != "" {
 		query = query.Where("k.id=?", request.KnowledgeID)
 	}
@@ -97,7 +97,7 @@ func (s *DocumentProgressService) StartWiki(
 			candidate.TenantID, candidate.KnowledgeBaseID, candidate.ID, candidate.AnchorID)
 		digest := sha256.Sum256([]byte(identity))
 		task := asynq.NewTask(types.TypeWikiIngest, raw, asynq.Queue(types.QueueWiki),
-			asynq.MaxRetry(wikiIngestMaxRetry), asynq.Timeout(time.Hour))
+			asynq.MaxRetry(wikiIngestMaxRetry), asynq.Timeout(WikiIngestTimeout()))
 		_, err = s.task.Enqueue(task, asynq.TaskID(fmt.Sprintf("wiki-start-%x", digest[:16])))
 		if errors.Is(err, asynq.ErrTaskIDConflict) || errors.Is(err, asynq.ErrDuplicateTask) {
 			result.AlreadyQueued++

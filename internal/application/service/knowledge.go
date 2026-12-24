@@ -865,6 +865,9 @@ func (s *knowledgeService) UpdateKnowledge(ctx context.Context, knowledge *types
 	}
 	// if need other fields update, please add here
 	if knowledge.Title != "" {
+		if n, tooLong := types.NameTooLong(knowledge.Title); tooLong {
+			return werrors.NewValidationError(fmt.Sprintf("标题长度为 %d 个字符，最多 %d 个", n, types.MaxNameRunes))
+		}
 		record.Title = knowledge.Title
 	}
 	if knowledge.DescriptionSpecified {

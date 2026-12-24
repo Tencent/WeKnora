@@ -5,9 +5,12 @@
 package sandbox
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -25,6 +28,9 @@ import (
 // E2BRemoteClient implements RemoteSandboxClient on top of the go-e2b client.
 type E2BRemoteClient struct {
 	client        *e2b.Client
+	httpClient    *http.Client
+	apiBaseURL    string
+	apiKey        string
 	inboundTokens *InboundTokenRegistry
 
 	// wsDialer reaches non-envd data-plane ports (the desktop's websockify
@@ -117,14 +123,18 @@ func newE2BRemoteClient(
 			timeout: timeout,
 		},
 	}
+	apiBaseURL := strings.TrimRight(strings.TrimSpace(cfg.E2BAPIURL), "/")
 	client, err := e2b.NewClient(e2b.ClientConfig{
 		APIKey:        cfg.E2BAPIKey,
-		APIBaseURL:    strings.TrimSpace(cfg.E2BAPIURL),
+		APIBaseURL:    apiBaseURL,
 		SandboxDomain: strings.TrimSpace(cfg.E2BSandboxDomain),
 		HTTPClient:    httpClient,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("build e2b client: %w", err)
+	}
+	if apiBaseURL == "" {
+		apiBaseURL = e2b.DefaultAPIBaseURL
 	}
 
 	ttl := cfg.E2BSandboxTTL
@@ -133,6 +143,9 @@ func newE2BRemoteClient(
 	}
 	return &E2BRemoteClient{
 		client:                  client,
+		httpClient:              httpClient,
+		apiBaseURL:              apiBaseURL,
+		apiKey:                  cfg.E2BAPIKey,
 		inboundTokens:           inboundTokens,
 		wsDialer:                wsDialer,
 		desktopEnabled:          cfg.DesktopEnabled,
@@ -265,6 +278,15 @@ func (c *E2BRemoteClient) Health(ctx context.Context) error {
 
 func (c *E2BRemoteClient) ListTemplates(ctx context.Context) ([]RemoteTemplate, error) {
 	items, err := c.client.ListTemplates(ctx)
+	if err != nil && shouldFallbackToE2BTemplatesV2(err) {
+		v2Items, v2Err := c.listTemplatesV2(ctx)
+		if v2Err == nil {
+			items = v2Items
+			err = nil
+		} else {
+			err = v2Err
+		}
+	}
 	if err != nil {
 		return nil, normalizeE2BError("ListTemplates", err)
 	}
@@ -311,6 +333,194 @@ func (c *E2BRemoteClient) ListTemplates(ctx context.Context) ([]RemoteTemplate, 
 		})
 	}
 	return result, nil
+}
+
+const maxE2BTemplateV2Pages = 50
+
+// shouldFallbackToE2BTemplatesV2 reports when a legacy GET /templates failure
+// indicates the endpoint is absent on a v2-only E2B-compatible control plane
+// (such as Tencent Cloud AGS).
+func shouldFallbackToE2BTemplatesV2(err error) bool {
+	var apiErr *e2b.Error
+	if !errors.As(err, &apiErr) {
+		return false
+	}
+	switch apiErr.StatusCode {
+	case http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusNotImplemented:
+		return true
+	default:
+		return false
+	}
+}
+
+type e2bV2TemplateItem struct {
+	TemplateID      string   `json:"templateID"`
+	TemplateIDSnake string   `json:"template_id"`
+	ID              string   `json:"id"`
+	BuildID         string   `json:"buildID"`
+	BuildIDSnake    string   `json:"build_id"`
+	CPUCount        int      `json:"cpuCount"`
+	MemoryMB        int      `json:"memoryMB"`
+	DiskSizeMB      int      `json:"diskSizeMB"`
+	Public          bool     `json:"public"`
+	Name            string   `json:"name"`
+	Names           []string `json:"names"`
+	Aliases         []string `json:"aliases"`
+	CreatedAt       string   `json:"createdAt"`
+	CreatedAtSnake  string   `json:"created_at"`
+	UpdatedAt       string   `json:"updatedAt"`
+	UpdatedAtSnake  string   `json:"updated_at"`
+	LastSpawnedAt   *string  `json:"lastSpawnedAt"`
+	SpawnCount      int      `json:"spawnCount"`
+	BuildCount      int      `json:"buildCount"`
+	EnvdVersion     string   `json:"envdVersion"`
+	BuildStatus     string   `json:"buildStatus"`
+	BuildStatusSnk  string   `json:"build_status"`
+	Status          string   `json:"status"`
+}
+
+func (item e2bV2TemplateItem) toTemplateDetail() e2b.TemplateDetail {
+	firstNonEmpty := func(vals ...string) string {
+		for _, v := range vals {
+			if trimmed := strings.TrimSpace(v); trimmed != "" {
+				return trimmed
+			}
+		}
+		return ""
+	}
+	names := item.Names
+	if len(names) == 0 {
+		if single := strings.TrimSpace(item.Name); single != "" {
+			names = []string{single}
+		}
+	}
+	return e2b.TemplateDetail{
+		TemplateID:    firstNonEmpty(item.TemplateID, item.TemplateIDSnake, item.ID),
+		BuildID:       firstNonEmpty(item.BuildID, item.BuildIDSnake),
+		CPUCount:      item.CPUCount,
+		MemoryMB:      item.MemoryMB,
+		DiskSizeMB:    item.DiskSizeMB,
+		Public:        item.Public,
+		Names:         names,
+		Aliases:       item.Aliases,
+		CreatedAt:     firstNonEmpty(item.CreatedAt, item.CreatedAtSnake),
+		UpdatedAt:     firstNonEmpty(item.UpdatedAt, item.UpdatedAtSnake),
+		LastSpawnedAt: item.LastSpawnedAt,
+		SpawnCount:    item.SpawnCount,
+		BuildCount:    item.BuildCount,
+		EnvdVersion:   strings.TrimSpace(item.EnvdVersion),
+		BuildStatus:   firstNonEmpty(item.BuildStatus, item.BuildStatusSnk, item.Status),
+	}
+}
+
+type e2bTemplatesV2Page struct {
+	Templates      []e2bV2TemplateItem `json:"templates"`
+	Items          []e2bV2TemplateItem `json:"items"`
+	NextToken      string              `json:"nextToken"`
+	NextTokenSnake string              `json:"next_token"`
+}
+
+func decodeE2BTemplatesV2Page(body []byte, headerNextToken string) ([]e2b.TemplateDetail, string, error) {
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) == 0 {
+		return nil, "", fmt.Errorf("e2b: decode v2 templates response: empty body")
+	}
+	var page e2bTemplatesV2Page
+	if trimmed[0] == '[' {
+		if err := json.Unmarshal(trimmed, &page.Templates); err != nil {
+			return nil, "", fmt.Errorf("e2b: decode v2 templates array: %w", err)
+		}
+	} else if err := json.Unmarshal(trimmed, &page); err != nil {
+		return nil, "", fmt.Errorf("e2b: decode v2 templates response: %w", err)
+	}
+	// A JSON [] yields a non-nil slice. Missing or null lists cannot
+	// establish that a catalog is empty and safe to provision into.
+	raw := page.Templates
+	if raw == nil {
+		raw = page.Items
+	}
+	if raw == nil {
+		return nil, "", errors.New("e2b: decode v2 templates response: missing templates/items field or null list")
+	}
+	out := make([]e2b.TemplateDetail, 0, len(raw))
+	for i, item := range raw {
+		detail := item.toTemplateDetail()
+		if detail.TemplateID == "" {
+			return nil, "", fmt.Errorf(
+				"e2b: decode v2 templates response: template at index %d missing template ID", i)
+		}
+		out = append(out, detail)
+	}
+	nextToken := strings.TrimSpace(page.NextToken)
+	if nextToken == "" {
+		nextToken = strings.TrimSpace(page.NextTokenSnake)
+	}
+	if nextToken == "" {
+		nextToken = strings.TrimSpace(headerNextToken)
+	}
+	return out, nextToken, nil
+}
+
+// listTemplatesV2 queries GET /v2/templates across nextToken pages for
+// E2B-compatible control planes that do not expose legacy GET /templates.
+func (c *E2BRemoteClient) listTemplatesV2(ctx context.Context) ([]e2b.TemplateDetail, error) {
+	httpClient := c.httpClient
+	if httpClient == nil {
+		httpClient = http.DefaultClient
+	}
+	baseURL := strings.TrimRight(c.apiBaseURL, "/")
+	if baseURL == "" {
+		baseURL = e2b.DefaultAPIBaseURL
+	}
+
+	var all []e2b.TemplateDetail
+	seenTokens := make(map[string]struct{})
+	nextToken := ""
+
+	for page := 0; page < maxE2BTemplateV2Pages; page++ {
+		endpoint := baseURL + "/v2/templates"
+		if nextToken != "" {
+			q := url.Values{}
+			q.Set("nextToken", nextToken)
+			endpoint += "?" + q.Encode()
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+		if err != nil {
+			return nil, fmt.Errorf("e2b: build v2 list templates request: %w", err)
+		}
+		req.Header.Set("X-API-Key", c.apiKey)
+
+		resp, err := httpClient.Do(req)
+		if err != nil {
+			return nil, fmt.Errorf("e2b: send v2 list templates request: %w", err)
+		}
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		_ = resp.Body.Close()
+		if readErr != nil {
+			return nil, fmt.Errorf("e2b: read v2 list templates response: %w", readErr)
+		}
+		if resp.StatusCode != http.StatusOK {
+			return nil, &e2b.Error{
+				StatusCode: resp.StatusCode,
+				Message:    strings.TrimSpace(string(body)),
+			}
+		}
+
+		items, token, err := decodeE2BTemplatesV2Page(body, resp.Header.Get("X-Next-Token"))
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, items...)
+		if token == "" {
+			return all, nil
+		}
+		if _, dup := seenTokens[token]; dup {
+			return nil, errors.New("e2b: v2 list templates pagination loop detected")
+		}
+		seenTokens[token] = struct{}{}
+		nextToken = token
+	}
+	return nil, fmt.Errorf("e2b: v2 list templates exceeded max pagination limit (%d pages)", maxE2BTemplateV2Pages)
 }
 
 // reconcileE2BTemplateStatus resolves the real build state of a template whose

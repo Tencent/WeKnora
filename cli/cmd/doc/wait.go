@@ -192,33 +192,25 @@ func waitForDocs(ctx context.Context, ids []string, svc WaitService, opts WaitOp
 		result.Timeout = append(result.Timeout, id)
 	}
 
+	// Limit in-flight requests. A document sleeping between polls must leave
+	// a slot available for documents that may already be complete.
 	sem := make(chan struct{}, maxConcurrentPolls)
+	poll := func(id string) (*sdk.Knowledge, error) {
+		sem <- struct{}{}
+		defer func() { <-sem }()
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		return svc.GetKnowledge(ctx, id)
+	}
 	var wg sync.WaitGroup
 	for _, id := range ids {
 		wg.Add(1)
 		go func(id string) {
 			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-
 			interval := opts.Interval
 			for {
-				select {
-				case <-ctx.Done():
-					// Distinguish SIGINT/SIGTERM (Canceled) from --timeout
-					// (DeadlineExceeded) so a user interrupt does not
-					// pollute the timeout list with the in-flight ids.
-					if errors.Is(ctx.Err(), context.Canceled) {
-						// Signal-driven cancel: root's signal handler
-						// exits 130; don't classify these ids as timed out.
-						return
-					}
-					addTimeout(id)
-					return
-				default:
-				}
-
-				doc, err := svc.GetKnowledge(ctx, id)
+				doc, err := poll(id)
 				if err != nil {
 					// Check Canceled first — SIGINT during an in-flight
 					// request surfaces as a context-canceled error; it is

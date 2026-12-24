@@ -206,6 +206,11 @@ func (s *knowledgeService) failKnowledgeAtEmbedding(
 // buildSplitterConfigFromChunking normalizes effective chunking settings with
 // the shared chunker defaults.
 func buildSplitterConfigFromChunking(cc types.ChunkingConfig) chunker.SplitterConfig {
+	// KB defaults and document overrides stored before validation can still
+	// reach workers on reparse. Bound them here without rewriting the record.
+	if cc.ChunkSize > 0 {
+		cc.ChunkSize = min(max(cc.ChunkSize, minChunkSize), maxChunkSize)
+	}
 	return chunker.NormalizeSplitterConfig(chunker.SplitterConfig{
 		ChunkSize:    cc.ChunkSize,
 		ChunkOverlap: cc.ChunkOverlap,
@@ -319,6 +324,12 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 	kb *types.KnowledgeBase, knowledge *types.Knowledge, chunks []types.ParsedChunk,
 	opts ...ProcessChunksOptions,
 ) error {
+	activity := types.ModelActivityFromContext(ctx)
+	activity.KBID, activity.KBOwner, activity.DocumentID = kb.ID, kb.TenantID, knowledge.ID
+	if activity.Source == "" {
+		activity.Source = "ingestion"
+	}
+	ctx = types.WithModelActivity(ctx, activity)
 	// Get options
 	var options ProcessChunksOptions
 	if len(opts) > 0 {
@@ -363,7 +374,9 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 	var embeddingModel embedding.Embedder
 	if kb.NeedsEmbeddingModel() {
 		var err error
-		embeddingModel, err = s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
+		embeddingModel, err = getEmbeddingModelForTenant(
+			ctx, s.modelService, kb.EmbeddingModelID, kb.TenantID,
+		)
 		if err != nil {
 			// Terminal for this attempt, and it has to be recorded as such.
 			// A KB that indexes vectors cannot proceed without an embedder;
@@ -671,13 +684,16 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 			if aborted, status := s.isKnowledgeAborted(ctx, knowledge.TenantID, knowledge.ID); aborted {
 				return abortRetryErr(ctx, knowledge.ID, status)
 			}
-			// Map vector store / embedding rate-limit errors to a
-			// stable code so the UI can offer "retry later" hints.
+			// Map vector store / embedding errors to a stable code so
+			// the UI can offer actionable hints.
+			isPermanentEmbedding := errors.Is(err, retriever.ErrPermanentEmbedding)
 			code := werrors.ErrCodeVectorStoreWriteFailed
-			if isLikelyRateLimitError(err) {
+			if isPermanentEmbedding {
+				code = werrors.ErrCodeEmbeddingProviderFail
+			} else if isLikelyRateLimitError(err) {
 				code = werrors.ErrCodeEmbeddingRateLimit
 			}
-			if summaryTaskWillRetry(ctx) {
+			if !isPermanentEmbedding && summaryTaskWillRetry(ctx) {
 				s.failStageRetryable(ctx, knowledge.ID, types.StageEmbedding,
 					code, "batch index failed", err)
 				return fmt.Errorf("batch index: %w", err)
@@ -776,7 +792,9 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 		previous := embeddingModel
 		if s.modelService != nil && previousEmbeddingModelID != "" &&
 			(previous == nil || previousEmbeddingModelID != kb.EmbeddingModelID) {
-			previous, err = s.modelService.GetEmbeddingModel(ctx, previousEmbeddingModelID)
+			previous, err = getEmbeddingModelForTenant(
+				ctx, s.modelService, previousEmbeddingModelID, kb.TenantID,
+			)
 			if err != nil {
 				logger.Warnf(ctx, "Resolve previous index model: %v", err)
 			}
@@ -822,6 +840,9 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 		})
 		if len(imageOps) > 0 {
 			for _, op := range imageOps {
+				if err := ctx.Err(); err != nil {
+					return err // Undispatched images are backed by durable pending ops.
+				}
 				if err := dispatchImage(s.task, op); err != nil {
 					logger.Warnf(ctx, "Image task %d deferred to durable recovery: %v", op.ID, err)
 				}
@@ -907,15 +928,18 @@ func (s *knowledgeService) reparseKnowledge(
 			logger.Errorf(ctx, "Failed to set process overrides on reparse: %v", err)
 			return nil, err
 		}
-		if !versioned {
-			if err := s.repo.UpdateKnowledgeColumn(ctx, existing.ID, "metadata", existing.Metadata); err != nil {
-				return nil, err
-			}
+	} else {
+		processOverrides, err = existing.ProcessOverrides()
+		if err != nil {
+			return nil, fmt.Errorf("read document settings: %w", err)
 		}
 	}
-
-	processOverrides, _ = existing.ProcessOverrides()
 	reparseEff := ResolveProcessConfig(kb, processOverrides)
+	if requestedOverrides == nil && !replacing {
+		if err := validateEffectiveProcessOverrides(reparseEff, reparseFileTypes(existing)); err != nil {
+			return nil, err
+		}
+	}
 
 	var manualContent string
 	if existing.IsManual() {
@@ -951,6 +975,12 @@ func (s *knowledgeService) reparseKnowledge(
 	// For an in-place reparse (!replacing), nothing is deleted here: the
 	// previous content stays searchable until processChunks swaps it out once
 	// the replacement has been parsed (#5002).
+
+	if !versioned && requestedOverrides != nil {
+		if err := s.repo.UpdateKnowledgeColumn(ctx, existing.ID, "metadata", existing.Metadata); err != nil {
+			return nil, err
+		}
+	}
 
 	// A knowledge-wide purge can race and cancel a newer reparse.
 	// Defer cancellation until the new attempt is known for SQL stores.
@@ -1027,7 +1057,7 @@ func (s *knowledgeService) reparseKnowledge(
 	}
 
 	if versioned && inFlight && reparseAttempt > 0 {
-		s.dequeueBeforeAttempt(ctx, existing.ID, reparseAttempt)
+		s.dequeueBeforeAttempt(ctx, existing.TenantID, existing.ID, reparseAttempt)
 	}
 
 	if existing.IsManual() {
@@ -1108,6 +1138,7 @@ func (s *knowledgeService) reparseKnowledge(
 			KnowledgeID:              existing.ID,
 			KnowledgeBaseID:          existing.KnowledgeBaseID,
 			FileURL:                  existing.Source,
+			MultimodalFromDocument:   true,
 			FileName:                 existing.FileName,
 			FileType:                 existing.FileType,
 			EnableMultimodel:         enableMultimodel,
@@ -1159,6 +1190,7 @@ func (s *knowledgeService) reparseKnowledge(
 			KnowledgeID:              existing.ID,
 			KnowledgeBaseID:          existing.KnowledgeBaseID,
 			URL:                      existing.Source,
+			MultimodalFromDocument:   true,
 			EnableMultimodel:         enableMultimodel,
 			EnableQuestionGeneration: enableQuestionGeneration,
 			QuestionCount:            questionCount,
@@ -1225,7 +1257,7 @@ func resetKnowledgeForReparse(knowledge *types.Knowledge, kb *types.KnowledgeBas
 //     existing ReparseKnowledge API, which overwrites status back to pending.
 //   - Any in-flight worker reads the new status at its next checkpoint and
 //     bails (see processChunks / ProcessDocument / downstream handlers).
-//   - The asynq inspector (if available) dequeues pending / scheduled / retry
+//   - The asynq inspector (if available) schedules cleanup of queued
 //     tasks for this knowledge_id across all queues used by the pipeline
 //     and signals active workers to stop. Lite mode (no Redis) skips the
 //     dequeue step — the checkpoint-based abort is the only stop signal there.
@@ -1236,6 +1268,20 @@ func resetKnowledgeForReparse(knowledge *types.Knowledge, kb *types.KnowledgeBas
 //   - ParseStatusDeleting: a delete is in progress; cancel cannot supersede it.
 func (s *knowledgeService) CancelKnowledgeParse(
 	ctx context.Context, knowledgeID string,
+) (*types.Knowledge, error) {
+	return s.cancelKnowledgeParse(ctx, knowledgeID, nil)
+}
+
+// CancelKnowledgeParseAttempt rejects a stale runtime task selection instead
+// of cancelling a reparse that was started after the selected task.
+func (s *knowledgeService) CancelKnowledgeParseAttempt(
+	ctx context.Context, knowledgeID string, attempt int,
+) (*types.Knowledge, error) {
+	return s.cancelKnowledgeParse(ctx, knowledgeID, &attempt)
+}
+
+func (s *knowledgeService) cancelKnowledgeParse(
+	ctx context.Context, knowledgeID string, selectedAttempt *int,
 ) (*types.Knowledge, error) {
 	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
 	store, versioned := s.repo.(repository.KnowledgeIndexStore)
@@ -1249,15 +1295,40 @@ func (s *knowledgeService) CancelKnowledgeParse(
 		return nil, werrors.NewNotFoundError("knowledge not found")
 	}
 
+	// Pre-upgrade tasks carry attempt=0 in JSON and may be adopted into a
+	// numbered root span stamped with adopted_legacy=true. Reject explicit
+	// versioned parses (including attempt 1) so stale task clicks cannot cancel them.
+	if selectedAttempt != nil && *selectedAttempt != attempt {
+		adopted := false
+		if *selectedAttempt == 0 && attempt > 0 && versioned {
+			var checkErr error
+			adopted, checkErr = store.IsAdoptedLegacyAttempt(ctx, knowledgeID, attempt)
+			if checkErr != nil {
+				return nil, checkErr
+			}
+		}
+		if !adopted {
+			return nil, werrors.NewConflictError("解析任务已变更，请刷新后重试")
+		}
+	}
+
+	// Keep the cutoff from the attempt seen by CancelParse. Looking it up
+	// again in the background could cancel a newly admitted reparse.
+	cancelTasks := func() {
+		if versioned {
+			s.dequeueBeforeAttempt(ctx, tenantID, knowledgeID, attempt+1)
+		} else if cleaner, ok := s.taskInspector.(interfaces.KnowledgeTaskCleaner); ok {
+			cleaner.ScheduleKnowledgeCleanup(ctx, tenantID, map[string]int{knowledgeID: attempt + 1})
+		} else {
+			s.dequeueKnowledgeTasks(ctx, knowledgeID)
+		}
+	}
+
 	switch existing.ParseStatus {
 	case types.ParseStatusCancelled:
 		// Idempotent — still attempt the dequeue in case earlier calls
 		// raced an enqueue, but skip the row update / span close path.
-		if versioned {
-			s.dequeueBeforeAttempt(ctx, knowledgeID, attempt+1)
-		} else {
-			s.dequeueKnowledgeTasks(ctx, knowledgeID)
-		}
+		cancelTasks()
 		return existing, nil
 	case types.ParseStatusCompleted, types.ParseStatusFailed:
 		return nil, werrors.NewBadRequestError("解析已结束，无法取消")
@@ -1318,11 +1389,8 @@ func (s *knowledgeService) CancelKnowledgeParse(
 			"USER_CANCELLED", "用户已取消解析", "用户已取消解析")
 	}
 
-	// A reparse may have been admitted after CancelParse committed.
-	if versioned {
-		s.dequeueBeforeAttempt(ctx, knowledgeID, attempt+1)
-	} else {
-		s.dequeueKnowledgeTasks(ctx, knowledgeID)
+	cancelTasks()
+	if !versioned {
 		s.scrubWikiPendingIngest(ctx, existing.KnowledgeBaseID, knowledgeID, "cancel")
 	}
 	recordKBActivity(ctx, s.audit, tenantID, existing.KnowledgeBaseID, types.AuditActionKnowledgeParseCanceled,
@@ -1331,7 +1399,11 @@ func (s *knowledgeService) CancelKnowledgeParse(
 	return existing, nil
 }
 
-func (s *knowledgeService) dequeueBeforeAttempt(ctx context.Context, id string, attempt int) {
+func (s *knowledgeService) dequeueBeforeAttempt(ctx context.Context, tenantID uint64, id string, attempt int) {
+	if cleaner, ok := s.taskInspector.(interfaces.KnowledgeTaskCleaner); ok && tenantID > 0 {
+		cleaner.ScheduleKnowledgeCleanup(ctx, tenantID, map[string]int{id: attempt})
+		return
+	}
 	if inspector, ok := s.taskInspector.(interface {
 		CancelTasksBeforeAttempt(context.Context, string, int)
 	}); ok {
@@ -1473,6 +1545,19 @@ func (s *knowledgeService) ProcessManualUpdate(ctx context.Context, t *asynq.Tas
 	return s.triggerManualProcessing(ctx, kb, knowledge, payload.Content, true)
 }
 
+// Acknowledge a permanent configuration error only after saving it.
+// A transient storage error must leave the job eligible for retry.
+func (s *knowledgeService) failDocumentSettings(ctx context.Context, k *types.Knowledge, cause error) error {
+	if err := s.failIndexBuild(ctx, k, cause); err != nil {
+		return fmt.Errorf("save document configuration failure: %w", err)
+	}
+	if attempt := attemptFromCtx(ctx); attempt > 0 {
+		s.tracker().FinalizeAttempt(ctx, k.ID, attempt,
+			types.SpanStatusFailed, nil, "INVALID_PROCESS_CONFIG", cause.Error())
+	}
+	return nil
+}
+
 // ProcessDocument handles Asynq document processing tasks
 func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) error {
 	var payload types.DocumentProcessPayload
@@ -1590,7 +1675,7 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 		return fmt.Errorf("invalid processing scope: %v: %w", err, asynq.SkipRetry)
 	}
 
-	processOverrides, _ := knowledge.ProcessOverrides()
+	processOverrides, configErr := knowledge.QueuedProcessOverrides(&payload)
 	eff := ResolveProcessConfig(kb, processOverrides)
 
 	// Re-check abort status right before flipping to "processing" — closes
@@ -1619,24 +1704,20 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 	if s.isKnowledgeSourceReplaced(ctx, knowledge) {
 		return nil
 	}
-	// 检查多模态配置（仅对文件导入）
-	if payload.FilePath != "" && !payload.EnableMultimodel && IsImageType(payload.FileType) {
-		logger.GetLogger(ctx).WithField("knowledge_id", knowledge.ID).
-			WithField("error", ErrImageNotParse).Errorf("processDocument image without enable multimodel")
-		knowledge.ParseStatus = "failed"
-		knowledge.ErrorMessage = ErrImageNotParse.Error()
-		knowledge.UpdatedAt = time.Now()
-		return s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge)
+	if configErr != nil {
+		return s.failDocumentSettings(ctx, knowledge, configErr)
 	}
-
-	// 检查音频ASR配置（仅对文件导入）
-	if payload.FilePath != "" && IsAudioType(payload.FileType) && !eff.ASRConfig.IsASREnabled() {
-		logger.GetLogger(ctx).WithField("knowledge_id", knowledge.ID).
-			Errorf("processDocument audio without ASR model configured")
-		knowledge.ParseStatus = "failed"
-		knowledge.ErrorMessage = "上传音频文件需要设置ASR语音识别模型"
-		knowledge.UpdatedAt = time.Now()
-		return s.updateKnowledgeUnlessSourceReplaced(ctx, knowledge)
+	// The inherited model can disappear between admission and execution.
+	if eff.EnableMultimodel && !eff.VLMConfig.IsEnabled() {
+		return s.failDocumentSettings(ctx, knowledge, errors.New("multimodal processing requires a VLM model"))
+	}
+	if payload.FilePath != "" || payload.FileURL != "" {
+		if !eff.EnableMultimodel && IsImageType(payload.FileType) {
+			return s.failDocumentSettings(ctx, knowledge, ErrImageNotParse)
+		}
+		if IsAudioType(payload.FileType) && !eff.ASRConfig.IsASREnabled() {
+			return s.failDocumentSettings(ctx, knowledge, errors.New("上传音频文件需要设置ASR语音识别模型"))
+		}
 	}
 
 	// 视频文件不再支持入库解析
@@ -1760,8 +1841,8 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 			start = end
 		}
 		passageOpts := ProcessChunksOptions{
-			EnableQuestionGeneration: payload.EnableQuestionGeneration,
-			QuestionCount:            payload.QuestionCount,
+			EnableQuestionGeneration: eff.QuestionGenerationConfig.Enabled,
+			QuestionCount:            eff.QuestionGenerationConfig.QuestionCount,
 		}
 		return s.processChunks(ctx, kb, knowledge, passageChunks, passageOpts)
 	} else {
@@ -1947,9 +2028,9 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 
 	multimodalImages := imagesForMultimodal(storedImages)
 	processOpts := ProcessChunksOptions{
-		EnableQuestionGeneration: payload.EnableQuestionGeneration,
-		QuestionCount:            payload.QuestionCount,
-		EnableMultimodel:         payload.EnableMultimodel,
+		EnableQuestionGeneration: eff.QuestionGenerationConfig.Enabled,
+		QuestionCount:            eff.QuestionGenerationConfig.QuestionCount,
+		EnableMultimodel:         eff.EnableMultimodel,
 		StoredImages:             multimodalImages,
 	}
 	if payload.FileURL != "" {
@@ -2059,15 +2140,16 @@ func (s *knowledgeService) convert(
 	if processOverrides, err := knowledge.ProcessOverrides(); err == nil && processOverrides != nil {
 		uploadOverrides = processOverrides.ParserEngineOverrides
 	}
-	mergedOverrides, mergeErr := MergeParserEngineOverrides(tenantOverrides, uploadOverrides)
+	mergedOverrides, mergeErr := documentParserOptions(tenantOverrides, uploadOverrides, eff.ChunkingConfig, fileType)
 	if mergeErr != nil {
 		// Retrying the same stored configuration cannot make it safe.
-		_, _ = s.failKnowledge(ctx, knowledge, true, "%v", mergeErr)
+		if err := s.failIndexBuild(ctx, knowledge, mergeErr); err != nil {
+			return nil, err
+		}
 		s.failStage(ctx, knowledge.ID, types.StageDocReader,
 			werrors.ErrCodeDocReaderParseFailed, mergeErr.Error(), mergeErr)
 		return nil, nil
 	}
-	applyParserRuleOverrides(mergedOverrides, eff.ChunkingConfig, fileType)
 	if err := validateParserEngineOverrideURLs(mergedOverrides); err != nil {
 		logger.Errorf(ctx, "Parser endpoint rejected for SSRF protection: %v", err)
 		knowledge.ParseStatus = "failed"
@@ -2304,11 +2386,11 @@ func (s *knowledgeService) preflightReparseEngine(
 	if po, err := knowledge.ProcessOverrides(); err == nil && po != nil {
 		uploadOverrides = po.ParserEngineOverrides
 	}
-	overrides, err := MergeParserEngineOverrides(s.getParserEngineOverridesFromContext(ctx), uploadOverrides)
+	overrides, err := documentParserOptions(
+		s.getParserEngineOverridesFromContext(ctx), uploadOverrides, eff.ChunkingConfig, fileType)
 	if err != nil {
 		return err
 	}
-	applyParserRuleOverrides(overrides, eff.ChunkingConfig, fileType)
 
 	engine := eff.ChunkingConfig.ResolveParserEngine(fileType)
 	if isURL {

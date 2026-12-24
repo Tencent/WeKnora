@@ -185,6 +185,21 @@ func IsValidWikiPageStatus(status string) bool {
 	}
 }
 
+// WikiPageContribution is a read-only section of a large page. Its source
+// is the authority for its lifetime. Edits and revision restores concern the
+// independent root body and cannot promote this text to manual content.
+type WikiPageContribution struct {
+	PageID      string      `json:"-" gorm:"primaryKey;type:varchar(36)"`
+	KnowledgeID string      `json:"knowledge_id" gorm:"primaryKey;type:varchar(128)"`
+	Title       string      `json:"title,omitempty" gorm:"-"`
+	Content     string      `json:"content" gorm:"type:text;not null"`
+	ChunkRefs   StringArray `json:"-" gorm:"type:json;not null"`
+	Page        *WikiPage   `json:"-" gorm:"foreignKey:PageID;references:ID;constraint:OnDelete:CASCADE"`
+}
+
+// TableName returns the table used for source sections.
+func (WikiPageContribution) TableName() string { return "wiki_page_contributions" }
+
 // WikiPage represents a single wiki page in a wiki knowledge base.
 // Wiki pages are LLM-generated, interlinked markdown documents that form
 // a persistent, compounding knowledge artifact.
@@ -249,6 +264,10 @@ type WikiPage struct {
 	InLinks StringArray `json:"in_links" gorm:"type:json"`
 	// Slugs of pages this page links to (outbound links)
 	OutLinks StringArray `json:"out_links" gorm:"type:json"`
+	// Incremented atomically with the affected source sections. Once a hub,
+	// keep using source updates even when it shrinks below the threshold.
+	ContributionVersion int64                  `json:"contribution_version,omitempty" gorm:"not null;default:0"`
+	Contributions       []WikiPageContribution `json:"contributions,omitempty" gorm:"-"`
 	// Arbitrary metadata (tags, categories, dates, etc.)
 	PageMetadata JSON `json:"page_metadata" gorm:"column:page_metadata;type:json"`
 	// Version number. Incremented only when a user-visible content field

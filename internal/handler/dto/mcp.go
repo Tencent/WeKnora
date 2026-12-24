@@ -68,7 +68,7 @@ type MCPAuthConfigResponse struct {
 	Scopes                []string          `json:"scopes,omitempty"`
 	AuthServerMetadataURL string            `json:"auth_server_metadata_url,omitempty"`
 	ClientID              string            `json:"client_id,omitempty"`
-	// DynamicHeaders lists header and session secret names, never values.
+	// DynamicHeaders lists header and source names (session secrets or built-in values), never values.
 	DynamicHeaders []types.MCPDynamicHeader `json:"dynamic_headers,omitempty"`
 }
 

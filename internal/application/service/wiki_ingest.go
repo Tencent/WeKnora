@@ -18,6 +18,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/agent"
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/searchutil"
@@ -41,7 +42,9 @@ import (
 var ErrWikiIngestConcurrent = errors.New("concurrent wiki task active")
 
 const (
-	// maxContentForWiki limits the document content sent to LLM for wiki generation
+	// maxContentForWiki bounds the rune budget per whole-document LLM call.
+	// Documents exceeding this window are partitioned into ordered segments
+	// and processed via Map-Reduce (extract + summarize) rather than truncated.
 	maxContentForWiki = 32768
 
 	// --- Phase 3: concurrent per-KB batches (standard/Redis mode) ---------
@@ -52,9 +55,9 @@ const (
 	// reduce locks (withSlugLock). Lite mode still serializes per KB via the
 	// in-process liteLocks map.
 	//
-	// wikiClaimStaleAfter is how long a claimed-but-undrained ingest row
+	// wikiClaimStaleAfter is the minimum time a claimed-but-undrained row
 	// waits before another worker may re-claim it. It MUST exceed the asynq
-	// task Timeout for wiki:ingest (60m) so a still-running batch's rows are
+	// task timeout (see wikiClaimLifetime) so a still-running batch's rows are
 	// never stolen mid-flight — only genuinely crashed/abandoned claims are
 	// recovered. This preserves the pre-claim crash behaviour where a dead
 	// batch's undeleted rows were simply re-peeked by the next trigger.
@@ -677,7 +680,7 @@ func enqueueWikiIngestTrigger(
 	t := asynq.NewTask(types.TypeWikiIngest, triggerBytes,
 		asynq.Queue(types.QueueWiki),
 		asynq.MaxRetry(wikiIngestMaxRetry),
-		asynq.Timeout(60*time.Minute),
+		asynq.Timeout(WikiIngestTimeout()),
 		asynq.ProcessIn(wikiIngestDelay),
 	)
 	if _, err := task.Enqueue(t); err != nil {
@@ -748,7 +751,7 @@ func enqueueWikiRetract(
 	t := asynq.NewTask(types.TypeWikiIngest, triggerBytes,
 		asynq.Queue(types.QueueWiki),
 		asynq.MaxRetry(wikiIngestMaxRetry),
-		asynq.Timeout(60*time.Minute),
+		asynq.Timeout(WikiIngestTimeout()),
 		asynq.ProcessIn(5*time.Second), // Retract can trigger the batch quickly
 	)
 	if _, err := task.Enqueue(t); err != nil {
@@ -821,7 +824,7 @@ func (s *wikiIngestService) tenantIsDeleted(ctx context.Context, tenantID uint64
 func (s *wikiIngestService) releaseIngestForUnavailableWiki(ctx context.Context, kbID, reason string) error {
 	cleanupCtx, cancel := wikiIngestCleanupContext(ctx)
 	defer cancel()
-	staleBefore := time.Now().Add(-wikiClaimStaleAfter)
+	staleBefore := time.Now().Add(-wikiClaimLifetime())
 	var knowledgeIDs []string
 	var err error
 	if s.progressRepo != nil {
@@ -1066,7 +1069,7 @@ func (s *wikiIngestService) claimPendingList(ctx context.Context, kbID string, l
 		limit = wikiMaxDocsPerBatch
 	}
 	rows, err := s.pendingRepo.ClaimBatch(ctx, wikiTaskType, wikiTaskScope, kbID, limit,
-		time.Now().Add(-wikiClaimStaleAfter))
+		time.Now().Add(-wikiClaimLifetime()))
 	if err != nil {
 		// A claim failure is transient (DB blip). Propagate it so the batch
 		// returns an error and asynq retries, instead of acking the trigger
@@ -1088,7 +1091,13 @@ func (s *wikiIngestService) withSlugLock(
 	key := wikiSlugLockPrefix + kbID + ":" + slug
 	// A unique owner token lets renewal and release act only on OUR lock.
 	token := uuid.NewString()
-	deadline := time.Now().Add(wikiSlugLockWait)
+	wait := wikiSlugLockWait
+	if end, ok := ctx.Deadline(); ok {
+		// A busy lock is a deferral. Do not exhaust a short delivery just
+		// waiting for it and charge a model failure to every contributor.
+		wait = min(wait, time.Until(end)/2)
+	}
+	deadline := time.Now().Add(wait)
 	for {
 		ok, rerr := s.redisClient.SetNX(ctx, key, token, wikiSlugLockTTL).Result()
 		if rerr != nil {
@@ -1097,13 +1106,13 @@ func (s *wikiIngestService) withSlugLock(
 		if ok {
 			break
 		}
-		if time.Now().After(deadline) {
+		if time.Until(deadline) <= 0 {
 			return false, nil
 		}
 		select {
 		case <-ctx.Done():
 			return false, ctx.Err()
-		case <-time.After(wikiSlugLockPoll):
+		case <-time.After(min(wikiSlugLockPoll, time.Until(deadline))):
 		}
 	}
 
@@ -1201,15 +1210,19 @@ func (s *wikiIngestService) reserveInflightSlot(ctx context.Context, kbID string
 		ticker := time.NewTicker(wikiInflightRenew)
 		defer ticker.Stop()
 		defer close(renewDone)
-		defer s.redisClient.ZRem(context.Background(), key, token)
+		defer func() {
+			cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+			defer stop()
+			s.redisClient.ZRem(cleanup, key, token)
+		}()
 		for {
 			select {
 			case <-renewCtx.Done():
 				return
 			case <-ticker.C:
 				exp := float64(time.Now().Add(wikiInflightTTL).UnixMilli())
-				s.redisClient.ZAdd(context.Background(), key, redis.Z{Score: exp, Member: token})
-				s.redisClient.PExpire(context.Background(), key, wikiInflightTTL)
+				s.redisClient.ZAdd(renewCtx, key, redis.Z{Score: exp, Member: token})
+				s.redisClient.PExpire(renewCtx, key, wikiInflightTTL)
 			}
 		}
 	}()
@@ -1259,7 +1272,7 @@ func (s *wikiIngestService) scheduleCappedRetry(ctx context.Context, payload Wik
 	t := asynq.NewTask(types.TypeWikiIngest, b,
 		asynq.Queue(types.QueueWiki),
 		asynq.MaxRetry(wikiIngestMaxRetry),
-		asynq.Timeout(60*time.Minute),
+		asynq.Timeout(WikiIngestTimeout()),
 		asynq.ProcessIn(wikiInflightBackoff),
 		asynq.TaskID("wiki-ingest-capped-"+payload.KnowledgeBaseID),
 	)
@@ -1298,12 +1311,18 @@ func (s *wikiIngestService) scheduleStaleClaimRecheck(ctx context.Context, paylo
 
 	langfuse.InjectTracing(ctx, &payload)
 	b, _ := json.Marshal(payload)
+	id := "wiki-ingest-recheck-" + payload.KnowledgeBaseID
+	if current, _ := asynq.GetTaskID(ctx); current == id {
+		// The active probe owns its task ID until ACK. A newer claim can
+		// still be fresh when this probe runs, and must get a successor.
+		id = "wiki-ingest-next-recheck-" + payload.KnowledgeBaseID
+	}
 	t := asynq.NewTask(types.TypeWikiIngest, b,
 		asynq.Queue(types.QueueWiki),
 		asynq.MaxRetry(wikiIngestMaxRetry),
-		asynq.Timeout(60*time.Minute),
-		asynq.ProcessIn(wikiClaimStaleAfter+wikiFollowUpDelay),
-		asynq.TaskID("wiki-ingest-recheck-"+payload.KnowledgeBaseID),
+		asynq.Timeout(WikiIngestTimeout()),
+		asynq.ProcessIn(wikiClaimLifetime()+wikiFollowUpDelay),
+		asynq.TaskID(id),
 	)
 	if _, err := s.task.Enqueue(t); err != nil {
 		if errors.Is(err, asynq.ErrTaskIDConflict) || errors.Is(err, asynq.ErrDuplicateTask) {
@@ -2855,6 +2874,9 @@ func (s *wikiIngestService) generateWithTemplateResult(
 	promptTpl string,
 	data map[string]string,
 ) (wikiTemplateResult, error) {
+	if err := ctx.Err(); err != nil {
+		return wikiTemplateResult{}, err
+	}
 	tmpl, err := template.New("wiki").Parse(promptTpl)
 	if err != nil {
 		return wikiTemplateResult{}, fmt.Errorf("parse template: %w", err)
@@ -2894,7 +2916,20 @@ func (s *wikiIngestService) generateWithTemplateResult(
 		)
 	}
 	thinking := false
-	opts := &chat.ChatOptions{Temperature: 0.3, Thinking: &thinking, MaxTokens: wikiLLMMaxTokens}
+	output, err := wikiOutputBudget(chatModel, messages)
+	if err != nil {
+		return wikiTemplateResult{}, err
+	}
+	opts := &chat.ChatOptions{Temperature: 0.3, Thinking: &thinking, MaxTokens: output}
+	// The JSON-contract passes (extraction, candidate slugs, citation
+	// resolution, deduplication, taxonomy planning) permanently fail their
+	// stage when a model writes unescaped ASCII quotes inside a string
+	// value. Requesting structured output makes OpenAI-compatible providers
+	// constrain the reply to valid JSON; providers without response_format
+	// support ignore it and fall back to cleanLLMJSON's repair pass.
+	if wikiPromptExpectsJSON(purpose) {
+		opts.Format = wikiJSONObjectFormat
+	}
 	prefixFingerprint := chat.PromptPrefixFingerprint(messages, opts)
 	warmupKey := ""
 	if promptTpl == agent.WikiPageModifyUserPrompt {
@@ -2920,6 +2955,27 @@ func (s *wikiIngestService) generateWithTemplateResult(
 	)
 
 	meter, _ := ctx.Value(wikiMeterKey{}).(wikiMeter)
+	steps, _ := ctx.Value(wikiMapStepsKey{}).(*wikiMapSteps)
+	var hash string
+	if steps != nil {
+		hash = wikiMapRequestHash(chatModel, purpose, requestJSON, urlMap)
+		if res, ok := steps.saved[hash]; ok && validWikiMapStep(purpose, res) {
+			return res, nil
+		}
+	}
+	finish := func(value any) (wikiTemplateResult, error) {
+		result, _ := value.(wikiTemplateResult)
+		result.Content = unmaskImageURLs(result.Content, urlMap)
+		if err := steps.save(ctx, hash, purpose, result); err != nil {
+			if wikiStepFenced(ctx, err) {
+				return wikiTemplateResult{}, fmt.Errorf("save wiki map step: %w", err)
+			}
+			// A transient cache failure must not discard a good model response
+			// or trigger a costly whole-document fallback. Plan writes stay fenced.
+			logger.Warnf(ctx, "wiki ingest: could not checkpoint %s: %v", purpose, err)
+		}
+		return result, nil
+	}
 	execute := func() (interface{}, error) {
 		releaseWarmup := func() {}
 		if tenantScoped && promptTpl == agent.WikiPageModifyUserPrompt && strings.TrimSpace(maskedData["SharedSourceContexts"]) != "" {
@@ -2929,7 +2985,25 @@ func (s *wikiIngestService) generateWithTemplateResult(
 				return wikiTemplateResult{}, warmupErr
 			}
 		}
-		defer releaseWarmup()
+		if tenantScoped {
+			// Only the singleflight leader owns the warmup and request key.
+			// Some SDKs return long after cancellation. Release waiting peers
+			// and let a fresh delivery start without joining the dead request.
+			// Wait for a racing callback before singleflight promotes a new key.
+			released := make(chan struct{})
+			stop := context.AfterFunc(ctx, func() {
+				defer close(released)
+				s.llmRequests.Forget(requestKey)
+				releaseWarmup()
+			})
+			defer func() {
+				if stop() {
+					releaseWarmup()
+				} else {
+					<-released
+				}
+			}()
+		}
 
 		// call runs one LLM request under the bounded transient-error retry
 		// policy and hands back the full response (the caller needs
@@ -2947,6 +3021,14 @@ func (s *wikiIngestService) generateWithTemplateResult(
 						errWikiInputLimit, size, rewriteLimit)
 				}
 			}
+			callOpts := *opts
+			if len(msgs) > len(messages) {
+				limit, limitErr := wikiOutputBudget(chatModel, msgs)
+				if limitErr != nil {
+					return nil, limitErr
+				}
+				callOpts.MaxTokens = limit
+			}
 			var lastErr error
 			for attempt := 1; attempt <= wikiLLMMaxAttempts; attempt++ {
 				if err := ctx.Err(); err != nil {
@@ -2958,7 +3040,7 @@ func (s *wikiIngestService) generateWithTemplateResult(
 				if err := meter.record(ctx, 1, 0); err != nil {
 					return nil, err
 				}
-				response, callErr := chatModel.Chat(ctx, msgs, opts)
+				response, callErr := chatModel.Chat(ctx, msgs, &callOpts)
 				denied := meter.observeAuthorization(callErr)
 				if response != nil {
 					usage := response.Usage
@@ -2976,6 +3058,12 @@ func (s *wikiIngestService) generateWithTemplateResult(
 				}
 				if callErr == nil {
 					callErr = errors.New("LLM returned nil response")
+				}
+				// Stay inside the existing retry and metering budget. Clearing
+				// Format also prevents another downgrade on later attempts.
+				if len(callOpts.Format) > 0 && attempt < wikiLLMMaxAttempts && responseFormatUnsupported(callErr) {
+					callOpts.Format = nil
+					continue
 				}
 				lastErr = callErr
 
@@ -3082,9 +3170,7 @@ func (s *wikiIngestService) generateWithTemplateResult(
 		if executeErr != nil {
 			return wikiTemplateResult{}, executeErr
 		}
-		result, _ := value.(wikiTemplateResult)
-		result.Content = unmaskImageURLs(result.Content, urlMap)
-		return result, nil
+		return finish(value)
 	}
 	resultCh := s.llmRequests.DoChan(requestKey, execute)
 
@@ -3099,9 +3185,26 @@ func (s *wikiIngestService) generateWithTemplateResult(
 			}
 			return wikiTemplateResult{}, result.Err
 		}
-		rewritten, _ := result.Val.(wikiTemplateResult)
-		rewritten.Content = unmaskImageURLs(rewritten.Content, urlMap)
-		return rewritten, nil
+		return finish(result.Val)
+	}
+}
+
+// wikiJSONObjectFormat pins the JSON-contract wiki passes to structured
+// output. The schema stays deliberately loose: each pass already documents
+// its exact shape in the prompt, and a tight schema could drop fields the
+// pipeline tolerates or force placeholders the model would otherwise omit.
+var wikiJSONObjectFormat = json.RawMessage(`{"type":"object"}`)
+
+// wikiPromptExpectsJSON reports whether the template behind purpose answers
+// with a JSON object. The page-modify, summary and index-intro templates
+// answer with markdown prose and must keep free-form output.
+func wikiPromptExpectsJSON(purpose string) bool {
+	switch purpose {
+	case "wiki_knowledge_extract", "wiki_candidate_slug", "wiki_chunk_citation",
+		"wiki_deduplication", "wiki_taxonomy_plan":
+		return true
+	default:
+		return false
 	}
 }
 
@@ -3115,6 +3218,10 @@ func wikiPromptPurpose(promptTpl string) string {
 		return "wiki_candidate_slug"
 	case agent.WikiSummaryPrompt:
 		return "wiki_summary"
+	case agent.WikiSummarySegmentPrompt:
+		return "wiki_summary_segment"
+	case agent.WikiSummaryMergePrompt:
+		return "wiki_summary_merge"
 	case agent.WikiKnowledgeExtractPrompt:
 		return "wiki_knowledge_extract"
 	case agent.WikiTaxonomyPlanPrompt:
@@ -3824,7 +3931,11 @@ func cleanLLMJSON(s string) string {
 	s = strings.TrimPrefix(s, "```")
 	s = strings.TrimSuffix(s, "```")
 	s = strings.TrimSpace(s)
-	return sanitizeJSONString(s)
+	// Repair the stray quotes before escaping control characters: with the
+	// string boundaries fixed, the control-character pass below sees the
+	// real string spans instead of spans flipped by a stray quote. Both
+	// passes are no-ops on already-valid JSON.
+	return sanitizeJSONString(common.RepairUnescapedQuotes(s))
 }
 
 // sanitizeJSONString sanitizes a string that is intended to be parsed as JSON,

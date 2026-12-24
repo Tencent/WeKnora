@@ -325,7 +325,7 @@ func (s *DocumentProgressService) list(
 		Retries int
 		Claimed int
 	}
-	stale := time.Now().UTC().Add(-wikiClaimStaleAfter)
+	stale := time.Now().UTC().Add(-wikiClaimLifetime())
 	if err := s.db.WithContext(ctx).Table("knowledges k").
 		Select(`k.id,COUNT(*) AS pending,MAX(p.fail_count) AS retries,
 			MAX(CASE WHEN p.claimed_at>=? OR EXISTS(SELECT 1 FROM task_pending_ops held

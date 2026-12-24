@@ -967,6 +967,7 @@ export default {
       "filterEntity": "Entities",
       "filterSummary": "Summaries",
       "filterSynthesis": "Synthesis",
+      "sources": "Source documents",
       "version": "v{ver}",
       "viewInGraph": "View in Graph"
     }
