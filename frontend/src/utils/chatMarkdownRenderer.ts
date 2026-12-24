@@ -364,10 +364,52 @@ const chatEmphasis: MarkedExtension = {
   },
 }
 
+// Bare-URL autolink must stop before citation placeholders and fullwidth
+// punctuation. The default GFM url tokenizer consumes [^\s<]*, which swallows
+// the citation placeholder (restoring it then spliced citation HTML into the
+// href, truncating the URL at the first quote) and keeps following fullwidth
+// punctuation inside the link text. Truncating the match here — rather than
+// inserting invisible characters into the Markdown source — leaves bold,
+// explicit links and code blocks untouched.
+const FULLWIDTH_URL_STOP = new Set([
+  '，', '。', '；', '：', '！', '？', '、', '）', '】', '」', '』', '》', '〉', '“', '”', '‘', '’',
+])
+const PLACEHOLDER_PREFIX = '@@WEKNORA_HTML_PLACEHOLDER_'
+
+const citationUrlBoundaryExtension: MarkedExtension = {
+  tokenizer: {
+    url(src: string) {
+      const cap = this.rules.inline.url.exec(src)
+      if (!cap) return undefined
+      const full = cap[0]
+      let cut = full.length
+      const placeholderAt = full.indexOf(PLACEHOLDER_PREFIX)
+      if (placeholderAt >= 0) cut = Math.min(cut, placeholderAt)
+      for (let i = 0; i < full.length; i++) {
+        if (FULLWIDTH_URL_STOP.has(full[i])) {
+          cut = Math.min(cut, i)
+          break
+        }
+      }
+      if (cut >= full.length) return undefined
+      const text = full.slice(0, cut)
+      const href = /^www\./i.test(text) ? `http://${text}` : text
+      return {
+        type: 'link',
+        raw: text,
+        text,
+        href,
+        tokens: this.lexer.inlineTokens(text),
+      }
+    },
+  },
+}
+
 const chatMarked = new Marked(
   { breaks: true, gfm: true },
   literalSingleTildeExtension,
   markedKatex({ throwOnError: false, nonStandard: true }),
+  citationUrlBoundaryExtension,
   chatEmphasis,
 )
 

@@ -938,3 +938,55 @@ test('caller-provided code renderer receives the exact code and language', () =>
     assert.equal(stripFadeTail(html), '<pre>diagram</pre>')
   }
 })
+
+test('renderChatMarkdown keeps a citation tag next to a URL out of the link', () => {
+  const renderer = createChatMarkdownRenderer({})
+  const html = renderChatMarkdown(
+    '详情见 https://example.com/docs<web url="https://example.com" title="来源"/>，更多',
+    {
+      renderer,
+      escapeMarkdown: (text) => text,
+      sanitizeHtml: (value) => value,
+      streaming: false,
+    },
+  )
+
+  // The autolink must stop at the citation tag: href stays the bare URL and
+  // the citation anchor renders on its own instead of being spliced into the
+  // href (which truncated the URL at the first quote).
+  assert.match(html, /href="https:\/\/example\.com\/docs"/)
+  assert.match(html, /来源/)
+  assert.doesNotMatch(html, /href="[^"]*<a /)
+})
+
+// Review P2 regressions for the old U+FEFF approach — the tokenizer fix must
+// render both of these correctly (bold intact, explicit link intact).
+test('renderChatMarkdown keeps bold working when a citation starts the text', () => {
+  const renderer = createChatMarkdownRenderer({})
+  const html = renderChatMarkdown('**[[entity/foo|Foo]]**：说明', {
+    renderer,
+    escapeMarkdown: (text) => text,
+    sanitizeHtml: (value) => value,
+    streaming: false,
+  })
+
+  assert.match(html, /<strong>/)
+  assert.match(html, /Foo/)
+  assert.doesNotMatch(html, /\*\*/)
+})
+
+test('renderChatMarkdown leaves explicit link destinations with fullwidth punctuation intact', () => {
+  const renderer = createChatMarkdownRenderer({})
+  const html = renderChatMarkdown('[报告](https://example.com/2024年报告（终稿）.pdf)', {
+    renderer,
+    escapeMarkdown: (text) => text,
+    sanitizeHtml: (value) => value,
+    streaming: false,
+  })
+
+  // CJK in the destination is percent-encoded by marked (browsers decode it
+  // back) — what must NOT happen is the invisible U+FEFF being encoded in
+  // (%EF%BB%BF), which would point the link at a wrong path.
+  assert.match(html, /href="https:\/\/example\.com\/2024%E5%B9%B4%E6%8A%A5%E5%91%8A%EF%BC%88%E7%BB%88%E7%A8%BF%EF%BC%89\.pdf"/)
+  assert.doesNotMatch(html, /%EF%BB%BF/)
+})
