@@ -1,6 +1,7 @@
 package chunker
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -102,5 +103,35 @@ func TestParentChildBreadcrumbIgnoresHeadingBeyondChildOverlap(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("fixture did not produce a child crossing deeply into 3.2.2; check fixture sizing")
+	}
+}
+
+func TestParentChildBreadcrumbPreservesMergedChildPath(t *testing.T) {
+	var doc strings.Builder
+	doc.WriteString("# 常见问题\n\n")
+	for i := 1; i <= 10; i++ {
+		doc.WriteString("## 问题" + strconv.Itoa(i) + "\n")
+		doc.WriteString(strings.Repeat("这是该问题的具体说明与排查步骤。", 7) + "\n\n")
+	}
+	parentCfg := SplitterConfig{ChunkSize: 4096, ChunkOverlap: 20, Strategy: StrategyAuto}
+	parentCfg, childCfg := DeriveParentChildConfigs(parentCfg, 4096, 384)
+	found := false
+	for _, child := range SplitParentChild(doc.String(), parentCfg, childCfg).Children {
+		if !strings.Contains(child.Content, "问题3") || !strings.Contains(child.Content, "问题4") {
+			continue
+		}
+		found = true
+		if strings.Contains(child.ContextHeader, "## 问题3") {
+			t.Fatalf("merged child kept only the first section heading: %q", child.ContextHeader)
+		}
+		if strings.Contains(child.ContextHeader, "## 问题4") {
+			t.Fatalf("merged child labelled with a later section heading: %q", child.ContextHeader)
+		}
+		if !strings.Contains(child.ContextHeader, "# 常见问题") {
+			t.Fatalf("merged child lost its own path: %q", child.ContextHeader)
+		}
+	}
+	if !found {
+		t.Fatal("fixture did not produce a child containing both 问题3 and 问题4; check fixture sizing")
 	}
 }

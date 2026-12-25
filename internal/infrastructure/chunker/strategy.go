@@ -178,7 +178,7 @@ func splitParentChild(text string, parentCfg, childCfg SplitterConfig, withDiagn
 	for _, parent := range parents {
 		subs := mapChildrenToSource(parent, Split(parent.Content, childCfg))
 		for i := range subs {
-			if parent.ContextHeader != "" {
+			if parent.ContextHeader != "" && subs[i].ContextHeader == "" {
 				lookup := subs[i].Start
 				offset := subs[i].Start
 				for _, line := range strings.Split(subs[i].Content, "\n") {
