@@ -223,11 +223,7 @@ export function extractCitationHtmlPlaceholders(
 
 export function restoreCitationHtmlPlaceholders(html: string, htmlSnippets: string[]): string {
   if (!htmlSnippets.length) return html
-  // Safety net: a placeholder that still landed inside a tag attribute (e.g.
-  // an href) must be dropped, not restored — restoring would splice citation
-  // HTML into the attribute and truncate the URL at the first quote.
-  const attrSafe = html.replace(/<[^<>]*>/g, (tag) => tag.replace(HTML_PLACEHOLDER_RE, ''))
-  return attrSafe.replace(HTML_PLACEHOLDER_RE, (_match, idx) => htmlSnippets[Number(idx)] || '')
+  return html.replace(HTML_PLACEHOLDER_RE, (_match, idx) => htmlSnippets[Number(idx)] || '')
 }
 
 /** Opening/closing fence for GFM fenced code blocks (up to 3 spaces indent). */
