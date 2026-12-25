@@ -346,8 +346,16 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 			return nil, nil, errors.NewBadRequestError("Image upload is not enabled for this agent")
 		}
 		tenantID := c.GetUint64(types.TenantIDContextKey.String())
+		agentStorageBackendID := customAgent.Config.ImageStorageBackendID
 		agentStorageProvider := customAgent.Config.ImageStorageProvider
-		if err := h.saveImageAttachments(ctx, request.Images, tenantID, agentStorageProvider); err != nil {
+		// A shared agent's storage selection belongs to its owner workspace.
+		// The caller's uploads must stay in the caller's own backends, so fall
+		// back to the caller's default instead of resolving the owner's id.
+		if sharedAgentReadOnly || (customAgent.TenantID != 0 && customAgent.TenantID != tenantID) {
+			agentStorageBackendID = ""
+			agentStorageProvider = ""
+		}
+		if err := h.saveImageAttachments(ctx, request.Images, tenantID, agentStorageBackendID, agentStorageProvider); err != nil {
 			logger.Errorf(ctx, "[%s] Failed to save images: %v", logPrefix, err)
 			return nil, nil, errors.NewBadRequestError(fmt.Sprintf("Image save failed: %v", err))
 		}

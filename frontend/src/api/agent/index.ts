@@ -89,7 +89,8 @@ export interface CustomAgentConfig {
   // ===== 图片上传/多模态设置 =====
   image_upload_enabled?: boolean;    // 是否启用图片上传（默认: false）
   vlm_model_id?: string;            // VLM模型ID（图片分析用）
-  image_storage_provider?: string;   // 图片存储提供商
+  image_storage_provider?: string;   // 图片存储提供商（旧字段，仅兼容）
+  image_storage_backend_id?: string; // 图片存储后端实例 ID（空 = 跟随工作区默认）
   audio_upload_enabled?: boolean;    // 是否启用音频上传/ASR转录（默认: false）
   asr_model_id?: string;            // ASR模型ID（音频转录用）
   // 附件图片理解 / 扫描件 OCR 开关（默认: false，开启会增加解析耗时）

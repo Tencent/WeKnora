@@ -111,6 +111,11 @@ type ArtifactCollector struct {
 	// fallbackMgr is the deployment-wide SessionBoundManager. Sentinel pins
 	// ("-") resolve to it rather than a per-config manager.
 	fallbackMgr sandbox.Manager
+	// tenantService and storageResolver resolve the owning workspace's default
+	// storage backend for artifact writes and reads. Optional: when either is
+	// nil, or resolution fails, the process-wide fileService above is used.
+	tenantService   interfaces.TenantService
+	storageResolver interfaces.StorageBackendResolver
 }
 
 // NewArtifactCollector wires up an ArtifactCollector. Callers keep a single
@@ -151,6 +156,8 @@ func NewArtifactCollectorFromSandboxManager(
 	fileService interfaces.FileService,
 	repo interfaces.MessageRepository,
 	catalog interfaces.ResourceCatalog,
+	tenantService interfaces.TenantService,
+	storageResolver interfaces.StorageBackendResolver,
 ) *ArtifactCollector {
 	if fileService == nil {
 		return nil
@@ -170,6 +177,8 @@ func NewArtifactCollectorFromSandboxManager(
 	collector.pinner = pinner
 	collector.host = host
 	collector.fallbackMgr = sandboxMgr
+	collector.tenantService = tenantService
+	collector.storageResolver = storageResolver
 	return collector
 }
 
@@ -394,7 +403,7 @@ func (c *ArtifactCollector) collect(
 	// "about to persist" and spin the toolbar on an empty attach.
 	var uploads []pendingArtifactUpload
 	for _, entry := range entries {
-		data, hash, ok := c.readNewContent(ctx, source, sessionID, entry, known)
+		data, hash, ok := c.readNewContent(ctx, source, sessionID, tenantID, entry, known)
 		if !ok {
 			continue
 		}
@@ -470,6 +479,7 @@ func (c *ArtifactCollector) readNewContent(
 	ctx context.Context,
 	source SandboxArtifactSource,
 	sessionID string,
+	tenantID uint64,
 	entry sandbox.RemoteDirEntry,
 	known *artifactKnownSet,
 ) ([]byte, string, bool) {
@@ -488,7 +498,7 @@ func (c *ArtifactCollector) readNewContent(
 		return nil, "", false
 	}
 	hash := artifactContentHash(data)
-	if c.knownSameContent(ctx, known, entry.Path, hash) {
+	if c.knownSameContent(ctx, tenantID, known, entry.Path, hash) {
 		known.remember(types.MessageArtifact{
 			SourcePath: entry.Path, ModTime: entry.ModTime, ContentHash: hash, FileSize: int64(len(data)),
 		})
@@ -518,7 +528,8 @@ func (c *ArtifactCollector) persistBytes(
 	hash string,
 ) (types.MessageArtifact, bool) {
 	storageName := "artifact_" + uuid.NewString() + "_" + safeFileName(entry.Name)
-	storagePath, err := c.fileService.SaveBytes(ctx, data, tenantID, storageName, false)
+	fileService := c.tenantFileService(ctx, tenantID, "")
+	storagePath, err := fileService.SaveBytes(ctx, data, tenantID, storageName, false)
 	if err != nil {
 		logger.Warnf(ctx, "[ArtifactCollector] upload artifact failed: session=%s path=%s err=%v",
 			sessionID, entry.Path, err)
@@ -539,7 +550,9 @@ func (c *ArtifactCollector) persistBytes(
 	}, true
 }
 
-func (c *ArtifactCollector) knownSameContent(ctx context.Context, known *artifactKnownSet, path, hash string) bool {
+func (c *ArtifactCollector) knownSameContent(
+	ctx context.Context, tenantID uint64, known *artifactKnownSet, path, hash string,
+) bool {
 	if known == nil || hash == "" {
 		return false
 	}
@@ -553,7 +566,7 @@ func (c *ArtifactCollector) knownSameContent(ctx context.Context, known *artifac
 		if art.ContentHash != "" {
 			continue
 		}
-		stored := c.hashStoredArtifact(ctx, art)
+		stored := c.hashStoredArtifact(ctx, tenantID, art)
 		if stored != "" {
 			known.keys[artifactHashKey(path, stored)] = struct{}{}
 			if stored == hash {
@@ -564,11 +577,13 @@ func (c *ArtifactCollector) knownSameContent(ctx context.Context, known *artifac
 	return false
 }
 
-func (c *ArtifactCollector) hashStoredArtifact(ctx context.Context, art types.MessageArtifact) string {
+func (c *ArtifactCollector) hashStoredArtifact(
+	ctx context.Context, tenantID uint64, art types.MessageArtifact,
+) string {
 	if c == nil || c.fileService == nil || strings.TrimSpace(art.URL) == "" {
 		return ""
 	}
-	file, err := c.fileService.GetFile(ctx, art.URL)
+	file, err := c.tenantFileService(ctx, tenantID, art.URL).GetFile(ctx, art.URL)
 	if err != nil || file == nil {
 		return ""
 	}
@@ -578,6 +593,52 @@ func (c *ArtifactCollector) hashStoredArtifact(ctx context.Context, art types.Me
 		return ""
 	}
 	return artifactContentHash(data)
+}
+
+// tenantFileService resolves the file service for tenantID, preferring the
+// workspace's default storage backend (or the backend recorded for ref when
+// the artifact lives in a resource catalog). Falls back to the process-wide
+// fileService with a warning when the tenant or its backend cannot be resolved,
+// so a misconfigured workspace never loses artifact collection.
+func (c *ArtifactCollector) tenantFileService(
+	ctx context.Context, tenantID uint64, ref string,
+) interfaces.FileService {
+	if c.tenantService == nil || c.storageResolver == nil || tenantID == 0 {
+		return c.fileService
+	}
+	tenant, err := c.tenantService.GetTenantByID(ctx, tenantID)
+	if err != nil || tenant == nil {
+		logger.Warnf(ctx,
+			"[ArtifactCollector] load tenant storage failed, fallback to process file service: tenant=%d err=%v",
+			tenantID, err)
+		return c.fileService
+	}
+	backendID, providerPath, scoped := types.ParseStorageBackendPath(ref)
+	if !scoped {
+		providerPath = ref
+	}
+	provider := types.ParseProviderScheme(providerPath)
+	if _, isResource := types.ParseResourcePath(ref); isResource && c.catalog != nil {
+		if physical, stored, resolveErr := c.catalog.ResolvePath(ctx, ref); resolveErr == nil && stored != nil {
+			if stored.StorageBackendID != "" {
+				backendID = stored.StorageBackendID
+			}
+			if stored.Provider != "" {
+				provider = stored.Provider
+			}
+			if p := types.ParseProviderScheme(physical); p != "" {
+				provider = p
+			}
+		}
+	}
+	fileService, _, resolveErr := c.storageResolver.ResolveFileService(ctx, tenant, backendID, provider, "")
+	if resolveErr == nil && fileService != nil {
+		return fileService
+	}
+	logger.Warnf(ctx,
+		"[ArtifactCollector] resolve tenant storage failed, fallback to process file service: tenant=%d err=%v",
+		tenantID, resolveErr)
+	return c.fileService
 }
 
 // bindArtifactResource records that the freshly-persisted artifact resource

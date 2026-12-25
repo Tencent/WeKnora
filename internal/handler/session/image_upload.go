@@ -23,7 +23,9 @@ const (
 // This is always called when images are present. VLM analysis is handled
 // separately (either in the pipeline rewrite step for RAG paths, or via
 // analyzeImageAttachments for pure chat paths with non-vision models).
-func (h *Handler) saveImageAttachments(ctx context.Context, images []ImageAttachment, tenantID uint64, storageProvider string) error {
+func (h *Handler) saveImageAttachments(
+	ctx context.Context, images []ImageAttachment, tenantID uint64, storageBackendID, storageProvider string,
+) error {
 	if len(images) == 0 {
 		return nil
 	}
@@ -31,7 +33,7 @@ func (h *Handler) saveImageAttachments(ctx context.Context, images []ImageAttach
 		return fmt.Errorf("too many images, max %d", maxImagesCount)
 	}
 
-	fileSvc := h.resolveImageFileService(ctx, storageProvider)
+	fileSvc := h.resolveImageFileService(ctx, storageBackendID, storageProvider)
 
 	for i := range images {
 		img := &images[i]
@@ -144,22 +146,54 @@ func mimeToExt(mime string) string {
 	}
 }
 
-func (h *Handler) resolveImageFileService(ctx context.Context, storageProvider string) interfaces.FileService {
+// resolveImageFileService picks the storage for chat image uploads.
+//
+// Resolution order:
+//  1. the agent's configured backend instance (storageBackendID), when set;
+//  2. the workspace default backend (empty backendID);
+//  3. the legacy provider on the tenant config;
+//  4. the process-wide file service (STORAGE_TYPE).
+//
+// A configured backend that was deleted or disabled degrades with a warning
+// instead of failing the message, so a stale agent config cannot block chat.
+func (h *Handler) resolveImageFileService(
+	ctx context.Context, storageBackendID, storageProvider string,
+) interfaces.FileService {
+	storageBackendID = strings.TrimSpace(storageBackendID)
+	storageProvider = strings.ToLower(strings.TrimSpace(storageProvider))
 	tenant, _ := ctx.Value(types.TenantInfoContextKey).(*types.Tenant)
 	if tenant == nil {
 		return h.fileService
 	}
 	if h.storageResolver != nil {
-		svc, resolvedProvider, err := h.storageResolver.ResolveFileService(ctx, tenant, "", storageProvider, "")
+		svc, resolvedProvider, err := h.storageResolver.ResolveFileService(
+			ctx, tenant, storageBackendID, storageProvider, "",
+		)
 		if err == nil && svc != nil {
-			logger.Infof(ctx, "[image-storage] using storage instance provider=%s for image uploads", resolvedProvider)
+			logger.Infof(ctx,
+				"[image-storage] using storage instance backend=%s provider=%s for image uploads",
+				storageBackendID, resolvedProvider)
 			return svc
 		}
 		if err != nil {
-			logger.Warnf(ctx, "[image-storage] failed to resolve storage instance for provider=%s: %v", storageProvider, err)
+			logger.Warnf(ctx,
+				"[image-storage] failed to resolve storage backend=%s provider=%s: %v",
+				storageBackendID, storageProvider, err)
+		}
+		if storageBackendID != "" {
+			svc, resolvedProvider, err := h.storageResolver.ResolveFileService(ctx, tenant, "", "", "")
+			if err == nil && svc != nil {
+				logger.Warnf(ctx,
+					"[image-storage] falling back to workspace default storage provider=%s for image uploads",
+					resolvedProvider)
+				return svc
+			}
+			logger.Warnf(ctx,
+				"[image-storage] workspace default storage unavailable (%v), falling back to process file service", err)
+			return h.fileService
 		}
 	}
-	if strings.TrimSpace(storageProvider) == "" || tenant.StorageEngineConfig == nil {
+	if storageProvider == "" || tenant.StorageEngineConfig == nil {
 		return h.fileService
 	}
 

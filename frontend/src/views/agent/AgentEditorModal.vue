@@ -809,18 +809,13 @@
               <p class="desc">{{ $t('agentEditor.imageUpload.storageProviderDesc') }}</p>
             </div>
             <div class="setting-control" style="flex-direction: column; align-items: flex-end;">
-              <t-select v-model="formData.config.image_storage_provider" style="width: 280px;"
+              <t-select v-model="formData.config.image_storage_backend_id" style="width: 280px;"
                 :placeholder="$t('agentEditor.imageUpload.storageProviderPlaceholder')" clearable>
                 <t-option value="" :label="$t('agentEditor.imageUpload.storageDefault')" />
-                <t-option v-for="opt in imageStorageOptions" :key="opt.value" :value="opt.value"
-                  :label="opt.label" :disabled="opt.disabled">
-                  <span class="select-option-with-tag">
-                    <span>{{ opt.label }}</span>
-                    <t-tag v-if="opt.disabled" theme="warning" variant="light" size="small">{{
-                      $t('agentEditor.imageUpload.notConfigured') }}</t-tag>
-                  </span>
-                </t-option>
+                <t-option v-for="opt in imageStorageBackendOptions" :key="opt.value" :value="opt.value"
+                  :label="opt.label" />
               </t-select>
+              <p class="desc storage-shared-hint">{{ $t('agentEditor.imageUpload.storageSharedHint') }}</p>
               <a href="javascript:void(0)" class="go-settings-link"
                 @click.prevent="uiStore.openSettings('storage')">
                 {{ $t('agentEditor.imageUpload.goStorageSettings') }}
@@ -1926,10 +1921,10 @@ import { type WebSearchProviderEntity } from '@/api/web-search-provider';
 import {
   isNamedSandboxBackend,
   type SandboxConfigRecord,
-  type StorageEngineStatusItem,
   type PromptTemplate,
   type PromptTemplatesConfig,
 } from '@/api/system';
+import { type StorageBackend } from '@/api/storage-backend';
 import { useUIStore } from '@/stores/ui';
 import { useAuthStore } from '@/stores/auth';
 import { useOrganizationStore } from '@/stores/organization';
@@ -2473,22 +2468,16 @@ const selectedSandboxSummary = computed(() => {
   if (desc) parts.push(desc)
   return parts.filter(Boolean).join(' · ')
 })
-// 存储引擎可用状态（用于图片存储 provider 选择）
-const storageEngineStatus = ref<StorageEngineStatusItem[]>([]);
-const imageStorageOptions = computed(() => {
-  const statusMap: Record<string, boolean> = {};
-  for (const e of storageEngineStatus.value) {
-    statusMap[e.name] = e.available;
-  }
-  return [
-    { value: 'local', label: t('settings.storage.engineLocal'), disabled: false },
-    { value: 'minio', label: 'MinIO', disabled: statusMap.minio === false },
-    { value: 'cos', label: t('settings.storage.engineCos'), disabled: statusMap.cos === false },
-    { value: 'tos', label: t('settings.storage.engineTos'), disabled: statusMap.tos === false },
-    { value: 's3', label: 'Amazon S3', disabled: statusMap.s3 === false },
-    { value: 'oss', label: t('settings.storage.engineOss'), disabled: statusMap.oss === false },
-  ];
-});
+// 图片存储后端：来自当前工作区在设置中添加的存储后端实例
+const storageBackends = ref<StorageBackend[]>([]);
+const imageStorageBackendOptions = computed(() =>
+  storageBackends.value
+    .filter((backend) => backend.status === 'active')
+    .map((backend) => ({
+      value: backend.id,
+      label: `${backend.name} · ${backend.provider.toUpperCase()}`,
+    })),
+);
 
 // 系统默认配置（用于内置智能体显示默认提示词）
 // Agent (smart-reasoning) 模式的默认系统提示词。直接从 prompt-templates
@@ -2951,6 +2940,7 @@ const defaultFormData = {
     image_upload_enabled: false,
     vlm_model_id: '',
     image_storage_provider: '',
+    image_storage_backend_id: '',
     // 附件图片理解 / 扫描件 OCR 开关（默认关闭，避免解析耗时增加）
     attachment_image_understanding: false,
     // 扫描件 OCR 最大页数（0 = 使用全局默认）
@@ -3697,6 +3687,7 @@ watch(() => props.visible, async (val) => {
       // 长期记忆：后端用 omitempty，跟随空间设置的智能体不带这个字段。
       // 不补成 true 的话开关会显示为"关"，用户随手一存就真的把记忆关了。
       if (agentData.config.memory_enabled == null) agentData.config.memory_enabled = true;
+      if (agentData.config.image_storage_backend_id == null) agentData.config.image_storage_backend_id = '';
 
       // 兼容旧数据：如果没有 agent_mode 字段，根据 allowed_tools 推断
       if (!agentData.config.agent_mode) {
@@ -4104,8 +4095,8 @@ watch(() => uiStore.showSettingsModal, async (visible, prevVisible) => {
       if (chatResources.allModels.length > 0) {
         allModels.value = chatResources.allModels;
       }
-      if (editorResources.storageStatus.length > 0) {
-        storageEngineStatus.value = editorResources.storageStatus;
+      if (editorResources.storageBackends) {
+        storageBackends.value = editorResources.storageBackends;
       }
       await syncInstalledSkills(true);
     } catch (e) {
@@ -4203,7 +4194,7 @@ const loadDependencies = async () => {
     agentToolCatalog.value = editorResources.agentTools as AgentToolCatalog | null;
     applyPromptTemplateDefaults(editorResources.promptTemplates);
 
-    storageEngineStatus.value = editorResources.storageStatus;
+    storageBackends.value = editorResources.storageBackends;
 
     webSearchProviderList.value = chatResources.webSearchProviders as WebSearchProviderEntity[];
 

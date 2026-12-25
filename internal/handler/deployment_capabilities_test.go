@@ -88,9 +88,15 @@ func readFrontendDeploymentCapabilityKeys() ([]string, error) {
 		return nil, os.ErrInvalid
 	}
 
+	// Normalize CRLF so Windows checkouts (core.autocrlf=true) don't leave a
+	// trailing '\r' that blocks the comma/quote trimming below.
+	body := strings.ReplaceAll(string(match[1]), "\r\n", "\n")
+	body = strings.ReplaceAll(body, "\r", "\n")
+
 	var keys []string
-	for _, line := range strings.Split(string(match[1]), "\n") {
-		line = strings.TrimSpace(strings.TrimRight(line, ","))
+	for _, line := range strings.Split(body, "\n") {
+		line = strings.TrimSpace(line)
+		line = strings.TrimSpace(strings.TrimSuffix(line, ","))
 		if line == "" {
 			continue
 		}

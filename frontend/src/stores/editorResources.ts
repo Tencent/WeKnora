@@ -21,6 +21,7 @@ import {
 } from '@/api/skill'
 import { getAgentTools, getAgentTypePresets, getPlaceholders, type AgentToolCatalog, type AgentTypePreset, type PlaceholdersResponse } from '@/api/agent'
 import { getTenantRetrievalConfig } from '@/api/retrieval'
+import { listStorageBackends, type StorageBackend } from '@/api/storage-backend'
 import { isStorageConfigDenied } from './storageEngineAccess'
 import { createCachedResource } from './resourceCache'
 
@@ -67,6 +68,7 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
   const storageConfig = ref<Awaited<ReturnType<typeof getStorageEngineConfig>>['data'] | null>(null)
   const storageStatus = ref<StorageEngineStatusItem[]>([])
   const storageAllowedProviders = ref<string[]>([])
+  const storageBackends = ref<StorageBackend[]>([])
   const mcpServices = ref<MCPService[]>([])
   const mcpServicesScope = ref('')
   const skills = ref<SkillInfo[]>([])
@@ -83,7 +85,7 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
 
   const storageEngineResource = createCachedResource(
     async () => {
-      const [configRes, statusRes] = await Promise.all([
+      const [configRes, statusRes, backendsRes] = await Promise.all([
         // The config endpoint is admin-only (it carries integration secrets),
         // while every creator — Contributors included — needs the status list
         // to pick a usable provider. A permission rejection on the config
@@ -94,13 +96,18 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
           throw error
         }),
         getStorageEngineStatus(),
+        listStorageBackends().catch((error: unknown) => {
+          if (isStorageConfigDenied(error)) return null
+          throw error
+        }),
       ])
-      return { configRes, statusRes }
+      return { configRes, statusRes, backendsRes }
     },
-    ({ configRes, statusRes }) => {
+    ({ configRes, statusRes, backendsRes }) => {
       storageConfig.value = configRes?.data ?? null
       storageStatus.value = statusRes?.data?.engines ?? []
       storageAllowedProviders.value = statusRes?.data?.allowed_providers ?? []
+      storageBackends.value = backendsRes?.data ?? []
     },
   )
 
@@ -340,6 +347,7 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
       storageConfig.value = null
       storageStatus.value = []
       storageAllowedProviders.value = []
+      storageBackends.value = []
       mcpServices.value = []
       mcpServicesScope.value = ''
       mcpServicesRequestScope = { key: '' }
@@ -364,6 +372,7 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
     storageConfig,
     storageStatus,
     storageAllowedProviders,
+    storageBackends,
     mcpServices,
     skills,
     skillsAvailable,
