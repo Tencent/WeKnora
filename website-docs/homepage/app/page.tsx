@@ -27,8 +27,9 @@ const modes = [
   ] },
   { icon: "wiki", label: "Wiki", title: "把文档整理成 Wiki", description: "从原始文档生成相互链接的 Wiki 页面与知识图谱，支持浏览、编辑和版本回滚。", tags: ["自动组织", "知识图谱", "版本回滚"], link: "03-features/14-wiki", related: [] },
 ];
-const releaseGuide = guide("07-releases/v0.9.2");
+const releaseGuide = guide("07-releases/v0.10.0");
 const releaseExtras = [
+  { name: "智能体如何结束重复调用", anchor: "#agent-loops" },
   { name: "企业微信微盘", anchor: "#wecom" },
   { name: "表格查询与 MCP", anchor: "#tools" },
   { name: "升级须知", anchor: "#upgrade-notes" },
@@ -61,7 +62,7 @@ const releaseSlides = [
   },
   {
     name: "文档重解析", icon: "file", title: "确认这次解析会用哪些设置",
-    description: "重新解析时沿用知识库的最新设置，保留文档单独指定的选项。也可以在确认时一键恢复为知识库设置。",
+    description: "保留文档单独指定的选项，或一键恢复为知识库当前设置。原地重解析期间仍能搜索旧内容，新索引就绪后再切换。",
     image: "kb-reparse-settings", alt: "重新解析确认页显示单篇文档的解析选项和恢复为知识库设置的入口",
     link: releaseGuide + "#reparse",
   },
@@ -167,7 +168,7 @@ export default function Home() {
     <Header />
     <main id="main">
       <section className={`${s.shell} ${s.hero}`} aria-labelledby="hero-title">
-        <a href="#release" className={s.releaseLink}><span>v0.9.2</span> 模型用量 · Wiki 恢复 · 文档重解析 <Icon name="arrow" /></a>
+        <a href="#release" className={s.releaseLink}><span>v0.10.0</span> 模型用量 · Wiki 恢复 · 文档重解析 <Icon name="arrow" /></a>
         <div className={s.heroGrid}>
           <h1 id="hero-title">帮你找到答案，<br /><em>并将知识付诸实践。</em></h1>
           <div className={s.heroAside}>
@@ -193,8 +194,8 @@ export default function Home() {
         </article>)}</div>
       </div></section>
       <section id="release" className={`${s.chapter} ${s.chapterTint}`} data-tone="subtle" aria-labelledby="release-title"><div className={s.shell}>
-        <div className={s.sectionHeading}><ChapterHeading id="release-title" label="v0.9.2">模型用量、Wiki 恢复与文档重解析</ChapterHeading><a className={s.textLink} href={releaseGuide}>完整图文与升级说明 <Icon name="arrow" /></a></div>
-        <ProductGallery id="release-gallery" label="v0.9.2" slides={releaseSlides} layout="compact" />
+        <div className={s.sectionHeading}><ChapterHeading id="release-title" label="v0.10.0">模型用量、Wiki 恢复与文档重解析</ChapterHeading><a className={s.textLink} href={releaseGuide}>完整图文与升级说明 <Icon name="arrow" /></a></div>
+        <ProductGallery id="release-gallery" label="v0.10.0" slides={releaseSlides} layout="compact" />
         <div className={s.releaseExtras}><span>更多更新</span>{releaseExtras.map(item => <a className={s.textLink} key={item.name} href={releaseGuide + item.anchor}>{item.name} <Icon name="arrow" /></a>)}</div>
       </div></section>
       <section id="work-assistant" className={s.chapter} data-tone="base" aria-labelledby="work-assistant-title"><div className={s.shell}>
