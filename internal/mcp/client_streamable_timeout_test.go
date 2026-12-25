@@ -63,10 +63,7 @@ func TestStreamableHTTPListToolsResponseBody(t *testing.T) {
 					return
 				}
 				if tc.mode == "HTTP error with stalled body" {
-					w.WriteHeader(http.StatusServiceUnavailable)
-					_, _ = fmt.Fprint(w, "service paused")
-					w.(http.Flusher).Flush()
-					<-r.Context().Done()
+					stallHTTPRejection(w, r, http.StatusServiceUnavailable, "service paused")
 					return
 				}
 				w.Header().Set("Content-Type", "text/event-stream")
@@ -85,12 +82,7 @@ func TestStreamableHTTPListToolsResponseBody(t *testing.T) {
 				<-r.Context().Done()
 			}))
 			t.Cleanup(upstream.Close)
-			manager := NewMCPManager(nil)
-			t.Cleanup(manager.Shutdown)
-			client, err := manager.GetOrCreateClient(t.Context(), &types.MCPService{
-				ID: "peer", Enabled: true, URL: &upstream.URL, TransportType: types.MCPTransportHTTPStreamable,
-				AdvancedConfig: &types.MCPAdvancedConfig{Timeout: 1},
-			})
+			client, err := newDeadlineTestClient(t, types.MCPTransportHTTPStreamable, upstream.URL)
 			require.NoError(t, err)
 			ctx, stop := context.WithTimeout(ctx, wait)
 			defer stop()

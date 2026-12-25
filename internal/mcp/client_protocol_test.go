@@ -601,6 +601,24 @@ func TestListToolsPreservesCanceledRejection(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 }
 
+func newDeadlineTestClient(t *testing.T, kind types.MCPTransportType, endpoint string) (MCPClient, error) {
+	t.Helper()
+	manager := NewMCPManager(nil)
+	t.Cleanup(manager.Shutdown)
+	return manager.GetOrCreateClient(t.Context(), &types.MCPService{
+		ID: "peer", Enabled: true, URL: &endpoint, TransportType: kind,
+		AdvancedConfig: &types.MCPAdvancedConfig{Timeout: 1},
+	})
+}
+
+// Send the rejection but leave the body incomplete until the client stops reading.
+func stallHTTPRejection(w http.ResponseWriter, r *http.Request, status int, partial string) {
+	w.WriteHeader(status)
+	_, _ = io.WriteString(w, partial)
+	w.(http.Flusher).Flush()
+	<-r.Context().Done()
+}
+
 func TestInitializeErrorAtDeadline(t *testing.T) {
 	utils.SetSSRFWhitelistFromRaw("127.0.0.1")
 	t.Cleanup(utils.ResetSSRFWhitelistForTest)
@@ -630,10 +648,8 @@ func TestInitializeErrorAtDeadline(t *testing.T) {
 					return
 				}
 				if tc.status == "rejected" {
-					// Only part of the diagnostic body arrives before the deadline.
-					w.WriteHeader(http.StatusServiceUnavailable)
-					_, _ = io.WriteString(w, "initialize rejected")
-					w.(http.Flusher).Flush()
+					stallHTTPRejection(w, r, http.StatusServiceUnavailable, "initialize rejected")
+					return
 				}
 				<-r.Context().Done()
 			}))
@@ -642,12 +658,7 @@ func TestInitializeErrorAtDeadline(t *testing.T) {
 			if tc.kind == types.MCPTransportSSE {
 				endpoint = upstream.URL + "/sse"
 			}
-			manager := NewMCPManager(nil)
-			t.Cleanup(manager.Shutdown)
-			_, err := manager.GetOrCreateClient(t.Context(), &types.MCPService{
-				ID: "peer", Enabled: true, URL: &endpoint, TransportType: tc.kind,
-				AdvancedConfig: &types.MCPAdvancedConfig{Timeout: 1},
-			})
+			_, err := newDeadlineTestClient(t, tc.kind, endpoint)
 			if tc.status == "rejected" {
 				require.ErrorContains(t, err, "status 503: initialize rejected")
 				require.NotErrorIs(t, err, context.DeadlineExceeded)

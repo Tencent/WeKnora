@@ -123,21 +123,8 @@ func (t *discoverTransport) SendRequest(
 	ctx, cancel := context.WithTimeout(ctx, t.timeout)
 	defer cancel()
 	response, err := t.HTTPConnection.SendRequest(ctx, request)
-	// mcp-go v1.1.1 has no sentinel for its SSE timer or a closed response
-	// channel. Only translate these cases, leaving HTTP and RPC errors intact.
-	switch {
-	case response == nil && (err == nil || err.Error() == "unexpected nil response"):
-		if cause := ctx.Err(); cause != nil {
-			err = cause
-		} else if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {
-			// The HTTP client timer can fire before the context callback.
-			err = context.DeadlineExceeded
-		}
-	case err != nil && ctx.Err() == context.Canceled && !errors.Is(err, context.Canceled):
-		// A rejected Streamable HTTP response may omit the body read error.
-		err = errors.Join(err, context.Canceled)
-	case err != nil && strings.HasPrefix(err.Error(), "timeout waiting for SSE response after "):
-		err = context.DeadlineExceeded
+	if response == nil {
+		err = normalizeRequestError(ctx, err)
 	}
 	if request.Method == string(mcp.MethodServerDiscover) {
 		// JSON-RPC errors, including method-not-found, are valid peer answers
@@ -145,6 +132,27 @@ func (t *discoverTransport) SendRequest(
 		t.failed.Store(err != nil)
 	}
 	return response, err
+}
+
+// mcp-go v1.1.1 has no sentinel for its SSE timer or a closed response
+// channel. A missing response alone can also mean the peer closed early.
+func normalizeRequestError(ctx context.Context, err error) error {
+	switch {
+	case err == nil || err.Error() == "unexpected nil response":
+		if cause := ctx.Err(); cause != nil {
+			return cause
+		}
+		// The HTTP client timer can fire before the context callback.
+		if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {
+			return context.DeadlineExceeded
+		}
+	case ctx.Err() == context.Canceled && !errors.Is(err, context.Canceled):
+		// A rejected Streamable HTTP response may omit the body read error.
+		return errors.Join(err, context.Canceled)
+	case strings.HasPrefix(err.Error(), "timeout waiting for SSE response after "):
+		return context.DeadlineExceeded
+	}
+	return err
 }
 
 func (t *discoverTransport) SetRequestHandler(handler transport.RequestHandler) {
@@ -364,7 +372,7 @@ func serviceTimeout(service *types.MCPService) time.Duration {
 	if service.AdvancedConfig != nil && service.AdvancedConfig.Timeout > 0 {
 		return time.Duration(service.AdvancedConfig.Timeout) * time.Second
 	}
-	return time.Duration(types.GetDefaultAdvancedConfig().Timeout) * time.Second
+	return 30 * time.Second
 }
 
 // Each of at most two probes gets a quarter of the service timeout, capped at

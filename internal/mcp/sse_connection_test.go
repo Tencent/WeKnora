@@ -170,28 +170,19 @@ func TestSSEListToolsWithStalledHTTPErrorBody(t *testing.T) {
 			return
 		}
 		_, _ = io.Copy(io.Discard, r.Body)
-		if status == http.StatusUnauthorized {
+		switch status {
+		case http.StatusUnauthorized:
 			challenge := fmt.Sprintf(`Bearer resource_metadata="http://%s%s"`, r.Host, metadataPath)
 			w.Header().Set("WWW-Authenticate", challenge)
-		}
-		if status == http.StatusBadRequest {
+			stallHTTPRejection(w, r, status, "")
+		case http.StatusServiceUnavailable:
+			stallHTTPRejection(w, r, status, "under maintenance")
+		case http.StatusBadRequest:
 			http.Error(w, "Invalid session ID", status)
-			return
 		}
-		w.WriteHeader(status)
-		if status == http.StatusServiceUnavailable {
-			_, _ = io.WriteString(w, "under maintenance")
-		}
-		w.(http.Flusher).Flush()
-		<-r.Context().Done()
 	}))
 	t.Cleanup(upstream.Close)
-	manager := NewMCPManager(nil)
-	t.Cleanup(manager.Shutdown)
-	url := upstream.URL + "/sse"
-	client, err := manager.GetOrCreateClient(t.Context(), &types.MCPService{
-		ID: "peer", Enabled: true, URL: &url, TransportType: types.MCPTransportSSE,
-	})
+	client, err := newDeadlineTestClient(t, types.MCPTransportSSE, upstream.URL+"/sse")
 	require.NoError(t, err)
 
 	for _, status := range []int{http.StatusUnauthorized, http.StatusServiceUnavailable} {
@@ -226,10 +217,7 @@ func TestSSEListToolsWithStalledHTTPErrorBody(t *testing.T) {
 
 func TestSSERejectedPostPreservesCallerCancellation(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusServiceUnavailable)
-		_, _ = io.WriteString(w, "partial")
-		w.(http.Flusher).Flush()
-		<-r.Context().Done()
+		stallHTTPRejection(w, r, http.StatusServiceUnavailable, "partial")
 	}))
 	t.Cleanup(upstream.Close)
 	for _, cause := range []error{context.Canceled, errors.New("chat stopped")} {
