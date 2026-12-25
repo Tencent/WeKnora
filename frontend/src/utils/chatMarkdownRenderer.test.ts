@@ -990,3 +990,92 @@ test('renderChatMarkdown leaves explicit link destinations with fullwidth punctu
   assert.match(html, /href="https:\/\/example\.com\/2024%E5%B9%B4%E6%8A%A5%E5%91%8A%EF%BC%88%E7%BB%88%E7%A8%BF%EF%BC%89\.pdf"/)
   assert.doesNotMatch(html, /%EF%BB%BF/)
 })
+
+function renderPlainChatMarkdown(text: string): string {
+  return stripFadeTail(
+    renderChatMarkdown(text, {
+      renderer: createChatMarkdownRenderer({}),
+      escapeMarkdown: (value) => value,
+      sanitizeHtml: (value) => value,
+      streaming: false,
+    }),
+  ).trim()
+}
+
+// Ordinary autolinks go through the same overridden url tokenizer as the
+// citation case above, so marked's default behaviour for them is pinned here:
+// when there is nothing to trim the override has to step aside for the
+// built-in rule instead of swallowing the match.
+test('renderChatMarkdown keeps ordinary bare URLs, www. links and emails linked', () => {
+  const html = renderPlainChatMarkdown(
+    [
+      '详见 https://example.com/docs 了解更多',
+      'www.example.com/path',
+      '联系 a@example.com 获取',
+      '- https://example.com/a\n- https://example.com/b',
+      '**https://example.com**',
+    ].join('\n\n'),
+  )
+
+  assert.match(
+    html,
+    /<a href="https:\/\/example\.com\/docs">https:\/\/example\.com\/docs<\/a> 了解更多/,
+  )
+  assert.match(html, /<a href="http:\/\/www\.example\.com\/path">www\.example\.com\/path<\/a>/)
+  assert.match(html, /<a href="mailto:a@example\.com">a@example\.com<\/a>/)
+  assert.match(html, /<li><a href="https:\/\/example\.com\/a">https:\/\/example\.com\/a<\/a><\/li>/)
+  assert.match(html, /<strong><a href="https:\/\/example\.com">https:\/\/example\.com<\/a><\/strong>/)
+})
+
+test('renderChatMarkdown ends a bare URL at fullwidth punctuation outside the address', () => {
+  // Sentence punctuation has no opening half, so it is never part of the address.
+  assert.equal(
+    renderPlainChatMarkdown('https://example.com，更多'),
+    '<p><a href="https://example.com">https://example.com</a>，更多</p>',
+  )
+  assert.equal(
+    renderPlainChatMarkdown('https://example.com。第二句'),
+    '<p><a href="https://example.com">https://example.com</a>。第二句</p>',
+  )
+  // A closing bracket or quote that never opened inside the address belongs to
+  // the surrounding prose.
+  assert.equal(
+    renderPlainChatMarkdown('（见 https://example.com/page）'),
+    '<p>（见 <a href="https://example.com/page">https://example.com/page</a>）</p>',
+  )
+  assert.equal(
+    renderPlainChatMarkdown('他说“见 https://example.com”'),
+    '<p>他说“见 <a href="https://example.com">https://example.com</a>”</p>',
+  )
+  // So does an opening bracket that never closes.
+  assert.equal(
+    renderPlainChatMarkdown('https://example.com/page（详见附件'),
+    '<p><a href="https://example.com/page">https://example.com/page</a>（详见附件</p>',
+  )
+})
+
+test('renderChatMarkdown keeps balanced fullwidth brackets inside a bare URL', () => {
+  const link = (address: string, href: string) =>
+    `<p><a href="${href}">${address}</a></p>`
+
+  // CJK in the address is percent-encoded by marked, as for any other link.
+  assert.equal(
+    renderPlainChatMarkdown('https://example.com/2024年报告（终稿）.pdf'),
+    link(
+      'https://example.com/2024年报告（终稿）.pdf',
+      'https://example.com/2024%E5%B9%B4%E6%8A%A5%E5%91%8A%EF%BC%88%E7%BB%88%E7%A8%BF%EF%BC%89.pdf',
+    ),
+  )
+  assert.equal(
+    renderPlainChatMarkdown('https://example.com/search?q=“知识库”'),
+    link(
+      'https://example.com/search?q=“知识库”',
+      'https://example.com/search?q=%E2%80%9C%E7%9F%A5%E8%AF%86%E5%BA%93%E2%80%9D',
+    ),
+  )
+  // A balanced pair stays in the address; the punctuation after it does not.
+  assert.equal(
+    renderPlainChatMarkdown('https://zh.wikipedia.org/wiki/苹果（水果），详见'),
+    '<p><a href="https://zh.wikipedia.org/wiki/%E8%8B%B9%E6%9E%9C%EF%BC%88%E6%B0%B4%E6%9E%9C%EF%BC%89">https://zh.wikipedia.org/wiki/苹果（水果）</a>，详见</p>',
+  )
+})
