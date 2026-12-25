@@ -169,12 +169,17 @@ func newEmbedder(config Config, pooler EmbedderPooler, ollamaService *ollama.Oll
 		if err != nil {
 			return nil, err
 		}
+		batchTokens, err := parseOllamaEmbedBatchTokens(config.ExtraConfig["max_batch_tokens"])
+		if err != nil {
+			return nil, err
+		}
 		e, err := NewOllamaEmbedder(config.BaseURL,
 			config.ModelName, config.TruncatePromptTokens, config.Dimensions, config.ModelID, pooler, ollamaService)
 		if err != nil {
 			return nil, err
 		}
 		e.keepAlive = keepAlive
+		e.batchTokenBudget = batchTokens
 		return e, nil
 	case string(types.ModelSourceRemote):
 		return newRemoteEmbedder(config, pooler)

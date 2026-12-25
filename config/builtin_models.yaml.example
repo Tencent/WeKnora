@@ -83,6 +83,10 @@ builtin_models: []
 #     parameters:
 #       embedding_parameters:
 #         dimension: 768
+#       # Optional: max estimated tokens per Ollama embedding request. The
+#       # default 1600 stays below Ollama's default 2048-token physical batch.
+#       extra_config:
+#         max_batch_tokens: "1600"
 #
 # ----- Example: literal values (no env indirection) -------------------------
 #
