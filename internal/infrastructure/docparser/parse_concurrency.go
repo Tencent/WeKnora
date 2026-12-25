@@ -2,6 +2,8 @@ package docparser
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"sync/atomic"
 
 	"github.com/Tencent/WeKnora/internal/models/limiter"
@@ -20,7 +22,7 @@ import (
 // Gating these engines at reader construction — the one place every caller
 // funnels through (the knowledge pipeline and temporary/chat-attachment
 // documents both go via NewReader) — keeps the backend inside its capacity
-// without scattering semaphores across call sites. Keys are per engine, so a
+// without scattering semaphores across call sites. Keys are per engine and endpoint, so a
 // saturated MinerU deployment cannot consume the budget set aside for, say,
 // WeKnora Cloud.
 //
@@ -83,7 +85,22 @@ func gateParseReader(engine string, r interfaces.DocReader) interfaces.DocReader
 	if r == nil || !gatedParseEngines[engine] {
 		return r
 	}
-	return &gatedParseReader{engine: engine, inner: r}
+	key := parseLimiterKeyPrefix + engine
+	// Use the effective endpoint from the reader, after defaults and trailing
+	// slash normalization. Do not expose tenant URLs in Redis or metrics.
+	var endpoint string
+	switch reader := r.(type) {
+	case *MinerUReader:
+		endpoint = reader.endpoint
+	case *PaddleOCRVLReader:
+		endpoint = reader.endpoint
+	case *PaddleOCRVLCloudReader:
+		endpoint = reader.baseURL
+	}
+	if endpoint != "" {
+		key += fmt.Sprintf(":%x", sha256.Sum256([]byte(endpoint)))
+	}
+	return &gatedParseReader{engine: engine, key: key, inner: r}
 }
 
 // gatedParseReader holds one engine slot for the duration of each Read. The
@@ -92,13 +109,27 @@ func gateParseReader(engine string, r interfaces.DocReader) interfaces.DocReader
 // mistaken for a dead holder.
 type gatedParseReader struct {
 	engine string
+	key    string
 	inner  interfaces.DocReader
 }
 
 func (g *gatedParseReader) Read(
 	ctx context.Context, req *types.ReadRequest,
 ) (*types.ReadResult, error) {
-	release := limiter.GateResource(ctx, parseLimiterKeyPrefix+g.engine, ParseMaxConcurrency())
+	reader, release := AcquireParseSlot(ctx, g)
 	defer release()
-	return g.inner.Read(ctx, req)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return reader.Read(ctx, req)
+}
+
+// AcquireParseSlot waits under the caller's deadline and unwraps the reader
+// so a per-call timeout can start after admission without acquiring twice.
+// The caller must defer release and check ctx.Err() before starting the read.
+func AcquireParseSlot(ctx context.Context, reader interfaces.DocReader) (interfaces.DocReader, func()) {
+	if gated, ok := reader.(*gatedParseReader); ok {
+		return gated.inner, limiter.GateResource(ctx, gated.key, ParseMaxConcurrency())
+	}
+	return reader, func() {}
 }

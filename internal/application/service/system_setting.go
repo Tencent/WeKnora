@@ -140,10 +140,10 @@ var registry = map[string]settingSpec{
 		Type:     "string",
 		EnvName:  "", // No env fallback — handler passes cfg.Auth.RegistrationMode as default
 		Default:  "self_serve",
-		Enum:     []string{"self_serve", "invite_only"},
+		Enum:     []string{"self_serve", "invite_register", "invite_only"},
 		Category: "auth",
-		Description: "自助注册模式。self_serve = 任何人可注册账号；invite_only = 关闭公网注册，" +
-			"仅 Owner/Admin 可邀请。修改后立即生效，但谨慎对待 self_serve（公网会接受 spam）。",
+		Description: "注册模式。self_serve = 开放注册；invite_register = 仅持有效邀请链接的新用户可注册；" +
+			"invite_only = 禁止注册，邀请仅供已有账号加入空间。保存后立即生效。",
 	},
 	"auth.default_tenant_mode": {
 		Type:     "string",
@@ -330,7 +330,7 @@ var registry = map[string]settingSpec{
 	// paddleocr_vl / paddleocr_vl_cloud). Those readers bypass the Python
 	// docreader, so DOCREADER_*_MAX_WORKERS cannot bound them; without this
 	// cap a batch import saturates the backend and the parses fail. Keyed per
-	// engine and shared across replicas. A runtime bridge
+	// engine and endpoint, shared across replicas. A runtime bridge
 	// (applyDocparseMaxConcurrency) pushes edits into
 	// docparser.SetParseMaxConcurrency, so no restart is needed. 0/negative
 	// disables gating. Mirrors WEKNORA_DOCPARSE_MAX_CONCURRENCY.
@@ -340,7 +340,7 @@ var registry = map[string]settingSpec{
 		Default:  int64(docparser.DefaultParseMaxConcurrency),
 		Category: "worker",
 		Description: "走 Go 侧直连的重型解析引擎（mineru / mineru_cloud / weknoracloud / paddleocr_vl / " +
-			"paddleocr_vl_cloud）的默认并发上限，按引擎分别计数、全副本共享。" +
+			"paddleocr_vl_cloud）的默认并发上限，按引擎及服务端点分别计数、全副本共享。" +
 			"这些引擎不经过本地 Python DocReader，因此不受 DOCREADER_*_MAX_WORKERS 约束；" +
 			"设置过高会在批量导入时打满外部解析服务。" +
 			"每次调用实时读取，修改后立即生效、无需重启。0 或负数表示关闭限制。",

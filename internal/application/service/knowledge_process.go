@@ -4769,6 +4769,12 @@ func (s *knowledgeService) convert(
 func (s *knowledgeService) callDocReaderWithTimeout(
 	ctx context.Context, reader interfaces.DocReader, req *types.ReadRequest,
 ) (*types.ReadResult, error) {
+	// Queueing consumes the parent task budget, never the parser's RPC budget.
+	reader, release := docparser.AcquireParseSlot(ctx, reader)
+	defer release()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	timeout := 30 * time.Minute
 	if s.config != nil && s.config.KnowledgeBase != nil && s.config.KnowledgeBase.DocReaderCallTimeout > 0 {
 		timeout = s.config.KnowledgeBase.DocReaderCallTimeout
