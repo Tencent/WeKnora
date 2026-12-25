@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { readScreenshotSizes } from '../../.vitepress/screenshot-sizes.mjs';
 
 const output = join(process.cwd(), 'out');
 const html = await readFile(join(output, 'index.html'), 'utf8');
@@ -41,8 +42,11 @@ for (const term of ['模型用量', 'Wiki 恢复', '来源说明', '文档重解
 for (const anchor of ['models', 'wiki', 'sources', 'reparse', 'agent-loops', 'wecom', 'tools', 'upgrade-notes']) {
   assert.ok(release.includes(`href="/docs/07-releases/v0.9.3.html#${anchor}"`), `Missing release link: ${anchor}`);
 }
-for (const shot of ['settings-model-governance', 'wiki-recovery', 'wiki-source-notes', 'kb-reparse-settings']) {
+const productSizes = readScreenshotSizes(join(output, 'docs/_home/product'));
+for (const shot of ['release-v093-usage', 'release-v093-wiki-recovery', 'release-v093-wiki-sources', 'release-v093-reparse']) {
   assert.ok(release.includes(`src="/docs/_home/product/${shot}.png"`), `Missing release screenshot: ${shot}`);
+  assert.deepEqual(productSizes[`/screenshots/${shot}.png`], { width: 1920, height: 1056 },
+    `Use a full 1920 × 1056 product capture for the release gallery: ${shot}`);
 }
 for (const { id, guides, images } of [
   { id: 'chat-experience', guides: ['18-chat-experience.html'], images: ['release-v091-voice', 'release-v091-dictation', 'release-v091-login', 'release-v091-vault-fill', 'release-v091-vault', 'release-v091-search', 'release-v091-source'] },
