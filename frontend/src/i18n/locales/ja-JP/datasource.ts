@@ -756,6 +756,7 @@ export default {
       sharepoint_file_too_large: 'ファイルが MAX_FILE_SIZE_MB の上限を超えています。',
       sharepoint_invalid_file: '空のファイル、バージョン情報のないファイル、またはマルウェアの疑いがあるファイルをスキップしました。',
       sharepoint_download_failed: 'ファイルにアクセスできないか、ダウンロード中に変更されました。次回の同期で再試行します。',
+      sharepoint_selection_missing: '選択した SharePoint リソースが見つかりません。同期対象を確認してください。',
       dingtalk_document_failed: 'DingTalkドキュメントを読み取れません。アクセス権限を確認して同期を再試行してください。',
       dingtalk_document_too_large: 'DingTalkファイルが64 MiBのダウンロード上限を超えたため、今回の同期ではスキップしました。圧縮または分割してください。',
       dingtalk_resource_failed: 'DingTalkリソースを利用できません。アクセス権限と選択したリソースを確認して再試行してください。',

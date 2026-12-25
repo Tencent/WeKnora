@@ -1368,7 +1368,8 @@ func (s *DataSourceService) applyFetchedItem(
 			code := item.Metadata["error_reason_code"]
 			return code == "dingtalk_document_too_large" || code == "wecom_drive_file_too_large" ||
 				(ds.Type == types.ConnectorTypeSharePoint && (code == "sharepoint_file_too_large" ||
-					code == "sharepoint_invalid_file" || code == "sharepoint_download_failed")), nil
+					code == "sharepoint_invalid_file" || code == "sharepoint_download_failed" ||
+					code == "sharepoint_selection_missing")), nil
 		} else {
 			logger.Infof(ctx, "skipping item %q (external_id=%s): no content or URL", item.Title, item.ExternalID)
 			result.Skipped++

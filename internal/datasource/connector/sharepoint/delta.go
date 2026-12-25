@@ -3,6 +3,7 @@ package sharepoint
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
 
@@ -118,6 +119,11 @@ func (c *client) delta(ctx context.Context, drive string, cfg *types.DataSourceC
 			}
 		}
 		if err := c.visitChanges(ctx, drive, run, changed, incremental, visit); err != nil {
+			// Ancestors and changed subtree roots are not selected roots. Replay
+			// the old delta before accepting any deletions or folder fingerprints.
+			if errors.Is(err, errMissingResource) {
+				return fmt.Errorf("%w: folder disappeared during delta sync", datasource.ErrSharePointTransient)
+			}
 			return err
 		}
 		epoch := cfg.SharePointDeletionEpoch
@@ -198,7 +204,11 @@ func (c *client) visitChanges(ctx context.Context, drive string, run *syncRun,
 			}
 			changed[id] = x
 		}
-		if x.Folder == nil || x.Deleted != nil {
+		if x.Deleted != nil {
+			// A parent can also disappear in the feed itself, without a lookup.
+			return nil, errMissingResource
+		}
+		if x.Folder == nil {
 			return nil, datasource.ErrFetchFailed
 		}
 		var dirs []string

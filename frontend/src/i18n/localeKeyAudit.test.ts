@@ -342,6 +342,7 @@ test('Nextcloud configuration, picker and sync errors are localized and survive 
     'connector.sharepoint', 'connectorDesc.sharepoint', 'sharepoint.site', 'sharepoint.tenant', 'sharepoint.app',
     'sharepoint.siteHint', 'sharepoint.oneDriveSiteHint', 'sharepoint.selectionRequired',
     'syncError.sharepoint_file_too_large', 'syncError.sharepoint_invalid_file', 'syncError.sharepoint_download_failed',
+    'syncError.sharepoint_selection_missing',
     'sharepoint.extensions', 'sharepoint.includeOnly', 'sharepoint.exclude', 'sharepoint.chooseLegacyFilter',
     'sharepoint.extensionRule', 'sharepoint.extensionFormats', 'sharepoint.extensionUnsupported',
     'sharepoint.extensionsPlaceholderInclude', 'sharepoint.extensionsPlaceholderExclude',

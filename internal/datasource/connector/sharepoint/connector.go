@@ -82,8 +82,11 @@ func (c *client) lookup(ctx context.Context, drive, id string) (item, error) {
 // A drive alone denotes the root. IDs are opaque and case sensitive.
 func (c *client) resolve(ctx context.Context, key string) (string, item, error) {
 	drive, id, ok := strings.Cut(key, ":")
-	if c.drives[drive] == "" {
+	if !idPattern.MatchString(drive) || (ok && !idPattern.MatchString(id)) {
 		return "", item{}, datasource.ErrInvalidConfig
+	}
+	if c.drives[drive] == "" {
+		return "", item{}, errMissingResource
 	}
 	if !ok {
 		return drive, item{Name: c.drives[drive], Folder: &struct{}{}}, nil
@@ -329,34 +332,50 @@ func (co *Connector) FetchStream(
 		}
 		return run.add(ctx, downloadJob{file: x, version: version, doc: doc})
 	}
+	syncSelection := func(id string) error {
+		drive, x, err := c.resolve(ctx, id)
+		if err != nil {
+			return err
+		}
+		if x.ID != "" {
+			// Anchor selected files and folders at the same path as a drive sync.
+			return run.walk(ctx, drive, x, parentDirSegments(x.ParentReference.Path), file)
+		}
+		if err := run.flush(ctx); err != nil {
+			return err
+		}
+		if err := c.delta(ctx, drive, d, run, func(y item, dirs []string) error {
+			return run.walk(ctx, drive, y, dirs, file)
+		}); err != nil {
+			return err
+		}
+		return savePending(cur, drive, run.pending[drive])
+	}
+	var missing []string
 	for _, id := range d.ResourceIDs {
-		drive, x, e := c.resolve(ctx, id)
-		if e != nil {
-			return nil, e
+		if err := syncSelection(id); errors.Is(err, errMissingResource) {
+			missing = append(missing, id)
+		} else if err != nil {
+			return nil, err
 		}
-		if x.ID == "" {
-			if e = run.flush(ctx); e != nil {
-				return nil, e
-			}
-			e = c.delta(ctx, drive, d, run, func(y item, dirs []string) error {
-				return run.walk(ctx, drive, y, dirs, file)
-			})
-			if e == nil {
-				e = savePending(cur, drive, run.pending[drive])
-			}
-		} else {
-			// Folder/file scope: enumerate the subtree. The folder path is anchored
-			// at the drive root (ancestors + the selected folder itself), so a file
-			// lands under the same folder whether its folder or the whole drive is
-			// selected.
-			e = run.walk(ctx, drive, x, parentDirSegments(x.ParentReference.Path), file)
-		}
-		if e != nil {
-			return nil, e
-		}
+	}
+	if len(missing) == len(d.ResourceIDs) {
+		return nil, datasource.ErrResourceNotFound
 	}
 	if err := run.flush(ctx); err != nil {
 		return nil, err
+	}
+	// Absence is not a deletion. Keep the configured selection for future runs
+	// and report it even when every surviving selection is empty or unchanged.
+	for _, id := range missing {
+		const reason = "Selected SharePoint resource not found"
+		err := h.Emit(ctx, types.FetchedItem{
+			ExternalID: digest(c.scope, id), Title: id,
+			Metadata: map[string]string{"error": reason, "error_reason": reason, "error_reason_code": "sharepoint_selection_missing"},
+		})
+		if err != nil && !errors.Is(err, datasource.ErrItemIngestFailed) {
+			return nil, err
+		}
 	}
 	delete(cur.ConnectorCursor, "fullRun")
 	cur.LastSyncTime = time.Now().UTC()

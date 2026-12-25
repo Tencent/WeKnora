@@ -1020,6 +1020,7 @@ export default {
       sharepoint_file_too_large: '文件超过 MAX_FILE_SIZE_MB 限制。',
       sharepoint_invalid_file: '文件为空、缺少版本信息或被标记为恶意文件，已跳过。',
       sharepoint_download_failed: '文件不可访问或下载过程中发生变化，将在后续同步时重试。',
+      sharepoint_selection_missing: '找不到所选的 SharePoint 资源，请检查同步范围。',
       dingtalk_document_failed: '无法读取钉钉文档，请检查访问权限后重试同步。',
       dingtalk_document_too_large: '钉钉文件超过 64 MiB 下载上限，本次已跳过，请压缩或拆分后再同步。',
       dingtalk_resource_failed: '钉钉资源不可用，请检查访问权限和已选资源后重试。',

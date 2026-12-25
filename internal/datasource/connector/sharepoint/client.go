@@ -24,6 +24,10 @@ const graph = "https://graph.microsoft.com/v1.0"
 
 var errFileChanged = errors.New("SharePoint file changed during download")
 
+// Only a missing Graph resource may be isolated. A failed scope check in
+// lookup also hides the resource, but must still abort the sync.
+var errMissingResource = fmt.Errorf("%w: SharePoint resource unavailable", datasource.ErrResourceNotFound)
+
 var (
 	guid      = regexp.MustCompile("(?i)^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$")
 	host      = regexp.MustCompile("^[a-z0-9][a-z0-9-]*[.]sharepoint[.]com$")
@@ -212,7 +216,7 @@ func (c *client) once(ctx context.Context, target string, form url.Values, limit
 		case 410:
 			return nil, errDeltaExpired
 		case 404:
-			return nil, datasource.ErrResourceNotFound
+			return nil, errMissingResource
 		case 429, 503:
 			return nil, &retryError{datasource.ErrRateLimited, retryDelay(resp.Header.Get("Retry-After"))}
 		case 500, 502, 504:

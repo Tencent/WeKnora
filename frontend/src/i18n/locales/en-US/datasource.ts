@@ -756,6 +756,7 @@ export default {
       sharepoint_file_too_large: 'The file exceeds MAX_FILE_SIZE_MB.',
       sharepoint_invalid_file: 'Skipped an empty file, a file without version information, or a file flagged as malware.',
       sharepoint_download_failed: 'The file is unavailable or changed during download. A later sync will retry it.',
+      sharepoint_selection_missing: 'The selected SharePoint resource was not found. Check the saved selection.',
       dingtalk_document_failed: 'DingTalk document could not be read; check access and retry the sync.',
       dingtalk_document_too_large: 'DingTalk file exceeds the 64 MiB download limit; skipped for this sync. Compress or split the file.',
       dingtalk_resource_failed: 'DingTalk resource is unavailable; check access and the saved selection, then retry.',

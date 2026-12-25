@@ -104,6 +104,12 @@ func (b *syncRun) walk(ctx context.Context, drive string, root item, ancestors [
 		pages := make([][]item, n)
 		err := fetchBatch(ctx, n, func(work context.Context, i int) error {
 			items, err := b.client.readPage(work, &group[i].pages)
+			if errors.Is(err, errMissingResource) && group[i].depth > 0 {
+				// A child vanished after its parent was listed. End only this
+				// listing, including any remaining pages, without canceling siblings.
+				group[i].pages.next = ""
+				return nil
+			}
 			pages[i] = items
 			return err
 		})

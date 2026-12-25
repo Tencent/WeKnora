@@ -1020,6 +1020,7 @@ export default {
       sharepoint_file_too_large: '파일이 MAX_FILE_SIZE_MB 제한을 초과합니다.',
       sharepoint_invalid_file: '파일이 비어 있거나 버전 정보가 없거나 악성 파일로 표시되어 건너뛰었습니다.',
       sharepoint_download_failed: '파일에 액세스할 수 없거나 다운로드 중 변경되었습니다. 다음 동기화에서 다시 시도합니다.',
+      sharepoint_selection_missing: '선택한 SharePoint 리소스를 찾을 수 없습니다. 동기화 대상을 확인하세요.',
       dingtalk_document_failed: 'DingTalk 문서를 읽을 수 없습니다. 접근 권한을 확인하고 동기화를 다시 시도하세요.',
       dingtalk_document_too_large: 'DingTalk 파일이 64 MiB 다운로드 제한을 초과하여 이번 동기화에서 건너뛰었습니다. 압축하거나 분할해 주세요.',
       dingtalk_resource_failed: 'DingTalk 리소스를 사용할 수 없습니다. 접근 권한과 선택한 리소스를 확인한 후 다시 시도하세요.',

@@ -204,6 +204,22 @@ func (c retryOnlySharePointStream) FetchStream(
 }
 
 func TestSharePointIncrementalRetryOnlyFailureStaysPartial(t *testing.T) {
+	testSharePointPartialSync(t, types.JSON(`{"connector_cursor":{"delta:d":"prev"}}`), types.FetchedItem{
+		ExternalID: "retry-file", Title: "bad.exe", FileName: "bad.exe", Content: []byte("x"),
+	})
+}
+
+func TestSharePointMissingSelectionWithEmptySiblingStaysPartial(t *testing.T) {
+	// Even without a previous cursor or any emitted healthy documents, a
+	// surviving empty selection must still receive future scheduled imports.
+	testSharePointPartialSync(t, nil, types.FetchedItem{
+		ExternalID: "missing", Title: "d:gone",
+		Metadata: map[string]string{"error": "not found", "error_reason_code": "sharepoint_selection_missing"},
+	})
+}
+
+func testSharePointPartialSync(t *testing.T, cursor types.JSON, item types.FetchedItem) {
+	t.Helper()
 	s, f := sharePointFixture(t, false)
 	s.tenantRepo = &processSyncTenantRepo{}
 	s.tagService = &processSyncTagService{}
@@ -211,7 +227,7 @@ func TestSharePointIncrementalRetryOnlyFailureStaysPartial(t *testing.T) {
 	ctx := t.Context()
 	f.ds.Status = types.DataSourceStatusActive
 	f.ds.SyncMode = types.SyncModeIncremental
-	f.ds.LastSyncCursor = types.JSON(`{"connector_cursor":{"delta:d":"prev"}}`)
+	f.ds.LastSyncCursor = cursor
 	require.NoError(t, f.dsRepo.Update(ctx, f.ds))
 
 	cfg, err := f.ds.ParseConfig()
@@ -221,9 +237,7 @@ func TestSharePointIncrementalRetryOnlyFailureStaysPartial(t *testing.T) {
 	}
 	require.NoError(t, f.syncLogRepo.Create(ctx, syncLog))
 
-	sc := retryOnlySharePointStream{
-		item: types.FetchedItem{ExternalID: "retry-file", Title: "bad.exe", FileName: "bad.exe", Content: []byte("x")},
-	}
+	sc := retryOnlySharePointStream{item: item}
 	err = s.processSyncStreaming(ctx, sc, f.ds, syncLog, cfg, types.DataSourceSyncPayload{
 		DataSourceID: f.ds.ID, TenantID: f.ds.TenantID, SyncLogID: syncLog.ID,
 	}, false)
