@@ -250,6 +250,7 @@ export default {
     tokenRefreshFailed: 'Не удалось обновить токен',
     pleaseRelogin: 'Пожалуйста, войдите снова',
     fileSizeExceeded: 'Размер файла не может превышать {size}МБ!',
+    payloadTooLarge: 'Размер загружаемых файлов или запроса превышает лимит {size} МБ',
     unsupportedFileType: 'Неподдерживаемый тип файла!',
     invalidFileType: 'Неверный тип файла!',
     invalidImageLink: 'Invalid image link',

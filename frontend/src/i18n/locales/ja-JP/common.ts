@@ -430,6 +430,7 @@ export default {
     tokenRefreshFailed: 'トークンの更新に失敗しました',
     pleaseRelogin: '再度ログインしてください',
     fileSizeExceeded: 'ファイルサイズは{size}MB以下にしてください！',
+    payloadTooLarge: 'アップロードされたファイルまたはリクエスト内容が大きすぎます（上限 {size}MB）',
     unsupportedFileType: '未対応のファイル形式です！',
     invalidFileType: '無効なファイル形式です！',
     invalidImageLink: '無効な画像リンクです',

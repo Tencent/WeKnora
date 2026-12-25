@@ -886,6 +886,7 @@ export default {
       "validateTokenFailed": "토큰 검증 실패"
     },
     "fileSizeExceeded": "파일 크기는 {size}MB를 초과할 수 없습니다!",
+    "payloadTooLarge": "업로드한 파일 또는 요청 크기가 {size}MB 제한을 초과했습니다",
     "invalidCredentials": "사용자 이름 또는 비밀번호가 올바르지 않습니다",
     "model": {
       "createFailed": "모델 생성 실패",
@@ -932,7 +933,7 @@ export default {
       "label": "파일 업로드",
       "tooltip": "문서 등 첨부 파일 업로드",
       "tooMany": "첨부 파일은 최대 5개까지 가능합니다",
-      "tooLarge": "첨부 파일이 20MB 제한을 초과합니다"
+      "tooLarge": "첨부 파일이 {size}MB 제한을 초과합니다"
     }
   },
   "integrations": {

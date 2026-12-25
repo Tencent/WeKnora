@@ -886,6 +886,7 @@ export default {
       "validateTokenFailed": "Token validation failed"
     },
     "fileSizeExceeded": "File size cannot exceed {size}MB!",
+    "payloadTooLarge": "Uploaded files or request payload exceed the {size}MB limit",
     "invalidCredentials": "Invalid username or password",
     "model": {
       "createFailed": "Failed to create model",
@@ -932,7 +933,7 @@ export default {
       "label": "Upload file",
       "tooltip": "Upload document attachments",
       "tooMany": "Maximum 5 attachments",
-      "tooLarge": "Attachment exceeds 20MB limit"
+      "tooLarge": "Attachment exceeds {size}MB limit"
     }
   },
   "integrations": {

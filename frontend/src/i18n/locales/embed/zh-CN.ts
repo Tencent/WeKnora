@@ -886,6 +886,7 @@ export default {
       "validateTokenFailed": "Token验证失败"
     },
     "fileSizeExceeded": "文件大小不能超过 {size}M！",
+    "payloadTooLarge": "上传的文件或请求内容过大，已超过 {size}MB 上限",
     "invalidCredentials": "用户名或密码错误",
     "model": {
       "createFailed": "创建模型失败",
@@ -932,7 +933,7 @@ export default {
       "label": "上传附件",
       "tooltip": "上传文档等附件",
       "tooMany": "最多上传 5 个附件",
-      "tooLarge": "附件超过 20MB 限制"
+      "tooLarge": "附件超过 {size}MB 限制"
     }
   },
   "integrations": {

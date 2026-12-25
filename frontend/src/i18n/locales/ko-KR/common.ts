@@ -250,6 +250,7 @@ export default {
     tokenRefreshFailed: '토큰 갱신 실패',
     pleaseRelogin: '다시 로그인해 주세요',
     fileSizeExceeded: '파일 크기는 {size}MB를 초과할 수 없습니다!',
+    payloadTooLarge: '업로드한 파일 또는 요청 크기가 {size}MB 제한을 초과했습니다',
     unsupportedFileType: '지원하지 않는 파일 형식입니다!',
     invalidFileType: '잘못된 파일 형식입니다!',
     invalidImageLink: '유효하지 않은 이미지 링크',
