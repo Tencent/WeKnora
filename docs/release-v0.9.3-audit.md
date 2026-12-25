@@ -1,17 +1,17 @@
-# v0.10.0 发布核对记录
+# v0.9.3 发布核对记录
 
 ## 比较范围
 
 上一正式版为 2026-11-24 发布的 [v0.9.1](https://github.com/Tencent/WeKnora/releases/tag/v0.9.1)，对应 `71c32af9273482e0dad013d0e3bea2f4d719516c`。本版以 2026-12-25 的上游 main `64b61564d115d6f8a14c9aca7bdfe844ac64da5e` 为核对基线。[固定范围对比](https://github.com/Tencent/WeKnora/compare/v0.9.1...64b61564d115d6f8a14c9aca7bdfe844ac64da5e)
 
-基线包含 523 个提交和 1,603 个变化路径，新增 452 个、修改 1,140 个、删除 11 个。[提交清单](release-v0.10.0-commits.tsv)按 Git 提交者日期记录，包含此次合并、但原始提交日期早于 v0.9.1 的分支提交。[文件清单](release-v0.10.0-files.tsv)列出两棵源码树的差异。两份清单都不包含本次发布准备提交。
+基线包含 523 个提交和 1,603 个变化路径，新增 452 个、修改 1,140 个、删除 11 个。[提交清单](release-v0.9.3-commits.tsv)按 Git 提交者日期记录，包含此次合并、但原始提交日期早于 v0.9.1 的分支提交。[文件清单](release-v0.9.3-files.tsv)列出两棵源码树的差异。两份清单都不包含本次发布准备提交。
 
 ## 发布材料
 
-- [双语公告与升级须知](release-v0.10.0-announcement.md)使用仓库内的截图和文档。官网部署独立进行，四种语言的 README 在官网切换前即可阅读本版说明。
-- [官网版本页](../website-docs/07-releases/v0.10.0.md)提供模型用量、Wiki 恢复、来源说明和重解析的界面示例。[首页](../website-docs/homepage/app/page.tsx)使用相同的四张图。语音输入、凭据和搜索图文作为常设内容保留，历史视频沿用 v0.9.0 标识。
+- [双语公告与升级须知](release-v0.9.3-announcement.md)使用仓库内的截图和文档。官网部署独立进行，四种语言的 README 在官网切换前即可阅读本版说明。
+- [官网版本页](../website-docs/07-releases/v0.9.3.md)提供模型用量、Wiki 恢复、来源说明和重解析的界面示例。[首页](../website-docs/homepage/app/page.tsx)使用相同的四张图。语音输入、凭据和搜索图文作为常设内容保留，历史视频沿用 v0.9.0 标识。
 - [英文变更记录](../CHANGELOG.md)列出兼容性变化。[数据库指南](../website-docs/06-development/02-database-schema.md)覆盖 PostgreSQL 和 SQLite 的版本号与各次增量迁移。
-- [官网部署指南](../website-docs/README.md)说明如何通过 `npm run package:site` 生成 `weknora-site-v0.10.0.tar.gz`。静态包和 Nginx 配置单独交付。
+- [官网部署指南](../website-docs/README.md)说明如何通过 `npm run package:site` 生成 `weknora-site-v0.9.3.tar.gz`。静态包和 Nginx 配置单独交付。
 
 ## 变更依据
 
@@ -38,11 +38,11 @@
 | 关键功能 | 40 项专项用例通过，覆盖工具循环、重解析和任务恢复、索引重建、OpenSearch、MiniMax M4 适配、Redis 流管理和跨副本调度。 |
 | 补充检查 | 增量 Go lint 报告 0 项。全仓 lint 与基线报告相同。服务包额外竞态检查中，6 个用例的测试数据竞态均可在未修改基线复现。改动的两个用例在三个时区各自独立运行 3 次竞态检测通过。同一进程重复执行附件用例时仍会复用同名 SQLite 内存库，导致主键重复，基线亦如此。 |
 | 前端 | Node 24.24.0 下 3,264 项通过，1 项需显式提供浏览器路径的测试跳过。类型检查和生产构建通过。 |
-| 部署元数据 | Helm 3.19.0 lint、15 项 chart 测试、默认和覆盖标签检查通过。主 Compose 的 full 配置渲染出 app、ui、docreader 和 sandbox 的 `v0.10.0` 镜像。 |
-| 官网包 | 85 篇文档的 453 个站内链接、60 个 Mermaid 图、88 个静态页面和 467 个本地路由或资源检查通过。解压包与构建目录逐文件一致，使用仓库 Nginx 运行层检查 63 项资源、端口、压缩和错误页，并核对 v0.10.0、v0.9.1、v0.9.0 页面及本版四张图。 |
+| 部署元数据 | Helm 3.19.0 lint、15 项 chart 测试、默认和覆盖标签检查通过。主 Compose 的 full 配置渲染出 app、ui、docreader 和 sandbox 的 `v0.9.3` 镜像。 |
+| 官网包 | 85 篇文档的 453 个站内链接、60 个 Mermaid 图、88 个静态页面和 467 个本地路由或资源检查通过。解压包与构建目录逐文件一致，使用仓库 Nginx 运行层检查 63 项资源、端口、压缩和错误页，并核对 v0.9.3、v0.9.1、v0.9.0 页面及本版四张图。 |
 
 ## 发布核验
 
-使用合入后的最终提交打 `v0.10.0` 标签。核对[镜像工作流](../.github/workflows/docker-image.yml)的 app、ui、docreader 和四种 sandbox 镜像是否同时提供 Linux amd64 与 arm64。正式版本及提交以 [GitHub Release](https://github.com/Tencent/WeKnora/releases/tag/v0.10.0) 为准。Lite 安装包使用独立的手动工作流。
+使用合入后的最终提交打 `v0.9.3` 标签。核对[镜像工作流](../.github/workflows/docker-image.yml)的 app、ui、docreader 和四种 sandbox 镜像是否同时提供 Linux amd64 与 arm64。正式版本及提交以 [GitHub Release](https://github.com/Tencent/WeKnora/releases/tag/v0.9.3) 为准。Lite 安装包使用独立的手动工作流。
 
 本轮本地检查使用隔离数据库和测试数据，未连接真实企业微信租户或付费模型服务。使用这些集成的部署在恢复流量前应以自己的授权和配置验证。

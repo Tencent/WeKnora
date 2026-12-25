@@ -2,16 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.10.0] - 2026-12-25
+## [0.9.3] - 2026-12-25
 
-Changes since v0.9.1. [Release notes and upgrade guide](./docs/release-v0.10.0-announcement.md) · [Full comparison](https://github.com/Tencent/WeKnora/compare/v0.9.1...v0.10.0)
+Changes since v0.9.1. [Release notes and upgrade guide](./docs/release-v0.9.3-announcement.md) · [Full comparison](https://github.com/Tencent/WeKnora/compare/v0.9.1...v0.9.3)
 
 ### Compatibility and upgrade
 
 - **Update custom table queries.** Saved agent selections of `data_analysis` map to `query_table`. Direct callers must use a scoped document handle and structured filters, groups and aggregates. Use `data_schema` to inspect available columns. Raw SQL and file paths are no longer accepted ([406dec26f](https://github.com/Tencent/WeKnora/commit/406dec26f02c9ea1b2c3f1a50e93db7e5a95ec77)).
 - **Remove `database_query`.** Existing selections are dropped without adding replacement tools. Users can still view old results, but retired calls are excluded from conversation and approval replay (#7260).
 - **Upgrade DocReader and the app together.** Use the new Compose files for automatic token initialization. Standalone deployments require matching `GRPC_AUTH_TOKEN` values or mutual TLS. With bundled DocReader and `secrets.existingSecret`, add the token to the Secret before the Helm upgrade (#6621).
-- Stop writes and old Wiki workers, then back up the database, storage, configuration and encryption keys. Retain `SYSTEM_AES_KEY`. A configured key must decode to 32 bytes (#5146). Use `WEKNORA_VERSION=v0.10.0` or Helm chart `0.1.2`. Verify PostgreSQL migrations 137 → 147 or SQLite 53 → 61 and `dirty=false`. Roll back by restoring the backup. Down migrations drop usage, session secrets and Wiki recovery data.
+- Stop writes and old Wiki workers, then back up the database, storage, configuration and encryption keys. Retain `SYSTEM_AES_KEY`. A configured key must decode to 32 bytes (#5146). Use `WEKNORA_VERSION=v0.9.3` or Helm chart `0.1.2`. Verify PostgreSQL migrations 137 → 147 or SQLite 53 → 61 and `dirty=false`. Roll back by restoring the backup. Down migrations drop usage, session secrets and Wiki recovery data.
 - Check the host allowlist for embedded chat. Use the same signing key on all replicas and exchange legacy unsigned grants again (#6623). Private sandbox endpoints, including existing configurations, require deployment-level opt-in via `WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS` (#6612).
 
 ### Model usage and reliability

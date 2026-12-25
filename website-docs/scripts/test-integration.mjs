@@ -99,7 +99,7 @@ try {
     { button: '文档重解析 确认这次解析会用哪些设置', anchor: 'reparse', heading: '重新解析' },
   ]) {
     await page.locator('#release').getByRole('button', { name: feature.button, exact: true }).click();
-    const destination = '/docs/07-releases/v0.10.0.html#' + feature.anchor;
+    const destination = '/docs/07-releases/v0.9.3.html#' + feature.anchor;
     await page.locator('#release a[href="' + destination + '"]').click();
     const heading = page.locator('.VPDoc #' + feature.anchor);
     await heading.waitFor();

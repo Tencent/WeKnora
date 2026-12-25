@@ -69,12 +69,12 @@ docker compose ps                 # 等所有服务变成 healthy/running
 
 ### 版本升级
 
-从 v0.9.1 升级前，先按[升级须知](../07-releases/v0.10.0.md#upgrade-notes)备份数据，检查 DocReader 认证、工具和嵌入渠道。请使用目标版本的编排文件，确保应用和 DocReader 一起更新。
+从 v0.9.1 升级前，先按[升级须知](../07-releases/v0.9.3.md#upgrade-notes)备份数据，检查 DocReader 认证、工具和嵌入渠道。请使用目标版本的编排文件，确保应用和 DocReader 一起更新。
 
 > 如果数据库仍为 ParadeDB `v0.22.2-pg17`，先按 [ParadeDB 升级说明](06-paradedb-upgrade.md) 停止写入、备份、保留数据卷更换镜像并完成 `pg_search` 扩展升级，再恢复应用。仅替换镜像不会更新已有数据库的扩展 SQL；迁移 `000099` 会处理 WeKnora 库中符合条件的 `0.22.2–0.22.5`，其他数据库仍需单独检查。
 
 ```bash
-# 在 .env 中将 WEKNORA_VERSION 设为目标版本（如 v0.10.0），或保持 latest
+# 在 .env 中将 WEKNORA_VERSION 设为目标版本（如 v0.9.3），或保持 latest
 docker compose pull
 docker compose up -d
 ```
@@ -192,7 +192,7 @@ PLAYWRIGHT_WEBKIT_DOWNLOAD_HOST=https://your-playwright-mirror.example.com \
 
 ## 六、Helm 部署（helm/）
 
-`helm/Chart.yaml`：apiVersion v2，chart 名 `weknora`，chart 0.1.2 的 appVersion 为 `v0.10.0`，默认 app、frontend 和 docreader 均使用这个镜像标签，要求 Kubernetes >= 1.25.0。
+`helm/Chart.yaml`：apiVersion v2，chart 名 `weknora`，chart 0.1.2 的 appVersion 为 `v0.9.3`，默认 app、frontend 和 docreader 均使用这个镜像标签，要求 Kubernetes >= 1.25.0。
 
 启用内置 DocReader 时，应用与 DocReader 共用同一个令牌。使用 `secrets.existingSecret` 时，升级前在已有 Secret 中增加 `GRPC_AUTH_TOKEN`。由 chart 管理时会自动生成令牌，在线升级时复用已有值。离线渲染应提供稳定的令牌。
 

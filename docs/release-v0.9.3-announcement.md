@@ -1,10 +1,10 @@
-# WeKnora v0.10.0
+# WeKnora v0.9.3
 
-[English](#english) · [中文](#中文) · [Full changelog](https://github.com/Tencent/WeKnora/compare/v0.9.1...v0.10.0)
+[English](#english) · [中文](#中文) · [Full changelog](https://github.com/Tencent/WeKnora/compare/v0.9.1...v0.9.3)
 
 ## English
 
-WeKnora v0.10.0 helps you trace model costs to the work that generated them, resume interrupted Wiki builds and review what will change before you reprocess a document.
+WeKnora v0.9.3 helps you trace model costs to the work that generated them, resume interrupted Wiki builds and review what will change before you reprocess a document.
 
 ### Model usage and budgets
 
@@ -42,9 +42,9 @@ Single and batch reparses use the current knowledge base settings while preservi
 **Check your integrations before upgrading.** Existing `data_analysis` selections map to `query_table`. Callers must send a document handle and a structured `query` instead of SQL. The separate `database_query` tool has been removed without granting replacement tools. Historical results remain visible.
 
 1. Stop writes and old Wiki workers. Back up the database, storage, deployment configuration and keys. Keep the original `SYSTEM_AES_KEY`. A configured key must decode to 32 bytes.
-2. Upgrade the app, UI and DocReader together using the v0.10.0 deployment files. Bundled Compose initializes a shared token. Standalone DocReader needs a matching `GRPC_AUTH_TOKEN` or mutual TLS. With the bundled Helm reader, add `GRPC_AUTH_TOKEN` to any pre-existing Secret.
+2. Upgrade the app, UI and DocReader together using the v0.9.3 deployment files. Bundled Compose initializes a shared token. Standalone DocReader needs a matching `GRPC_AUTH_TOKEN` or mutual TLS. With the bundled Helm reader, add `GRPC_AUTH_TOKEN` to any pre-existing Secret.
 3. Keep the same signing key across embed replicas and exchange old unsigned grants again. Check host allowlists and any private sandbox endpoints. Private endpoints require an explicit deployment opt-in.
-4. Set `WEKNORA_VERSION=v0.10.0` in `.env`, then run `docker compose pull` and `docker compose up -d`. Helm chart `0.1.2` uses the same release tag. Verify PostgreSQL migration **137 → 147** or SQLite **53 → 61** and `dirty=false` before resuming traffic. To roll back, restore the pre-upgrade backup.
+4. Set `WEKNORA_VERSION=v0.9.3` in `.env`, then run `docker compose pull` and `docker compose up -d`. Helm chart `0.1.2` uses the same release tag. Verify PostgreSQL migration **137 → 147** or SQLite **53 → 61** and `dirty=false` before resuming traffic. To roll back, restore the pre-upgrade backup.
 
 [Detailed changelog](../CHANGELOG.md) · [Deployment guide](../website-docs/01-getting-started/02-installation.md)
 
@@ -98,6 +98,6 @@ Single and batch reparses use the current knowledge base settings while preservi
 1. 停止写入与旧 Wiki 处理进程，备份数据库、文件、配置和密钥。沿用原 `SYSTEM_AES_KEY`，已配置的值必须能解码为 32 字节。
 2. 使用本版部署文件同步更新应用、前端和 DocReader。主 Compose 自动初始化内部令牌。独立部署需在两端设置相同的 `GRPC_AUTH_TOKEN` 或使用双向 TLS。Helm 启用内置 DocReader 且使用已有 Secret 时，先补上 `GRPC_AUTH_TOKEN`。
 3. 嵌入聊天的所有副本需要使用相同的签名密钥，旧的未签名短期令牌需要重新交换。核对宿主域名白名单。使用私网沙箱端点的部署需显式授权。
-4. Compose 在 `.env` 设置 `WEKNORA_VERSION=v0.10.0`，执行 `docker compose pull` 和 `docker compose up -d`。Helm chart `0.1.2` 默认使用同版镜像。确认 PostgreSQL **137 → 147** 或 SQLite **53 → 61** 且 `dirty=false`。回退时请恢复升级前备份。
+4. Compose 在 `.env` 设置 `WEKNORA_VERSION=v0.9.3`，执行 `docker compose pull` 和 `docker compose up -d`。Helm chart `0.1.2` 默认使用同版镜像。确认 PostgreSQL **137 → 147** 或 SQLite **53 → 61** 且 `dirty=false`。回退时请恢复升级前备份。
 
-[完整升级说明](../website-docs/07-releases/v0.10.0.md) · [数据库迁移对照](../website-docs/06-development/02-database-schema.md)
+[完整升级说明](../website-docs/07-releases/v0.9.3.md) · [数据库迁移对照](../website-docs/06-development/02-database-schema.md)
