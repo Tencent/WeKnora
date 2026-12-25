@@ -495,7 +495,14 @@ function parseLineContainer(text: string, lineStart: number): LineContainer {
   return { quoteDepth, quoteEnd, indentEnd: cursor, indent };
 }
 
-type Fence = { marker: string; length: number; bodyStart: number; container: LineContainer };
+type Fence = {
+  marker: string;
+  length: number;
+  bodyStart: number;
+  container: LineContainer;
+  // 围栏所在列表项的内容列（相对引用前缀的缩进）；不在列表项里时为 0。
+  listContentIndent: number;
+};
 
 function matchOpeningFence(text: string, lineStart: number): Fence | null {
   const container = parseLineContainer(text, lineStart);
@@ -513,18 +520,174 @@ function matchOpeningFence(text: string, lineStart: number): Fence | null {
   if (marker === '`' && text.slice(index + length, bodyStart).includes('`')) {
     return null;
   }
-  return { marker, length, bodyStart, container };
+  return {
+    marker,
+    length,
+    bodyStart,
+    container,
+    listContentIndent: findListContentIndent(text, lineStart, container),
+  };
 }
 
 function isBlankLine(text: string, lineStart: number, contentStart: number): boolean {
   return text.slice(contentStart, lineEndFrom(text, lineStart)).replace(/\r$/, '').trim() === '';
 }
 
+// 列表项的正文列：项目符号（- + * 或 1.）长度 + 其后的空白列数；空白超过 4 列时按 1 列
+// 处理（CommonMark 的"内容从标记后第一个非空列开始"规则），不是列表项则返回 null。
+const HR_LINE_RE = /^([-*_])([ \t]*\1){2,}[ \t]*$/;
+
+function matchListContentIndent(text: string, lineStart: number, container: LineContainer): number | null {
+  const lineEnd = lineEndFrom(text, lineStart);
+  const index = container.indentEnd;
+  if (index >= lineEnd) {
+    return null;
+  }
+  // 列表标记最多缩进 3 列；更多缩进是缩进代码。
+  if (container.indent > 3) {
+    return null;
+  }
+  let cursor = index;
+  const first = text[cursor];
+  if (first === '-' || first === '+' || first === '*') {
+    cursor++;
+  } else if (first >= '0' && first <= '9') {
+    let digits = 0;
+    while (cursor + digits < lineEnd && digits < 9 && text[cursor + digits] >= '0' && text[cursor + digits] <= '9') {
+      digits++;
+    }
+    const afterDigits = text[cursor + digits];
+    if (afterDigits !== '.' && afterDigits !== ')') {
+      return null;
+    }
+    cursor += digits + 1;
+  } else {
+    return null;
+  }
+  // 标记后必须是行尾或空白；`-a` 不是列表项。
+  if (cursor < lineEnd && text[cursor] !== ' ' && text[cursor] !== '\t') {
+    return null;
+  }
+  if (HR_LINE_RE.test(text.slice(index, lineEnd).replace(/\r$/, ''))) {
+    return null;
+  }
+  // 展开 tab，算标记后的空白列数（tab 对齐到 4 列）。
+  let column = container.indentEnd - lineStart + (cursor - index);
+  let spaces = 0;
+  let probe = cursor;
+  while (probe < lineEnd && (text[probe] === ' ' || text[probe] === '\t')) {
+    spaces += text[probe] === '\t' ? 4 - ((column + spaces) % 4) : 1;
+    probe++;
+  }
+  if (spaces > 4) {
+    spaces = 1;
+  }
+  return column + spaces;
+}
+
+const LIST_LOOKBACK_MAX_LINES = 2000;
+
+// 行首（去缩进后）是否是会让列表项结束的块起始标记：围栏、标题、分隔线。
+function startsTerminatingBlock(text: string, lineStart: number, line: LineContainer): boolean {
+  const rest = text.slice(line.indentEnd, lineEndFrom(text, lineStart)).replace(/\r$/, '');
+  return /^(?:```|~~~|#{1,6}(?:\s|$)|(?:[*_-][ \t]*){3,}$)/.test(rest);
+}
+
+// 行首（去缩进后）是否是任意一种会开启新块的标记。缩进比列表项正文更浅的这类行
+// 会直接结束当前列表项，哪怕上一行不是空行（marked 的列表规则如此）。
+function startsAnyBlock(text: string, lineStart: number, line: LineContainer): boolean {
+  const rest = text.slice(line.indentEnd, lineEndFrom(text, lineStart)).replace(/\r$/, '');
+  return startsTerminatingBlock(text, lineStart, line)
+    || /^(?:>|<[A-Za-z]|<!--)/.test(rest)
+    || /^(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/.test(rest);
+}
+
+// 判断 contentIndent 处的列表项是否还包含着 fenceStart 那一行：沿用 marked 的列表
+// 规则——缩进不足正文列的行，在前一行是空行、前一行缩进 >=4、或前一行是围栏/标题/
+// 分隔线时结束列表项；行首是新块起点的行会直接结束列表项；否则算懒惰续行，列表项
+// 仍在继续。
+function listItemContains(
+  text: string,
+  markerStart: number,
+  contentIndent: number,
+  fenceStart: number,
+  quoteDepth: number,
+): boolean {
+  let prevBlank = false;
+  let prevIndent = contentIndent;
+  let prevBlockStart = false;
+  let cursor = lineEndFrom(text, markerStart) + 1;
+  while (cursor < fenceStart) {
+    const line = parseLineContainer(text, cursor);
+    if (line.quoteDepth !== quoteDepth) {
+      return false;
+    }
+    if (isBlankLine(text, cursor, line.indentEnd)) {
+      prevBlank = true;
+      cursor = lineEndFrom(text, cursor) + 1;
+      continue;
+    }
+    if (line.indent < contentIndent) {
+      if (prevBlank || prevIndent >= 4 || prevBlockStart || startsAnyBlock(text, cursor, line)) {
+        return false;
+      }
+      prevIndent = line.indent;
+      prevBlockStart = false;
+    } else {
+      prevIndent = line.indent;
+      prevBlockStart = startsTerminatingBlock(text, cursor, line);
+    }
+    prevBlank = false;
+    cursor = lineEndFrom(text, cursor) + 1;
+  }
+  return true;
+}
+
+// 从围栏行往前找包含它的列表项，返回该项的正文列（缩进）。找不到则返回 0（顶层）。
+function findListContentIndent(text: string, lineStart: number, container: LineContainer): number {
+  // 列表项正文列最小是 2（`- `）；围栏缩进不足 2 时不可能在列表项里。
+  if (container.indent < 2) {
+    return 0;
+  }
+  let cursor = lineStart;
+  let linesBack = 0;
+  let sawBlank = false;
+  while (cursor > 0 && linesBack < LIST_LOOKBACK_MAX_LINES) {
+    const previousStart = text.lastIndexOf('\n', cursor - 2) + 1;
+    const previous = parseLineContainer(text, previousStart);
+    // 引用层数不同说明不在同一个引用容器里。
+    if (previous.quoteDepth !== container.quoteDepth) {
+      break;
+    }
+    const blank = isBlankLine(text, previousStart, previous.indentEnd);
+    if (blank) {
+      sawBlank = true;
+      cursor = previousStart;
+      linesBack++;
+      continue;
+    }
+    const contentIndent = matchListContentIndent(text, previousStart, previous);
+    if (contentIndent !== null && contentIndent <= container.indent) {
+      if (listItemContains(text, previousStart, contentIndent, lineStart, container.quoteDepth)) {
+        return contentIndent;
+      }
+    } else if (sawBlank && previous.indent < 2) {
+      // 空行之后出现顶格/一格的普通行：它结束了更浅的列表项，继续往前找只会
+      // 误认上层列表。
+      break;
+    }
+    sawBlank = false;
+    cursor = previousStart;
+    linesBack++;
+  }
+  return 0;
+}
+
 // 返回代码段结束位置。围栏不能跨出所属容器：遇到容器结束的行，代码段就截止在那里，
 // 后面的正文必须继续剥离——marked 在容器结束时同样终止代码块，会把后面的裸标签当
 // HTML 透传出去（这是真正的 XSS 入口，不能按"代码到文末"处理）。
 function findClosingFence(text: string, fence: Fence): number {
-  const { marker, length, bodyStart, container } = fence;
+  const { marker, length, bodyStart, container, listContentIndent } = fence;
   let lineStart = bodyStart + 1;
   while (lineStart <= text.length) {
     if (lineStart > text.length || text[lineStart - 1] !== '\n') {
@@ -552,7 +715,9 @@ function findClosingFence(text: string, fence: Fence): number {
           }
         }
       }
-      if (!blank && line.indent < container.indent) {
+      // 只有列表项里的围栏才按正文列判断结束：顶层围栏自己带 1~3 个空格时，
+      // 其后的代码行可以缩进更浅，那仍是同一个代码块。
+      if (!blank && line.indent < listContentIndent) {
         return lineStart;
       }
     }

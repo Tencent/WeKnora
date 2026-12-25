@@ -200,6 +200,48 @@ test('safeMarkdownToHTML keeps indented fenced samples and strips following pros
   assert.ok(!/<script\b/i.test(safeMarkdownToHTML(continuation)))
 })
 
+test('safeMarkdownToHTML keeps a top-level fence indented by one to three spaces', () => {
+  // CommonMark allows up to three spaces before a top-level fence, and the code
+  // lines inside may still be unindented. Only a fence inside a list item can end
+  // early when following lines fall back to a shallower indent.
+  const cases = [
+    ' ```html\n<iframe src="https://example.com/embed/a"></iframe>\n```',
+    '  ```html\n<iframe src="https://example.com/embed/a"></iframe>\n  ```',
+    '   ```html\n<iframe src="https://example.com/embed/a"></iframe>\n```',
+  ]
+
+  for (const markdown of cases) {
+    assert.strictEqual(safeMarkdownToHTML(markdown), markdown)
+  }
+})
+
+test('safeMarkdownToHTML still ends a list fence when the list item ends', () => {
+  // A shallow top-level fence after a list must not be treated as continuing the
+  // list item's code block: marked starts a new block there and the code is HTML.
+  const markdown = '- 项\n\n  ```html\n  <iframe src="https://example.com/embed/a"></iframe>\n```\n\n<script>alert("xss")</script>'
+  const result = safeMarkdownToHTML(markdown)
+
+  assert.ok(result.includes('<iframe src="https://example.com/embed/a"></iframe>'))
+  assert.ok(!/<script\b/i.test(result))
+})
+
+test('safeMarkdownToHTML ends a list item at a shallower block marker before a fence', () => {
+  // A heading (or hr, or a new fence) at column 0 ends the list item even without
+  // a blank line, so the indented fence after it is top-level and self-contained.
+  const cases = [
+    '- item\n# heading\n  ```html\n<iframe src="https://example.com/embed/a"></iframe>\n  ```',
+    '- item\n---\n  ```html\n<iframe src="https://example.com/embed/a"></iframe>\n  ```',
+    '- item\n```\nplain\n```\n  ```html\n<iframe src="https://example.com/embed/a"></iframe>\n  ```',
+  ]
+
+  for (const markdown of cases) {
+    assert.ok(
+      safeMarkdownToHTML(markdown).includes('<iframe src="https://example.com/embed/a"></iframe>'),
+      markdown,
+    )
+  }
+})
+
 test('safeMarkdownToHTML handles CRLF documents', () => {
   // Windows-edited skill files arrive with CRLF; a closing fence followed by \r
   // must still close the block, otherwise the rest of the document stays "code"
