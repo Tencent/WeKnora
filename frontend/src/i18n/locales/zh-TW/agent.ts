@@ -904,8 +904,6 @@ export default {
       queryGraphDesc: '從知識圖譜中查詢關係',
       getDocInfo: '獲取文件資訊',
       getDocInfoDesc: '查看文件元資料',
-      dbQuery: '查詢資料庫',
-      dbQueryDesc: '查詢資料庫中的資訊',
       dataAnalysis: '資料分析',
       dataAnalysisDesc: '篩選、分組及彙總 CSV 或 Excel 表格中的資料',
       dataSchema: '查看資料元資訊',
@@ -953,7 +951,7 @@ export default {
       switchManagedDesc: '由智慧體的其他設定控制，而不是由此列表決定，在此勾選不會啟用它。取消勾選即可移除。',
       unrecognizedDesc: '目前版本不提供此工具，智慧體無法呼叫它。取消勾選即可移除。',
       keptUnknownWarning: '已儲存。以下已儲存的工具在目前版本中不提供，已保留，但智慧體無法呼叫：{names}',
-      droppedWarning: '已儲存。以下工具由智慧體的其他設定控制，已從工具列表中移除：{names}',
+      droppedWarning: '已儲存。工具 {names} 已停用或由其他設定控制，已從工具清單中移除。',
       effectiveLabel: '最終啟用的工具',
       effectiveDesc: '根據當前設定計算，這是智慧代理儲存後實際能呼叫的工具集合',
       effectiveEmpty: '當前沒有可用工具，智慧代理將退化為純模型問答'

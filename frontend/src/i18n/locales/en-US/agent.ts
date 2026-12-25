@@ -1784,8 +1784,6 @@ export default {
       queryGraphDesc: 'Query relationships from knowledge graph',
       getDocInfo: 'Get Document Info',
       getDocInfoDesc: 'View document metadata',
-      dbQuery: 'Query Database',
-      dbQueryDesc: 'Query information from the database',
       dataAnalysis: 'Data Analysis',
       dataAnalysisDesc: 'Filter, group and aggregate rows from CSV or Excel files',
       dataSchema: 'View Data Schema',
@@ -1833,7 +1831,7 @@ export default {
       switchManagedDesc: 'Controlled by other settings of this agent, not by this list, so ticking it here does not turn it on. Untick it to remove it.',
       unrecognizedDesc: 'Not a tool this version offers, so the agent cannot call it. Untick it to remove it.',
       keptUnknownWarning: 'Saved. These stored tools are not offered by this version and were kept, but the agent cannot call them: {names}',
-      droppedWarning: 'Saved. These tools are controlled by other settings of this agent and were removed from the tool list: {names}',
+      droppedWarning: 'Saved. Removed {names} from the tool list because these tools are retired or controlled by other settings.',
       effectiveLabel: 'Effective Tools',
       effectiveDesc: 'Computed from the current config — these are the tools the agent will actually be able to call',
       effectiveEmpty: 'No tool available — the agent will fall back to plain model chat'

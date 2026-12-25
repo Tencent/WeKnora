@@ -4,7 +4,7 @@ package tools
 // value asks for. A nil list means the value was never set, as on agents
 // saved before allowed_tools existed, and selects the default tools. Any
 // other list, including an empty one, is taken as given: an empty list means
-// no built-in tools. Retired names are rewritten to their successors.
+// no built-in tools. Retired names are replaced or removed.
 //
 // Tool registration, the session config and the rerank requirement all go
 // through this function, so they cannot disagree about what an empty list
@@ -31,7 +31,7 @@ type AllowedToolsCheck struct {
 	KeptUnknown []string
 	// Dropped are names removed from the list because naming them there has
 	// no effect: switch-managed tools, which other agent settings decide on,
-	// and retired skill tools without a successor.
+	// and retired tools without a successor.
 	Dropped []string
 }
 
@@ -50,17 +50,14 @@ func CheckAllowedTools(stored, requested []string) AllowedToolsCheck {
 	for _, name := range SwitchManagedTools() {
 		dropped[name] = struct{}{}
 	}
-	for _, name := range []string{LegacyToolReadSkill, LegacyToolExecuteSkillScript, LegacyToolReadSandboxFile} {
-		dropped[name] = struct{}{}
-	}
 	already := make(map[string]struct{}, len(stored))
 	for _, name := range NormalizeAllowedTools(stored) {
 		already[name] = struct{}{}
 	}
 
 	check := AllowedToolsCheck{Tools: []string{}}
-	for _, name := range NormalizeAllowedTools(requested) {
-		if _, ok := dropped[name]; ok {
+	for _, name := range canonicalToolNames(requested) {
+		if _, ok := dropped[name]; ok || retiredWithoutSuccessor(name) {
 			check.Dropped = append(check.Dropped, name)
 			continue
 		}
