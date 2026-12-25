@@ -62,6 +62,7 @@ func TestChunkExtractHandle_ModelDeclinedIsSkipNotRetry(t *testing.T) {
 		{"output truncated: retry", "length", true},
 		{"output truncated (max_tokens): retry", "max_tokens", true},
 		{"stream broke before stop: retry", types.FinishReasonIncomplete, true},
+		{"GLM inference interrupted: retry", "network_error", true},
 		{"no finish reason reported: retry", "", true},
 	}
 	for _, tc := range cases {
