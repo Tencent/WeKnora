@@ -572,7 +572,8 @@ function matchListContentIndent(text: string, lineStart: number, container: Line
     return null;
   }
   // 展开 tab，算标记后的空白列数（tab 对齐到 4 列）。
-  let column = container.indentEnd - lineStart + (cursor - index);
+  // 列号从引用前缀之后起算：`container.indent` 同样不含 `> ` 前缀，两者必须同一基准。
+  let column = container.indent + (cursor - index);
   let spaces = 0;
   let probe = cursor;
   while (probe < lineEnd && (text[probe] === ' ' || text[probe] === '\t')) {

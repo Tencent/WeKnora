@@ -154,6 +154,7 @@ test('safeMarkdownToHTML keeps fences nested in list items and blockquotes', () 
     '- 项\n\n    ```html\n    <iframe src="https://example.com/embed/a"></iframe>\n    ```',
     '> ```html\n> <iframe src="https://example.com/embed/a"></iframe>\n> ```',
     '- a\n  - b\n\n    ```html\n    <iframe src="https://example.com/embed/a"></iframe>\n    ```',
+    '> - 项\n>\n>   ```html\n>   <iframe src="https://example.com/embed/a"></iframe>\n>   ```',
   ]
 
   for (const markdown of cases) {
