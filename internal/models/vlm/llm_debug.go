@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/logger"
-	"github.com/Tencent/WeKnora/internal/types"
 )
 
 // debugVLM wraps a VLM with LLM debug logging.
@@ -16,23 +15,22 @@ type debugVLM struct {
 }
 
 func (d *debugVLM) Predict(ctx context.Context, imgBytes [][]byte, prompt string) (string, error) {
-	return d.PredictWithOptions(ctx, imgBytes, prompt, nil)
+	return d.call(ctx, imgBytes, prompt, nil)
 }
 
 func (d *debugVLM) PredictWithOptions(
 	ctx context.Context, imgBytes [][]byte, prompt string, opts *PredictOptions,
 ) (string, error) {
-	text, _, err := d.predictWithUsage(ctx, imgBytes, prompt, opts)
-	return text, err
+	return d.call(ctx, imgBytes, prompt, opts)
 }
 
-func (d *debugVLM) predictWithUsage(
+func (d *debugVLM) call(
 	ctx context.Context, imgBytes [][]byte, prompt string, opts *PredictOptions,
-) (string, *types.TokenUsage, error) {
+) (string, error) {
 	start := time.Now()
-	result, usage, err := predictWithUsage(ctx, d.inner, imgBytes, prompt, opts)
+	result, err := d.inner.PredictWithOptions(ctx, imgBytes, prompt, opts)
 	logVLMDebug(ctx, d.inner.GetModelName(), imgBytes, prompt, result, err, time.Since(start))
-	return result, usage, err
+	return result, err
 }
 
 func (d *debugVLM) GetModelName() string { return d.inner.GetModelName() }

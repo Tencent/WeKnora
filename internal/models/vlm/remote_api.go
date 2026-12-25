@@ -155,13 +155,6 @@ func (v *RemoteAPIVLM) Predict(ctx context.Context, imgBytesList [][]byte, promp
 func (v *RemoteAPIVLM) PredictWithOptions(
 	ctx context.Context, imgBytesList [][]byte, prompt string, opts *PredictOptions,
 ) (string, error) {
-	text, _, err := v.predictWithUsage(ctx, imgBytesList, prompt, opts)
-	return text, err
-}
-
-func (v *RemoteAPIVLM) predictWithUsage(
-	ctx context.Context, imgBytesList [][]byte, prompt string, opts *PredictOptions,
-) (string, *types.TokenUsage, error) {
 	parts := []chat.MessageContentPart{{Type: "text", Text: prompt}}
 	totalImageSize := 0
 	for _, imgBytes := range imgBytesList {
@@ -182,7 +175,7 @@ func (v *RemoteAPIVLM) predictWithUsage(
 	}
 	// A connection probe can supply just a text prompt.
 	if len(imgBytesList) > 0 && totalImageSize == 0 {
-		return "", nil, &api.RejectedError{Reason: "VLM request requires a non-empty image"}
+		return "", &api.RejectedError{Reason: "VLM request requires a non-empty image"}
 	}
 	logger.Infof(ctx, "[VLM] Calling chat protocol, model=%s, numImages=%d, totalImageSize=%d",
 		v.modelName, len(imgBytesList), totalImageSize)
@@ -193,19 +186,19 @@ func (v *RemoteAPIVLM) predictWithUsage(
 	defer cancel()
 	resp, err := v.chat.Chat(ctx, []chat.Message{{Role: "user", MultiContent: parts}}, chatOpts)
 	if err != nil {
-		return "", nil, fmt.Errorf("VLM request: %w", err)
+		return "", fmt.Errorf("VLM request: %w", err)
 	}
 	content := resp.Content
 	if resp.FinishReason == "length" {
 		// Non-empty partial output is still incomplete and must not be indexed
 		// as successful OCR. Returning an error also marks the model trace failed.
-		return "", &resp.Usage, fmt.Errorf("%w at %d tokens (finish_reason=length)", ErrTruncatedCompletion, chatOpts.MaxTokens)
+		return "", fmt.Errorf("%w at %d tokens (finish_reason=length)", ErrTruncatedCompletion, chatOpts.MaxTokens)
 	}
 	if opts != nil && opts.RejectTruncated && resp.FinishReason == types.FinishReasonIncomplete {
-		return "", &resp.Usage, fmt.Errorf("%w (finish_reason=%s)", ErrTruncatedCompletion, resp.FinishReason)
+		return "", fmt.Errorf("%w (finish_reason=%s)", ErrTruncatedCompletion, resp.FinishReason)
 	}
 	logger.Infof(ctx, "[VLM] response received, len=%d", len(content))
-	return content, &resp.Usage, nil
+	return content, nil
 }
 
 func (v *RemoteAPIVLM) GetModelName() string { return v.modelName }
