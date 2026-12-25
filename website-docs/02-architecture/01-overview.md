@@ -24,7 +24,7 @@ WeKnora 采用"主服务 + 前端 + 文档解析微服务"的三进程核心架�
 | `redis` | `redis:7.0-alpine`（`appendonly` + `requirepass`） | `6379`（网络内） | Asynq 任务队列、SSE 流管理（跨实例）、system_settings 发布订阅、限流与分布式模型并发闸门 |
 | `sandbox` | `wechatopenai/weknora-sandbox`（`docker/Dockerfile.sandbox`） | — | WeKnora 标准运行镜像；可直接用于空间 Docker 后端，接入 CubeSandbox/E2B 时则通过模板 API 自动注册并用于 Agent Skills |
 
-`app` 与 `docreader` 之间还通过共享卷 `docreader-tmp`（挂载于 `/tmp/docreader`）传递解析产物图片；`app` 的本地文件存储卷为 `data-files`（`/data/files`）。
+主 Compose 中，`docreader-auth-init` 初始化 `docreader-auth` 卷中的内部令牌，`app` 和 `docreader` 以只读方式挂载。DocReader 通过 RPC 直接返回图片字节，由应用负责持久化。应用的本地文件卷为 `data-files`（`/data/files`）。
 
 ### 可选组件（Compose profile） {#_1-2-可选组件-compose-profile}
 
@@ -143,7 +143,7 @@ graph LR
     APP -->|"S3 API"| MINIO
     APP -->|"HTTPS"| EXT
     APP -.->|"trace 上报"| LF
-    DR -.->|"共享卷 docreader-tmp"| APP
+    DR -.->|"RPC 返回图片字节"| APP
 ```
 
 ## 典型请求链路：文档上传与解析入库 {#_5-典型请求链路-文档上传与解析入库}

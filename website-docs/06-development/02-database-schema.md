@@ -8,7 +8,7 @@ WeKnora 使用版本化迁移维护数据库结构，PostgreSQL 与 SQLite 分�
 
 | `DB_DRIVER` | 说明 |
 | --- | --- |
-| `postgres` | 标准模式。既支持原生 PostgreSQL（+pgvector），也支持 **ParadeDB**（PostgreSQL 分支，内置 `pg_search`/BM25，官方 compose 默认镜像 `paradedb/paradedb:v0.25.11-pg17`）。GORM DSN 由 `DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME` 拼装，强制 `sslmode=disable`、`TimeZone=UTC` |
+| `postgres` | 标准模式。既支持原生 PostgreSQL（+pgvector），也支持 **ParadeDB**（PostgreSQL 分支，内置 `pg_search`/BM25，官方 compose 默认镜像 `paradedb/paradedb:v0.25.11-pg17`）。GORM DSN 由 `DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME` 拼装，`DB_SSLMODE` 默认 `disable`，时区为 `UTC` |
 | `sqlite` | Lite 模式。路径取 `DB_PATH`（默认 `./data/weknora.db`），DSN 附加 `_journal_mode=WAL&_busy_timeout=5000&_foreign_keys=on`，并加载 `sqlite-vec` 扩展（`sqlite_vec.Auto()`）做向量检索 |
 | 其他值 | 直接报错 `unsupported database driver` |
 
@@ -20,14 +20,14 @@ WeKnora 使用版本化迁移维护数据库结构，PostgreSQL 与 SQLite 分�
 
 ```text
 migrations/
-├── versioned/     # PostgreSQL/ParadeDB 版本化迁移：000000-000137 共 138 版（276 个 .up/.down.sql 文件）
-├── sqlite/        # SQLite 迁移：000000_init（压平的全量 schema）+ 000001-000053 增量版本
+├── versioned/     # PostgreSQL/ParadeDB 版本化迁移：000000-000147 共 148 版（296 个 .up/.down.sql 文件）
+├── sqlite/        # SQLite 迁移：000000_init（压平的全量 schema）+ 000001-000061 增量版本
 ├── paradedb/      # ParadeDB 附加脚本：00-init-db.sql、01-migrate-to-paradedb.sql（存量库切换）
 └── mysql/         # 00-init-db.sql，遗留的一次性 MySQL 建表脚本（未接入代码）
 ```
 
-- PostgreSQL 的 `versioned/` 从 `000000_init` 到 `000137_im_session_mode_indexes`；
-- `sqlite/` 以 `000000_init` 作为压平后的全量初始化（JSONB→TEXT、SERIAL→AUTOINCREMENT 等方言差异已适配），其后追加增量版本（当前到 `000053_im_session_mode_indexes`），同样由 golang-migrate 顺序执行；
+- PostgreSQL 的 `versioned/` 从 `000000_init` 到 `000147_wiki_page_contributions`；
+- `sqlite/` 以 `000000_init` 作为压平后的全量初始化（JSONB→TEXT、SERIAL→AUTOINCREMENT 等方言差异已适配），其后追加增量版本（当前到 `000061_wiki_page_contributions`），同样由 golang-migrate 顺序执行；
 - `uuid-ossp`、`vector`、`pg_trgm`、`pg_search` 等扩展由 `versioned/` 迁移自行创建（000000、000002）；BM25 索引使用中文 Lindera 分词器建在 `embeddings.content` 上；
 - `paradedb/00-init-db.sql` 除扩展外还含一份旧版建表语句，**没有被 compose 或代码引用**。不要把它挂成数据库 initdb 脚本：它先建出的旧表会让 `000000_init` 失败。
 
@@ -109,6 +109,12 @@ migrations/
 | 000135 | PostgreSQL 的 `audit_logs.actor_user_id` 由 36 扩展为 64 字符 |
 | 000136 | `credential_vault_items` 记录个人保存的站点账号、适用域名和加密密码 |
 | 000137 | IM 用户会话唯一索引只约束用户模式记录，允许同一用户建立多个线程映射 |
+| 000138 | 扩展 `agent_prompts.user_id` 和 `resolved_by`，容纳嵌入访客等较长的身份标识 |
+| 000139–000142 | Wiki 构建计划、页面进度、来源处理批次校验、重试次数和构建结果。待办的 `dedup_key` 改用 `TEXT` |
+| 000143 | 清理 Wiki 页面不再使用的索引 |
+| 000144 | `session_secrets` 记录供 MCP 动态请求头使用的加密会话密钥 |
+| 000145 | 模型治理配置、调用明细、按日汇总与故障切换状态 |
+| 000146–000147 | Wiki 分段抽取进度、按来源维护的页面说明和版本号 |
 
 SQLite 版本号独立演进，不能与 PostgreSQL 数字一一对应：
 
@@ -143,8 +149,12 @@ SQLite 版本号独立演进，不能与 PostgreSQL 数字一一对应：
 | 000051 | `tenants.default_settings`（TEXT，存储 JSON；对应 000134） |
 | 000052 | 个人凭据表（对应 PostgreSQL 000136） |
 | 000053 | 用户模式与线程模式 IM 会话索引（对应 PostgreSQL 000137） |
+| 000054–000055 | Wiki 构建计划、页面进度、重试次数与结果（对应 PostgreSQL 000139、000142） |
+| 000056 | 将历史记录中带时区偏移或 Z 后缀的部分时间戳规范为 UTC，保留时刻和小数精度 |
+| 000057–000059 | 清理 Wiki 索引、增加会话密钥和模型治理表（对应 PostgreSQL 000143–000145） |
+| 000060–000061 | Wiki 分段抽取进度与按来源维护的页面说明（对应 PostgreSQL 000146–000147） |
 
-PostgreSQL 的 000099、000112、000115、000118、000123、000135 没有 SQLite 对应版本。
+PostgreSQL 的 000099、000112、000115、000118、000123、000135、000138、000140、000141 没有 SQLite 对应版本。
 
 基线 schema 与后续增量共同决定新建库和已有库的最终结果；不能只看新增迁移文件名判断 Lite 是否有某张表。
 
@@ -194,6 +204,8 @@ v0.8.3 新增的 `model_catalog_configs` 保存部署级管理员覆盖（单行
 | `message_suggestion_events` | 建议问题曝光/点击事件 | `suggestion_set_id`（FK，CASCADE）、`question_id`、`event_type`、`actor_id` |
 | `temporary_documents` | 会话内临时文档（000070） | `tenant_id`、`session_id`、`resource_ref`、`file_name`/`file_type`/`file_size`、`status`（uploaded/processing/ready/failed）、`content`、`chunks`（JSONB）、`expires_at` |
 | `session_secrets` | API 调用方写入会话的只写密钥（000144），按 MCP 服务的 `auth_config.dynamic_headers` 作为请求头随 `tools/call` 发送 | (`session_id`,`name`) 主键、`tenant_id`、`secret_encrypted`（AES-GCM 加密）、`expires_at`。每小时清理过期密钥以及会话无归属、会话或空间已删除的密钥 |
+| `model_governance`、`model_circuits` | 空间模型控制 | 单价、预算、故障切换配置和模型连续故障状态 |
+| `model_usage_events`、`model_usage_days` | 模型用量 | 调用明细与按日汇总，用于核对用量、费用和预算 |
 
 ### Agent 与 MCP {#_3-4-agent-与-mcp}
 
@@ -259,6 +271,9 @@ subject_id 使用 Principal.StorageID()，与 tenant_id 共同隔离身份。向
 | 表 | 用途 | 关键字段 |
 | --- | --- | --- |
 | `wiki_pages` | AI 生成的 Wiki 页面（000037） | `id`、`tenant_id`、`knowledge_base_id`、`slug`（KB 内唯一）、`title`、`page_type`（summary/index/…）、`status`、`content`/`summary`、层级列（000061：`parent_slug`、`folder_id`、`category_path`、`wiki_path`、`depth`、`sort_order`）、`source_refs`/`chunk_refs`/`in_links`/`out_links`（JSONB）、`version`；`source_refs` GIN + `title` trigram 索引 |
+| `wiki_ingest_plans`、`wiki_ingest_page_progress`、`wiki_ingest_map_steps` | Wiki 构建进度 | 保存待办计划、各页进度和长文档分段抽取的中间结果 |
+| `wiki_ingest_results` | 文档 Wiki 构建结果 | 记录最近结果、重试与用量，失败时保留可恢复的进度 |
+| `wiki_page_contributions` | Wiki 页面各来源的说明 | 配合 `wiki_pages.contribution_version` 更新来源内容和引用 |
 | `wiki_folders` | Wiki 文件夹树 | `knowledge_base_id`、`parent_id`（邻接表）、`name`（同父下唯一）、`path`（物化路径）、`depth`、`sort_order` |
 | `wiki_page_issues` | 页面问题上报 | `knowledge_base_id`、`slug`、`issue_type`、`description`、`suspected_knowledge_ids`、`status`、`reported_by` |
 | `wiki_page_revisions` | Wiki 页面历史版本（000075） | `page_id`+`version`（唯一索引）、标题/正文/摘要/类型/状态/别名快照、`edit_source`（pipeline/agent/user/revert）、`editor_id`、`edited_at`；两级保留上限：软 50 版（只裁 pipeline 与空来源）/ 硬 200 版 |
@@ -377,24 +392,14 @@ erDiagram
 - 迁移失败**只打 Warn 日志不阻断启动**（假设迁移可能由外部管理），排查问题时务必看启动日志；
 - postgres 的 migrate DSN 会拼上 `options=-c app.skip_embedding=<true|false>`（取决于 `RETRIEVE_DRIVER` 是否包含 `postgres`），控制 `embeddings` 相关迁移是否实际建表建索引。
 
-`internal/database/migration.go` 中的路径选择逻辑：
-
-```go
-// internal/database/migration.go
-migrationsPath := "file://migrations/versioned"
-if strings.HasPrefix(dsn, "sqlite3://") {
-    migrationsPath = "file://migrations/sqlite"
-}
-```
-
-即 postgres/ParadeDB 走 `migrations/versioned/`，SQLite 走 `migrations/sqlite/`。
+应用通过 `migrations/embed.go` 把 SQL 编入二进制，启动时从内嵌文件系统读取。PostgreSQL 和 ParadeDB 使用 `versioned/`，SQLite 使用 `sqlite/`。测试可通过 `MigrationOptions.MigrationsDir` 指定目录来模拟从旧版本升级。
 
 ### 手工执行：scripts/migrate.sh {#_5-2-手工执行-scripts-migrate-sh}
 
 `scripts/migrate.sh` 是 `migrate` CLI 的包装（Makefile 的 `migrate-*` 目标调用它）：
 
 - 自动加载根目录 `.env`；
-- DSN 优先取 `DB_URL`（并把 `sslmode=require/prefer` 强制替换为 `disable`），否则由 `DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME` 拼装（默认 `localhost:5432/postgres/WeKnora`），密码用 Python `urllib.parse.quote` URL 编码以兼容特殊字符；
+- DSN 优先取 `DB_URL`（保留显式 `sslmode`，未指定时采用 `DB_SSLMODE`），否则由 `DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME` 拼装（默认 `localhost:5432/postgres/WeKnora`），密码用 Python `urllib.parse.quote` URL 编码以兼容特殊字符；
 - 迁移目录默认 `MIGRATIONS_DIR=migrations/versioned`；
 - 未安装 `migrate` 时提示：`go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest`。
 

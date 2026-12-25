@@ -69,12 +69,12 @@ docker compose ps                 # 等所有服务变成 healthy/running
 
 ### 版本升级
 
-若已有部署并下载了更新的 release：
+从 v0.9.1 升级前，先按[升级须知](../07-releases/v0.9.3.md#upgrade-notes)备份数据，检查 DocReader 认证、工具和嵌入渠道。请使用目标版本的编排文件，确保应用和 DocReader 一起更新。
 
 > 如果数据库仍为 ParadeDB `v0.22.2-pg17`，先按 [ParadeDB 升级说明](06-paradedb-upgrade.md) 停止写入、备份、保留数据卷更换镜像并完成 `pg_search` 扩展升级，再恢复应用。仅替换镜像不会更新已有数据库的扩展 SQL；迁移 `000099` 会处理 WeKnora 库中符合条件的 `0.22.2–0.22.5`，其他数据库仍需单独检查。
 
 ```bash
-# 在 .env 中将 WEKNORA_VERSION 设为目标版本（如 v0.9.1），或保持 latest
+# 在 .env 中将 WEKNORA_VERSION 设为目标版本（如 v0.9.3），或保持 latest
 docker compose pull
 docker compose up -d
 ```
@@ -87,7 +87,7 @@ docker compose up -d
 | --- | --- | --- | --- | --- |
 | `frontend` | `wechatopenai/weknora-ui:${WEKNORA_VERSION:-latest}` | `${FRONTEND_PORT:-80}:80` | app（healthy） | Nginx 托管 SPA 并反代到 app；`APP_HOST`/`APP_BACKEND_PORT`/`APP_SCHEME` 可指向远程后端 |
 | `app` | `wechatopenai/weknora-app` | `${APP_PORT:-8080}:8080` | postgres（healthy）、redis、docreader（healthy） | Go 后端；挂载 `./config/config.yaml`、`data-files` 卷；健康检查 `GET /health` |
-| `docreader` | `wechatopenai/weknora-docreader` | 仅 `expose: 50051`（不发布到宿主机） | — | 文档解析 gRPC 服务；健康检查 `grpc_health_probe`；与 app 共享 `docreader-tmp` 卷传递图片 |
+| `docreader` | `wechatopenai/weknora-docreader` | 仅 `expose: 50051`（不发布到宿主机） | — | 文档解析 gRPC 服务；健康检查 `grpc_health_probe`；与 app 只读挂载 `docreader-auth` 卷读取内部令牌，图片通过 RPC 返回 |
 | `postgres` | `paradedb/paradedb:v0.25.11-pg17` | 不映射宿主端口 | — | ParadeDB = PostgreSQL 17 + BM25/向量扩展，默认检索引擎 |
 | `redis` | `redis:7.0-alpine` | 不映射宿主端口 | — | `--appendonly yes --requirepass ${REDIS_PASSWORD}` |
 
@@ -122,9 +122,11 @@ make dev-frontend       # 宿主机启动 Vue 前端 dev server
 make dev-logs / dev-status / dev-stop / dev-restart
 ```
 
+启动前，请在开发环境的 `.env` 中设置强随机 `GRPC_AUTH_TOKEN`，让宿主机上的 app 和开发编排中的 DocReader 使用相同的值。
+
 与生产编排的差异：
 
-- postgres（`5432`）、redis（`6379`）、docreader（`50051`）都发布到宿主机端口，便于本地进程直连；
+- postgres（`5432`）、redis（`6379`）、docreader（默认 `127.0.0.1:50051`）都发布到宿主机端口，便于本地进程直连；
 - 额外提供 `opensearch`（9200）与 `opensearch-dashboards`（5601，profile `opensearch-ui`）单节点开发环境（security 插件关闭）；
 - `dev.sh` 会加载 `.env` 与 `.env.local`（后者覆盖前者），并支持 `DEV_REMOTE_HOST` 指向远程基础设施。
 
@@ -190,7 +192,9 @@ PLAYWRIGHT_WEBKIT_DOWNLOAD_HOST=https://your-playwright-mirror.example.com \
 
 ## 六、Helm 部署（helm/）
 
-`helm/Chart.yaml`：apiVersion v2，chart 名 `weknora`，chart 0.1.1 的 appVersion 为 `v0.9.1`，默认 app、frontend 和 docreader 均使用这个镜像标签，要求 Kubernetes >= 1.25.0。
+`helm/Chart.yaml`：apiVersion v2，chart 名 `weknora`，chart 0.1.2 的 appVersion 为 `v0.9.3`，默认 app、frontend 和 docreader 均使用这个镜像标签，要求 Kubernetes >= 1.25.0。
+
+启用内置 DocReader 时，应用与 DocReader 共用同一个令牌。使用 `secrets.existingSecret` 时，升级前在已有 Secret 中增加 `GRPC_AUTH_TOKEN`。由 chart 管理时会自动生成令牌，在线升级时复用已有值。离线渲染应提供稳定的令牌。
 
 Chart 内包含五个组件：`app`（`wechatopenai/weknora-app`）、`frontend`（`wechatopenai/weknora-ui`）、`docreader`、`postgresql`（ParadeDB 镜像，chart 默认 `paradedb/paradedb:v0.18.9-pg17`，与 Compose 的版本不同）、`redis`（`redis:7-alpine`），并可选启用 `minio` 与 `neo4j`。
 
