@@ -280,10 +280,11 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
   // decided when the question is sent and stays with that message: re-judging
   // from the *currently selected* agent on every stream event made switching
   // agents mid-answer collapse the reasoning/tool timeline until a refresh.
-  // pinOutgoingStreamMode records the mode before sending; streams that don't
-  // go through sendMsg (resume/replay, steered continuation) leave it null
-  // and keep the old behavior — by then the input bar is restored from the
-  // session's last_request_state, which is the mode the question was asked in.
+  // pinOutgoingStreamMode records the mode before sending. Streams that don't
+  // go through sendMsg (resume, replay) leave it null and fall back to the
+  // live value — by then the input bar is restored from the session's
+  // last_request_state, which is the mode the question was asked in. A
+  // message that already carries a decided mode is never re-judged either way.
   let outgoingAgentStream: boolean | null = null
   const pinOutgoingStreamMode = (agentStream: boolean | null) => {
     outgoingAgentStream = agentStream
