@@ -190,6 +190,7 @@ import { useSettingsStore } from '@/stores/settings'
 import { useCmdkSearch, type CmdkFileGroup, type CmdkChunk, type CmdkMsgGroup } from './GlobalCommandPalette/useSearch'
 import { highlightText } from './GlobalCommandPalette/useHighlight'
 import { useStartChat } from './GlobalCommandPalette/useStartChat'
+import { navigateToNewChat } from './GlobalCommandPalette/navigateToNewChat'
 import { buildCommands, filterCommands } from './GlobalCommandPalette/commands'
 import ResultGroup from './GlobalCommandPalette/ResultGroup.vue'
 import ResultItem from './GlobalCommandPalette/ResultItem.vue'
@@ -489,9 +490,10 @@ const openAgent = (agent: { id: string; sourceTenantId?: string | null }) => {
   // Navigate first, then apply the selection imperatively: keeping the
   // selection in the URL re-applied it on every remount and never
   // re-triggered for a repeated pick of the same agent, and the query could
-  // not carry the shared agent's source tenant.
-  router.push('/platform/creatChat').then(() => {
-    settingsStore.selectAgent(agent.id, agent.sourceTenantId ?? null)
+  // not carry the shared agent's source tenant. The selection is only applied
+  // when the navigation actually lands — see navigateToNewChat.
+  void navigateToNewChat(router).then((arrived) => {
+    if (arrived) settingsStore.selectAgent(agent.id, agent.sourceTenantId ?? null)
   })
 }
 

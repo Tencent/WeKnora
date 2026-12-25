@@ -6,6 +6,10 @@ import test from 'node:test'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import ts from 'typescript'
 import { createRenderer, defineComponent, h, markRaw, nextTick, reactive, ref, toRefs } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
+// Same module instance as createRouter above: isNavigationFailure recognizes
+// failures by a symbol that a second copy of vue-router would not share.
+import { navigateToNewChat } from './GlobalCommandPalette/navigateToNewChat.ts'
 
 const require = createRequire(import.meta.url)
 const flush = async () => {
@@ -22,8 +26,8 @@ type Host = {
   querySelector(): null
 }
 
-async function fixture(options: { kbId?: string; unsupported?: boolean; missingKb?: boolean; agentMatches?: any[] } = {}) {
-  const route = reactive({ fullPath: '/platform/creatChat', params: { kbId: options.kbId || '' } })
+async function fixture(options: { kbId?: string; unsupported?: boolean; missingKb?: boolean; agentMatches?: any[]; router?: any } = {}) {
+  const route = reactive({ fullPath: '/platform/creatChat', path: '/platform/creatChat', params: { kbId: options.kbId || '' } })
   const pushed: unknown[] = [], requests: string[] = [], recent: string[] = [], events: any[] = [], chats: unknown[][] = []
   const settingsSelection = {
     selectedAgentId: '', selectedAgentSourceTenantId: null as string | null,
@@ -63,7 +67,11 @@ async function fixture(options: { kbId?: string; unsupported?: boolean; missingK
       return () => h('result', { index: props.index, onClick: () => emit('primary') }, slots.title?.())
     },
   })
-  const router = { push: (target: unknown) => { pushed.push(target); return Promise.resolve() }, resolve: () => ({ href: '/knowledge' }) }
+  const router = {
+    push: (target: unknown) => { pushed.push(target); return Promise.resolve() },
+    resolve: () => ({ href: '/knowledge' }),
+    currentRoute: { value: route },
+  }
   const window = { addEventListener() {}, removeEventListener() {}, dispatchEvent: (event: any) => events.push(event) }
   class CustomEvent {
     type: string
@@ -83,7 +91,7 @@ async function fixture(options: { kbId?: string; unsupported?: boolean; missingK
       require(name: string) {
         if (name === 'vue') return require('vue')
         if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
-        if (name === 'vue-router') return { useRouter: () => router, useRoute: () => route }
+        if (name === 'vue-router') return { useRouter: () => options.router || router, useRoute: () => route }
         if (name === 'pinia') return { storeToRefs: () => toRefs(store) }
         if (name === '@/stores/commandPalette') return { useCommandPaletteStore: () => store }
         if (name === '@/stores/auth') return { useAuthStore: () => ({ hasRole: () => false }) }
@@ -94,6 +102,8 @@ async function fixture(options: { kbId?: string; unsupported?: boolean; missingK
         if (name === './GlobalCommandPalette/useSearch') return { useCmdkSearch: () => search }
         if (name === './GlobalCommandPalette/useHighlight') return { highlightText: (text: string) => text }
         if (name === './GlobalCommandPalette/useStartChat') return { useStartChat: () => ({ startChat: (...args: unknown[]) => chats.push(args) }) }
+        // The navigation handoff runs for real; only the router it drives is swapped.
+        if (name === './GlobalCommandPalette/navigateToNewChat') return { navigateToNewChat }
         if (name === './GlobalCommandPalette/commands') return { buildCommands: () => [], filterCommands: () => [] }
         if (name === './GlobalCommandPalette/ResultItem.vue') return ResultItem
         if (name === './GlobalCommandPalette/ResultGroup.vue') return passSlots
@@ -240,19 +250,66 @@ test('a result without a knowledge base closes the palette without opening a sou
   assert.deepEqual(f.pushed, [])
 })
 
-test('opening a shared agent applies the selection with its source tenant', async t => {
-  const agentMatches = [
-    { id: 'shared-x', name: '共享甲', description: '来自其他空间', source: 'shared', sourceTenantId: '10160' },
-  ]
-  const f = await fixture({ agentMatches })
-  t.after(f.dispose)
+const sharedAgent = { id: 'shared-x', name: '共享甲', description: '来自其他空间', source: 'shared', sourceTenantId: '10160' }
 
-  // 智能体排在两条文件命中之后（flatIndex 2）
+// The agent group follows the two chunk hits (flat index 2).
+test('opening a shared agent applies the selection with its source tenant', async t => {
+  const f = await fixture({ agentMatches: [sharedAgent] })
+  t.after(f.dispose)
   await f.click('result', 2)
   await flush()
 
-  // 导航不带选择参数（选择改为导航完成后直接 selectAgent）。
+  // The navigation carries no selection: it is applied once the page is reached.
   assert.deepEqual(f.pushed, ['/platform/creatChat'])
   assert.equal(f.settingsSelection.selectedAgentId, 'shared-x')
   assert.equal(f.settingsSelection.selectedAgentSourceTenantId, '10160')
+})
+
+function memoryRouter() {
+  return createRouter({ history: createMemoryHistory(), routes: [
+    { path: '/platform/creatChat', component: { render: () => null } },
+    { path: '/platform/chat/:id', component: { render: () => null } },
+  ] })
+}
+
+test('picking an agent while already on the new-chat page still applies the selection', async t => {
+  const router = memoryRouter()
+  await router.push('/platform/creatChat')
+  const f = await fixture({ agentMatches: [sharedAgent], router })
+  t.after(f.dispose)
+  await f.click('result', 2)
+  await flush()
+  assert.equal(f.settingsSelection.selectedAgentId, 'shared-x')
+})
+
+test('a navigation cancelled on the way to the new-chat page leaves the agent unselected', async t => {
+  const router = memoryRouter()
+  await router.push('/platform/chat/session-a')
+  const f = await fixture({ agentMatches: [sharedAgent], router })
+  t.after(f.dispose)
+  const removeGuard = router.beforeEach((to: any) => to.path !== '/platform/creatChat')
+  await f.click('result', 2)
+  await flush()
+  assert.equal(router.currentRoute.value.path, '/platform/chat/session-a')
+  assert.equal(f.settingsSelection.selectedAgentId, '')
+  removeGuard()
+})
+
+test('a pick superseded by another page cannot change that page\'s agent', async t => {
+  const router = memoryRouter()
+  await router.push('/platform/chat/session-a')
+  const f = await fixture({ agentMatches: [sharedAgent], router })
+  t.after(f.dispose)
+  let release!: () => void
+  const removeGuard = router.beforeEach((to: any) => {
+    if (to.path === '/platform/creatChat') return new Promise<void>(resolve => { release = resolve })
+  })
+  // The pick is still waiting for the new-chat page when another session is opened.
+  await f.click('result', 2)
+  await router.push('/platform/chat/session-c')
+  release()
+  await flush()
+  assert.equal(router.currentRoute.value.path, '/platform/chat/session-c')
+  assert.equal(f.settingsSelection.selectedAgentId, '')
+  removeGuard()
 })
