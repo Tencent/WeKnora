@@ -98,6 +98,7 @@ export default {
     installExtension: 'BrowserSkill 설치',
     storeInstall: 'Chrome 웹 스토어',
     edgeStoreInstall: 'Edge 추가 기능',
+    checkExtension: '확장 프로그램 업데이트 확인',
     extensionMinVersion: 'BrowserSkill v{version} 이상이 필요합니다. Chrome과 Edge를 지원합니다.',
     extensionOutdated: '확장 프로그램 v{current}이(가) 오래되었습니다. v{version} 이상으로 업데이트하세요.',
     manualInstall: '수동 설치 (대안)',
@@ -209,6 +210,8 @@ export default {
     referenceChunkCount: '{count}개 청크',
     fallbackHint: '지식 베이스에서 관련 내용을 찾지 못했습니다. 위는 모델의 직접 응답입니다.',
     truncatedHint: '모델의 응답당 출력 한도에서 답변이 잘렸습니다. 위 내용은 잘리기 전까지 생성된 부분입니다.',
+    branchFromHere: '여기서 새 대화 시작',
+    branchFromReply: '이 답변에서 분기하기',
     rewind: {
       tooltip: '여기로 되돌리기',
       confirmTitle: '여기로 되돌릴까요?',

@@ -27,7 +27,7 @@
 | `description` | string | 否 | 描述 |
 | `type` | string | 否 | `document`（默认）/`faq`/`wiki` |
 | `embedding_model_id` | string | 否 | Embedding 模型 ID |
-| `chunking_config` | object | 否 | 分块配置（chunk_size/overlap/separators/strategy…） |
+| `chunking_config` | object | 否 | 分块配置。`chunk_size` 取 100～10000 个字符（含两端）。创建时省略或传 `0` 使用默认值。 |
 | `image_processing_config` | object | 否 | 图片处理配置：`model_id` / `image_pipeline`（`default`、`smartocr`）/ `image_pipeline_params` / `image_attrs_enabled`（兼容字段）/ `image_actions`（`{ ocr: { on: [...], on_unobserved: bool } }`）/ `image_vector_enabled`（图片向量索引与召回，默认 false，见[知识库功能](../03-features/02-knowledge-base.md)） |
 | `vlm_config` | object | 否 | 图片理解配置：`enabled`（默认 false）与 `model_id`（已创建的多模态模型 ID）须同时设置才能启用；可选 `description_language`、`custom_instructions`（≤4000 字） |
 | `storage_provider_config` | object | 否 | 存储配置 |
@@ -347,9 +347,9 @@ multipart/form-data 字段：
 | 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `summary_enabled` | bool | true | 是否为本次导入的文档生成摘要；关闭后解析、索引及其他处理照常执行 |
-| `parser_engine_rules` | []object | 知识库配置 | 按文件类型指定解析引擎 |
-| `parser_engine_overrides` | map[string]string | 空 | 引擎参数，如 `pdf_force_scanned` |
-| `chunking_config` | object | 知识库配置 | 分块参数 |
+| `parser_engine_rules` | []object | 知识库配置 | 省略或传 `null` 时沿用知识库规则；显式传 `[]` 时，本次导入或重解析使用各文件类型的默认引擎。非空数组覆盖知识库规则。 |
+| `parser_engine_overrides` | map[string]string | 空 | 仅支持文档处理选项，如 `pdf_force_scanned` 和 `xlsx_percent_as_text`。解析服务地址和凭据由工作区配置，上传或重新解析时传入会被拒绝 |
+| `chunking_config` | object | 知识库配置 | 文档级 `chunk_size` 省略或传 `0` 时沿用知识库设置，其他值须在 100～10000 之间，否则返回 HTTP 400。`token_limit` 省略或为 `null` 时沿用知识库预算，显式传 `0` 时关闭预算并使用字符分块大小。正值覆盖估算 Token 预算。 |
 | `enable_multimodel` / `vlm_config` / `asr_config` | - | 知识库配置 | 多模态与语音识别 |
 | `question_generation_config` | object | 知识库配置 | 问题生成 |
 | `graph_enabled` / `extract_config` | - | 知识库配置 | 图谱抽取 |
@@ -625,7 +625,17 @@ curl -X PUT $BASE/api/v1/knowledge/manual/k-1 -H "Authorization: Bearer $TOKEN" 
 
 ### POST /api/v1/knowledge/:id/reparse
 
-用途：重新解析知识。权限同上。请求体（可选）：`{"process_config":{...}}`。
+重新解析知识的权限同上。请求体可省略。
+
+| 请求 | 处理方式 |
+| --- | --- |
+| 不传 `process_config` | 保留文档的单独设置，其他字段读取当前知识库配置。 |
+| `{"process_config":{}}` | 清除文档的单独设置，恢复默认值。 |
+| `{"process_config":{"chunking_config":{"chunk_overlap":0}}}` | 用提交的字段替换文档原有的整组单独设置。此例将分块重叠设为 0，分块大小等其他字段跟随知识库。 |
+
+同一文档需要保留的单独设置应一起提交。可从文档详情的 `metadata.process_overrides` 读取。
+
+也支持 `POST /api/v1/knowledge-bases/:id/knowledge/:knowledge_id/reparse`：`:id` 为知识库 ID，`:knowledge_id` 为知识 ID。权限与原接口一致，知识必须属于 URL 指定的知识库，否则返回 400。
 
 响应：200 `{"success":true,"message":"Reparse task submitted","data":{Knowledge}}`
 
@@ -724,6 +734,8 @@ curl -X PUT $BASE/api/v1/knowledge/tags -H "Authorization: Bearer $TOKEN" \
 ### POST /api/v1/knowledge/batch-reparse
 
 用途：批量重解析。权限：Contributor+；API key `ingest`/full。
+
+也支持 `POST /api/v1/knowledge-bases/:id/knowledge/batch-reparse`：从 URL 获取知识库 ID，可省略请求体中的 `kb_id`；若传入则必须与 URL 一致，否则返回 400。所有知识必须属于该知识库，仍需知识库创建者或 Admin+ 及写权限。
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |

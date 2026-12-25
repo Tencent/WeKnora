@@ -321,6 +321,22 @@ test('Seafile picker texts and sync error codes remain localized after pruning',
   }
 })
 
+test('WeCom Drive setup, resource types and source labels survive locale pruning', () => {
+  const keys = [
+    'datasource.connector.wecom_drive', 'datasource.connectorDesc.wecom_drive', 'knowledgeBase.channelWecomDrive',
+    'datasource.syncError.wecom_drive_file_too_large',
+    ...['botId', 'botSecret', 'setup', 'authorization', 'permissionsGuide', 'replaceHint', 'scopeHint',
+      'searchPlaceholder', 'search', 'spaces', 'space', 'folder', 'doc', 'sheet', 'smartsheet',
+      'selectionRequired', 'syncHint'].map(key => `datasource.wecomDrive.${key}`),
+  ]
+  for (const key of keys) {
+    assert.ok(referencedKeys.has(key), `pruning would remove ${key}`)
+    for (const [locale, bundle] of Object.entries(LOCALE_BUNDLES)) {
+      assert.equal(typeof getLocaleValueAtPath(bundle, key), 'string', `${locale}: missing ${key}`)
+    }
+  }
+})
+
 test('Nextcloud configuration, picker and sync errors are localized and survive pruning', () => {
   const keys = [
     'connector.nextcloud', 'connectorDesc.nextcloud', 'nextcloud.baseUrl', 'nextcloud.baseUrlHint',
@@ -347,6 +363,24 @@ test('DingTalk configuration and sync failures remain localized after pruning', 
     ...[1, 2, 3].flatMap(step => [`prereqStep${step}Brief_dingtalk`, `prereqStep${step}Desc_dingtalk`]),
     'syncError.dingtalk_document_failed', 'syncError.dingtalk_document_too_large',
     'syncError.dingtalk_resource_failed',
+  ].map(key => `datasource.${key}`)
+  for (const key of keys) {
+    assert.ok(referencedKeys.has(key), `pruning would remove ${key}`)
+    for (const [locale, bundle] of Object.entries(LOCALE_BUNDLES)) {
+      assert.equal(typeof getLocaleValueAtPath(bundle, key), 'string', `${locale}: missing ${key}`)
+    }
+  }
+})
+
+test('datasource ingest sync error codes are localized across all locales and survive pruning', () => {
+  const keys = [
+    'syncError.ingest_failed',
+    'syncError.unsupported_file_type',
+    'syncError.prerequisite_not_configured',
+    'syncError.invalid_item_name',
+    'syncError.invalid_url',
+    'syncError.invalid_json_content',
+    'syncError.storage_quota_exceeded',
   ].map(key => `datasource.${key}`)
   for (const key of keys) {
     assert.ok(referencedKeys.has(key), `pruning would remove ${key}`)

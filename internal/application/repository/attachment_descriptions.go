@@ -88,7 +88,7 @@ func (r *attachmentDescriptionRepository) Put(ctx context.Context, id, key strin
 		return fmt.Errorf("image observation exceeds cache size limit")
 	}
 	// Compare-and-swap preserves parser metadata and concurrent image writes on
-	// SQLite, PostgreSQL and MySQL without JSON dialect-specific mutation SQL.
+	// SQLite and PostgreSQL without JSON dialect-specific mutation SQL.
 	for attempt := 0; attempt < 8; attempt++ {
 		doc, err := r.loadMetadata(ctx, id)
 		if err != nil {
@@ -123,16 +123,12 @@ func (r *attachmentDescriptionRepository) Put(ctx context.Context, id, key strin
 		if err != nil {
 			return err
 		}
-		cast := "CAST(metadata AS TEXT)"
-		if r.db.Name() == "mysql" {
-			cast = "CAST(metadata AS CHAR)"
-		}
 		query := r.db.WithContext(ctx).Model(&types.TemporaryDocument{}).
 			Where("tenant_id = ? AND id = ?", r.tenantID, id)
 		if len(doc.Metadata) == 0 {
 			query = query.Where("metadata IS NULL")
 		} else {
-			query = query.Where(cast+" = ?", string(doc.Metadata))
+			query = query.Where("CAST(metadata AS TEXT) = ?", string(doc.Metadata))
 		}
 		result := query.UpdateColumn("metadata", types.JSON(updated))
 		if result.Error != nil {

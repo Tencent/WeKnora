@@ -11,7 +11,7 @@ import (
 
 const (
 	toolDatabaseQuery   = "database_query"
-	toolDataAnalysis    = "data_analysis"
+	toolQueryTable      = "query_table"
 	toolWikiReadIssue   = "wiki_read_issue"
 	toolWikiUpdateIssue = "wiki_update_issue"
 )
@@ -116,9 +116,8 @@ var toolHandlePolicies = map[string]toolHandlePolicy{
 		sourceTextKeys: map[string]struct{}{"sql": {}},
 		sourceOutput:   true,
 	},
-	// data_analysis exposes the selected document as a fixed table name, so
-	// its SQL never carries a document handle; only knowledge_id is decoded.
-	toolDataAnalysis: {
+	// Only the selected document handle identifies a source. Filter values are data.
+	toolQueryTable: {
 		sourceIDKeys: map[string]struct{}{"knowledge_id": {}},
 	},
 	"data_schema": {
@@ -139,13 +138,13 @@ var toolHandlePolicies = map[string]toolHandlePolicy{
 		sourceOutput: true,
 	},
 	"wiki_write_page": {
-		sourceIDKeys: map[string]struct{}{"source_refs": {}},
+		sourceIDKeys: map[string]struct{}{"knowledge_base_id": {}, "source_refs": {}},
 	},
 	"wiki_replace_text": {
-		sourceIDKeys: map[string]struct{}{"source_refs": {}},
+		sourceIDKeys: map[string]struct{}{"knowledge_base_id": {}, "source_refs": {}},
 	},
 	"wiki_flag_issue": {
-		sourceIDKeys: map[string]struct{}{"suspected_knowledge_ids": {}},
+		sourceIDKeys: map[string]struct{}{"knowledge_base_id": {}, "suspected_knowledge_ids": {}},
 	},
 	"wiki_search": {
 		sourceIDKeys: map[string]struct{}{"knowledge_base_id": {}, "knowledge_base_ids": {}},
@@ -196,12 +195,14 @@ var toolHandlePolicies = map[string]toolHandlePolicy{
 		sourceOutput: true,
 	},
 	// Mutation tools echo the slug they acted on and surface validation errors
-	// that can quote a durable KB or document ID. They own no source arguments,
-	// but their output must still be compacted before the model sees it.
+	// that can quote a durable KB or document ID. Decode the optional KB selector
+	// and compact their output before the model sees it.
 	"wiki_rename_page": {
+		sourceIDKeys: map[string]struct{}{"knowledge_base_id": {}},
 		sourceOutput: true,
 	},
 	"wiki_delete_page": {
+		sourceIDKeys: map[string]struct{}{"knowledge_base_id": {}},
 		sourceOutput: true,
 	},
 	// Agent-private bookkeeping tools echo model-authored text. They need

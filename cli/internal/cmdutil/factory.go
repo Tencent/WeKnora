@@ -153,6 +153,9 @@ func buildClient(f *Factory) (*sdk.Client, error) {
 	if prof.Host == "" {
 		return nil, NewError(CodeLocalConfigCorrupt, fmt.Sprintf("profile %q has no host", profileName))
 	}
+	if err := checkHostIsNotAPIBase(fmt.Sprintf("profile %q host", profileName), prof.Host); err != nil {
+		return nil, err
+	}
 
 	opts := []sdk.ClientOption{}
 	store, err := f.Secrets()
@@ -233,12 +236,14 @@ func buildClientFromEnv(f *Factory) (client *sdk.Client, handled bool, err error
 		return nil, false, nil
 	}
 	host := strings.TrimSpace(os.Getenv("WEKNORA_HOST"))
+	hostSource := "WEKNORA_HOST"
 	if host == "" {
 		// Best-effort fallback to the active profile's host; ignore config
 		// errors so env creds + WEKNORA_HOST stay usable with no config at all.
 		if cfg, cerr := f.Config(); cerr == nil && cfg != nil {
 			if prof, ok := cfg.Profiles[cfg.CurrentProfile]; ok {
 				host = prof.Host
+				hostSource = fmt.Sprintf("profile %q host", cfg.CurrentProfile)
 			}
 		}
 	}
@@ -246,6 +251,11 @@ func buildClientFromEnv(f *Factory) (client *sdk.Client, handled bool, err error
 		return nil, true, NewError(CodeInputInvalidArgument,
 			"WEKNORA_TOKEN / WEKNORA_API_KEY is set but no host is available").
 			WithHint("set WEKNORA_HOST (e.g. https://kb.example.com) or configure a profile host")
+	}
+	// Same rule as --host: a WEKNORA_HOST or profile value that carries the API
+	// base would make every request address /api/v1/api/v1/...
+	if err := checkHostIsNotAPIBase(hostSource, host); err != nil {
+		return nil, true, err
 	}
 	if token != "" {
 		return sdk.NewClient(host, sdk.WithBearerToken(token)), true, nil

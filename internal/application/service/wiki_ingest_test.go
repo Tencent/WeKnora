@@ -670,3 +670,38 @@ func TestGenerateWithTemplateSetsMaxTokens(t *testing.T) {
 		t.Fatalf("Thinking should be non-nil false, got %#v", model.options.Thinking)
 	}
 }
+
+func TestWikiPageModifyPromptBudgetKeepsSourceAndExistingContent(t *testing.T) {
+	data := modifyTemplateData()
+	data["ExistingContent"] = "# Existing page\n" + strings.Repeat("Previous text. ", 800)
+	data["NewContent"] = "Evidence from the current document"
+	svc := &wikiIngestService{}
+
+	t.Run("oversized prompt avoids the model call", func(t *testing.T) {
+		t.Setenv("WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES", "400")
+		model := &templateCaptureChatModel{response: "SUMMARY: page\n# Alpha"}
+		_, err := svc.generateWithTemplate(t.Context(), model, agent.WikiPageModifyUserPrompt, data)
+		require.ErrorContains(t, err, "WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES")
+		require.Empty(t, model.messages)
+	})
+
+	t.Run("continuation includes the previous answer in its input budget", func(t *testing.T) {
+		t.Setenv("WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES", "50000")
+		model := &scriptedTemplateChatModel{responses: []*types.ChatResponse{
+			{Content: certLedgerBlock(1, 600), FinishReason: "length"},
+		}}
+		_, err := svc.generateWithTemplate(t.Context(), model, agent.WikiPageModifyUserPrompt, data)
+		require.ErrorIs(t, err, errWikiInputLimit)
+		require.Len(t, model.calls, 1)
+	})
+
+	t.Run("accepted prompt contains the complete page and evidence", func(t *testing.T) {
+		t.Setenv("WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES", "1048576")
+		model := &templateCaptureChatModel{response: "SUMMARY: page\n# Alpha"}
+		_, err := svc.generateWithTemplate(t.Context(), model, agent.WikiPageModifyUserPrompt, data)
+		require.NoError(t, err)
+		require.Len(t, model.messages, 2)
+		require.Contains(t, model.messages[1].Content, data["ExistingContent"])
+		require.Contains(t, model.messages[1].Content, data["NewContent"])
+	})
+}

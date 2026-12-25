@@ -14,6 +14,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/modelgov"
 	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
 	"github.com/Tencent/WeKnora/internal/models/imageprep"
@@ -81,6 +82,7 @@ func buildVLMOCRPrompt(sourceType string, _ types.VLMConfig) string {
 // It reads images from storage (via FileService for provider:// URLs),
 // performs OCR and VLM caption, and creates child chunks.
 type ImageMultimodalService struct {
+	governance     *modelgov.Service
 	chunkService   interfaces.ChunkService
 	modelService   interfaces.ModelService
 	kbService      interfaces.KnowledgeBaseService
@@ -115,6 +117,7 @@ type ImageMultimodalService struct {
 }
 
 func NewImageMultimodalService(
+	governance *modelgov.Service,
 	chunkService interfaces.ChunkService,
 	modelService interfaces.ModelService,
 	kbService interfaces.KnowledgeBaseService,
@@ -132,6 +135,7 @@ func NewImageMultimodalService(
 	docReader interfaces.DocumentReader,
 ) interfaces.TaskHandler {
 	return &ImageMultimodalService{
+		governance:      governance,
 		chunkService:    chunkService,
 		modelService:    modelService,
 		kbService:       kbService,
@@ -184,12 +188,48 @@ func (s *ImageMultimodalService) Handle(ctx context.Context, task *asynq.Task) (
 		return nil
 	}
 
+	if payload.PendingOpID != 0 {
+		store, ok := s.knowledgeRepo.(repository.KnowledgeIndexStore)
+		if !ok {
+			return errors.New("missing image task store")
+		}
+		active, err := store.StartImage(ctx, &payload)
+		if err != nil || !active {
+			return err
+		}
+		// Finalization deletes the slot. Only an outstanding, still-owned slot
+		// needs releasing so that a normal retry can run before lease expiry.
+		defer func() {
+			if retErr != nil {
+				releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+				defer cancel()
+				if err := store.ReleaseImage(releaseCtx, payload); err != nil {
+					logger.Warnf(ctx, "Release failed image %d: %v", payload.PendingOpID, err)
+				}
+			}
+		}()
+	}
+	// The last legacy image may have been settled before a broker
+	// outage. Retry only the pending handoff, without another VLM call.
+	if payload.PendingOpID == 0 {
+		retried, _ := asynq.GetRetryCount(ctx)
+		if n, _, ok := types.TaskRetryMetadataFromContext(ctx); ok {
+			retried = n
+		}
+		if retried > 0 {
+			key := multimodalPendingKey(payload.KnowledgeID)
+			count, current, err := decrementMultimodalCounter(ctx, s.redisClient, key, payload.CounterBatch, 0)
+			if err == nil && current && count <= 0 {
+				return s.handoffLastImage(ctx, payload)
+			}
+		}
+	}
 	// Drop orphaned or user-aborted work before touching VLM. Missing
 	// knowledge/KB rows are permanent failures — retrying only burns queue
 	// capacity (asynq default MaxRetry=25 on legacy tasks).
 	drop, dropErr := s.shouldDropOrphanedMultimodal(ctx, &payload)
 	if dropErr != nil {
-		if isFinalAsynqAttempt(ctx) {
+		if imageRetriesExhausted(ctx, payload) {
 			// No retry follows, so this image must still be counted or
 			// the parent never reaches post-process.
 			if err := s.checkAndFinalizeAllImages(ctx, payload); err != nil {
@@ -221,14 +261,26 @@ func (s *ImageMultimodalService) Handle(ctx context.Context, task *asynq.Task) (
 	// double-count and prematurely trigger post-process.
 	var handleErr error
 	defer func() {
+		// Once indexing ran, processImage either finished the slot with
+		// the extracted text or left it replayable on a storage error.
+		// Never acknowledge an uncertain write with an empty result.
+		if payload.PendingOpID != 0 && imgOut[keyIndexed] != nil {
+			return
+		}
 		// Finalize on success, on the final asynq retry, or when the error is
 		// a permanent failure wrapped with asynq.SkipRetry. The SkipRetry
 		// branch is essential: a SkipRetry error makes the executor break
 		// before the retry counter reaches maxRetry, so isFinalAsynqAttempt
 		// would otherwise return false and the parent knowledge would be
 		// stranded in "processing" forever.
-		if handleErr == nil || isFinalAsynqAttempt(ctx) || errors.Is(handleErr, asynq.SkipRetry) {
-			if err := s.checkAndFinalizeAllImages(ctx, payload); err != nil && retErr == nil {
+		if handleErr == nil || imageRetriesExhausted(ctx, payload) || errors.Is(handleErr, asynq.SkipRetry) {
+			if handleErr != nil {
+				logger.Warnf(ctx, "[ImageMultimodal] Terminal image failure for %s, image %d: %v",
+					payload.KnowledgeID, payload.ImageIndex, handleErr)
+			}
+			if err := s.checkAndFinalizeAllImages(ctx, payload); err != nil {
+				// A permanent image error must not make a failed queue
+				// handoff permanent as well. The counter stays at zero.
 				retErr = err
 			}
 		} else {
@@ -238,8 +290,16 @@ func (s *ImageMultimodalService) Handle(ctx context.Context, task *asynq.Task) (
 		}
 	}()
 	vlmModel, vlmCfg, err := s.resolveVLM(ctx, payload.KnowledgeBaseID, payload.KnowledgeID)
+	if errors.Is(err, errMultimodalDisabled) {
+		// Already queued when the KB changed. Drain this slot without a provider call or retry.
+		logger.Infof(ctx, "[ImageMultimodal] Multimodal disabled, skipping image for %s", payload.KnowledgeID)
+		return nil
+	}
 	if err != nil {
 		handleErr = fmt.Errorf("resolve VLM: %w", err)
+		if span := beginImageSpan(ctx, tracker, &payload, selectImagePipeline(&payload)); span != nil {
+			tracker.FailSpan(ctx, span, "VLM_RESOLUTION_FAILED", handleErr.Error(), handleErr)
+		}
 		return handleErr
 	}
 	// Capture the resolved VLM model id (or "legacy_inline" for the legacy
@@ -254,6 +314,26 @@ func (s *ImageMultimodalService) Handle(ctx context.Context, task *asynq.Task) (
 
 	handleErr = wrapSkipRetry(s.processImage(ctx, &payload, vlmModel, vlmCfg, tracker, imgOut))
 	return handleErr
+}
+
+// Record model resolution failures under the same per-image stage as provider failures.
+func beginImageSpan(
+	ctx context.Context, tracker SpanTracker, payload *types.ImageMultimodalPayload, pipeline imagePipeline,
+) *Span {
+	if payload.Attempt <= 0 {
+		return nil
+	}
+	parent := tracker.LookupStage(ctx, payload.KnowledgeID, payload.Attempt, types.StageMultimodal)
+	if parent == nil {
+		return nil
+	}
+	name := fmt.Sprintf("multimodal.image[%d]", payload.ImageIndex)
+	return tracker.BeginSubSpan(ctx, parent, name, types.SpanKindGeneration, types.JSONMap{
+		"image_url":         payload.ImageURL,
+		"image_source_type": payload.ImageSourceType,
+		"parent_chunk_id":   payload.ChunkID,
+		"pipeline":          string(pipeline.ID()),
+	})
 }
 
 // processImage runs one image pipeline for one image. The pipeline is chosen
@@ -282,29 +362,7 @@ func (s *ImageMultimodalService) processImage(
 	// pipeline and must not be re-routed by an edit made since; the id also
 	// lands on the trace, which reading image_info alone cannot do.
 	pipeline := selectImagePipeline(payload)
-	// Open a per-image subspan under the parent attempt's multimodal stage.
-	// If the parent stage row is missing (legacy in-flight task, or the
-	// upstream code shipped without span tracking), the tracker is a no-op so
-	// we silently fall back to the existing counter-based finalize semantics.
-	var imgSpan *Span
-	if payload.Attempt > 0 {
-		parent := tracker.LookupStage(ctx, payload.KnowledgeID, payload.Attempt, types.StageMultimodal)
-		if parent != nil {
-			name := fmt.Sprintf("multimodal.image[%d]", payload.ImageIndex)
-			// The observation, and the policy it resolves to, are only known
-			// after the describe round, so they land on the span's output (see
-			// out[keyImageAttrs]) instead of here.
-			imgSpan = tracker.BeginSubSpan(ctx, parent, name, types.SpanKindGeneration, types.JSONMap{
-				"image_url":         payload.ImageURL,
-				"image_source_type": payload.ImageSourceType,
-				"parent_chunk_id":   payload.ChunkID,
-				// Which pipeline ran. Reading image_info alone cannot tell a
-				// default run from a smartocr run that observed and then
-				// skipped OCR.
-				"pipeline": string(pipeline.ID()),
-			})
-		}
-	}
+	imgSpan := beginImageSpan(ctx, tracker, payload, pipeline)
 
 	var handleErr error
 	defer func() {
@@ -500,19 +558,41 @@ func (s *ImageMultimodalService) processImage(
 		return nil
 	}
 
-	// Persist chunks
-	if err := s.chunkService.GetRepository().CreateChunks(ctx, newChunks); err != nil {
-		handleErr = fmt.Errorf("create multimodal chunks: %w", err)
-		return handleErr
+	_, staged := s.knowledgeRepo.(repository.KnowledgeIndexStore)
+	if !staged {
+		if err := s.chunkService.GetRepository().CreateChunks(ctx, newChunks); err != nil {
+			handleErr = fmt.Errorf("create multimodal chunks: %w", err)
+			return handleErr
+		}
 	}
-	for _, c := range newChunks {
-		logger.Infof(ctx, "[ImageMultimodal] Created %s chunk %s for image %s, len=%d",
-			c.ChunkType, c.ID, payload.ImageURL, len(c.Content))
+	if err := s.indexChunks(ctx, *payload, newChunks, imgBytes, out); err != nil {
+		out[keyIndexed] = false
+		if staged {
+			handleErr = err
+			// SQL commit errors must stay replayable. A rejected embedding, on
+			// the other hand, must not force an endless series of OCR calls.
+			if errors.Is(err, errImagePublication) {
+				return handleErr
+			}
+			if imageRetriesExhausted(ctx, *payload) || isPermanentVLMFailure(err) || errors.Is(err, asynq.SkipRetry) {
+				for _, chunk := range newChunks {
+					chunk.Status = int(types.ChunkStatusStored)
+					chunk.IndexStatus = "failed"
+				}
+				// Preserve the extracted text for post-processing even when
+				// the vector store cannot accept it.
+				if saveErr := s.finishImage(ctx, *payload, newChunks, nil, 0, ""); saveErr != nil {
+					handleErr = saveErr
+				} else {
+					handleErr = fmt.Errorf("%w: image indexing failed: %w", asynq.SkipRetry, err)
+				}
+			}
+			return handleErr
+		}
+		logger.Warnf(ctx, "[ImageMultimodal] legacy image indexing: %v", err)
+	} else {
+		out[keyIndexed] = true
 	}
-
-	// Index chunks so they can be retrieved
-	s.indexChunks(ctx, *payload, newChunks, imgBytes, out)
-	out[keyIndexed] = true
 	// Only an image that reached this point with no verdict of its own is a
 	// plain success: a partial failure was already recorded by the OCR clause
 	// above, and overwriting it would hide the failure behind the content that
@@ -666,6 +746,10 @@ func isPermanentVLMFailure(err error) bool {
 	if err == nil {
 		return false
 	}
+	var rejected *api.RejectedError
+	if errors.As(err, &rejected) {
+		return true
+	}
 	var httpErr *api.HTTPError
 	if errors.As(err, &httpErr) {
 		switch {
@@ -710,51 +794,47 @@ func isFinalAsynqAttempt(ctx context.Context) bool {
 	return ok && retried >= maxRetry
 }
 
+const maxImageRetries = 3
+
+func imageRetriesExhausted(ctx context.Context, p types.ImageMultimodalPayload) bool {
+	return isFinalAsynqAttempt(ctx) || p.PriorFailures >= maxImageRetries
+}
+
+var errImagePublication = errors.New("publish image chunks")
+
 // indexChunks indexes the newly created multimodal chunks into the retrieval engine
 // so they can participate in semantic search, then embeds the image itself
 // when the knowledge base opted in and its embedding model takes images.
 func (s *ImageMultimodalService) indexChunks(
 	ctx context.Context, payload types.ImageMultimodalPayload, chunks []*types.Chunk,
 	img []byte, out types.JSONMap,
-) {
+) error {
 	kb, err := s.kbService.GetKnowledgeBaseByIDOnly(ctx, payload.KnowledgeBaseID)
-	if err != nil || kb == nil {
-		logger.Warnf(ctx, "[ImageMultimodal] Failed to get KB for indexing: %v", err)
-		return
-	}
-
-	// Skip vector/keyword indexing when the KB has no embedding-based pipeline enabled
-	// (e.g. Wiki-only KBs). Without this check, GetEmbeddingModel would fail because
-	// EmbeddingModelID is intentionally empty for such KBs. The multimodal chunks
-	// themselves are already persisted in the DB above, so skipping index here is safe.
-	if !kb.NeedsEmbeddingModel() {
-		logger.Infof(ctx, "[ImageMultimodal] Vector/keyword indexing disabled for KB %s, skipping index for %d multimodal chunks",
-			kb.ID, len(chunks))
-		// Still mark chunks as indexed so downstream finalization sees a consistent state.
-		for _, chunk := range chunks {
-			dbChunk, gerr := s.chunkService.GetChunkByIDOnly(ctx, chunk.ID)
-			if gerr != nil {
-				logger.Warnf(ctx, "[ImageMultimodal] Failed to fetch chunk %s for status update: %v", chunk.ID, gerr)
-				continue
-			}
-			dbChunk.Status = int(types.ChunkStatusIndexed)
-			if uerr := s.chunkService.GetRepository().UpdateChunk(ctx, dbChunk); uerr != nil {
-				logger.Warnf(ctx, "[ImageMultimodal] Failed to update chunk %s status to indexed: %v", chunk.ID, uerr)
-			}
-		}
-		return
-	}
-
-	embeddingModel, err := s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
 	if err != nil {
-		logger.Warnf(ctx, "[ImageMultimodal] Failed to get embedding model for indexing: %v", err)
-		return
+		return err
+	}
+	if kb == nil {
+		return errors.New("missing knowledge base for image")
+	}
+	_, staged := s.knowledgeRepo.(repository.KnowledgeIndexStore)
+	if !kb.NeedsEmbeddingModel() {
+		if staged {
+			return s.publishImage(ctx, payload, chunks, nil, 0, kb.Type)
+		}
+		s.markImageChunksIndexed(ctx, chunks)
+		return nil
+	}
+
+	embeddingModel, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, kb.EmbeddingModelID, kb.TenantID,
+	)
+	if err != nil {
+		return err
 	}
 
 	tenantInfo, err := s.tenantRepo.GetTenantByID(ctx, payload.TenantID)
 	if err != nil {
-		logger.Warnf(ctx, "[ImageMultimodal] Failed to get tenant for indexing: %v", err)
-		return
+		return err
 	}
 	// The factory's unbound path reads TenantInfo from ctx; make sure it's there.
 	ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenantInfo)
@@ -764,8 +844,7 @@ func (s *ImageMultimodalService) indexChunks(
 	engine, err := retriever.CreateRetrieveEngineForKB(
 		ctx, s.retrieveEngine, s.ownership, payload.TenantID, kb.VectorStoreID)
 	if err != nil {
-		logger.Warnf(ctx, "[ImageMultimodal] Failed to init retrieve engine: %v", err)
-		return
+		return err
 	}
 
 	indexInfoList := make([]*types.IndexInfo, 0, len(chunks))
@@ -785,10 +864,76 @@ func (s *ImageMultimodalService) indexChunks(
 	}
 
 	if err := engine.BatchIndex(ctx, embeddingModel, indexInfoList); err != nil {
-		logger.Errorf(ctx, "[ImageMultimodal] Failed to index multimodal chunks: %v", err)
-		return
+		if staged {
+			removeParseIndexes(ctx, engine, imageChunkIDs(chunks), embeddingModel.GetDimensions(), kb.Type)
+		}
+		return err
 	}
+	if staged {
+		var vector *types.Chunk
+		status := s.indexImageVector(ctx, kb, payload, img, chunks, embeddingModel, engine, &vector)
+		if status != "" {
+			out["image_vector"] = status
+		}
+		if vector != nil {
+			chunks = append(chunks, vector)
+		}
+		return s.publishImage(ctx, payload, chunks, engine, embeddingModel.GetDimensions(), kb.Type)
+	}
+	s.markImageChunksIndexed(ctx, chunks)
+	if status := s.indexImageVector(ctx, kb, payload, img, chunks, embeddingModel, engine); status != "" {
+		out["image_vector"] = status
+	}
+	return nil
+}
 
+func imageChunkIDs(chunks []*types.Chunk) []string {
+	ids := make([]string, len(chunks))
+	for i, chunk := range chunks {
+		ids[i] = chunk.ID
+	}
+	return ids
+}
+
+func (s *ImageMultimodalService) publishImage(
+	ctx context.Context, payload types.ImageMultimodalPayload, chunks []*types.Chunk,
+	engine *retriever.CompositeRetrieveEngine, dim int, kind string,
+) error {
+	for _, c := range chunks {
+		c.Status = int(types.ChunkStatusIndexed)
+	}
+	return s.finishImage(ctx, payload, chunks, engine, dim, kind)
+}
+
+func (s *ImageMultimodalService) finishImage(
+	ctx context.Context, payload types.ImageMultimodalPayload, chunks []*types.Chunk,
+	engine *retriever.CompositeRetrieveEngine, dim int, kind string,
+) error {
+	store, ok := s.knowledgeRepo.(repository.KnowledgeIndexStore)
+	if !ok {
+		return errors.New("missing image task store")
+	}
+	// The last retry can time out during OCR or embedding. Settle the slot
+	// independently of that deadline, still subject to the attempt and lease.
+	commitCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	op, applied, err := store.FinishImage(commitCtx, payload, chunks)
+	if !applied && engine != nil {
+		removeParseIndexes(ctx, engine, imageChunkIDs(chunks), dim, kind)
+	}
+	if err != nil {
+		return fmt.Errorf("%w: %w", errImagePublication, err)
+	}
+	if op == nil {
+		return nil
+	}
+	if err := dispatchPostProcess(s.taskEnqueuer, op); err != nil {
+		logger.Warnf(ctx, "Post-process %s deferred to durable recovery: %v", payload.KnowledgeID, err)
+	}
+	return nil
+}
+
+func (s *ImageMultimodalService) markImageChunksIndexed(ctx context.Context, chunks []*types.Chunk) {
 	// Mark chunks as indexed.
 	// Must re-fetch from DB because the in-memory objects lack auto-generated fields
 	// (e.g. seq_id), and GORM Save would overwrite them with zero values.
@@ -803,13 +948,6 @@ func (s *ImageMultimodalService) indexChunks(
 			logger.Warnf(ctx, "[ImageMultimodal] Failed to update chunk %s status to indexed: %v", chunk.ID, err)
 		}
 	}
-
-	logger.Infof(ctx, "[ImageMultimodal] Indexed %d multimodal chunks for knowledge %s",
-		len(chunks), payload.KnowledgeID)
-
-	if status := s.indexImageVector(ctx, kb, payload, img, chunks, embeddingModel, engine); status != "" {
-		out["image_vector"] = status
-	}
 }
 
 // indexImageVector embeds the image itself with a multimodal embedding model
@@ -823,6 +961,7 @@ func (s *ImageMultimodalService) indexChunks(
 func (s *ImageMultimodalService) indexImageVector(
 	ctx context.Context, kb *types.KnowledgeBase, payload types.ImageMultimodalPayload, img []byte,
 	chunks []*types.Chunk, model embedding.Embedder, engine *retriever.CompositeRetrieveEngine,
+	staged ...**types.Chunk,
 ) string {
 	// The task's explicit choice wins over the KB default, including false.
 	// A vector index is still required; old tasks inherit the KB setting.
@@ -892,9 +1031,10 @@ func (s *ImageMultimodalService) indexImageVector(
 		CreatedAt:       now,
 		UpdatedAt:       now,
 	}
-	if err := s.chunkService.GetRepository().CreateChunks(ctx, []*types.Chunk{chunk}); err != nil {
-		logger.Warnf(ctx, "[ImageMultimodal] Failed to create image vector chunk for %s: %v", payload.ImageURL, err)
-		return "failed: " + err.Error()
+	if len(staged) == 0 {
+		if err := s.chunkService.GetRepository().CreateChunks(ctx, []*types.Chunk{chunk}); err != nil {
+			return "failed: " + err.Error()
+		}
 	}
 	err = engine.BatchIndexVectors(ctx, model, []*types.IndexInfo{{
 		Content:         chunk.Content,
@@ -906,10 +1046,17 @@ func (s *ImageMultimodalService) indexImageVector(
 		IsEnabled:       true,
 	}}, vectors)
 	if err != nil {
+		if len(staged) > 0 {
+			removeParseIndexes(ctx, engine, []string{chunk.ID}, model.GetDimensions(), kb.Type)
+		}
 		// The chunk stays unindexed: nothing retrieves it, and a re-parse
 		// replaces it with the rest of the knowledge's chunks.
 		logger.Warnf(ctx, "[ImageMultimodal] Failed to index image vector for %s: %v", payload.ImageURL, err)
 		return "failed: " + err.Error()
+	}
+	if len(staged) > 0 {
+		*staged[0] = chunk
+		return "indexed"
 	}
 	// Re-fetch for the same reason as indexChunks: GORM Save would zero
 	// the generated fields the in-memory chunk lacks.
@@ -922,6 +1069,8 @@ func (s *ImageMultimodalService) indexImageVector(
 	logger.Infof(ctx, "[ImageMultimodal] Indexed image vector chunk %s for image %s", chunk.ID, payload.ImageURL)
 	return "indexed"
 }
+
+var errMultimodalDisabled = errors.New("multimodal processing disabled")
 
 // resolveVLM creates a vlm.VLM instance for the given knowledge base,
 // supporting both new-style (ModelID) and legacy (inline BaseURL) configs.
@@ -937,49 +1086,44 @@ func (s *ImageMultimodalService) resolveVLM(ctx context.Context, kbID, knowledge
 
 	var processOverrides *types.KnowledgeProcessOverrides
 	if knowledgeID != "" && s.knowledgeRepo != nil {
-		if k, kerr := s.knowledgeRepo.GetKnowledgeByIDOnly(ctx, knowledgeID); kerr == nil && k != nil {
-			processOverrides, _ = k.ProcessOverrides()
+		k, err := s.knowledgeRepo.GetKnowledgeByIDOnly(ctx, knowledgeID)
+		if err != nil {
+			return nil, types.VLMConfig{}, err
+		}
+		if k == nil {
+			return nil, types.VLMConfig{}, fmt.Errorf("knowledge %s missing: %w", knowledgeID, asynq.SkipRetry)
+		}
+		processOverrides, err = k.ProcessOverrides()
+		if err != nil {
+			return nil, types.VLMConfig{}, fmt.Errorf("read document settings: %w", err)
 		}
 	}
-	vlmCfg := ResolveProcessConfig(kb, processOverrides).VLMConfig
+	eff := ResolveProcessConfig(kb, processOverrides)
+	if !eff.EnableMultimodel {
+		return nil, types.VLMConfig{}, errMultimodalDisabled
+	}
+	vlmCfg := eff.VLMConfig
 	if !vlmCfg.IsEnabled() {
-		return nil, types.VLMConfig{}, fmt.Errorf("VLM is not enabled for knowledge base %s", kbID)
+		return nil, types.VLMConfig{}, fmt.Errorf("VLM not configured for KB %s: %w", kbID, asynq.SkipRetry)
 	}
 
 	// New-style: resolve model through ModelService
 	if vlmCfg.ModelID != "" {
 		model, err := s.modelService.GetVLMModel(ctx, vlmCfg.ModelID)
-		if err == nil {
-			return model, vlmCfg, nil
-		}
-
-		// A shared KB is processed in its owner's tenant context, while a
-		// document uploaded by an editor may carry a model ID from the
-		// editor's tenant. If that document-level model cannot be resolved,
-		// retry with the KB owner's configured model instead.
-		kbVLMConfig := kb.VLMConfig
-		if vlmCfg.ModelID != kbVLMConfig.ModelID && kbVLMConfig.ModelID != "" && kbVLMConfig.IsEnabled() {
-			logger.Warnf(ctx,
-				"[ImageMultimodal] Failed to resolve document VLM model %s: %v;"+
-					" falling back to knowledge base VLM model %s",
-				vlmCfg.ModelID, err, kbVLMConfig.ModelID)
-			fallbackModel, fallbackErr := s.modelService.GetVLMModel(ctx, kbVLMConfig.ModelID)
-			if fallbackErr != nil {
-				logger.Warnf(ctx,
-					"[ImageMultimodal] Failed to resolve knowledge base fallback VLM model %s: %v",
-					kbVLMConfig.ModelID, fallbackErr)
-				return nil, vlmCfg, errors.Join(
-					fmt.Errorf("resolve document VLM model %s: %w", vlmCfg.ModelID, err),
-					fmt.Errorf("resolve knowledge base fallback VLM model %s: %w", kbVLMConfig.ModelID, fallbackErr),
-				)
-			}
-			return fallbackModel, kbVLMConfig, nil
-		}
-		return nil, vlmCfg, err
+		// A document can pin a local model while the KB uses a remote
+		// provider. A lookup failure must not route the image elsewhere.
+		return model, vlmCfg, err
 	}
 
 	// Legacy: create VLM from inline config
 	model, err := vlm.NewVLMFromLegacyConfig(vlmCfg, s.ollamaService)
+	if err == nil {
+		ref := &types.Model{
+			ID: "legacy-vlm:" + kbID, Name: vlmCfg.ModelName, Type: types.ModelTypeVLLM,
+			Parameters: types.ModelParameters{BaseURL: vlmCfg.BaseURL},
+		}
+		model = s.governance.Vision(kb.TenantID, ref, model)
+	}
 	return model, vlmCfg, err
 }
 
@@ -1050,17 +1194,12 @@ func (s *ImageMultimodalService) readImageBytes(ctx context.Context, payload typ
 		}
 	}
 
-	data, err := downloadImageFromURL(payload.ImageURL)
+	data, err := secutils.DownloadBytes(ctx, payload.ImageURL)
 	if err != nil {
 		return nil, fmt.Errorf("download %s: %w", payload.ImageURL, err)
 	}
 	logger.Infof(ctx, "[ImageMultimodal] Image downloaded from URL, len=%d", len(data))
 	return data, nil
-}
-
-// downloadImageFromURL downloads image bytes from an HTTP(S) URL.
-func downloadImageFromURL(imageURL string) ([]byte, error) {
-	return secutils.DownloadBytes(imageURL)
 }
 
 // multimodalPendingKey is the Redis key holding how many image tasks a
@@ -1078,6 +1217,13 @@ func multimodalPendingKey(knowledgeID string) string {
 func (s *ImageMultimodalService) checkAndFinalizeAllImages(
 	ctx context.Context, payload types.ImageMultimodalPayload,
 ) error {
+	if payload.PendingOpID != 0 {
+		return s.finishImage(ctx, payload, nil, nil, 0, "")
+	}
+	// Legacy Redis/Lite counters need the same independent deadline as FinishImage.
+	// OCR can consume the entire task deadline on the last attempt.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finalizeSubtaskDetachedTimeout)
+	defer cancel()
 	redisKey := multimodalPendingKey(payload.KnowledgeID)
 
 	pendingCount, current, err := decrementMultimodalCounter(ctx, s.redisClient, redisKey, payload.CounterBatch, 1)
@@ -1098,12 +1244,18 @@ func (s *ImageMultimodalService) checkAndFinalizeAllImages(
 		return nil
 	}
 	logger.Infof(ctx, "[ImageMultimodal] All images processed for knowledge %s. Finalizing...", payload.KnowledgeID)
-	// Enqueue before dropping the counter: a retry of this task then finds
-	// the key at or below zero and enqueues again.
+	return s.handoffLastImage(ctx, payload)
+}
+
+// ErrImagePostProcessHandoff identifies an undelivered final handoff.
+// A failed image alone must never fail its parent on dead-letter.
+var ErrImagePostProcessHandoff = errors.New("enqueue post-process after last image")
+
+func (s *ImageMultimodalService) handoffLastImage(ctx context.Context, payload types.ImageMultimodalPayload) error {
 	if err := s.enqueueKnowledgePostProcessTask(ctx, payload); err != nil {
-		return err
+		return fmt.Errorf("%w: %w", ErrImagePostProcessHandoff, err)
 	}
-	deleteMultimodalCounter(ctx, s.redisClient, redisKey, payload.CounterBatch)
+	deleteMultimodalCounter(ctx, s.redisClient, multimodalPendingKey(payload.KnowledgeID), payload.CounterBatch)
 	return nil
 }
 

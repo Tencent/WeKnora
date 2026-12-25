@@ -131,7 +131,21 @@ func (s EmbeddingsSettings) OpenAIImageFormat() EmbeddingImageFormat {
 
 // BatchLimits renders the documented ceilings for SplitBatches.
 func (s EmbeddingsSettings) BatchLimits() BatchLimits {
-	return BatchLimits{MaxItems: s.MaxBatchSize, MaxItemRunes: s.MaxInputChars}
+	// With flat messages, each input triggers its own POST. Split before
+	// admission so each request has an independent reservation and receipt.
+	limit := s.MaxBatchSize
+	if s.TextAsMessages && !s.BatchMessages {
+		limit = 1
+	}
+	return BatchLimits{MaxItems: limit, MaxItemRunes: s.MaxInputChars}
+}
+
+// ImageBatchLimit applies the same wire constraint to image conversations.
+func (s EmbeddingsSettings) ImageBatchLimit() int {
+	if s.OpenAIImageFormat() == EmbeddingImageMessages && !s.BatchMessages {
+		return 1
+	}
+	return s.ImageInput.ImageBatchLimit()
 }
 
 // InputTypeValue maps a neutral input kind onto the vendor's vocabulary,

@@ -30,7 +30,7 @@ const (
 	ToolSearchConversations = "search_conversations"
 	ToolSearchMemory        = "search_memory"
 	ToolDatabaseQuery       = "database_query"
-	ToolDataAnalysis        = "data_analysis"
+	ToolQueryTable          = "query_table"
 	ToolDataSchema          = "data_schema"
 	ToolWebSearch           = "web_search"
 	ToolWebFetch            = "web_fetch"
@@ -172,7 +172,7 @@ func AvailableToolDefinitions() []AvailableTool {
 		},
 		{Name: ToolWikiReadIssue, Label: "查看Wiki问题", Description: "查看特定的Wiki页面问题详情", Group: ToolGroupWikiIssue},
 		{Name: ToolWikiUpdateIssue, Label: "更新Wiki问题状态", Description: "更新特定的Wiki页面问题状态", Group: ToolGroupWikiIssue},
-		{Name: ToolDataAnalysis, Label: "数据分析", Description: "理解数据文件并进行数据分析", Group: ToolGroupData},
+		{Name: ToolQueryTable, Label: "数据分析", Description: "筛选、分组和汇总 CSV 或 Excel 表格中的数据", Group: ToolGroupData},
 		{Name: ToolDataSchema, Label: "查看数据元信息", Description: "获取表格文件的元信息", Group: ToolGroupData},
 	}
 }
@@ -235,6 +235,7 @@ const (
 	LegacyToolExecuteSkillScript = "execute_skill_script"
 	LegacyToolReadSkill          = "read_skill"
 	LegacyToolReadSandboxFile    = "read_sandbox_file"
+	LegacyToolDataAnalysis       = "data_analysis"
 	// The pre-consolidation knowledge retrieval surface. knowledge_search and
 	// grep_chunks were folded into search_knowledge (mode=semantic|keyword|
 	// hybrid); list_knowledge_chunks, get_document_info and
@@ -251,6 +252,7 @@ const (
 // callers keep working without a data migration: NormalizeAllowedTools maps
 // them at registration time.
 var legacyToolSuccessors = map[string]string{
+	LegacyToolDataAnalysis:        ToolQueryTable,
 	LegacyToolKnowledgeSearch:     ToolSearchKnowledge,
 	LegacyToolGrepChunks:          ToolSearchKnowledge,
 	LegacyToolListKnowledgeChunks: ToolReadDocument,
@@ -270,8 +272,8 @@ func SuccessorToolName(name string) string {
 // IsLegacyRetrievalTool reports whether name is a retired knowledge retrieval
 // tool that NormalizeAllowedTools rewrites to its successor.
 func IsLegacyRetrievalTool(name string) bool {
-	_, ok := legacyToolSuccessors[name]
-	return ok
+	successor := legacyToolSuccessors[name]
+	return successor == ToolSearchKnowledge || successor == ToolReadDocument
 }
 
 // NormalizeAllowedTools rewrites retired tool names in an allowlist to their
@@ -300,6 +302,8 @@ func NormalizeAllowedTools(allowed []string) []string {
 // Empty when name was never a WeKnora tool.
 func RetiredToolReplacement(name string) string {
 	switch name {
+	case LegacyToolDataAnalysis:
+		return "data_analysis is no longer available; use query_table with a document handle and a structured query"
 	case LegacyToolExecuteSkillScript:
 		return "execute_skill_script is no longer available; use shell_exec(skill_name=..., command=...) to run skill scripts"
 	case LegacyToolReadSkill:
