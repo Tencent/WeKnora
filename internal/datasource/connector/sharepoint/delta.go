@@ -251,6 +251,13 @@ func (c *client) visitChanges(ctx context.Context, drive string, run *syncRun,
 			return err
 		}
 	}
+	// A changed folder may have been visited under its parent first. The
+	// walk deduplicates it even when a later page of its listing was missing.
+	for key := range run.missingFolders {
+		if _, changed := folders[key]; changed {
+			return errMissingResource
+		}
+	}
 	// No folder, deletion, or new delta link can pass unacknowledged files.
 	if err := run.flush(ctx); err != nil {
 		return err

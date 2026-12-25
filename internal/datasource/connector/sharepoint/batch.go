@@ -51,6 +51,7 @@ type syncRun struct {
 	cursor         *types.SyncCursor
 	pending        map[string][]string
 	seen           map[string]bool
+	missingFolders map[string]bool
 	lastCheckpoint time.Time
 	changes        int
 	limit          int
@@ -59,10 +60,11 @@ type syncRun struct {
 }
 
 type directory struct {
-	id    string
-	dirs  []string
-	depth int
-	pages listing
+	id      string
+	dirs    []string
+	depth   int
+	pages   listing
+	missing bool
 }
 
 // Fetch one page per independent directory. The coordinator alone checks
@@ -104,10 +106,9 @@ func (b *syncRun) walk(ctx context.Context, drive string, root item, ancestors [
 		pages := make([][]item, n)
 		err := fetchBatch(ctx, n, func(work context.Context, i int) error {
 			items, err := b.client.readPage(work, &group[i].pages)
-			if errors.Is(err, errMissingResource) && group[i].depth > 0 {
-				// A child vanished after its parent was listed. End only this
-				// listing, including any remaining pages, without canceling siblings.
-				group[i].pages.next = ""
+			if errors.Is(err, errMissingResource) {
+				// Let siblings finish before recording the missing folder.
+				group[i].missing = true
 				return nil
 			}
 			pages[i] = items
@@ -117,6 +118,16 @@ func (b *syncRun) walk(ctx context.Context, drive string, root item, ancestors [
 			return err
 		}
 		for i, dir := range group {
+			if dir.missing {
+				if b.missingFolders == nil {
+					b.missingFolders = make(map[string]bool)
+				}
+				b.missingFolders["folder:"+digest(b.client.scope, drive, dir.id)] = true
+				if dir.depth == 0 {
+					return errMissingResource
+				}
+				continue
+			}
 			if dir.pages.next != "" {
 				stack = append(stack, dir)
 			}

@@ -685,7 +685,7 @@ func TestSharePointFullSyncResumesOnlyItsOwnCheckpoint(t *testing.T) {
 	}
 	cfg.SyncRunID = "run-2"
 	if _, err := co.FetchFullStream(ctx, cfg, h.saved, &collector{}); err != nil || downloads.Load() != 102 {
-		t.Fatalf("new run: downloads=%d, err=%v", downloads, err)
+		t.Fatalf("new run: downloads=%d, err=%v", downloads.Load(), err)
 	}
 }
 

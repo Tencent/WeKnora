@@ -2,6 +2,7 @@ package sharepoint
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -99,6 +100,60 @@ func TestSharePointMissingSelections(t *testing.T) {
 	cfg.ResourceIDs = []string{"d:denied", "d:ok"}
 	_, _, err := co.FetchIncremental(ctx, cfg, nil)
 	require.ErrorIs(t, err, datasource.ErrPermissionDenied)
+}
+
+func TestSharePointMissingDeltaChildKeepsCursorRegardlessOfOrder(t *testing.T) {
+	t.Setenv("SYSTEM_AES_KEY", strings.Repeat("a", 32))
+	const base = graph + "/drives/d/root/delta"
+	for _, tc := range []struct {
+		name, parent, child string
+		secondPage          bool
+	}{
+		{"parent first", "a", "b", false},
+		{"child first", "b", "a", false},
+		{"parent first paginated", "a", "b", true},
+		{"child first paginated", "b", "a", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parent := fmt.Sprintf(`{"id":"%s","name":"parent","folder":{},"parentReference":{"driveId":"d","id":"root"}}`, tc.parent)
+			child := fmt.Sprintf(`{"id":"%s","name":"child","folder":{},"parentReference":{"driveId":"d","id":"%s"}}`, tc.child, tc.parent)
+			run := batchRun(2, func(req *http.Request) (*http.Response, error) {
+				switch req.URL.Path {
+				case "/v1.0/drives/d/root/delta":
+					if req.URL.RawQuery == "" {
+						return testResponse(200, `{"value":[],"@odata.deltaLink":"`+base+`?token=old"}`), nil
+					}
+					return testResponse(200, `{"value":[
+						{"id":"root","name":"root","folder":{},"parentReference":{"driveId":"d"}},
+						`+parent+`,`+child+`],"@odata.deltaLink":"`+base+`?token=new"}`), nil
+				case "/v1.0" + childrenPath("d", tc.parent):
+					return testResponse(200, `{"value":[`+child+`]}`), nil
+				case "/v1.0" + childrenPath("d", tc.child):
+					if tc.secondPage && req.URL.RawQuery == "" {
+						next := graph + childrenPath("d", tc.child) + "?page=2"
+						return testResponse(200, `{"value":[],"@odata.nextLink":"`+next+`"}`), nil
+					}
+					return testResponse(404, "{}"), nil
+				default:
+					return testResponse(403, "{}"), nil
+				}
+			})
+			ctx := t.Context()
+			cfg := &types.DataSourceConfig{}
+			visit := func(x item, dirs []string) error {
+				return run.walk(ctx, "d", x, dirs, nil)
+			}
+			require.NoError(t, run.client.delta(ctx, "d", cfg, run, visit))
+			cursor := run.cursor.ConnectorCursor
+			old := cursor["delta:d"]
+			err := run.client.delta(ctx, "d", cfg, run, visit)
+			require.ErrorIs(t, err, datasource.ErrSharePointTransient)
+			require.Equal(t, old, cursor["delta:d"])
+			for _, id := range []string{tc.parent, tc.child} {
+				require.NotContains(t, cursor, "folder:"+digest(run.client.scope, "d", id))
+			}
+		})
+	}
 }
 
 func TestSharePointMissingDeltaFolderKeepsCursor(t *testing.T) {
