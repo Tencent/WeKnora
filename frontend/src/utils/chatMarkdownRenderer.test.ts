@@ -1004,8 +1004,8 @@ function renderPlainChatMarkdown(text: string): string {
 
 // Ordinary autolinks go through the same overridden url tokenizer as the
 // citation case above, so marked's default behaviour for them is pinned here:
-// when there is nothing to trim the override has to step aside for the
-// built-in rule instead of swallowing the match.
+// a match that needs no trimming must come out exactly as the default rule
+// produced it.
 test('renderChatMarkdown keeps ordinary bare URLs, www. links and emails linked', () => {
   const html = renderPlainChatMarkdown(
     [
@@ -1051,6 +1051,54 @@ test('renderChatMarkdown ends a bare URL at fullwidth punctuation outside the ad
   assert.equal(
     renderPlainChatMarkdown('https://example.com/page（详见附件'),
     '<p><a href="https://example.com/page">https://example.com/page</a>（详见附件</p>',
+  )
+  // Punctuation followed by ordinary words ends the address even when the
+  // words are Latin or start with a digit.
+  assert.equal(
+    renderPlainChatMarkdown('详见 https://example.com/docs，API 说明'),
+    '<p>详见 <a href="https://example.com/docs">https://example.com/docs</a>，API 说明</p>',
+  )
+  assert.equal(
+    renderPlainChatMarkdown('https://example.com/docs，2024年更新'),
+    '<p><a href="https://example.com/docs">https://example.com/docs</a>，2024年更新</p>',
+  )
+  // Addresses listed with Chinese enumeration marks are separate links.
+  for (const mark of ['、', '，', '；', '。']) {
+    assert.equal(
+      renderPlainChatMarkdown(`https://example.com/a${mark}https://example.com/b`),
+      `<p><a href="https://example.com/a">https://example.com/a</a>${mark}<a href="https://example.com/b">https://example.com/b</a></p>`,
+      `mark ${mark}`,
+    )
+  }
+})
+
+test('renderChatMarkdown keeps fullwidth punctuation that belongs to the address', () => {
+  const link = (address: string, href: string) =>
+    `<p><a href="${href}">${address}</a></p>`
+
+  // Sentence punctuation followed by more address — a path segment, a query
+  // parameter or a file name — does not end it.
+  assert.equal(
+    renderPlainChatMarkdown('https://example.com/a/甲，乙/详情'),
+    link('https://example.com/a/甲，乙/详情', 'https://example.com/a/%E7%94%B2%EF%BC%8C%E4%B9%99/%E8%AF%A6%E6%83%85'),
+  )
+  assert.equal(
+    renderPlainChatMarkdown('https://example.com/search?q=甲，乙&lang=zh'),
+    '<p><a href="https://example.com/search?q=%E7%94%B2%EF%BC%8C%E4%B9%99&lang=zh">https://example.com/search?q=甲，乙&amp;lang=zh</a></p>',
+  )
+  assert.equal(
+    renderPlainChatMarkdown('https://example.com/2024年报告，终稿.pdf'),
+    link('https://example.com/2024年报告，终稿.pdf', 'https://example.com/2024%E5%B9%B4%E6%8A%A5%E5%91%8A%EF%BC%8C%E7%BB%88%E7%A8%BF.pdf'),
+  )
+  // A colon is common inside CJK titles: it only ends the address at the very
+  // end or right before a closing mark.
+  assert.equal(
+    renderPlainChatMarkdown('https://example.com/wiki/版本１：安装'),
+    link('https://example.com/wiki/版本１：安装', 'https://example.com/wiki/%E7%89%88%E6%9C%AC%EF%BC%91%EF%BC%9A%E5%AE%89%E8%A3%85'),
+  )
+  assert.equal(
+    renderPlainChatMarkdown('（原帖 https://example.com：）'),
+    '<p>（原帖 <a href="https://example.com">https://example.com</a>：）</p>',
   )
 })
 

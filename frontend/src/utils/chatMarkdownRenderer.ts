@@ -365,30 +365,38 @@ const chatEmphasis: MarkedExtension = {
 }
 
 // Bare-URL autolink must stop before citation placeholders and at fullwidth
-// punctuation that is not part of the address. The default GFM url tokenizer
-// consumes [^\s<]*, which swallows the citation placeholder (restoring it then
-// spliced citation HTML into the href, truncating the URL at the first quote)
-// and the CJK punctuation that follows a URL in Chinese prose. Trimming the
-// match here — rather than inserting invisible characters into the Markdown
-// source — leaves bold, explicit links and code blocks untouched.
+// punctuation that belongs to the surrounding prose. The default GFM url
+// tokenizer consumes [^\s<]*, which swallows the citation placeholder
+// (restoring it then spliced citation HTML into the href, truncating the URL
+// at the first quote) and the sentence that follows a URL in Chinese prose.
+// Trimming the match here — rather than inserting invisible characters into
+// the Markdown source — leaves bold, explicit links and code blocks untouched.
 const PLACEHOLDER_PREFIX = '@@WEKNORA_HTML_PLACEHOLDER_'
 // Fullwidth/CJK bracket and quote pairs. A pair that closes inside the match
 // may be part of the address (zh.wikipedia.org/wiki/苹果（水果）), so only an
 // unmatched bracket ends the URL.
 const FULLWIDTH_URL_PAIRS: Record<string, string> = {
-  '（': '）', '［': '］', '【': '】', '《': '》', '「': '」', '『': '』', '〈': '〉', '〔': '〕',
-  '“': '”', '‘': '’',
+  '（': '）', '［': '］', '｛': '｝', '【': '】', '《': '》', '〈': '〉', '「': '」', '『': '』',
+  '〔': '〕', '｢': '｣', '“': '”', '‘': '’',
 }
-// Fullwidth punctuation with no opening half is never part of an address.
-const FULLWIDTH_URL_STOP = new Set(['，', '。', '；', '：', '！', '？', '、'])
 const FULLWIDTH_URL_CLOSERS = new Set(Object.values(FULLWIDTH_URL_PAIRS))
+// Sentence punctuation ends the address unless what follows still reads as
+// part of it: a path segment, a query parameter or a file name
+// (甲，乙/详情, q=甲，乙&lang=zh and 报告，终稿.pdf stay whole).
+const FULLWIDTH_URL_STOP = new Set(['，', '。', '！', '？', '；', '、'])
+const URL_CONTINUATION =
+  /^(?:[\p{L}\p{M}\p{N}._~%+-]+(?:[/?#]|&(?:amp;)?[\w.-]+=)|[\p{L}\p{M}\p{N}_~%-]+\.[a-z0-9]{2,8})/u
+// A colon is common inside CJK titles (…/wiki/版本１：安装), so it only ends
+// the address at the very end or right before a closing mark.
+const FULLWIDTH_URL_COLON = '：'
 
 /**
  * Length of the leading part of a bare-URL match that is the address itself.
  *
  * A bracket pair that closes inside the match belongs to the address, as does
- * everything between the two halves. Outside any pair, the first punctuation
- * mark or unmatched bracket is where the address ends.
+ * everything between the two halves. Outside any pair, the address ends at an
+ * unmatched bracket, at sentence punctuation not followed by more address, or
+ * at a colon at the very end or just before a closing mark.
  */
 function bareUrlLength(match: string): number {
   let limit = match.indexOf(PLACEHOLDER_PREFIX)
@@ -401,7 +409,10 @@ function bareUrlLength(match: string): number {
       unclosed.push({ at: i, closer })
     } else if (unclosed.length) {
       if (char === unclosed[unclosed.length - 1].closer) unclosed.pop()
-    } else if (FULLWIDTH_URL_STOP.has(char) || FULLWIDTH_URL_CLOSERS.has(char)) {
+    } else if (FULLWIDTH_URL_STOP.has(char)) {
+      if (!URL_CONTINUATION.test(match.slice(i + 1, limit))) return i
+    } else if (FULLWIDTH_URL_CLOSERS.has(char) || (char === FULLWIDTH_URL_COLON &&
+      (i === limit - 1 || FULLWIDTH_URL_CLOSERS.has(match[i + 1])))) {
       return i
     }
   }
@@ -411,16 +422,15 @@ function bareUrlLength(match: string): number {
 const citationUrlBoundaryExtension: MarkedExtension = {
   tokenizer: {
     url(src: string) {
-      const cap = this.rules.inline.url.exec(src)
-      if (!cap) return false
-      const length = bareUrlLength(cap[0])
-      // Nothing to trim: step aside for marked's own url tokenizer. Only
-      // `false` makes it fall back — any other non-token value (undefined
-      // included) means "no link here" and leaves the URL as plain text.
-      if (length >= cap[0].length) return false
-      // Tokenize the trimmed match with the default rule so `www.` /
-      // `mailto:` handling and trailing ASCII punctuation stay as they are.
-      return Tokenizer.prototype.url.call(this, cap[0].slice(0, length)) ?? false
+      // Let the default rule produce the link first: unless the match needs
+      // trimming, its token is returned as is, so ordinary URLs, `www.`
+      // shorthands and emails keep marked's own behaviour.
+      const token = Tokenizer.prototype.url.call(this, src)
+      if (!token) return token
+      const length = bareUrlLength(token.raw)
+      return length >= token.raw.length
+        ? token
+        : Tokenizer.prototype.url.call(this, token.raw.slice(0, length)) ?? false
     },
   },
 }
