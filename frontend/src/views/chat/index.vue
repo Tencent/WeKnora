@@ -560,10 +560,9 @@ const loadSessionAndHydrate = async (sid: string) => {
                     ownAgents: () => chatResources.agents,
                     sharedAgents: () => orgStore.sharedAgents,
                     sharedLoaded: () => orgStore.sharedAgentsLoaded,
-                    ensureLists: async () => {
-                        await chatResources.ensureAgents();
-                        await orgStore.fetchSharedAgents();
-                    },
+                    // Also waits for the shared list, so sharedLoaded is settled
+                    // when the correction reads it.
+                    ensureLists: () => chatResources.ensureAgents(),
                 });
             }
         }

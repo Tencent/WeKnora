@@ -544,6 +544,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     }
     if (options.sharedAgents) {
       sharedAgentsRequest.invalidate()
+      sharedAgentsLoaded.value = false
       sharedAgentsLoadedLocale = ''
       sharedAgentsInflightLocale = ''
     }
@@ -791,6 +792,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     currentMembers.value = []
     sharedKnowledgeBases.value = []
     sharedAgents.value = []
+    sharedAgentsLoaded.value = false
     clearSearchableOrganizations()
     resourceCounts.value = null
     previewData.value = null
