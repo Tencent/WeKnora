@@ -38,7 +38,7 @@ const (
 	defaultLLMStallTimeout = 120 * time.Second
 
 	// defaultToolExecTimeout is the default maximum time for a single tool execution.
-	// Prevents long-running tools (for example database_query) from hanging indefinitely.
+	// Prevents long-running tools from hanging indefinitely.
 	defaultToolExecTimeout = 60 * time.Second
 	// shellExecToolTimeout is slightly longer than shell_exec's own hard
 	// 600-second command timeout so the tool can return a structured timeout

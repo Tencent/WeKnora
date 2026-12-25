@@ -121,18 +121,29 @@ export default {
     },
     dynamicHeaders: {
       label: '동적 헤더(선택 사항)',
-      desc: '도구를 호출할 때마다 세션 비밀 값을 헤더로 추가합니다. 값은 대화를 시작하는 애플리케이션이 세션 비밀 API로 설정하며, 모델에는 보이지 않습니다.',
+      desc: '도구를 호출할 때마다 헤더를 추가합니다. 세션 비밀은 대화를 시작하는 애플리케이션이 세션 비밀 API로 설정하고, 내장 값은 WeKnora가 호출자 정보로 채웁니다. 모델에는 어느 값도 보이지 않습니다.',
       add: '매핑 추가',
       headerPlaceholder: '헤더 이름(예: X-Scope-Token)',
       secretPlaceholder: '세션 비밀 이름(예: scope_token)',
       required: '필수',
       clearedOnMove: 'URL이나 전송 방식을 바꿔 저장하면 이 매핑이 삭제됩니다. 새 주소를 먼저 저장한 뒤 매핑을 다시 추가해 저장하세요.',
+      sources: {
+        sessionSecret: '세션 비밀',
+        builtin: '내장 값'
+      },
+      builtinValues: {
+        principalType: '호출자 유형',
+        principalId: '호출자 ID',
+        actingVia: '대리 실행(자동화 등)',
+        conversationId: '대화 ID'
+      },
+      builtinNotice: '이 서비스를 쓰는 에이전트를 다른 워크스페이스에 공유하면 내장 값도 함께 전달되므로, 이 서버는 그 워크스페이스 사용자의 호출자 ID도 받게 됩니다.',
       errors: {
-        incomplete: '동적 헤더마다 헤더 이름과 세션 비밀 이름을 입력해야 합니다',
+        incomplete: '동적 헤더마다 헤더 이름과 값을 입력해야 합니다',
         invalidHeader: '"{header}"은(는) 올바른 헤더 이름이 아닙니다',
         invalidSecretName: '세션 비밀 이름 "{name}"에는 소문자, 숫자, 밑줄만 1~64자까지 쓸 수 있습니다',
         duplicate: '헤더 "{header}"이(가) 두 번 이상 매핑되었습니다',
-        reserved: '헤더 "{header}"은(는) 예약된 헤더라 세션 비밀 값을 넣을 수 없습니다',
+        reserved: '헤더 "{header}"은(는) 예약된 헤더라 동적 헤더로 쓸 수 없습니다',
         staticConflict: '헤더 "{header}"은(는) 이 서비스의 사용자 지정 헤더나 API 키 헤더에서 이미 쓰고 있습니다',
         rejected: '서버가 동적 헤더를 거부했습니다: {reason}',
         tooMany: '동적 헤더는 최대 {max}개까지 추가할 수 있습니다'

@@ -758,6 +758,34 @@ func (s *countingAgentKnowledgeBaseService) GetKnowledgeBaseByIDOnly(
 	return s.GetKnowledgeBaseByID(ctx, id)
 }
 
+func TestRegisterToolsRetiredDatabaseQuery(t *testing.T) {
+	const retired = "database_query"
+	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(7))
+	kb := &types.KnowledgeBase{ID: "kb-1", TenantID: 7}
+	kb.IndexingStrategy.VectorEnabled = true
+	kbService := &fakeAgentKnowledgeBaseService{kb: kb}
+	service := &agentService{knowledgeBaseService: kbService}
+	config := &types.AgentConfig{
+		AllowedTools: []string{retired, tools.ToolSearchKnowledge},
+		SearchTargets: types.SearchTargets{
+			{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: kb.ID, TenantID: kb.TenantID},
+		},
+	}
+	snapshot := loadAgentKnowledgeBaseSnapshot(ctx, kbService, []string{kb.ID})
+	registry := tools.NewToolRegistry()
+	require.NoError(t, service.registerTools(ctx, registry, config, nil, nil, "s", snapshot))
+	require.Contains(t, registry.ListTools(), tools.ToolSearchKnowledge, "the index must be usable")
+	require.NotContains(t, registry.ListTools(), retired)
+	for _, def := range registry.GetModelFunctionDefinitions() {
+		require.NotEqual(t, retired, def.Name)
+	}
+	result, err := registry.ExecuteTool(ctx, retired, []byte(`{"sql":"SELECT 1"}`))
+	require.NoError(t, err)
+	require.False(t, result.Success)
+	require.Contains(t, result.Error, "no longer available")
+	require.Empty(t, result.Data)
+}
+
 func TestAgentEngineKBLookupsKeepPerItemFallbackWhenBatchFails(t *testing.T) {
 	const tenantID = uint64(7)
 	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, tenantID)

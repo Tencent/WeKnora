@@ -297,7 +297,7 @@
           </div>
         </template>
 
-        <!-- Dynamic headers: values come from session secrets on each tool call -->
+        <!-- Dynamic headers: values come from session secrets or the caller on each tool call -->
         <div v-if="showDynamicHeaders" class="form-item">
           <div class="custom-headers-header">
             <label class="form-label" style="margin-bottom: 0">
@@ -326,14 +326,27 @@
                 v-model="item.header"
                 :placeholder="t('mcpServiceDialog.dynamicHeaders.headerPlaceholder')"
                 :status="isRejectedRow(item) ? 'error' : 'default'"
-                class="custom-header-key"
+                class="dynamic-header-name"
+              />
+              <t-select
+                :value="item.source"
+                :options="dynamicHeaderSourceOptions"
+                class="dynamic-header-source"
+                @change="(source: MCPDynamicHeader['source']) => setDynamicHeaderSource(item, source)"
+              />
+              <t-select
+                v-if="item.source === 'builtin'"
+                v-model="item.name"
+                :options="builtinValueOptions"
+                class="custom-header-value"
               />
               <t-input
+                v-else
                 v-model="item.name"
                 :placeholder="t('mcpServiceDialog.dynamicHeaders.secretPlaceholder')"
                 class="custom-header-value"
               />
-              <t-checkbox v-model="item.required" class="dynamic-header-required">
+              <t-checkbox v-if="item.source !== 'builtin'" v-model="item.required" class="dynamic-header-required">
                 {{ t('mcpServiceDialog.dynamicHeaders.required') }}
               </t-checkbox>
               <t-button
@@ -348,6 +361,9 @@
               </t-button>
             </div>
           </div>
+          <p v-if="hasBuiltinDynamicHeaders" class="form-desc dynamic-header-notice">
+            {{ t('mcpServiceDialog.dynamicHeaders.builtinNotice') }}
+          </p>
         </div>
       </section>
 
@@ -552,7 +568,7 @@ const removeCustomHeader = (idx: number) => {
   formData.value.headers.splice(idx, 1)
 }
 
-// ---- Dynamic headers (header name ← session secret name) ----
+// ---- Dynamic headers (header name ← session secret or built-in value) ----
 // Mirrors the server's essential checks so mistakes show before saving; the
 // server still validates everything, including reserved and colliding names.
 const MAX_DYNAMIC_HEADERS = 16
@@ -576,6 +592,33 @@ const endpointChanged = computed(() => !!currentService.value?.id && (
 const dynamicHeadersClearedOnMove = computed(() =>
   endpointChanged.value && showDynamicHeaders.value && collectDynamicHeaders().length > 0)
 
+// Built-in values the server fills in from the caller, with their label keys.
+const BUILTIN_DYNAMIC_VALUES: Record<string, string> = {
+  'principal.type': 'principalType',
+  'principal.id': 'principalId',
+  acting_via: 'actingVia',
+  'conversation.id': 'conversationId',
+}
+const DEFAULT_BUILTIN_VALUE = 'principal.id'
+
+const dynamicHeaderSourceOptions = computed(() => [
+  { value: 'session_secret', label: t('mcpServiceDialog.dynamicHeaders.sources.sessionSecret') },
+  { value: 'builtin', label: t('mcpServiceDialog.dynamicHeaders.sources.builtin') },
+])
+const builtinValueOptions = computed(() => Object.entries(BUILTIN_DYNAMIC_VALUES)
+  .map(([value, key]) => ({ value, label: t(`mcpServiceDialog.dynamicHeaders.builtinValues.${key}`) })))
+const hasBuiltinDynamicHeaders = computed(() =>
+  formData.value.dynamic_headers.some((item) => item.source === 'builtin'))
+
+// Switching the source starts the value over: a secret name means nothing as
+// a built-in value, and the server accepts "required" on secrets only.
+const setDynamicHeaderSource = (item: MCPDynamicHeader, source: MCPDynamicHeader['source']) => {
+  if (item.source === source) return
+  item.source = source
+  item.name = source === 'builtin' ? DEFAULT_BUILTIN_VALUE : ''
+  item.required = false
+}
+
 const addDynamicHeader = () => {
   formData.value.dynamic_headers.push({ header: '', source: 'session_secret', name: '', required: false })
 }
@@ -586,7 +629,12 @@ const removeDynamicHeader = (idx: number) => {
 // Trimmed rows, skipping rows left completely blank.
 function collectDynamicHeaders(): MCPDynamicHeader[] {
   return formData.value.dynamic_headers
-    .map((item) => ({ ...item, header: item.header.trim(), name: item.name.trim(), required: !!item.required }))
+    .map((item) => ({
+      ...item,
+      header: item.header.trim(),
+      name: item.name.trim(),
+      required: item.source !== 'builtin' && !!item.required,
+    }))
     .filter((item) => item.header || item.name)
 }
 
@@ -596,10 +644,12 @@ function dynamicHeadersError(): string {
     return t('mcpServiceDialog.dynamicHeaders.errors.tooMany', { max: MAX_DYNAMIC_HEADERS })
   }
   const seen = new Set<string>()
-  for (const { header, name } of rows) {
+  for (const { header, source, name } of rows) {
     if (!header || !name) return t('mcpServiceDialog.dynamicHeaders.errors.incomplete')
     if (!HEADER_NAME_PATTERN.test(header)) return t('mcpServiceDialog.dynamicHeaders.errors.invalidHeader', { header })
-    if (!SECRET_NAME_PATTERN.test(name)) return t('mcpServiceDialog.dynamicHeaders.errors.invalidSecretName', { name })
+    if (source !== 'builtin' && !SECRET_NAME_PATTERN.test(name)) {
+      return t('mcpServiceDialog.dynamicHeaders.errors.invalidSecretName', { name })
+    }
     if (seen.has(header.toLowerCase())) return t('mcpServiceDialog.dynamicHeaders.errors.duplicate', { header })
     seen.add(header.toLowerCase())
   }
@@ -1231,6 +1281,8 @@ function buildPayload(asCreate: boolean): MCPServiceUpdate {
 
 async function saveConnection(): Promise<MCPService | null> {
   if (submitting.value) return null
+  // A mark from an earlier save must not outlive it, whatever this save returns.
+  dynamicHeaderRejection.value = null
   const valid = await formRef.value?.validate()
   if (valid !== true) return null
   if (!formData.value.name.trim()) { MessagePlugin.warning(t('mcpServiceDialog.rules.nameRequired')); return null }
@@ -1509,6 +1561,18 @@ const handleClose = () => {
 .dynamic-header-required {
   flex-shrink: 0;
   white-space: nowrap;
+}
+
+.dynamic-header-name {
+  flex: 0 0 28%;
+}
+
+.dynamic-header-source {
+  flex: 0 0 144px;
+}
+
+.dynamic-header-notice {
+  margin-top: 8px;
 }
 
 .custom-header-remove {

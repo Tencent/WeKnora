@@ -496,11 +496,10 @@ const deleteTag = async (tag: TagRow) => {
   const context = contextEpoch;
   const drawer = drawerEpoch;
   const tagId = tag.id;
-  const seqId = tag.seq_id;
   cancelCreateTag();
   cancelEditTag();
   try {
-    await deleteKnowledgeBaseTag(kbId, seqId, { force: true });
+    await deleteKnowledgeBaseTag(kbId, tagId, { force: true });
     if (!isCurrentContext(context)) return;
     if (isCurrentDrawer(drawer)) MessagePlugin.success(t('knowledgeBase.tagDeleteSuccess'));
     refreshAfterTagChange(context, { deletedTagId: tagId });

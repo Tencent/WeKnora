@@ -365,9 +365,9 @@ func (s *agentService) CreateAgentEngine(
 
 	// 2. Build tool registry
 	toolRegistry := tools.NewToolRegistry()
-	if config.MaxToolOutputChars > 0 {
-		toolRegistry.SetMaxToolOutputSize(config.MaxToolOutputChars)
-	}
+	// One result's ceiling grows with a window above the default; an agent
+	// setting wins.
+	toolRegistry.SetMaxToolOutputSize(tools.MaxToolOutputForRun(config.MaxToolOutputChars, config.MaxContextTokens))
 	if err := s.registerTools(ctx, toolRegistry, config, rerankModel, chatModel, sessionID, kbSnapshot); err != nil {
 		return nil, fmt.Errorf("failed to register tools: %w", err)
 	}
@@ -1498,7 +1498,13 @@ func (s *agentService) registerTools(
 	allowedTools = dedupStrings(allowedTools)
 
 	// logger.Infof(ctx, "Registering tools: %v, webSearchEnabled: %v", allowedTools, config.WebSearchEnabled)
-	// Register each allowed tool
+	// The schema reader and the query tool use the same per-turn snapshot.
+	var tableLoader *tools.TableLoader
+	if slices.Contains(allowedTools, tools.ToolQueryTable) {
+		tableLoader = tools.NewTableLoader(
+			s.knowledgeBaseService, s.tenantService, s.fileService, s.duckdb, sessionID, s.storageResolver,
+		)
+	}
 	for _, toolName := range allowedTools {
 		if !tools.ToolCapabilityRequirements[toolName].SatisfiedBy(scopeCaps) {
 			logger.Infof(ctx, "Skipping %s because its knowledge base requirements are not met", toolName)
@@ -1525,7 +1531,8 @@ func (s *agentService) registerTools(
 				config.SearchTargets,
 				rerankModel,
 				s.cfg,
-			).WithContextImages(config.ChatModelSupportsVision)
+			).WithContextImages(config.ChatModelSupportsVision).
+				WithContextWindow(config.MaxContextTokens)
 		case tools.ToolReadDocument:
 			toolToRegister = tools.NewReadDocumentTool(s.knowledgeService, s.chunkService, config.SearchTargets)
 		case tools.ToolListDocuments:
@@ -1550,8 +1557,6 @@ func (s *agentService) registerTools(
 			// read is resolved from the request context inside the service, so
 			// this tool needs no owner argument and none can be supplied.
 			toolToRegister = tools.NewSearchMemoryTool(s.memoryService)
-		case tools.ToolDatabaseQuery:
-			toolToRegister = tools.NewDatabaseQueryTool(s.db, config.SearchTargets)
 		case tools.ToolWebSearch:
 			toolToRegister = tools.NewWebSearchTool(webClient, config.WebSearchMaxResults)
 			logger.Infof(ctx, "Registered web_search tool for session: %s, maxResults: %d, providerID: %s", sessionID, config.WebSearchMaxResults, config.WebSearchProviderID)
@@ -1561,14 +1566,13 @@ func (s *agentService) registerTools(
 			logger.Infof(ctx, "Registered web_fetch tool for session: %s, providerID: %s",
 				sessionID, config.WebSearchProviderID)
 
-		case tools.ToolDataAnalysis:
-			toolToRegister = tools.NewDataAnalysisTool(s.knowledgeBaseService, s.knowledgeService, s.tenantService, s.fileService, s.duckdb, sessionID, s.storageResolver).
-				WithSearchTargets(config.SearchTargets)
-			logger.Infof(ctx, "Registered data_analysis tool for session: %s", sessionID)
+		case tools.ToolQueryTable:
+			toolToRegister = tools.NewQueryTableTool(tableLoader, s.knowledgeService, config.SearchTargets)
+			logger.Infof(ctx, "Registered query_table tool for session: %s", sessionID)
 
 		case tools.ToolDataSchema:
 			toolToRegister = tools.NewDataSchemaTool(s.knowledgeService, s.chunkService.GetRepository()).
-				WithSearchTargets(config.SearchTargets)
+				WithSearchTargets(config.SearchTargets).WithTableLoader(tableLoader)
 			logger.Infof(ctx, "Registered data_schema tool")
 
 		// Wiki tools — only registered when wiki KBs are detected

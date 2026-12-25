@@ -121,18 +121,29 @@ export default {
     },
     dynamicHeaders: {
       label: '动态请求头（可选）',
-      desc: '每次调用工具时，将会话密钥的值作为请求头附加。值由发起对话的应用通过会话密钥接口写入，模型始终看不到。',
+      desc: '每次调用工具时附加请求头。会话密钥由发起对话的应用通过会话密钥接口写入；内置值由 WeKnora 根据调用者填入。模型始终看不到这些值。',
       add: '添加映射',
       headerPlaceholder: '请求头名称，如 X-Scope-Token',
       secretPlaceholder: '会话密钥名称，如 scope_token',
       required: '必需',
       clearedOnMove: '更换地址或传输方式后保存会清除这些映射。请先保存新地址，再重新添加映射并保存。',
+      sources: {
+        sessionSecret: '会话密钥',
+        builtin: '内置值'
+      },
+      builtinValues: {
+        principalType: '调用者类型',
+        principalId: '调用者 ID',
+        actingVia: '代为执行（如自动化）',
+        conversationId: '对话 ID'
+      },
+      builtinNotice: '使用此服务的智能体共享给其他空间后，内置值同样会发送，因此该服务器也会收到那些调用者的 ID。',
       errors: {
-        incomplete: '每条动态请求头都需要填写请求头名称和会话密钥名称',
+        incomplete: '每条动态请求头都需要填写请求头名称和值',
         invalidHeader: '「{header}」不是合法的请求头名称',
         invalidSecretName: '会话密钥名称「{name}」只能包含 1–64 个小写字母、数字或下划线',
         duplicate: '请求头「{header}」被重复映射',
-        reserved: '请求头「{header}」为保留请求头，不能取会话密钥的值',
+        reserved: '请求头「{header}」为保留请求头，不能用作动态请求头',
         staticConflict: '请求头「{header}」已被该服务的自定义请求头或 API Key 请求头使用',
         rejected: '服务器拒绝了动态请求头：{reason}',
         tooMany: '动态请求头最多 {max} 条'

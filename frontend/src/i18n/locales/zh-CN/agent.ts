@@ -696,7 +696,7 @@ export default {
     },
     dataAnalysis: {
       enableLabel: '启用表格数据分析',
-      enableDesc: '命中 CSV/Excel 类文件时，先调用大模型生成 DuckDB SQL 进行统计或筛选，再据此回答。会额外增加一次模型调用与几秒延迟，仅在确实需要时开启。'
+      enableDesc: '命中 CSV 或 Excel 文件时，先根据问题生成结构化查询，完成筛选、分组或统计后再回答。这会增加模型调用和等待时间。'
     },
     faq: {
       title: 'FAQ 优先策略',
@@ -904,10 +904,8 @@ export default {
       queryGraphDesc: '从知识图谱中查询关系',
       getDocInfo: '获取文档信息',
       getDocInfoDesc: '查看文档元数据',
-      dbQuery: '查询数据库',
-      dbQueryDesc: '查询数据库中的信息',
       dataAnalysis: '数据分析',
-      dataAnalysisDesc: '理解数据文件并进行数据分析',
+      dataAnalysisDesc: '筛选、分组和汇总 CSV 或 Excel 表格中的数据',
       dataSchema: '查看数据元信息',
       dataSchemaDesc: '获取表格文件的元信息',
       requiresKb: '（需要配置知识库）',
@@ -953,7 +951,7 @@ export default {
       switchManagedDesc: '由智能体的其他设置控制，而不是由此列表决定，在此勾选不会启用它。取消勾选即可移除。',
       unrecognizedDesc: '当前版本不提供该工具，智能体无法调用它。取消勾选即可移除。',
       keptUnknownWarning: '已保存。以下已保存的工具在当前版本中不提供，已保留，但智能体无法调用：{names}',
-      droppedWarning: '已保存。以下工具由智能体的其他设置控制，已从工具列表中移除：{names}',
+      droppedWarning: '已保存。工具 {names} 已下线或由其他设置控制，已从工具列表中移除。',
       effectiveLabel: '最终启用的工具',
       effectiveDesc: '根据当前配置计算，这是智能体保存后实际能调用的工具集合',
       effectiveEmpty: '当前没有可用工具，智能体将退化为纯模型问答'
