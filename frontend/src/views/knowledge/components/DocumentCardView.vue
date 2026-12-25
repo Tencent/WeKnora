@@ -9,9 +9,10 @@ import DocumentActionMenu from './DocumentActionMenu.vue';
 import FolderPickerMenu, { type FolderOption } from './FolderPickerMenu.vue';
 import KnowledgeProcessingTimeline from '@/components/knowledge-processing-timeline.vue';
 import { shownStall } from '@/utils/knowledgeProcessingStall';
+import { deferredStatusLabel, deferredWindow, type DeferredWindowWork } from '@/utils/knowledgeProcessingWindow';
 import type { FolderEntry } from '../folderTree';
 
-interface KnowledgeCard {
+interface KnowledgeCard extends DeferredWindowWork {
   id: string;
   knowledge_base_id?: string;
   parse_status: string;
@@ -122,7 +123,16 @@ const isTraceMenuVisible = (item: KnowledgeCard): boolean => {
   return props.traceAvailableById[item.id] === true;
 };
 
+// deferredStatusText is the "waiting for the execution window" label for a
+// deferred row, or '' when the row is not deferred.
+const deferredStatusText = (item: KnowledgeCard): string => {
+  const deferred = deferredWindow(item);
+  return deferred ? deferredStatusLabel(t, deferred) : '';
+};
+
 const inFlightCardStatusText = (item: KnowledgeCard): string => {
+  const deferredText = deferredStatusText(item);
+  if (deferredText) return deferredText;
   const stall = shownStall(item.stall_state, item.stalled_minutes);
   if (stall) return t(stall === 'queued' ? 'knowledgeBase.statusQueued' : 'knowledgeBase.statusStalled');
   if (item.parse_status === 'finalizing') {
@@ -132,6 +142,27 @@ const inFlightCardStatusText = (item: KnowledgeCard): string => {
     return t('knowledgeBase.statusFinalizing');
   }
   return t('knowledgeBase.parsingInProgress');
+};
+
+// Status styling for an in-flight card: deferred rows use the neutral
+// "waiting" look (time icon, secondary text) instead of the spinning loader
+// or the stall warning.
+const inFlightStatusClass = (item: KnowledgeCard): string => {
+  if (deferredWindow(item)) return 'deferred';
+  return shownStall(item.stall_state, item.stalled_minutes);
+};
+
+const inFlightStatusIcon = (item: KnowledgeCard): string =>
+  deferredWindow(item) || shownStall(item.stall_state, item.stalled_minutes) ? 'time' : 'loading';
+
+const inFlightStatusTitle = (item: KnowledgeCard): string => {
+  const deferred = deferredWindow(item);
+  if (deferred) return t('knowledgeBase.deferredHint', { time: deferred.resume });
+  const stall = shownStall(item.stall_state, item.stalled_minutes);
+  if (!stall) return t('knowledgeStages.viewTrace');
+  return t(stall === 'queued' ? 'knowledgeBase.queuedHint' : 'knowledgeBase.stalledHint', {
+    minutes: item.stalled_minutes,
+  });
 };
 
 // --- Display helpers ---
@@ -524,17 +555,14 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
         <div class="card-preview" @mouseenter="onCardMouseEnter($event, item)" @mouseleave="onCardMouseLeave">
         <!-- Parse status display -->
         <div v-if="isParseInFlight(item.parse_status)" class="card-analyze card-analyze-trace"
-          :class="shownStall(item.stall_state, item.stalled_minutes)">
-          <t-icon :name="shownStall(item.stall_state, item.stalled_minutes) ? 'time' : 'loading'"
+          :class="inFlightStatusClass(item)">
+          <t-icon :name="inFlightStatusIcon(item)"
             class="card-analyze-loading"></t-icon>
           <span
             class="card-analyze-txt card-analyze-trace-link"
             role="button"
             tabindex="0"
-            :title="shownStall(item.stall_state, item.stalled_minutes)
-              ? $t(shownStall(item.stall_state, item.stalled_minutes) === 'queued'
-                ? 'knowledgeBase.queuedHint' : 'knowledgeBase.stalledHint', { minutes: item.stalled_minutes })
-              : $t('knowledgeStages.viewTrace')"
+            :title="inFlightStatusTitle(item)"
             @click.stop="handleAction('view-trace', item)"
             @keydown.enter.stop="handleAction('view-trace', item)"
             @keydown.space.prevent.stop="handleAction('view-trace', item)"
@@ -577,9 +605,10 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
         <div
           v-else-if="item.parse_status === 'completed' && (item.summary_status === 'pending' || item.summary_status === 'processing')"
           class="card-analyze"
+          :class="{ deferred: !!deferredStatusText(item) }"
         >
-          <t-icon name="loading" class="card-analyze-loading"></t-icon>
-          <span class="card-analyze-txt">{{ $t('knowledgeBase.generatingSummary') }}</span>
+          <t-icon :name="deferredStatusText(item) ? 'time' : 'loading'" class="card-analyze-loading"></t-icon>
+          <span class="card-analyze-txt">{{ deferredStatusText(item) || $t('knowledgeBase.generatingSummary') }}</span>
         </div>
         <div v-else-if="item.parse_status === 'cancelled'" class="card-analyze card-cancelled">
           <t-icon name="stop-circle" />
@@ -990,7 +1019,8 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
 }
 .card-analyze.failure { color: var(--td-error-color); }
 .card-analyze.stalled { color: var(--td-warning-color); }
-.card-analyze.queued { color: var(--td-text-color-secondary); }
+.card-analyze.queued,
+.card-analyze.deferred { color: var(--td-text-color-secondary); }
 .card-draft { color: var(--td-warning-color); }
 .card-cancelled { color: var(--td-text-color-placeholder); }
 .card-draft-tip { font-size: var(--app-text-xs); }

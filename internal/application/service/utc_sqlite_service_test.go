@@ -107,7 +107,7 @@ func TestServicesSQLiteUTCConsistencyUnderAsiaShanghai(t *testing.T) {
 		require.Len(t, claimed, 1)
 
 		queue := &progressTestQueue{}
-		svc := NewDocumentProgressService(db, queue)
+		svc := NewDocumentProgressService(db, queue, nil, nil)
 		page, err := svc.List(ctx, DocumentProgressFilter{
 			KnowledgeBaseID: kb.ID,
 			Status:          "all",

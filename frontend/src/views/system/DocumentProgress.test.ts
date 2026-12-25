@@ -8,7 +8,11 @@ function deferred<T>() {
   return { promise, resolve }
 }
 const page = (id = '', total = id ? 1 : 0) => ({ data: { documents: id ? [{ id }] : [], total, page: 1, page_size: 25 } })
-function dependencies(overrides: Record<string, unknown> = {}, messages: Array<{ kind: string; params?: object }> = []) {
+function dependencies(
+  overrides: Record<string, unknown> = {},
+  messages: Array<{ kind: string; params?: object }> = [],
+  moduleOverrides: Record<string, unknown> = {},
+) {
   return {
     'vue-i18n': { useI18n: () => ({ t: (key: string, params?: object) => {
       if (params && (key.endsWith('.started') || key.endsWith('.startError'))) messages.push({ kind: key, params })
@@ -21,6 +25,7 @@ function dependencies(overrides: Record<string, unknown> = {}, messages: Array<{
       startDocumentWiki: async () => ({ data: { requested: 1, started: 1, already_queued: 0 } }),
       ...overrides,
     },
+    ...moduleOverrides,
   }
 }
 
@@ -113,6 +118,26 @@ test('partial queue failures report accepted work and refresh without automatic 
   assert.equal(vm.starting, false)
 })
 
+test('closed execution window surfaces the backend next-opening message', async t => {
+  const f = fixture(t)
+  const shown: string[] = []
+  const { vm } = f.component(new URL('./DocumentProgress.vue', import.meta.url), dependencies({
+    startDocumentWiki: async () => {
+      throw {
+        status: 409,
+        code: 'execution_window_closed',
+        message: 'execution window is closed; next opening at 2026-12-18T22:00:00+08:00',
+        data: { requested: 1, started: 0, already_queued: 0 },
+      }
+    },
+  }, [], {
+    'tdesign-vue-next': { MessagePlugin: { success() {}, error(message: string) { shown.push(message) } } },
+  }))
+  vm.count = 1
+  await vm.startWiki()
+  assert.equal(shown.at(-1), 'execution window is closed; next opening at 2026-12-18T22:00:00+08:00')
+})
+
 test('shrinking live results clamp pagination before displaying an empty last page', async t => {
   const f = fixture(t)
   const pages: number[] = []
@@ -168,4 +193,28 @@ test('batch start disables on empty results and reflects active search scope saf
   vm.searchDraft = 'kb-alpha'
   vm.applySearch()
   assert.equal(vm.batchConfirmContent, 'documentProgress.confirmBatchScoped')
+})
+
+test('documents parked for the execution window say so instead of queued/processing', async t => {
+  const f = fixture(t)
+  const { vm } = f.component(new URL('./DocumentProgress.vue', import.meta.url), dependencies({
+    listDocumentProgress: async () => ({
+      data: {
+        documents: [{
+          id: 'doc', parse_status: 'completed', ingestion_status: 'ready', attempt: 1,
+          wiki_status: 'queued', wiki_pending: 1, wiki_retries: 0, failure_count: 0,
+          can_start: true, stages: [],
+          deferred_until: '2026-12-18T14:00:00Z', execution_window: '22:00-04:00',
+        }],
+        total: 1, page: 1, page_size: 25,
+      },
+    }),
+  }))
+  await flush()
+  const row = vm.documents[0]
+  assert.equal(vm.progressStatusLabel(row, 'queued'), 'knowledgeBase.statusDeferredWithWindow')
+  assert.equal(vm.progressStatusLabel(row, 'ready'), 'documentProgress.states.ready')
+  assert.equal(vm.progressStatusTone(row, 'queued'), 'waiting')
+  assert.equal(vm.progressStatusTone(row, 'ready'), 'success')
+  assert.equal(vm.deferredLabelFor(row), 'knowledgeBase.statusDeferredWithWindow')
 })

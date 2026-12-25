@@ -23,6 +23,8 @@ export interface DocumentProgress {
   can_start: boolean
   stages: DocumentStageProgress[]
   updated_at: string
+  deferred_until?: string
+  execution_window?: string
 }
 export interface DocumentProgressPage {
   documents: DocumentProgress[]

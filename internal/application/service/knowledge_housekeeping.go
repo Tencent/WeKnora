@@ -39,6 +39,14 @@ import (
 	"github.com/Tencent/WeKnora/internal/common"
 )
 
+// executionWindowGate reports whether the deployment execution window would
+// park a task type at an instant. *router.WindowedEnqueuer implements it;
+// other enqueuers (Lite mode, an unwrapped client) do not, so nothing is
+// deferred there.
+type executionWindowGate interface {
+	DefersTaskTypeAt(ctx context.Context, taskType string, at time.Time) bool
+}
+
 // HousekeepingService runs background sweeps to recover stuck rows.
 type HousekeepingService struct {
 	db   *gorm.DB
@@ -55,6 +63,10 @@ type HousekeepingService struct {
 	// task re-arms the wiki trigger for rows kept alive only by a durable
 	// Wiki op, which a lost trigger would otherwise strand. nil disables it.
 	task interfaces.TaskEnqueuer
+	// gate reports whether the execution window would defer a task type
+	// right now; recovery paths skip re-arming work parked for the window.
+	// nil when no window-aware enqueuer is wired.
+	gate executionWindowGate
 
 	mu      sync.Mutex
 	started bool
@@ -65,6 +77,10 @@ type HousekeepingService struct {
 	queuedMu  sync.Mutex
 	queuedIDs map[string]struct{}
 	queuedAt  time.Time
+
+	scheduledMu   sync.Mutex
+	scheduledWork types.ScheduledWork
+	scheduledAt   time.Time
 }
 
 // queuedProbeTTL bounds how often QueuedWork and the sweep rescan the queue;
@@ -99,11 +115,16 @@ const deletingSpanMessage = "knowledge row was deleted without closing its trace
 func NewHousekeepingService(
 	db *gorm.DB, cfg *config.Config, inspector interfaces.TaskInspector, task interfaces.TaskEnqueuer,
 ) *HousekeepingService {
+	var gate executionWindowGate
+	if g, ok := task.(executionWindowGate); ok {
+		gate = g
+	}
 	return &HousekeepingService{
 		db:        db,
 		cfg:       cfg,
 		inspector: inspector,
 		task:      task,
+		gate:      gate,
 		wikiKicks: make(map[string]time.Time),
 		// SkipIfStillRunning: a sweep over a large backlog can outlast the
 		// 5-minute tick, and overlapping sweeps only repeat the same scans.
@@ -859,6 +880,72 @@ func (h *HousekeepingService) queuedSnapshot(ctx context.Context) (map[string]st
 	return ids, nil
 }
 
+// ScheduledWork reports the tasks parked in the scheduled queue state — the
+// execution window defers enrichment work this way — grouped per knowledge ID
+// and per knowledge base ID with their distinct due instants. Backends
+// without scheduled-state inspection (Lite mode, or an inspector that does
+// not implement interfaces.ScheduledTaskInspector) answer an empty snapshot.
+// One scan serves every caller for queuedProbeTTL; a failed scan is not
+// cached.
+func (h *HousekeepingService) ScheduledWork(ctx context.Context) (types.ScheduledWork, error) {
+	probe, ok := h.inspector.(interfaces.ScheduledTaskInspector)
+	if !ok {
+		return types.ScheduledWork{}, nil
+	}
+	h.scheduledMu.Lock()
+	defer h.scheduledMu.Unlock()
+	if !h.scheduledAt.IsZero() && time.Since(h.scheduledAt) < queuedProbeTTL {
+		return h.scheduledWork, nil
+	}
+	work, err := probe.ScheduledWork(ctx)
+	if err != nil {
+		return types.ScheduledWork{}, fmt.Errorf("scheduled work probe: %w", err)
+	}
+	h.expandWikiScheduledWork(ctx, &work)
+	h.scheduledWork, h.scheduledAt = work, time.Now()
+	return work, nil
+}
+
+// expandWikiScheduledWork copies a KB-scoped wiki trigger's due instants onto
+// the knowledge rows that still have a pending wiki ingest op. Wiki work is
+// enqueued per knowledge base, but each uploaded document counts that wiki op
+// as its own subtask and stays "finalizing" until it drains, so the rows must
+// appear deferred too while the KB trigger waits for the window.
+func (h *HousekeepingService) expandWikiScheduledWork(ctx context.Context, work *types.ScheduledWork) {
+	if len(work.KnowledgeBases) == 0 || h.db == nil {
+		return
+	}
+	kbIDs := make([]string, 0, len(work.KnowledgeBases))
+	for kbID := range work.KnowledgeBases {
+		kbIDs = append(kbIDs, kbID)
+	}
+	var rows []struct {
+		ScopeID  string `gorm:"column:scope_id"`
+		DedupKey string `gorm:"column:dedup_key"`
+	}
+	if err := h.db.WithContext(ctx).
+		Model(&types.TaskPendingOp{}).
+		Select("scope_id, dedup_key").
+		Where("task_type = ? AND scope = ? AND op = ? AND scope_id IN ?",
+			wikiTaskType, wikiTaskScope, WikiOpIngest, kbIDs).
+		Find(&rows).Error; err != nil {
+		logger.Warnf(ctx, "[Housekeeping] scheduled wiki work mapping failed: %v", err)
+		return
+	}
+	for _, row := range rows {
+		for _, due := range work.KnowledgeBases[row.ScopeID] {
+			work.AddKnowledge(row.DedupKey, due)
+		}
+	}
+}
+
+// deferredForWindow reports whether the execution window currently parks
+// tasks of taskType. Re-arming those would duplicate work the window
+// deliberately deferred, so recovery leaves them alone until the window opens.
+func (h *HousekeepingService) deferredForWindow(ctx context.Context, taskType string, at time.Time) bool {
+	return h.gate != nil && h.gate.DefersTaskTypeAt(ctx, taskType, at)
+}
+
 // rearmWikiTriggers enqueues one wiki ingest trigger per KB whose stale rows
 // are held only by durable Wiki ops. The trigger is ephemeral: once lost (or
 // archived after its retries), nothing wakes the consumer until a restart or
@@ -870,9 +957,14 @@ func (h *HousekeepingService) rearmWikiTriggers(
 	if h.task == nil || len(held) == 0 {
 		return
 	}
+	now := time.Now()
+	// A trigger enqueued while the window is closed is parked in the queue,
+	// not lost; re-arming it would only schedule a duplicate for the opening.
+	if h.deferredForWindow(ctx, types.TypeWikiIngest, now) {
+		return
+	}
 	h.kickMu.Lock()
 	defer h.kickMu.Unlock()
-	now := time.Now()
 	for kbID, last := range h.wikiKicks {
 		if now.Sub(last) >= threshold {
 			delete(h.wikiKicks, kbID)
@@ -907,6 +999,11 @@ func (h *HousekeepingService) rearmWikiTriggers(
 // work across sweeps and replicas; the consumer retains its liveness guards.
 func (h *HousekeepingService) rearmWikiFinalizers(ctx context.Context, threshold time.Duration) {
 	if h.task == nil {
+		return
+	}
+	// The trigger's stable task ID coalesces while the window holds it; until
+	// the window opens there is nothing a re-arm could deliver earlier.
+	if h.deferredForWindow(ctx, types.TypeWikiFinalize, time.Now()) {
 		return
 	}
 	var scopes []struct {

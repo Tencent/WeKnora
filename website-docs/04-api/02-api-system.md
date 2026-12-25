@@ -194,6 +194,8 @@ curl -X DELETE $BASE/api/v1/system/admin/api-keys/3 -H "Authorization: Bearer $T
 curl $BASE/api/v1/system/admin/settings -H "Authorization: Bearer $TOKEN"
 ```
 
+**执行窗口设置（#7075）**：设置注册表包含 `execution_window.schedule`（string，`HH:MM-HH:MM` 可跨午夜，多段用英文逗号分隔，留空关闭）、`execution_window.timezone`（string，IANA 时区，留空跟随进程时区）、`execution_window.queues`（string，英文逗号分隔队列，默认 `summary,multimodal,graph,question,wiki`）。`GET /system/admin/settings` 返回完整列表，`GET /system/admin/settings/:key` 返回单项；平台 API Key 读取需 `system_settings_read` 或 `system_settings_manage`。
+
 ### PUT /api/v1/system/admin/settings/:key
 
 用途：更新设置（平台 key 需 `system_settings_manage`）。请求体：`{"value":<任意 JSON，按注册表类型校验>}`（必填）。
@@ -205,6 +207,8 @@ curl -X PUT $BASE/api/v1/system/admin/settings/default_storage_quota -H "Authori
   -H 'Content-Type: application/json' -d '{"value":10737418240}'
 ```
 
+**执行窗口设置（#7075）**：支持写入 `execution_window.schedule`、`execution_window.timezone`、`execution_window.queues`，服务端校验时间格式、IANA 时区及队列名（未知队列返回 400）。保存后立即生效；若三个键之一的生效配置发生变化，会把旧延迟队列中的 scheduled 任务尽力移回 pending，由窗口门禁按新配置重新判定（同值保存不重调度；队列错误只记录日志，不影响保存成功）。平台 API Key 需 `system_settings_manage`。
+
 ### DELETE /api/v1/system/admin/settings/:key
 
 用途：恢复设置默认值。
@@ -215,15 +219,21 @@ curl -X PUT $BASE/api/v1/system/admin/settings/default_storage_quota -H "Authori
 curl -X DELETE $BASE/api/v1/system/admin/settings/default_storage_quota -H "Authorization: Bearer $TOKEN"
 ```
 
+**执行窗口设置（#7075）**：重置 `execution_window.*` 键会移除 DB 覆盖并回退到环境变量/内置默认；若生效配置变化，同样会重调度旧延迟队列中 scheduled 的任务（尽力而为）。平台 API Key 需 `system_settings_manage`。
+
 ### GET /api/v1/system/admin/runtime/documents
 
 系统管理员按资料读取持久进度。平台 API Key 要求 `system_runtime_read`。查询参数：`status`（默认 `unfinished`，可选 `all`、`failed`、`completed`）、`page`（1–10000）、`page_size`（1–100，默认 25）、`kb_id`、`search`（标题、文件名或知识库名，最多 200 字符）。
 
 返回 `data.documents`、`total`、`page`、`page_size`。每份资料包含当前 `attempt`、`ingestion_status`、`wiki_status`、`wiki_pending`、`wiki_retries`、`failure_count`、`can_start` 和阶段元数据 `stages`。`ingestion_status=ready` 表示主要入库已完成；`wiki_status` 单独表示后续 Wiki 状态。历史失败计数与当前状态独立。
 
+**执行窗口字段（#7075）**：启用执行窗口且当前关闭时，等待窗口的文档对象额外包含 `deferred_until`（RFC3339，下一开放时刻）和 `execution_window`（窗口 spec）；窗口开放或未停放时省略。平台 API Key 需 `system_runtime_read` 或 `system_runtime_manage`。
+
 ### GET /api/v1/system/admin/runtime/documents/:knowledge_id
 
 权限同列表接口。返回 `data.document`、`failures` 和 `has_more_failures`。失败记录按时间倒序，最多 50 条；错误预览最多 2048 字符。原任务载荷及阶段输入、输出不返回。资料不存在或已删除返回 404。
+
+**执行窗口字段（#7075）**：`data.document` 等待执行窗口时可额外包含 `deferred_until` 和 `execution_window`（语义同列表接口）。
 
 ### POST /api/v1/system/admin/runtime/documents/wiki-start
 
@@ -232,6 +242,8 @@ curl -X DELETE $BASE/api/v1/system/admin/settings/default_storage_quota -H "Auth
 只安排已完成主要入库且启用 Wiki 的资料，按待办最早 ID 排序，每次最多扫描 1000 个候选；跳过处理中或已有同一触发任务的资料。不会创建新的资料待办、重置失败次数或移除失败历史。返回 `data.requested`、`started`（此次接收的资料数）、`already_queued`（候选扫描中已存在的触发任务数）。数量只限制本次提交，现有自动队列仍继续运行。
 
 队列中途不可用返回 503，`data` 保留已经接收的数量。稳定任务 ID 避免重复请求创建相同触发任务；资料完成情况由进度接口读取。启动继续受原知识库和模型并发限制，成功入队操作写入系统审计日志。
+
+**执行窗口限制（#7075）**：当 wiki 队列受执行窗口限制且当前窗口关闭时返回 409：`{"success":false,"code":"execution_window_closed","error":"execution window is closed; next opening at <RFC3339>","data":{"requested","started":0,"already_queued":0}}`，不会入队；错误文本包含下一次开放时间。
 
 ### GET /api/v1/system/admin/runtime/queues
 
@@ -263,6 +275,8 @@ curl "$BASE/api/v1/system/admin/runtime/queues/default/tasks?state=pending" -H "
 curl -X POST $BASE/api/v1/system/admin/runtime/queues/default/tasks/t-1/actions/cancel \
   -H "Authorization: Bearer $TOKEN"
 ```
+
+**执行窗口限制（#7075）**：对属于受执行窗口限制任务类型的任务执行 `run_now` 时，若当前窗口关闭则返回 409：`{"error":"execution window is closed; next opening at <RFC3339>","code":"execution_window_closed"}`，任务保持原状态；`cancel` / `delete` 不受执行窗口限制。
 
 ### DELETE /api/v1/system/admin/runtime/queues/:queue/archived
 

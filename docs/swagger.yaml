@@ -185,6 +185,13 @@ definitions:
         type: integer
       can_start:
         type: boolean
+      deferred_until:
+        description: |-
+          DeferredUntil/ExecutionWindow mirror the knowledge status API when
+          pending enrichment work is parked for the deployment's execution window.
+        type: string
+      execution_window:
+        type: string
       failure_count:
         type: integer
       id:
@@ -5092,6 +5099,13 @@ definitions:
           CustomMetadata is user-authored descriptive metadata. It is deliberately
           separate from Metadata, which contains internal ingestion state and IDs.
         type: object
+      deferred_until:
+        description: |-
+          DeferredUntil is set while the row's pending enrichment work is parked
+          in the scheduled queue state for a configured execution window: the
+          instant the work is due to resume. Not stored.
+        type: string
+        x-agent: true
       deleted_at:
         allOf:
         - $ref: '#/definitions/gorm.DeletedAt'
@@ -5108,6 +5122,12 @@ definitions:
         x-agent: true
       error_message:
         description: Error message of the knowledge
+        type: string
+        x-agent: true
+      execution_window:
+        description: |-
+          ExecutionWindow is the configured window spec (e.g. "22:00-04:00") that
+          DeferredUntil belongs to. Empty unless DeferredUntil is set. Not stored.
         type: string
         x-agent: true
       file_hash:
@@ -12692,6 +12712,17 @@ definitions:
         description: CurrentStage is the stage running now, or the last one that ran.
         type: string
         x-agent: true
+      deferred_until:
+        description: |-
+          DeferredUntil is set while the row's enrichment work waits for the
+          configured execution window: the instant the work is due to resume.
+        type: string
+        x-agent: true
+      execution_window:
+        description: ExecutionWindow is the configured window spec DeferredUntil refers
+          to.
+        type: string
+        x-agent: true
       knowledge_id:
         type: string
         x-agent: true
@@ -12712,7 +12743,8 @@ definitions:
       stall_state:
         description: |-
           StallState is types.StallStateQueued or types.StallStateStalled when an
-          in-flight parse has gone quiet.
+          in-flight parse has gone quiet. Empty while the row is deferred to an
+          execution window: waiting for the window is not a stall.
         type: string
         x-agent: true
       trace:

@@ -68,3 +68,54 @@ func TestValidateRegistrationModes(t *testing.T) {
 		t.Fatal("unknown registration mode accepted")
 	}
 }
+
+func TestValidateExecutionWindowSettings(t *testing.T) {
+	tests := []struct {
+		name    string
+		key     string
+		value   any
+		wantErr bool
+	}{
+		{name: "schedule empty disables", key: types.ExecutionWindowScheduleSettingKey, value: ""},
+		{name: "schedule single range", key: types.ExecutionWindowScheduleSettingKey, value: "22:00-04:00"},
+		{
+			name: "schedule multiple ranges", key: types.ExecutionWindowScheduleSettingKey,
+			value: "22:00-04:00,06:00-08:00",
+		},
+		{name: "schedule malformed", key: types.ExecutionWindowScheduleSettingKey, value: "22:00", wantErr: true},
+		{name: "schedule bad clock", key: types.ExecutionWindowScheduleSettingKey, value: "25:00-04:00", wantErr: true},
+		{name: "timezone empty", key: types.ExecutionWindowTimezoneSettingKey, value: ""},
+		{name: "timezone valid", key: types.ExecutionWindowTimezoneSettingKey, value: "Asia/Shanghai"},
+		{name: "timezone invalid", key: types.ExecutionWindowTimezoneSettingKey, value: "Mars/Olympus", wantErr: true},
+		{name: "queues empty uses defaults", key: types.ExecutionWindowQueuesSettingKey, value: ""},
+		{name: "queues valid", key: types.ExecutionWindowQueuesSettingKey, value: "summary, graph"},
+		{name: "queues unknown", key: types.ExecutionWindowQueuesSettingKey, value: "summary,typo", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateRegistryEntry(tt.key, tt.value)
+			if tt.wantErr && err == nil {
+				t.Fatal("expected validation error")
+			}
+			if !tt.wantErr && err != nil {
+				t.Fatalf("unexpected validation error: %v", err)
+			}
+		})
+	}
+}
+
+func TestExecutionWindowSettingsRegistered(t *testing.T) {
+	for _, key := range []string{
+		types.ExecutionWindowScheduleSettingKey,
+		types.ExecutionWindowTimezoneSettingKey,
+		types.ExecutionWindowQueuesSettingKey,
+	} {
+		spec, ok := registry[key]
+		if !ok {
+			t.Fatalf("setting %q is not registered", key)
+		}
+		if spec.Type != "string" || spec.Category != "worker" || spec.RequiresRestart {
+			t.Fatalf("setting %q spec = %+v", key, spec)
+		}
+	}
+}

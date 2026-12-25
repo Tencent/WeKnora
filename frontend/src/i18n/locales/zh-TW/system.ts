@@ -325,6 +325,11 @@ export default {
         }
       },
       keyDescriptions: {
+        execution_window: {
+          schedule: 'LLM 富化任務（摘要、多模態、圖譜、問題生成、Wiki）允許執行的每日時段。格式 HH:MM-HH:MM，支援跨午夜與多段（以英文逗號分隔），例如 22:00-04:00,06:00-08:00；留空表示關閉執行視窗，任務立即執行。解析、切塊、向量化與後處理分發始終立即執行。儲存後立即生效，無需重啟。',
+          timezone: '執行視窗使用的 IANA 時區名稱，例如 Asia/Shanghai。留空則跟隨服務程序時區（目前部署為 Asia/Shanghai）。儲存後立即生效。',
+          queues: '受執行視窗限制的佇列，以英文逗號分隔，預設 summary,multimodal,graph,question,wiki；留空恢復預設。可選：default、chat_attachment、postprocess、summary、multimodal、graph、question、sync、low、wiki、memory。儲存後立即生效。'
+        },
         model: {
           max_concurrency: '後台任務（文件入庫/富化）對單個模型的預設併發上限，按模型 ID 全副本共享。每次呼叫實時讀取，修改後立即生效、無需重啟。0 或負數表示關閉預設限制（各模型仍會尊重自身在模型管理裡設定的上限）。僅影響後台任務，不影響交互式對話。'
         },
@@ -357,6 +362,11 @@ export default {
         }
       },
       keyLabels: {
+        execution_window: {
+          schedule: '允許執行的時段',
+          timezone: '時區',
+          queues: '限制佇列'
+        },
         model: {
           max_concurrency: '模型預設併發上限'
         },
@@ -548,6 +558,7 @@ export default {
           title: '運行概覽',
           active: '運行中',
           pending: '排隊中',
+          scheduled: '定時等待',
           retry: '重試中',
           archived: '最終失敗'
         },
@@ -596,6 +607,10 @@ export default {
         }
       },
       sections: {
+        execution: {
+          title: '執行視窗',
+          description: '設定 LLM 富化任務允許執行的每日時段，視窗外會延後到下一次開窗；修改後立即生效。'
+        },
         other: {
           title: '其他設定',
           description: '當前部署中未歸入標準分組的設定項。'

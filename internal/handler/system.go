@@ -67,6 +67,11 @@ type SystemHandler struct {
 	// unit tests, in which case only the legacy config is consulted.
 	storageBackendRepo interfaces.StorageBackendRepository
 	sandboxConfigSvc   sandboxConfigService
+	// executionWindow resolves the live execution window for the runtime
+	// task console and for re-evaluating parked tasks on settings changes.
+	executionWindow *types.ExecutionWindowProvider
+	// now is an optional clock override used by tests.
+	now func() time.Time
 	// startup snapshot for GET /system/capabilities; bound in router.NewRouter.
 	deploymentCapabilities DeploymentCapabilitiesData
 }
@@ -86,6 +91,7 @@ func NewSystemHandler(cfg *config.Config,
 	storageBackendRepo interfaces.StorageBackendRepository,
 	sandboxConfigSvc *service.TenantSandboxConfigService,
 	documentProgress *service.DocumentProgressService,
+	executionWindow *types.ExecutionWindowProvider,
 ) *SystemHandler {
 	return &SystemHandler{
 		documentProgress:   documentProgress,
@@ -102,6 +108,7 @@ func NewSystemHandler(cfg *config.Config,
 		knowledgeSvc:       knowledgeSvc,
 		storageBackendRepo: storageBackendRepo,
 		sandboxConfigSvc:   sandboxConfigSvc,
+		executionWindow:    executionWindow,
 	}
 }
 
@@ -2266,6 +2273,13 @@ func (h *SystemHandler) mutateRuntimeTask(c *gin.Context, action types.RuntimeTa
 		}
 		auditAction = types.AuditActionSystemQueueTaskCancelled
 	case types.RuntimeTaskActionRunNow:
+		if closed := h.executionWindowClosedError(c.Request.Context(), task.Type); closed != nil {
+			c.JSON(http.StatusConflict, gin.H{
+				"error": closed.Error(),
+				"code":  "execution_window_closed",
+			})
+			return
+		}
 		available, err = inspector.RunRuntimeTask(c.Request.Context(), queue, taskID)
 		if !available {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Task queue is unavailable"})
@@ -2481,6 +2495,88 @@ func (h *SystemHandler) GetSystemSetting(c *gin.Context) {
 	c.JSON(http.StatusOK, row)
 }
 
+func (h *SystemHandler) currentTime() time.Time {
+	if h.now != nil {
+		return h.now()
+	}
+	return time.Now()
+}
+
+func (h *SystemHandler) executionWindowConfig(ctx context.Context) *types.ExecutionWindowConfig {
+	provider := h.executionWindow
+	if provider == nil && h.systemSettingSvc != nil {
+		provider = types.NewExecutionWindowProvider(h.systemSettingSvc)
+	}
+	if provider == nil {
+		return &types.ExecutionWindowConfig{}
+	}
+	return provider.Current(ctx)
+}
+
+func isExecutionWindowSettingKey(key string) bool {
+	switch key {
+	case types.ExecutionWindowScheduleSettingKey,
+		types.ExecutionWindowTimezoneSettingKey,
+		types.ExecutionWindowQueuesSettingKey:
+		return true
+	default:
+		return false
+	}
+}
+
+func executionWindowConfigSignature(cfg *types.ExecutionWindowConfig) string {
+	if cfg == nil || !cfg.Enabled() {
+		return "disabled"
+	}
+	return cfg.Window.String() + "|" + strings.Join(cfg.QueueNames(), ",")
+}
+
+// executionWindowClosedError returns a clear refusal when taskType belongs to a
+// deferred queue and the execution window is closed. Admin actions use it so a
+// queued task is not silently re-parked after the API reported success.
+func (h *SystemHandler) executionWindowClosedError(
+	ctx context.Context, taskType string,
+) *types.ExecutionWindowClosedError {
+	cfg := h.executionWindowConfig(ctx)
+	if cfg == nil || !cfg.DefersTaskType(taskType) {
+		return nil
+	}
+	now := h.currentTime()
+	if cfg.Window.IsOpenAt(now) {
+		return nil
+	}
+	return &types.ExecutionWindowClosedError{NextOpen: cfg.Window.NextOpen(now)}
+}
+
+// rescheduleExecutionWindowTasks wakes tasks parked for the old window opening
+// after an execution-window setting changes. The gate re-parks the ones that
+// still need to wait, using the new configuration. Best-effort: the setting is
+// already persisted, so a queue error is logged instead of failing the save.
+func (h *SystemHandler) rescheduleExecutionWindowTasks(ctx context.Context, before *types.ExecutionWindowConfig) {
+	after := h.executionWindowConfig(ctx)
+	if executionWindowConfigSignature(before) == executionWindowConfigSignature(after) {
+		return
+	}
+	if before == nil || !before.Enabled() {
+		return
+	}
+	queues := before.QueueNames()
+	if len(queues) == 0 {
+		return
+	}
+	rescheduler, ok := h.taskInspector.(interfaces.ScheduledTaskRescheduler)
+	if !ok {
+		return
+	}
+	moved, err := rescheduler.RunAllScheduledTasks(ctx, queues)
+	if err != nil {
+		logger.Warnf(ctx, "[System] reschedule execution-window tasks queues=%v: %v", queues, err)
+		return
+	}
+	logger.Infof(ctx, "[System] execution window changed; moved %d scheduled tasks to pending in queues %v",
+		moved, queues)
+}
+
 // UpdateSystemSettingRequest is the body for PUT /system/admin/settings/:key.
 // `value` carries the new value as raw JSON — int / string / bool depending
 // on the registry-declared value_type. The service validates the type
@@ -2521,6 +2617,10 @@ func (h *SystemHandler) UpdateSystemSetting(c *gin.Context) {
 		return
 	}
 
+	var windowBefore *types.ExecutionWindowConfig
+	if isExecutionWindowSettingKey(key) {
+		windowBefore = h.executionWindowConfig(ctx)
+	}
 	row, err := h.systemSettingSvc.Update(ctx, key, req.Value)
 	if err != nil {
 		// Whether this is "unknown key" / "type mismatch" / "DB error"
@@ -2530,6 +2630,9 @@ func (h *SystemHandler) UpdateSystemSetting(c *gin.Context) {
 		return
 	}
 	h.enrichSettingsModifiedBy(ctx, []*types.SystemSetting{row})
+	if isExecutionWindowSettingKey(key) {
+		h.rescheduleExecutionWindowTasks(ctx, windowBefore)
+	}
 	c.JSON(http.StatusOK, row)
 }
 
@@ -2602,6 +2705,10 @@ func (h *SystemHandler) ApplyDefaultStorageQuotaToAllTenants(c *gin.Context) {
 func (h *SystemHandler) ResetSystemSetting(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
 	key := c.Param("key")
+	var windowBefore *types.ExecutionWindowConfig
+	if isExecutionWindowSettingKey(key) {
+		windowBefore = h.executionWindowConfig(ctx)
+	}
 	if err := h.systemSettingSvc.Reset(ctx, key); err != nil {
 		// Service surfaces "unknown key" as a plain error string; treat
 		// every error as 400 so the UI captures it as a toast. A real
@@ -2609,6 +2716,9 @@ func (h *SystemHandler) ResetSystemSetting(c *gin.Context) {
 		// at this layer — operators see the message either way.
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
+	}
+	if isExecutionWindowSettingKey(key) {
+		h.rescheduleExecutionWindowTasks(ctx, windowBefore)
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true})
 }

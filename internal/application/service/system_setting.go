@@ -324,6 +324,35 @@ var registry = map[string]settingSpec{
 			"每次调用实时读取，修改后立即生效、无需重启。0 或负数表示关闭默认限制" +
 			"（各模型仍会尊重自身在模型管理里配置的上限）。仅影响后台任务，不影响交互式对话。",
 	},
+	// Execution window: daily time-of-day ranges during which LLM-heavy
+	// enrichment queues may start. Read live by the enqueuer, the worker gate,
+	// the housekeeping recovery guard and the knowledge status API, so UI
+	// edits take effect without a restart. Empty schedule disables the feature.
+	types.ExecutionWindowScheduleSettingKey: {
+		Type:     "string",
+		EnvName:  types.EnvExecutionWindow,
+		Default:  "",
+		Category: "worker",
+		Description: "LLM 富化任务（摘要、多模态、图谱、问题生成、Wiki）允许执行的每日时段。" +
+			"格式 HH:MM-HH:MM，可跨午夜，多段用英文逗号分隔，例如 22:00-04:00,06:00-08:00；" +
+			"留空表示关闭执行窗口。解析、切块、向量化与后处理分发始终立即执行。修改后立即生效。",
+	},
+	types.ExecutionWindowTimezoneSettingKey: {
+		Type:     "string",
+		EnvName:  types.EnvExecutionWindowTZ,
+		Default:  "",
+		Category: "worker",
+		Description: "执行窗口使用的 IANA 时区名，例如 Asia/Shanghai；留空则跟随服务进程时区。" +
+			"修改后立即生效。",
+	},
+	types.ExecutionWindowQueuesSettingKey: {
+		Type:     "string",
+		EnvName:  types.EnvExecutionWindowQueues,
+		Default:  types.DefaultExecutionWindowQueuesValue,
+		Category: "worker",
+		Description: "受执行窗口限制的队列，英文逗号分隔；留空恢复默认队列 " +
+			types.DefaultExecutionWindowQueuesValue + "。可选队列见队列定义。修改后立即生效。",
+	},
 }
 
 // systemSettingService wires the repository, audit log, and (P2)
@@ -1389,6 +1418,42 @@ func validateRegistryEntry(key string, rawValue any) error {
 		if n < 1 {
 			return errors.New("concurrency must be at least 1")
 		}
+	case types.ExecutionWindowScheduleSettingKey:
+		raw, ok := rawValue.(string)
+		if !ok {
+			return fmt.Errorf("expected string, got %T", rawValue)
+		}
+		if strings.TrimSpace(raw) == "" {
+			return nil
+		}
+		if _, err := types.ParseExecutionWindow(raw, "UTC"); err != nil {
+			return err
+		}
+	case types.ExecutionWindowTimezoneSettingKey:
+		raw, ok := rawValue.(string)
+		if !ok {
+			return fmt.Errorf("expected string, got %T", rawValue)
+		}
+		if tz := strings.TrimSpace(raw); tz != "" {
+			if _, err := time.LoadLocation(tz); err != nil {
+				return fmt.Errorf("invalid timezone %q: %w", tz, err)
+			}
+		}
+	case types.ExecutionWindowQueuesSettingKey:
+		raw, ok := rawValue.(string)
+		if !ok {
+			return fmt.Errorf("expected string, got %T", rawValue)
+		}
+		for _, queue := range strings.Split(raw, ",") {
+			queue = strings.TrimSpace(queue)
+			if queue == "" {
+				continue
+			}
+			if !types.IsKnownQueue(queue) {
+				return fmt.Errorf("unknown queue %q; allowed queues: %s",
+					queue, strings.Join(knownQueueNames(), ", "))
+			}
+		}
 	case "ssrf.whitelist":
 		// Coerce into the same shape encodeForType produced. We don't
 		// look at the encoded JSON because that's already canonicalised
@@ -1400,6 +1465,16 @@ func validateRegistryEntry(key string, rawValue any) error {
 		return utils.ValidateSSRFWhitelistEntries(entries)
 	}
 	return nil
+}
+
+func knownQueueNames() []string {
+	definitions := types.QueueDefinitions()
+	names := make([]string, 0, len(definitions))
+	for _, definition := range definitions {
+		names = append(names, definition.Name)
+	}
+	sort.Strings(names)
+	return names
 }
 
 // coerceToPositiveInt64 accepts int / int64 / float64 from JSON decoding.

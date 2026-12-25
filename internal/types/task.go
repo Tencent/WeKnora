@@ -97,6 +97,16 @@ func QueueDefinitions() []QueueDefinition {
 	return definitions
 }
 
+// IsKnownQueue reports whether name is a declared asynq queue.
+func IsKnownQueue(name string) bool {
+	for _, definition := range queueDefinitions {
+		if definition.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
 // QueueForTaskType returns the declared queue for a task type. Producers still
 // pass the queue explicitly to asynq, while tests and observability can use
 // this mapping to detect drift.

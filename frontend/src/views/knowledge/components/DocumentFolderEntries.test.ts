@@ -11,6 +11,7 @@ import enUS from '../../../i18n/locales/en-US'
 import * as files from '../../../utils/files.ts'
 import * as referenceSources from '../../../utils/referenceSources.ts'
 import * as processingStall from '../../../utils/knowledgeProcessingStall.ts'
+import * as processingWindow from '../../../utils/knowledgeProcessingWindow.ts'
 
 /**
  * The document list and card grid are rendered for real here: the SFC is
@@ -75,6 +76,7 @@ function loadView(file: URL, extraDependencies: Record<string, unknown> = {}): a
     '@/utils/files': files,
     '@/utils/referenceSources': referenceSources,
     '@/utils/knowledgeProcessingStall': processingStall,
+    '@/utils/knowledgeProcessingWindow': processingWindow,
     './KnowledgeTagPopover.vue': noopComponent,
     './DocumentFileIcon.vue': noopComponent,
     './DocumentActionMenu.vue': noopComponent,
@@ -332,6 +334,39 @@ test('an absent folder list renders no folder rows and does not crash', () => {
   try {
     const cardElements = allElements(cards.root).filter((element) => classesOf(element).includes('knowledge-card'))
     assert.equal(cardElements.length, 2)
+  } finally {
+    cards.unmount()
+  }
+})
+
+test('a deferred document says it is waiting for the execution window instead of stalled or backlogged', () => {
+  const deferred = [{
+    id: 'doc-deferred',
+    file_name: 'nightly.pdf',
+    parse_status: 'finalizing',
+    file_type: 'pdf',
+    stall_state: 'queued',
+    stalled_minutes: 45,
+    deferred_until: '2099-01-01T22:00:00+08:00',
+    execution_window: '22:00-04:00',
+  }]
+  const view = mountList({ items: deferred, subFolders: [] })
+  try {
+    const rows = allElements(view.root).filter((element) => classesOf(element).includes('doc-list-row'))
+    assert.equal(rows.length, 1)
+    const text = textOf(rows[0])
+    assert.match(text, /Waiting for execution window \(22:00-04:00\)/)
+    assert.doesNotMatch(text, /Queued/)
+  } finally {
+    view.unmount()
+  }
+
+  const cards = mountCards({ items: deferred, subFolders: [] })
+  try {
+    const analyze = allElements(cards.root).find((element) => classesOf(element).includes('card-analyze'))
+    assert.ok(analyze, 'in-flight card still shows its status line')
+    assert.ok(classesOf(analyze).includes('deferred'))
+    assert.match(textOf(analyze), /Waiting for execution window \(22:00-04:00\)/)
   } finally {
     cards.unmount()
   }

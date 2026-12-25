@@ -83,6 +83,17 @@ type TaskInspector interface {
 	WorkerServerStats(ctx context.Context) (stats []types.WorkerServerStat, supported bool, err error)
 }
 
+// ScheduledTaskInspector reports work parked in the queue's scheduled state,
+// i.e. deliberately delayed to a future instant rather than backlogged in the
+// pending queue. It is optional: Lite mode executes inline and never
+// schedules.
+type ScheduledTaskInspector interface {
+	// ScheduledWork returns the scheduled tasks grouped by knowledge ID
+	// (per-knowledge tasks) and knowledge base ID (KB-scoped wiki tasks),
+	// each with every distinct instant its work is due.
+	ScheduledWork(ctx context.Context) (types.ScheduledWork, error)
+}
+
 // KnowledgeTaskCleaner signals active workers now and drains queued deliveries
 // in the background. Each document maps to an exclusive attempt limit captured
 // at cancellation. Zero is reserved for a document known to be gone.
@@ -106,6 +117,13 @@ type KnowledgeBaseTaskCanceller interface {
 		knowledgeIDs []string,
 		dataSourceIDs []string,
 	) (deleted int, cancelled int, err error)
+}
+
+// ScheduledTaskRescheduler is the optional queue surface used when deployment
+// configuration changes so tasks parked in the scheduled state can be
+// re-evaluated immediately. Implementations return the number of tasks moved.
+type ScheduledTaskRescheduler interface {
+	RunAllScheduledTasks(ctx context.Context, queues []string) (int64, error)
 }
 
 // RuntimeTaskInspector is the optional operator surface implemented by queue

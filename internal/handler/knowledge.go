@@ -42,12 +42,29 @@ type KnowledgeHandler struct {
 	asynqClient       interfaces.TaskEnqueuer
 	spanRepo          repository.KnowledgeSpanRepository
 	backlog           backlogProbe
+	windows           executionWindowConfigSource
+	scheduled         scheduledWorkProbe
+	now               func() time.Time
+}
+
+// executionWindowConfigSource resolves the live execution window settings.
+// Production passes *types.ExecutionWindowProvider, so changes saved on the
+// system administration page are reflected on the next request.
+type executionWindowConfigSource interface {
+	Current(ctx context.Context) *types.ExecutionWindowConfig
 }
 
 // backlogProbe tells a backlogged document (work still queued) from a stuck
 // one; HousekeepingService implements it with the sweep's own probes.
 type backlogProbe interface {
 	QueuedWork(ctx context.Context, ids []string) (map[string]bool, error)
+}
+
+// scheduledWorkProbe reports work parked in the scheduled queue state (the
+// configured execution window defers enrichment tasks this way), grouped with
+// every instant the work is due to resume.
+type scheduledWorkProbe interface {
+	ScheduledWork(ctx context.Context) (types.ScheduledWork, error)
 }
 
 // stallHintAfter is how long an in-flight row may go without progress before
@@ -98,13 +115,18 @@ func NewKnowledgeHandler(
 	asynqClient interfaces.TaskEnqueuer,
 	spanRepo repository.KnowledgeSpanRepository,
 	housekeeping *service.HousekeepingService,
+	windowSettings *types.ExecutionWindowProvider,
 ) *KnowledgeHandler {
 	var backlog backlogProbe
+	var scheduled scheduledWorkProbe
 	if housekeeping != nil {
 		backlog = housekeeping
+		scheduled = housekeeping
 	}
 	return &KnowledgeHandler{
 		backlog:           backlog,
+		scheduled:         scheduled,
+		windows:           windowSettings,
 		cfg:               cfg,
 		kgService:         kgService,
 		kbService:         kbService,
@@ -715,6 +737,8 @@ func (h *KnowledgeHandler) GetKnowledge(c *gin.Context) {
 		return
 	}
 
+	h.attachDeferred(ctx, []*types.Knowledge{knowledge})
+
 	logger.Infof(ctx, "Knowledge retrieved successfully, ID: %s, title: %s",
 		secutils.SanitizeForLog(knowledge.ID), secutils.SanitizeForLog(knowledge.Title))
 	c.JSON(http.StatusOK, gin.H{
@@ -812,19 +836,23 @@ func (h *KnowledgeHandler) GetKnowledgeSpans(c *gin.Context) {
 	// they're still waiting in the queue.
 	tree, currentStageName, lastErr := buildSpanTree(knowledge.ID, currentAttempt, rows, knowledge.ParseStatus)
 
+	h.attachDeferred(ctx, []*types.Knowledge{knowledge})
+
 	resp := KnowledgeSpansData{
-		KnowledgeID:    knowledge.ID,
-		Attempt:        currentAttempt,
-		LatestAttempt:  latestAttempt,
-		ParseStatus:    knowledge.ParseStatus,
-		CurrentAttempt: currentAttempt,
-		CurrentStage:   currentStageName,
-		Trace:          tree,
+		KnowledgeID:     knowledge.ID,
+		Attempt:         currentAttempt,
+		LatestAttempt:   latestAttempt,
+		ParseStatus:     knowledge.ParseStatus,
+		CurrentAttempt:  currentAttempt,
+		CurrentStage:    currentStageName,
+		Trace:           tree,
+		DeferredUntil:   knowledge.DeferredUntil,
+		ExecutionWindow: knowledge.ExecutionWindow,
 	}
 	if isParseInFlight(knowledge.ParseStatus) {
 		last := spansLastActivity(knowledge.UpdatedAt, rows)
 		resp.LastActivityAt = &last
-		if time.Since(last) >= stallHintAfter {
+		if time.Since(last) >= stallHintAfter && knowledge.DeferredUntil == nil {
 			resp.StallState = h.stallVerdicts(ctx, []string{knowledge.ID})[knowledge.ID]
 		}
 	}
@@ -856,9 +884,15 @@ type KnowledgeSpansData struct {
 	// LastActivityAt is set while the parse is in flight.
 	LastActivityAt *time.Time `json:"last_activity_at,omitempty" extensions:"x-agent"`
 	// StallState is types.StallStateQueued or types.StallStateStalled when an
-	// in-flight parse has gone quiet.
-	StallState string              `json:"stall_state,omitempty" extensions:"x-agent"`
-	LastError  *KnowledgeSpanError `json:"last_error,omitempty" extensions:"x-agent"`
+	// in-flight parse has gone quiet. Empty while the row is deferred to an
+	// execution window: waiting for the window is not a stall.
+	StallState string `json:"stall_state,omitempty" extensions:"x-agent"`
+	// DeferredUntil is set while the row's enrichment work waits for the
+	// configured execution window: the instant the work is due to resume.
+	DeferredUntil *time.Time `json:"deferred_until,omitempty" extensions:"x-agent"`
+	// ExecutionWindow is the configured window spec DeferredUntil refers to.
+	ExecutionWindow string              `json:"execution_window,omitempty" extensions:"x-agent"`
+	LastError       *KnowledgeSpanError `json:"last_error,omitempty" extensions:"x-agent"`
 }
 
 // KnowledgeSpanError is the failure of a parse attempt. Name, ErrorCode and
@@ -1222,6 +1256,9 @@ func (h *KnowledgeHandler) ListKnowledge(c *gin.Context) {
 		logger.ErrorWithFields(ctx, err, nil)
 		c.Error(errors.NewInternalServerError(err.Error()))
 		return
+	}
+	if rows, ok := result.Data.([]*types.Knowledge); ok {
+		h.attachDeferred(ctx, rows)
 	}
 
 	logger.Infof(
@@ -2299,6 +2336,7 @@ func (h *KnowledgeHandler) GetKnowledgeBatch(c *gin.Context) {
 	}
 
 	h.attachLastActivity(ctx, knowledges)
+	h.attachDeferred(ctx, knowledges)
 
 	logger.Infof(ctx, "Batch knowledge retrieval successful, requested count: %d, returned count: %d",
 		len(req.IDs), len(knowledges))
@@ -2381,6 +2419,83 @@ func (h *KnowledgeHandler) attachLastActivity(ctx context.Context, knowledges []
 	verdicts := h.stallVerdicts(ctx, quietIDs)
 	for _, k := range quiet {
 		k.StallState = verdicts[k.ID]
+	}
+}
+
+// attachDeferred stamps rows whose remaining enrichment work is parked in a
+// configured execution window: the window is enabled and currently closed,
+// and the queue holds a scheduled task for the row due at the next opening.
+// It also drops the backlog stall verdict — waiting for the window is not
+// being backlogged behind a busy worker. Best-effort: when the probe is
+// unavailable or fails the rows keep their normal in-flight state.
+func (h *KnowledgeHandler) currentExecutionWindow(ctx context.Context) *types.ExecutionWindow {
+	if h.windows == nil {
+		return nil
+	}
+	cfg := h.windows.Current(ctx)
+	if cfg == nil {
+		return nil
+	}
+	return cfg.Window
+}
+
+func (h *KnowledgeHandler) attachDeferred(ctx context.Context, knowledges []*types.Knowledge) {
+	if len(knowledges) == 0 || h.scheduled == nil {
+		return
+	}
+	window := h.currentExecutionWindow(ctx)
+	if !window.Enabled() {
+		return
+	}
+	now := time.Now()
+	if h.now != nil {
+		now = h.now()
+	}
+	if window.IsOpenAt(now) {
+		return
+	}
+	work, err := h.scheduled.ScheduledWork(ctx)
+	if err != nil {
+		logger.Warnf(ctx, "scheduled work probe failed: %v", err)
+		return
+	}
+	markDeferredWindowWork(knowledges, window, work, now)
+}
+
+// canWaitForWindow reports whether a row's state can legitimately be
+// "waiting for the execution window": a parse still in flight, or a completed
+// document whose summary refresh is still pending (a summary task deferred to
+// the window).
+func canWaitForWindow(k *types.Knowledge) bool {
+	if isParseInFlight(k.ParseStatus) {
+		return true
+	}
+	return k.ParseStatus == types.ParseStatusCompleted &&
+		(k.SummaryStatus == types.SummaryStatusPending || k.SummaryStatus == types.SummaryStatusProcessing)
+}
+
+// markDeferredWindowWork is the pure core of attachDeferred: a row is deferred
+// when the queue holds a scheduled task for it due exactly at the next window
+// opening.
+func markDeferredWindowWork(
+	knowledges []*types.Knowledge,
+	window *types.ExecutionWindow,
+	scheduled types.ScheduledWork,
+	now time.Time,
+) {
+	if !window.Enabled() || window.IsOpenAt(now) {
+		return
+	}
+	nextOpen := window.NextOpen(now)
+	spec := window.Spec()
+	for _, k := range knowledges {
+		if k == nil || !canWaitForWindow(k) || !scheduled.KnowledgeDueAt(k.ID, nextOpen) {
+			continue
+		}
+		until := nextOpen
+		k.DeferredUntil = &until
+		k.ExecutionWindow = spec
+		k.StallState = ""
 	}
 }
 

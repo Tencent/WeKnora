@@ -47,6 +47,22 @@ func (s *DocumentProgressService) StartWiki(
 		return nil, errors.New("wiki task queue is unavailable")
 	}
 	result := &DocumentWikiStartResult{Requested: request.Count}
+	if s.window != nil {
+		if aware, ok := s.task.(interface {
+			DefersTaskTypeAt(ctx context.Context, taskType string, at time.Time) bool
+		}); ok {
+			now := time.Now()
+			if s.now != nil {
+				now = s.now()
+			}
+			if aware.DefersTaskTypeAt(ctx, types.TypeWikiIngest, now) {
+				cfg := s.window.Current(ctx)
+				if cfg != nil && cfg.Window != nil {
+					return result, &types.ExecutionWindowClosedError{NextOpen: cfg.Window.NextOpen(now)}
+				}
+			}
+		}
+	}
 	// Bound candidate scans even when many older rows already have a trigger.
 	query := s.query(ctx, DocumentProgressFilter{
 		KnowledgeBaseID: request.KnowledgeBaseID, Search: request.Search, Status: "all",

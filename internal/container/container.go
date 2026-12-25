@@ -533,9 +533,21 @@ func BuildContainer(container *dig.Container) *dig.Container {
 
 	logger.Debugf(ctx, "[Container] Registering task enqueuer...")
 	must(container.Provide(router.NewAsynqController))
+	// Execution window: resolved live from system_settings (DB > ENV >
+	// default) so changes saved on the system administration page take effect
+	// without a restart. Shared by the enqueuer, the worker gate, housekeeping
+	// recovery and the knowledge status handler.
+	must(container.Provide(func(ss interfaces.SystemSettingService) *types.ExecutionWindowProvider {
+		return types.NewExecutionWindowProvider(ss)
+	}))
 	redisAvailable := os.Getenv("REDIS_ADDR") != ""
 	if redisAvailable {
-		must(container.Provide(router.NewAsyncqClient, dig.As(new(interfaces.TaskEnqueuer))))
+		must(container.Provide(router.NewAsyncqClient))
+		// When WEKNORA_ENRICHMENT_WINDOW is set, tasks of the configured
+		// queues are deferred to the window at enqueue time. The window-aware
+		// enqueuer satisfies interfaces.TaskEnqueuer and forwards Close() to
+		// the wrapped client.
+		must(container.Provide(router.NewWindowedTaskEnqueuer))
 		must(container.Invoke(registerTaskEnqueuerCleanup))
 		// Dedicated pools guarantee capacity for each stage. The shared pool
 		// additionally subscribes to core/enrichment queues to provide elastic

@@ -249,6 +249,13 @@ type Knowledge struct {
 	// still queued, i.e. backlogged) or StallStateStalled (nothing left to
 	// run it). Empty while it is progressing or the probe failed. Not stored.
 	StallState string `json:"stall_state,omitempty" gorm:"-" extensions:"x-agent"`
+	// DeferredUntil is set while the row's pending enrichment work is parked
+	// in the scheduled queue state for a configured execution window: the
+	// instant the work is due to resume. Not stored.
+	DeferredUntil *time.Time `json:"deferred_until,omitempty" gorm:"-" extensions:"x-agent"`
+	// ExecutionWindow is the configured window spec (e.g. "22:00-04:00") that
+	// DeferredUntil belongs to. Empty unless DeferredUntil is set. Not stored.
+	ExecutionWindow string `json:"execution_window,omitempty" gorm:"-" extensions:"x-agent"`
 }
 
 // Stall verdicts for Knowledge.StallState.

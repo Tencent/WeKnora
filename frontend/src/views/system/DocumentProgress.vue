@@ -124,19 +124,23 @@
             <span class="dp-doc-meta" :title="row.knowledge_base_name">
               {{ row.knowledge_base_name }} · {{ t('documentProgress.attempt', { value: row.attempt }) }}
             </span>
+            <span v-if="deferredLabelFor(row)" class="dp-deferred-meta">
+              <t-icon name="time" size="12px" />
+              {{ deferredLabelFor(row) }}
+            </span>
           </div>
         </template>
 
         <template #parse_status="{ row }">
-          <span class="dp-status" :class="`dp-status--${stateTone(row.ingestion_status)}`">
-            <i />{{ stateLabel(row.ingestion_status) }}
+          <span class="dp-status" :class="`dp-status--${progressStatusTone(row, row.ingestion_status)}`">
+            <i />{{ progressStatusLabel(row, row.ingestion_status) }}
           </span>
         </template>
 
         <template #wiki_status="{ row }">
           <div class="dp-wiki-cell">
-            <span class="dp-status" :class="`dp-status--${stateTone(row.wiki_status)}`">
-              <i />{{ stateLabel(row.wiki_status) }}
+            <span class="dp-status" :class="`dp-status--${progressStatusTone(row, row.wiki_status)}`">
+              <i />{{ progressStatusLabel(row, row.wiki_status) }}
             </span>
             <span v-if="row.wiki_pending" class="dp-wiki-meta">
               {{ t('documentProgress.pendingOps', { count: row.wiki_pending, retries: row.wiki_retries }) }}
@@ -219,14 +223,16 @@
           <div class="dp-detail-summary">
             <div class="dp-detail-kv">
               <span class="dp-detail-kv__label">{{ t('documentProgress.ingestion') }}</span>
-              <span class="dp-status" :class="`dp-status--${stateTone(detail.document.ingestion_status)}`">
-                <i />{{ stateLabel(detail.document.ingestion_status) }}
+              <span class="dp-status"
+                :class="`dp-status--${progressStatusTone(detail.document, detail.document.ingestion_status)}`">
+                <i />{{ progressStatusLabel(detail.document, detail.document.ingestion_status) }}
               </span>
             </div>
             <div class="dp-detail-kv">
               <span class="dp-detail-kv__label">{{ t('documentProgress.wiki') }}</span>
-              <span class="dp-status" :class="`dp-status--${stateTone(detail.document.wiki_status)}`">
-                <i />{{ stateLabel(detail.document.wiki_status) }}
+              <span class="dp-status"
+                :class="`dp-status--${progressStatusTone(detail.document, detail.document.wiki_status)}`">
+                <i />{{ progressStatusLabel(detail.document, detail.document.wiki_status) }}
               </span>
             </div>
             <div class="dp-detail-kv">
@@ -237,6 +243,10 @@
               <span v-else class="dp-muted">—</span>
             </div>
           </div>
+          <p v-if="detailDeferred" class="dp-deferred-hint" role="status">
+            <t-icon name="time" size="14px" />
+            <span>{{ t('knowledgeBase.deferredHint', { time: detailDeferred.resume }) }}</span>
+          </p>
         </section>
 
         <section class="setting-drawer__section">
@@ -249,8 +259,9 @@
                 <span v-if="stage.error_code" class="dp-stage-code">{{ stage.error_code }}</span>
               </div>
               <div class="dp-stage-right">
-                <span class="dp-status" :class="`dp-status--${stateTone(stage.status)}`">
-                  <i />{{ stateLabel(stage.status) }}
+                <span class="dp-status"
+                  :class="`dp-status--${progressStatusTone(detail.document, stage.status)}`">
+                  <i />{{ progressStatusLabel(detail.document, stage.status) }}
                 </span>
                 <span v-if="stage.finished_at" class="dp-stage-time">{{ formatTime(stage.finished_at) }}</span>
               </div>
@@ -291,6 +302,10 @@ import {
   getDocumentProgress, listDocumentProgress, startDocumentWiki,
   type DocumentProgress, type DocumentProgressDetail, type DocumentProgressStatus, type WikiStartResult,
 } from '@/api/system/documentProgress'
+import {
+  deferredStatusLabel, deferredWindow,
+  type DeferredWindow, type DeferredWindowWork,
+} from '@/utils/knowledgeProcessingWindow'
 
 const props = withDefaults(defineProps<{
   refreshToken?: string
@@ -327,6 +342,9 @@ const detail = ref<DocumentProgressDetail>()
 const detailVisible = ref(false)
 const detailLoading = ref(false)
 const detailError = ref('')
+const detailDeferred = computed<DeferredWindow | null>(() =>
+  detail.value ? deferredWindow(detail.value.document) : null,
+)
 let listVersion = 0
 let detailVersion = 0
 let alive = true
@@ -396,6 +414,25 @@ function stateTone(state: string): string {
     default:
       return 'idle'
   }
+}
+
+const DEFERRED_ACTIVE_STATES = new Set(['pending', 'processing', 'running', 'finalizing', 'queued', 'retrying'])
+
+function deferredLabelFor(row?: DeferredWindowWork): string {
+  const deferred = row ? deferredWindow(row) : null
+  return deferred ? deferredStatusLabel(t, deferred) : ''
+}
+
+function progressStatusLabel(row: DeferredWindowWork | undefined, state: string): string {
+  const deferred = row ? deferredWindow(row) : null
+  if (deferred && DEFERRED_ACTIVE_STATES.has(state)) return deferredStatusLabel(t, deferred)
+  return stateLabel(state)
+}
+
+function progressStatusTone(row: DeferredWindowWork | undefined, state: string): string {
+  const deferred = row ? deferredWindow(row) : null
+  if (deferred && DEFERRED_ACTIVE_STATES.has(state)) return 'waiting'
+  return stateTone(state)
 }
 
 function stageLabel(name: string) {
@@ -488,8 +525,12 @@ async function startWiki(id?: string) {
     MessagePlugin.success(t('documentProgress.started', { count: response.data.started, queued: response.data.already_queued }))
   } catch (cause) {
     if (!alive) return
-    const partial = (cause as { data?: Partial<WikiStartResult> })?.data
-    MessagePlugin.error(t('documentProgress.startError', { count: Number(partial?.started) || 0 }))
+    const error = cause as { message?: string; code?: string; data?: Partial<WikiStartResult> }
+    if (error?.code === 'execution_window_closed' && error.message) {
+      MessagePlugin.error(error.message)
+    } else {
+      MessagePlugin.error(t('documentProgress.startError', { count: Number(error?.data?.started) || 0 }))
+    }
   } finally {
     if (alive) {
       starting.value = false
@@ -747,6 +788,25 @@ onUnmounted(() => { alive = false; listVersion++; detailVersion++ })
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.dp-deferred-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--td-text-color-secondary);
+  font-size: var(--app-text-xs);
+  line-height: 1.4;
+}
+
+.dp-deferred-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 0;
+  color: var(--td-text-color-secondary);
+  font-size: var(--app-text-sm);
+  line-height: 1.5;
 }
 
 .dp-wiki-cell {

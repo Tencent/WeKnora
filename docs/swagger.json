@@ -26415,6 +26415,13 @@
                 "can_start": {
                     "type": "boolean"
                 },
+                "deferred_until": {
+                    "description": "DeferredUntil/ExecutionWindow mirror the knowledge status API when\npending enrichment work is parked for the deployment's execution window.",
+                    "type": "string"
+                },
+                "execution_window": {
+                    "type": "string"
+                },
                 "failure_count": {
                     "type": "integer"
                 },
@@ -32703,6 +32710,11 @@
                     "description": "CustomMetadata is user-authored descriptive metadata. It is deliberately\nseparate from Metadata, which contains internal ingestion state and IDs.",
                     "type": "object"
                 },
+                "deferred_until": {
+                    "description": "DeferredUntil is set while the row's pending enrichment work is parked\nin the scheduled queue state for a configured execution window: the\ninstant the work is due to resume. Not stored.",
+                    "type": "string",
+                    "x-agent": true
+                },
                 "deleted_at": {
                     "description": "Deletion time of the knowledge",
                     "allOf": [
@@ -32726,6 +32738,11 @@
                 },
                 "error_message": {
                     "description": "Error message of the knowledge",
+                    "type": "string",
+                    "x-agent": true
+                },
+                "execution_window": {
+                    "description": "ExecutionWindow is the configured window spec (e.g. \"22:00-04:00\") that\nDeferredUntil belongs to. Empty unless DeferredUntil is set. Not stored.",
                     "type": "string",
                     "x-agent": true
                 },
@@ -42383,6 +42400,16 @@
                     "type": "string",
                     "x-agent": true
                 },
+                "deferred_until": {
+                    "description": "DeferredUntil is set while the row's enrichment work waits for the\nconfigured execution window: the instant the work is due to resume.",
+                    "type": "string",
+                    "x-agent": true
+                },
+                "execution_window": {
+                    "description": "ExecutionWindow is the configured window spec DeferredUntil refers to.",
+                    "type": "string",
+                    "x-agent": true
+                },
                 "knowledge_id": {
                     "type": "string",
                     "x-agent": true
@@ -42409,7 +42436,7 @@
                     "x-agent": true
                 },
                 "stall_state": {
-                    "description": "StallState is types.StallStateQueued or types.StallStateStalled when an\nin-flight parse has gone quiet.",
+                    "description": "StallState is types.StallStateQueued or types.StallStateStalled when an\nin-flight parse has gone quiet. Empty while the row is deferred to an\nexecution window: waiting for the window is not a stall.",
                     "type": "string",
                     "x-agent": true
                 },
