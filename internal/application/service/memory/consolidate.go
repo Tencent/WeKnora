@@ -317,7 +317,8 @@ func (s *Service) mergeRedundant(
 				continue
 			}
 			if !superseded {
-				logger.Warnf(ctx, "memory: consolidation candidate %s edited after revalidation, keeping it active", item.ID)
+				logger.Warnf(ctx,
+					"memory: consolidation candidate %s edited after revalidation, keeping it active", item.ID)
 				skippedConcurrentEdit = true
 				allSuperseded = false
 			}
