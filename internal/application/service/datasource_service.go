@@ -1826,9 +1826,10 @@ func (s *DataSourceService) processSyncStreaming(
 		}
 		logger.Errorf(ctx, "streaming sync failed: %v", fetchErr)
 		resultJSON, _ := result.ToJSON()
-		// A temporary quota error or worker cancellation must not take an active source off its schedule.
+		// Record the failed run but keep the next scheduled attempt for transient outages.
 		preserveStatus := wasPaused || limited ||
-			(ds.Type == types.ConnectorTypeSharePoint && errors.Is(fetchErr, context.Canceled))
+			(ds.Type == types.ConnectorTypeSharePoint &&
+				(errors.Is(fetchErr, context.Canceled) || errors.Is(fetchErr, datasource.ErrSharePointTransient)))
 		s.updateSyncRunResult(ctx, ds, syncLog, result, resultJSON,
 			types.SyncLogStatusFailed, abortErrMsg, preserveStatus)
 		return fetchErr

@@ -13,7 +13,41 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/stretchr/testify/require"
 )
+
+func TestSharePointDelegatedTokenErrors(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		body   string
+		want   error
+	}{
+		{500, `{"error":"server_error","error_description":"sensitive"}`, datasource.ErrSharePointTransient},
+		{502, "<html>Bad gateway</html>", datasource.ErrSharePointTransient},
+		{504, `{"error":"temporarily_unavailable"}`, datasource.ErrSharePointTransient},
+		{529, "", datasource.ErrSharePointTransient},
+		{429, "", datasource.ErrRateLimited},
+		{503, `{"error":"server_error"}`, datasource.ErrRateLimited},
+		{400, `{"error":"invalid_grant"}`, ErrReauthorize},
+		{400, `{"error":"interaction_required"}`, ErrReauthorize},
+		{400, `{"error":"consent_required"}`, ErrReauthorize},
+		{400, `{"error":"invalid_client"}`, datasource.ErrInvalidCredentials},
+	} {
+		t.Run(fmt.Sprintf("%d/%s", tc.status, tc.body), func(t *testing.T) {
+			client := &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
+				return testResponse(tc.status, tc.body), nil
+			})}
+			_, err := exchangeDelegated(t.Context(), client, oauthApp{tenant: "test"}, "",
+				url.Values{"grant_type": {"refresh_token"}})
+			require.ErrorIs(t, err, tc.want)
+			require.NotContains(t, err.Error(), "sensitive")
+			if tc.want == datasource.ErrSharePointTransient {
+				require.ErrorIs(t, err, datasource.ErrFetchFailed)
+				require.NotErrorIs(t, err, datasource.ErrInvalidCredentials)
+			}
+		})
+	}
+}
 
 func TestSharePointOAuthExchangeAndRefresh(t *testing.T) {
 	const tenant = "12345678-1234-1234-1234-123456789abc"

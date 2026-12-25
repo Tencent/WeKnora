@@ -2,11 +2,13 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/hibiken/asynq"
 	"github.com/stretchr/testify/require"
 )
 
@@ -155,6 +157,36 @@ func TestSharePointPermanentErrorExcludesCanceled(t *testing.T) {
 	require.True(t, permanentSharePointError(datasource.ErrPermissionDenied))
 	require.True(t, permanentSharePointError(datasource.ErrInvalidConfig))
 	require.True(t, permanentSharePointError(datasource.ErrResourceNotFound))
+}
+
+func TestSharePointTransientFailureKeepsSchedule(t *testing.T) {
+	s, f := sharePointFixture(t, true)
+	s.tenantRepo = &processSyncTenantRepo{}
+	s.tagService = &processSyncTagService{}
+	s.kbService = &processSyncKBService{kb: &types.KnowledgeBase{TenantID: f.ds.TenantID}}
+	ctx := t.Context()
+	f.ds.Status = types.DataSourceStatusActive
+	f.ds.SyncMode = types.SyncModeIncremental
+	f.ds.LastSyncCursor = types.JSON(`{"connector_cursor":{"delta:d":"previous"}}`)
+	require.NoError(t, f.dsRepo.Update(ctx, f.ds))
+	cfg, err := f.ds.ParseConfig()
+	require.NoError(t, err)
+	log := &types.SyncLog{DataSourceID: f.ds.ID, TenantID: f.ds.TenantID, Status: types.SyncLogStatusRunning}
+	require.NoError(t, f.syncLogRepo.Create(ctx, log))
+	sc := itemFailureStreamConnector{itemFailureConnector{err: fmt.Errorf("%w: token endpoint HTTP 502", datasource.ErrSharePointTransient)}}
+	for attempt, status := range []string{types.SyncLogStatusRunning, types.SyncLogStatusFailed} {
+		err := s.processSyncStreaming(types.WithTaskRetryMetadata(ctx, attempt, 1), sc, f.ds, log, cfg,
+			types.DataSourceSyncPayload{}, false)
+		require.ErrorIs(t, err, datasource.ErrFetchFailed)
+		require.NotErrorIs(t, err, asynq.SkipRetry)
+		entry, err := f.syncLogRepo.FindByID(ctx, log.ID)
+		require.NoError(t, err)
+		require.Equal(t, status, entry.Status)
+		stored, err := f.dsRepo.FindByID(ctx, f.ds.ID)
+		require.NoError(t, err)
+		require.Equal(t, types.DataSourceStatusActive, stored.Status)
+		require.JSONEq(t, `{"connector_cursor":{"delta:d":"previous"}}`, string(stored.LastSyncCursor))
+	}
 }
 
 type retryOnlySharePointStream struct {

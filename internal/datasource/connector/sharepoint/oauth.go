@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -271,18 +272,25 @@ func exchangeDelegated(
 		if ctx.Err() != nil {
 			return delegatedToken{}, ctx.Err()
 		}
-		return delegatedToken{}, datasource.ErrFetchFailed
+		return delegatedToken{}, fmt.Errorf("%w: token request failed", datasource.ErrSharePointTransient)
 	}
 	defer func() { _ = response.Body.Close() }()
 	var token delegatedToken
 	if response.StatusCode == 429 || response.StatusCode == 503 {
 		return delegatedToken{}, datasource.ErrRateLimited
 	}
+	// Classify outages before decoding the body. Gateways may return HTML.
+	if response.StatusCode >= 500 && response.StatusCode < 600 {
+		return delegatedToken{}, fmt.Errorf("%w: token endpoint HTTP %d", datasource.ErrSharePointTransient, response.StatusCode)
+	}
 	if readJSON(response.Body, &token) != nil {
 		return delegatedToken{}, datasource.ErrFetchFailed
 	}
-	if response.StatusCode == 400 && token.Error == "invalid_grant" {
-		return delegatedToken{}, ErrReauthorize
+	if response.StatusCode == 400 {
+		switch token.Error {
+		case "invalid_grant", "interaction_required", "consent_required":
+			return delegatedToken{}, ErrReauthorize
+		}
 	}
 	if response.StatusCode != 200 || token.Access == "" {
 		return delegatedToken{}, datasource.ErrInvalidCredentials

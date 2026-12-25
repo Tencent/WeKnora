@@ -40,6 +40,10 @@ var (
 	// ErrSharePointItemOwned identifies a skipped file already imported by this source.
 	ErrSharePointItemOwned = errors.New("SharePoint file already imported by this source")
 
+	// ErrSharePointTransient keeps the next scheduled sync eligible even if
+	// the current task exhausts its retries. Other fetch failures may be permanent.
+	ErrSharePointTransient = fmt.Errorf("%w: temporary SharePoint failure", ErrFetchFailed)
+
 	// ErrItemIngestFailed is returned by StreamHandler.Emit when one item failed
 	// to ingest while the stream can still process other items. Connectors that
 	// implement ItemFailureIsolatingConnector keep the item unadvanced in their
