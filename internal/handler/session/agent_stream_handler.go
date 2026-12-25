@@ -16,6 +16,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/sandbox"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/google/uuid"
 )
 
 // SandboxIDLookup reports the sandbox currently bound to a session without
@@ -43,6 +44,9 @@ type AgentStreamHandler struct {
 	assistantMessage   *types.Message
 	streamManager      interfaces.StreamManager
 	completionEvent    *interfaces.StreamEvent // Published only after the final message is persisted.
+	// Keep only the already client-facing error text; an AgentQA call may
+	// emit an execution error and return nil without ever reaching the engine loop.
+	agentExecutionError *string
 	// suspension is set when the run ended waiting on a user prompt. The
 	// message then stays incomplete and the run is resumed later.
 	suspension *types.PromptSuspension
@@ -787,6 +791,13 @@ func (h *AgentStreamHandler) handleError(ctx context.Context, evt event.Event) e
 		return nil
 	}
 
+	if data.Stage == "agent_execution" {
+		errorContent := data.Error
+		h.mu.Lock()
+		h.agentExecutionError = &errorContent
+		h.mu.Unlock()
+	}
+
 	// Build error metadata
 	metadata := map[string]interface{}{
 		"stage": data.Stage,
@@ -1104,6 +1115,41 @@ func (h *AgentStreamHandler) handleComplete(ctx context.Context, evt event.Event
 	}
 
 	return nil
+}
+
+// prepareServiceFailure supplies the missing terminal event after AgentQA
+// returns with an execution error but no completion (including failed setup
+// and resume preflight). The engine's own completion always takes precedence.
+func (h *AgentStreamHandler) prepareServiceFailure() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.ctx.Err() != nil || h.agentExecutionError == nil || h.completionEvent != nil || h.suspension != nil {
+		return false
+	}
+	// Use the same error the caller already sent to the stream, not provider
+	// response metadata. A resumed turn may have content from before failure.
+	errorContent := strings.TrimSpace(*h.agentExecutionError)
+	if errorContent == "" {
+		errorContent = quickAnswerFailureContent
+	}
+	if strings.TrimSpace(h.assistantMessage.Content) != "" {
+		h.assistantMessage.Content += "\n\n" + errorContent
+	} else {
+		h.assistantMessage.Content = errorContent
+	}
+	h.assistantMessage.RunState = ""
+	h.completionEvent = &interfaces.StreamEvent{
+		ID:        uuid.NewString(),
+		Type:      types.ResponseTypeComplete,
+		Done:      true,
+		Timestamp: time.Now(),
+		Data: map[string]interface{}{
+			"total_steps":       0,
+			"total_duration_ms": 0,
+			"final_content":     h.assistantMessage.Content,
+		},
+	}
+	return true
 }
 
 // publishCompletion is called only after UpdateMessage succeeds. Keep it

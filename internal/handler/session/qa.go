@@ -782,6 +782,10 @@ type sseStreamContext struct {
 	// complete event and persist it with the message (issue #3865). Nil for
 	// turns that never received usage (stop, failure, usage-less providers).
 	turnUsage *types.TokenUsage
+	// agentServiceFailed is set only when AgentQA exits with an execution
+	// error and no engine completion. Persist that error as history, not a
+	// generated answer.
+	agentServiceFailed bool
 }
 
 // setupSSEStream sets up the SSE streaming context
@@ -1604,6 +1608,12 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 						updateCtx, streamCtx, reqCtx.query, reqCtx.userMessageID,
 					)
 				} else {
+					// AgentQA blocks until it exits, but may report a setup or
+					// resume failure only through EventError. Complete only if
+					// an execution error never received an engine completion.
+					if streamCtx.streamHandler != nil {
+						streamCtx.agentServiceFailed = streamCtx.streamHandler.prepareServiceFailure()
+					}
 					kicked := h.kickNextRunFromSteerBacklog(updateCtx, reqCtx, streamCtx)
 					h.completeStreamAssistantMessage(
 						updateCtx, streamCtx, reqCtx.query, reqCtx.userMessageID,
@@ -2280,12 +2290,24 @@ func (h *Handler) completeStreamAssistantMessage(
 	persist := func() error {
 		return h.completeAssistantMessage(ctx, streamCtx.assistantMessage, query, userMessageID)
 	}
-	if streamCtx.streamHandler != nil && streamCtx.streamHandler.Suspension() != nil {
-		// The turn is not over: indexing, memory and follow-ups run when the
-		// resumed run completes.
+	if streamCtx.agentServiceFailed || (streamCtx.streamHandler != nil && streamCtx.streamHandler.Suspension() != nil) {
+		// Persist an early failure only as a visible error. A suspended run
+		// likewise has no finished answer yet; neither should be indexed
+		// or trigger memory writes and follow-up suggestions.
 		persist = func() error {
+			if streamCtx.agentServiceFailed {
+				streamCtx.assistantMessage.IsCompleted = true
+			}
 			streamCtx.assistantMessage.UpdatedAt = time.Now()
-			return h.messageService.UpdateMessage(ctx, streamCtx.assistantMessage)
+			if err := h.messageService.UpdateMessage(ctx, streamCtx.assistantMessage); err != nil {
+				return err
+			}
+			if streamCtx.agentServiceFailed {
+				// A resumed message can already carry delivered background notices.
+				// Retain the existing successful-save acknowledgement.
+				h.ackBackgroundNotices(ctx, streamCtx.assistantMessage)
+			}
+			return nil
 		}
 	}
 	if err := persist(); err != nil {
