@@ -1232,8 +1232,12 @@ func (s *DataSourceService) applyFetchedItem(
 			logger.Warnf(ctx, "item %q (external_id=%s) fetch failed: %s", item.Title, item.ExternalID, errMsg)
 			result.Failed++
 			recordSyncError(result, fetchFailureSyncError(item, errMsg))
+			// DingTalk Drive leaves failed downloads eligible for the next scheduled run.
+			if ds.Type == types.ConnectorTypeDingTalkDrive {
+				return true, nil
+			}
 			code := item.Metadata["error_reason_code"]
-			return code == "dingtalk_document_too_large" || code == "dingtalk_drive_file_too_large" || code == "wecom_drive_file_too_large", nil
+			return code == "dingtalk_document_too_large" || code == "wecom_drive_file_too_large", nil
 		} else {
 			logger.Infof(ctx, "skipping item %q (external_id=%s): no content or URL", item.Title, item.ExternalID)
 			result.Skipped++
@@ -1458,9 +1462,11 @@ func (h *streamSyncHandler) Emit(ctx context.Context, item types.FetchedItem) er
 		err = nil
 	}
 	if err == nil {
-		// WeCom Drive fingerprints accepted documents. Report even non-blocking
+		// Drive connectors fingerprint accepted documents. Report even non-blocking
 		// rejections so a failed import stays eligible for the next sync.
-		if h.isolateItemFailures && h.ds.Type == types.ConnectorTypeWecomDrive && h.result.Failed > failedBefore {
+		tracksFileRevisions := h.ds.Type == types.ConnectorTypeWecomDrive ||
+			(h.ds.Type == types.ConnectorTypeDingTalkDrive && !item.IsDeleted)
+		if h.isolateItemFailures && tracksFileRevisions && h.result.Failed > failedBefore {
 			return datasource.ErrItemIngestFailed
 		}
 		if h.result.Created > createdBefore || h.result.Updated > updatedBefore {
@@ -1471,6 +1477,9 @@ func (h *streamSyncHandler) Emit(ctx context.Context, item types.FetchedItem) er
 	if h.isolateItemFailures && !isGlobalIngestAbortError(err) {
 		h.consecutiveIngestFailures++
 		if h.consecutiveIngestFailures < maxConsecutiveIsolatedIngestFailures {
+			if h.ds.Type == types.ConnectorTypeDingTalkDrive {
+				h.nonBlockingFailures++
+			}
 			return fmt.Errorf("%w: %w", datasource.ErrItemIngestFailed, err)
 		}
 	}

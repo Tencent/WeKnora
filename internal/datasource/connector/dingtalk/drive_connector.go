@@ -287,8 +287,13 @@ func prepareDriveCursor(old *types.SyncCursor, cfg *config, full bool) (driveCur
 		if err := json.Unmarshal(raw, &cur); err != nil {
 			return cur, err
 		}
-		if cur.Version != 1 || cur.Scope != scope {
-			return cur, fmt.Errorf("%w: incompatible DingTalk Drive cursor or account", datasource.ErrInvalidConfig)
+		if cur.Version != 1 {
+			return cur, fmt.Errorf("%w: unsupported DingTalk Drive cursor version %d",
+				datasource.ErrInvalidConfig, cur.Version)
+		}
+		if cur.Scope != scope {
+			return cur, fmt.Errorf("%w: DingTalk Drive app or operator changed; create a new data source",
+				datasource.ErrInvalidConfig)
 		}
 		for _, files := range []map[string]driveRevision{cur.Files, cur.Baseline} {
 			for key, revision := range files {
@@ -365,7 +370,7 @@ func (c *DriveConnector) syncDrive(
 		return nil, err
 	}
 	seen, visited := map[string]bool{}, map[string]bool{}
-	failed, scanned, pending := false, 0, 0
+	scanned, pending := 0, 0
 	checkpoint := func() error {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -415,9 +420,6 @@ func (c *DriveConnector) syncDrive(
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if fetchErr != nil && isContextError(fetchErr) {
-			return fetchErr
-		}
 		if fetchErr == nil && len(body) == 0 {
 			fetchErr = errors.New("DingTalk returned an empty team file")
 		}
@@ -436,7 +438,6 @@ func (c *DriveConnector) syncDrive(
 			return emitErr
 		}
 		if fetchErr != nil || emitErr != nil {
-			failed = true
 			cur.Files[key] = driveRevision{ResourceID: resourceID}
 		} else {
 			cur.Files[key] = driveRevision{Revision: revision, ResourceID: resourceID}
@@ -557,19 +558,11 @@ func (c *DriveConnector) syncDrive(
 	if err := checkpoint(); err != nil {
 		return nil, err
 	}
-	if failed {
-		return cur.encode(), &datasource.PartialFetchError{}
-	}
 	return cur.encode(), nil
 }
 
 func driveFetchedItem(spaceID, resourceID string, file driveFile) types.FetchedItem {
-	name := strings.TrimSpace(file.Name)
-	ext := file.extension()
-	if !strings.HasSuffix(strings.ToLower(name), "."+ext) {
-		name += "." + ext
-	}
-	name = sanitizeFilename(name)
+	name := sanitizeBinaryFilename(file.Name, file.extension())
 	// Source paths are sanitized segment by segment; they are never filesystem paths.
 	var folders []string
 	for _, segment := range strings.Split(strings.Trim(path.Dir(file.Path), "/"), "/") {

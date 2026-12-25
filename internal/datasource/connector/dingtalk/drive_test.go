@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -227,8 +228,7 @@ func TestDriveStreamIncrementalVersionFailureAndDeletion(t *testing.T) {
 	m.downloads = nil
 	h = &driveTestHandler{}
 	second, err := c.FetchStream(context.Background(), ds, first, h)
-	var partial *datasource.PartialFetchError
-	if !errors.As(err, &partial) || len(h.items) != 1 || h.items[0].Metadata["error"] == "" || h.unchanged != 1 {
+	if err != nil || len(h.items) != 1 || h.items[0].Metadata["error"] == "" || h.unchanged != 1 {
 		t.Fatalf("items=%+v unchanged=%d err=%v", h.items, h.unchanged, err)
 	}
 	m.downloadErr = nil
@@ -286,8 +286,8 @@ func TestDriveIngestFailureRetriesAndFatalEmitStops(t *testing.T) {
 	m := &driveMock{pages: map[string][]driveFile{"1:0:": {driveTestFile("a"), driveTestFile("b")}}}
 	c, ds := driveTestConnector(m), driveTestConfig()
 	h := &driveTestHandler{reject: "1:a"}
-	cursor, err := c.FetchStream(context.Background(), ds, nil, h)
-	if err == nil || len(h.items) != 2 {
+	cursor, err := c.FetchFullStream(context.Background(), ds, nil, h)
+	if err != nil || len(h.items) != 2 {
 		t.Fatalf("items=%v err=%v", h.items, err)
 	}
 	m.downloads = nil
@@ -344,9 +344,21 @@ func TestDrivePaginationCyclesCancellationAndAccountIsolation(t *testing.T) {
 	}
 	cfg, _ := parseConfig(ds)
 	cursor, _ := prepareDriveCursor(nil, cfg, false)
-	cfg.OperatorID = "other"
-	if _, err := prepareDriveCursor(cursor.encode(), cfg, false); err == nil {
-		t.Fatal("accepted another operator's cursor")
+	for _, changed := range []config{
+		{ClientID: cfg.ClientID, OperatorID: "other"},
+		{ClientID: "other", OperatorID: cfg.OperatorID},
+	} {
+		for _, full := range []bool{false, true} {
+			_, err := prepareDriveCursor(cursor.encode(), &changed, full)
+			if !errors.Is(err, datasource.ErrInvalidConfig) ||
+				!strings.Contains(err.Error(), "create a new data source") {
+				t.Fatalf("full=%t: expected instructions for changing identity, got %v", full, err)
+			}
+		}
+	}
+	cfg.ClientSecret = "rotated"
+	if _, err := prepareDriveCursor(cursor.encode(), cfg, false); err != nil {
+		t.Fatalf("secret rotation must retain the cursor: %v", err)
 	}
 	for _, raw := range []string{
 		"dingtalk:v1?node=doc&workspace=1", "../space",
@@ -367,10 +379,42 @@ func TestDriveFileLimitAndSpaceQualifiedIdentity(t *testing.T) {
 	ds.ResourceIDs = []string{"1", "2"}
 	h := &driveTestHandler{}
 	_, err := c.FetchStream(context.Background(), ds, nil, h)
-	if err == nil || len(h.items) != 2 || h.items[0].ExternalID == h.items[1].ExternalID ||
+	if err != nil || len(h.items) != 2 || h.items[0].ExternalID == h.items[1].ExternalID ||
 		h.items[0].Metadata["error_reason_code"] != "dingtalk_drive_file_too_large" ||
 		!reflect.DeepEqual(m.downloads, []string{"2:same"}) {
 		t.Fatalf("items=%+v downloads=%v err=%v", h.items, m.downloads, err)
+	}
+}
+
+func TestDriveStreamPreservesExtensionOfLongFilename(t *testing.T) {
+	file := driveTestFile("long")
+	file.Name = strings.Repeat("文", 67) + ".PDF"
+	file.Path = "/Team/" + file.Name
+	m := &driveMock{pages: map[string][]driveFile{"1:0:": {file}}}
+	h := &driveTestHandler{}
+	_, err := driveTestConnector(m).FetchStream(context.Background(), driveTestConfig(), nil, h)
+	if err != nil || len(h.items) != 1 {
+		t.Fatalf("items=%v err=%v", h.items, err)
+	}
+	if got, want := h.items[0].FileName, "Team/"+strings.Repeat("文", 66)+".pdf"; got != want || !utf8.ValidString(got) {
+		t.Fatalf("filename = %q, want %q", got, want)
+	}
+}
+
+func TestDriveFileDownloadTimeoutDoesNotAbortFullSync(t *testing.T) {
+	m := &driveMock{
+		pages:       map[string][]driveFile{"1:0:": {driveTestFile("a"), driveTestFile("b")}},
+		downloadErr: map[string]error{"1:a": context.DeadlineExceeded},
+	}
+	c, ds, h := driveTestConnector(m), driveTestConfig(), &driveTestHandler{}
+	cursor, err := c.FetchFullStream(context.Background(), ds, nil, h)
+	if err != nil || len(h.items) != 2 || h.items[0].Metadata["error"] == "" || len(h.items[1].Content) == 0 {
+		t.Fatalf("items=%v err=%v", h.items, err)
+	}
+	m.downloadErr, m.downloads = nil, nil
+	_, err = c.FetchStream(context.Background(), ds, cursor, &driveTestHandler{})
+	if err != nil || !reflect.DeepEqual(m.downloads, []string{"1:a"}) {
+		t.Fatalf("downloads=%v err=%v", m.downloads, err)
 	}
 }
 
@@ -542,7 +586,7 @@ func TestDriveSyncClassifiesWhitelistFailureAndKeepsFileRetryable(t *testing.T) 
 	c, ds := driveTestConnector(m), driveTestConfig()
 	h := &driveTestHandler{}
 	cursor, err := c.FetchStream(context.Background(), ds, nil, h)
-	if err == nil || cursor == nil || len(h.items) != 1 {
+	if err != nil || cursor == nil || len(h.items) != 1 {
 		t.Fatalf("items=%v cursor=%v err=%v", h.items, cursor, err)
 	}
 	if code := h.items[0].Metadata["error_reason_code"]; code != "dingtalk_ssrf_blocked" {

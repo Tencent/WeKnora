@@ -1561,7 +1561,11 @@ func fetchedBinaryDocument(
 // "Employee-Handbook.docx.docx".
 func binaryDocumentFileName(document node) string {
 	extension := strings.ToLower(strings.TrimSpace(document.Extension))
-	name := strings.TrimSpace(document.title())
+	return sanitizeBinaryFilename(document.title(), extension)
+}
+
+func sanitizeBinaryFilename(name, extension string) string {
+	name = strings.TrimSpace(name)
 	if extension == "" {
 		return sanitizeFilename(name)
 	}

@@ -86,6 +86,10 @@ func TestCreateKnowledgeFromFileWecomDrivePreservesCopiedPages(t *testing.T) {
 	testCreateKnowledgeFromFilePreservesCopiedPages(t, types.ChannelWecomDrive)
 }
 
+func TestCreateKnowledgeFromFileDingTalkDrivePreservesCopiedPages(t *testing.T) {
+	testCreateKnowledgeFromFilePreservesCopiedPages(t, types.ChannelDingtalkDrive)
+}
+
 func testCreateKnowledgeFromFilePreservesCopiedPages(t *testing.T, channel string) {
 	t.Helper()
 	db := setupKnowledgeSharedAccessDB(t)

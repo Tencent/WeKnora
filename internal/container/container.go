@@ -2243,6 +2243,7 @@ func initConnectorRegistry() (*datasource.ConnectorRegistry, error) {
 	}
 	if err := registry.Register(dingtalkConnector.NewDriveConnector()); err != nil {
 		errs = errors.Join(errs, fmt.Errorf("register dingtalk_drive connector: %w", err))
+	}
 	if err := registry.Register(wecomdriveConnector.NewConnector()); err != nil {
 		errs = errors.Join(errs, fmt.Errorf("register wecom drive connector: %w", err))
 	}

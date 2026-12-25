@@ -18,6 +18,14 @@ type itemFailureConnector struct {
 	items  []types.FetchedItem
 	cursor *types.SyncCursor
 	err    error
+	kind   string
+}
+
+func (c itemFailureConnector) Type() string {
+	if c.kind != "" {
+		return c.kind
+	}
+	return c.deletedItemConnector.Type()
 }
 
 func (c itemFailureConnector) FetchAll(
@@ -51,7 +59,7 @@ func (c itemFailureStreamConnector) FetchStream(
 func TestProcessSyncOversizedFilesKeepSchedule(t *testing.T) {
 	for _, stream := range []bool{false, true} {
 		for _, scenario := range []string{
-			"mixed", "all-failed", "many-oversized", "transient-only", "drive-oversized",
+			"mixed", "all-failed", "many-oversized", "transient-only", "drive-oversized", "drive-download-failed",
 			"mixed-failures", "ingest-failed", "paused", "fetch-failed",
 			"mixed-permanent", "oversized-and-ingest-failed",
 		} {
@@ -82,6 +90,10 @@ func TestProcessSyncOversizedFilesKeepSchedule(t *testing.T) {
 				case "drive-oversized":
 					c.items[0].Metadata["error_reason_code"] = "dingtalk_drive_file_too_large"
 					c.items[0].Metadata["error_reason"] = "DingTalk Drive file exceeds the 512 MiB download limit"
+				case "drive-download-failed":
+					c.items[0].Metadata = map[string]string{
+						"error": "download denied", "error_reason_code": "dingtalk_document_failed",
+					}
 				case "mixed":
 					c.items = append(c.items, healthy)
 				case "many-oversized", "mixed-failures":
@@ -112,6 +124,13 @@ func TestProcessSyncOversizedFilesKeepSchedule(t *testing.T) {
 					c.items = nil
 					c.err = errors.New("source unavailable")
 				}
+				if scenario == "drive-oversized" || scenario == "drive-download-failed" {
+					c.kind = types.ConnectorTypeDingTalkDrive
+					h.ds.Type = c.kind
+					config, err := (&types.DataSourceConfig{Type: c.kind}).ToJSON()
+					require.NoError(t, err)
+					h.ds.Config = config
+				}
 				registry := datasource.NewConnectorRegistry()
 				var connector datasource.Connector = c
 				if stream {
@@ -136,7 +155,7 @@ func TestProcessSyncOversizedFilesKeepSchedule(t *testing.T) {
 					}
 					return
 				}
-				require.NoError(t, err, "oversized files must not replay the whole task")
+				require.NoError(t, err, "non-blocking file failures must not replay the whole task")
 				require.Equal(t, types.SyncLogStatusPartial, log.Status)
 				wantState := types.DataSourceStatusActive
 				if scenario == "paused" {
@@ -147,10 +166,13 @@ func TestProcessSyncOversizedFilesKeepSchedule(t *testing.T) {
 				result, err := log.ParseResult()
 				require.NoError(t, err)
 				require.NotEmpty(t, result.Errors)
-				if scenario == "drive-oversized" {
+				switch scenario {
+				case "drive-oversized":
 					require.Equal(t, "dingtalk_drive_file_too_large", result.Errors[0].Code)
 					require.Contains(t, result.Errors[0].Message, "512 MiB")
-				} else {
+				case "drive-download-failed":
+					require.Equal(t, "dingtalk_document_failed", result.Errors[0].Code)
+				default:
 					require.Equal(t, "dingtalk_document_too_large", result.Errors[0].Code)
 					require.Contains(t, result.Errors[0].Message, "64 MiB")
 				}

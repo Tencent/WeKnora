@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/datasource"
@@ -107,6 +108,33 @@ func TestStreamHandlerWecomDriveOversizeKeepsSchedule(t *testing.T) {
 	require.Equal(t, 1, h.result.Failed)
 	require.Len(t, h.result.Errors, 1)
 	require.Equal(t, "wecom_drive_file_too_large", h.result.Errors[0].Code)
+	require.NoError(t, allFetchedItemsFailedError(h.result, h.nonBlockingFailures))
+}
+
+func TestStreamHandlerDingTalkDriveRejectsUnsupportedFileRevision(t *testing.T) {
+	h := newStreamHandler(&DataSourceService{}, &types.DataSource{Type: types.ConnectorTypeDingTalkDrive},
+		&types.SyncResult{}, &types.SyncLog{})
+	h.isolateItemFailures = true
+	err := h.Emit(context.Background(), types.FetchedItem{
+		ExternalID: "space:file", FileName: "unsupported.mp4", Content: []byte("video"),
+	})
+	require.ErrorIs(t, err, datasource.ErrItemIngestFailed)
+	require.Equal(t, 1, h.result.Failed)
+	require.Len(t, h.result.Errors, 1)
+	require.Equal(t, "unsupported_file_type", h.result.Errors[0].Code)
+	require.NoError(t, allFetchedItemsFailedError(h.result, h.nonBlockingFailures))
+}
+
+func TestStreamHandlerDingTalkDriveKeepsScheduleAfterIsolatedIngestFailure(t *testing.T) {
+	ack := newIngestAckHarness(t, true)
+	ack.ds.Type = types.ConnectorTypeDingTalkDrive
+	ack.sink.failure = errors.New("could not store this file")
+	h := newStreamHandler(ack.svc, ack.ds, &types.SyncResult{}, &types.SyncLog{})
+	h.isolateItemFailures = true
+
+	err := h.Emit(context.Background(), ack.connector.items[1])
+	require.ErrorIs(t, err, datasource.ErrItemIngestFailed)
+	require.Equal(t, 1, h.result.Failed)
 	require.NoError(t, allFetchedItemsFailedError(h.result, h.nonBlockingFailures))
 }
 
