@@ -6,6 +6,16 @@ import {
   normalizeLegacyToolNames,
 } from './legacy-tool-names.ts'
 
+test('database_query disappears from saved tool selections without granting a replacement', () => {
+  assert.deepEqual(normalizeLegacyToolNames(['database_query']), [])
+  assert.deepEqual(
+    normalizeLegacyToolNames(['database_query', 'read_document', 'data_analysis', ' database_query ']),
+    ['read_document', 'query_table'],
+  )
+  assert.equal(allowedToolsInclude(['database_query'], 'database_query'), false)
+  assert.equal(allowedToolsInclude(['database_query'], 'query_table'), false)
+})
+
 test('normalizeLegacyToolName maps retired retrieval tools to their successors', () => {
   assert.equal(normalizeLegacyToolName('knowledge_search'), 'search_knowledge')
   assert.equal(normalizeLegacyToolName('grep_chunks'), 'search_knowledge')

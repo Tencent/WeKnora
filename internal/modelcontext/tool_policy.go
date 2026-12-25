@@ -10,7 +10,6 @@ import (
 )
 
 const (
-	toolDatabaseQuery   = "database_query"
 	toolQueryTable      = "query_table"
 	toolWikiReadIssue   = "wiki_read_issue"
 	toolWikiUpdateIssue = "wiki_update_issue"
@@ -55,7 +54,6 @@ type toolHandlePolicy struct {
 	mcpDirectoryOutput  bool
 	opaqueOutput        bool // MCP bridge payloads use external identities and schemas.
 	sourceIDKeys        map[string]struct{}
-	sourceTextKeys      map[string]struct{}
 	sourceOutput        bool
 	decodedIssueIDKeys  map[string]struct{}
 	encodedIssueIDKeys  map[string]struct{}
@@ -111,10 +109,6 @@ var toolHandlePolicies = map[string]toolHandlePolicy{
 	"query_knowledge_graph": {
 		sourceIDKeys: map[string]struct{}{"knowledge_base_ids": {}},
 		sourceOutput: true,
-	},
-	toolDatabaseQuery: {
-		sourceTextKeys: map[string]struct{}{"sql": {}},
-		sourceOutput:   true,
 	},
 	// Only the selected document handle identifies a source. Filter values are data.
 	toolQueryTable: {
@@ -259,17 +253,6 @@ func sourceArgumentAllowed(toolName, key string) bool {
 	return ok
 }
 
-// sourceBareTextAllowed reports structured-text arguments (SQL) whose handles
-// must decode to bare durable IDs rather than weknora:// URIs.
-func sourceBareTextAllowed(toolName, key string) bool {
-	policy, ok := toolHandlePolicies[toolName]
-	if !ok {
-		return false
-	}
-	_, ok = policy.sourceTextKeys[strings.ToLower(key)]
-	return ok
-}
-
 func sourceOutputAllowed(toolName string) bool {
 	if toolName == "" {
 		// Preserve the generic low-level facade for non-Agent callers. Agent
@@ -327,9 +310,6 @@ func (r *Registry) encodeReplayedToolPolicies(call *chat.ToolCall) {
 	call.Function.Arguments = rewriteJSONStringValues(
 		call.Function.Arguments,
 		func(key, value string) string {
-			if _, ok := policy.sourceTextKeys[key]; ok {
-				return r.sources.CompactKnownText(value)
-			}
 			if _, ok := policy.decodedIssueIDKeys[key]; ok {
 				return r.issues.EncodeKnownText(value)
 			}

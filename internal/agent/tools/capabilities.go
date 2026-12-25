@@ -79,9 +79,7 @@ var ToolCapabilityRequirements = map[string]ToolRequirement{
 	"read_document":         documentReaderRequirement,
 	"list_documents":        documentReaderRequirement,
 	"query_knowledge_graph": {AllOf: []KBCapability{CapGraph}, ConsumesFiles: true},
-	"database_query":        {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
-	// Retired names keep their requirement so a stored allowlist that has not
-	// been normalized yet still derives the same KB filter.
+	// Names with successors keep their requirements for stored allowlists.
 	LegacyToolDataAnalysis:  {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
 	"knowledge_search":      {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
 	"grep_chunks":           {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
@@ -244,6 +242,8 @@ func KBSatisfiesAgentRequirements(caps types.KBCapabilities, agentMode string, a
 // the chat input (and potentially SearchKnowledge defensively on the
 // backend). An empty allowed-tools list is treated as "unknown → permissive".
 func ToolsConsumeFiles(allowedTools []string) bool {
+	// Discard retired names before applying the permissive unknown-tool fallback.
+	allowedTools = NormalizeAllowedTools(allowedTools)
 	if len(allowedTools) == 0 {
 		return true
 	}

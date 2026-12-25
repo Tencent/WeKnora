@@ -673,7 +673,7 @@ class WeKnoraClient:
         """Send a message to the agentic pipeline (agent-chat) and return the assembled answer.
 
         *agent_id* is required — the backend uses the CustomAgent config for
-        tool selection (knowledge_search, web_search, SQL, etc.).
+        tool selection (e.g. search_knowledge, web_search, query_table).
         The agent autonomously decides which knowledge bases to query;
         pass *knowledge_base_ids* to override or supplement the agent's default KBs.
         """
@@ -1082,7 +1082,7 @@ async def agent_chat(
     knowledge_base_ids: list[str] | None = None,
     web_search_enabled: bool = False,
 ) -> dict:
-    """Agentic pipeline chat: the agent autonomously calls tools (knowledge_search, web_search, SQL, etc.).
+    """The agent selects available tools such as search_knowledge, web_search and query_table.
 
     REQUIRED: agent_id (name or UUID) — use list_agents to discover agents.
     Optional knowledge_base_ids (names or UUIDs) override or supplement the
