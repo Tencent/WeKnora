@@ -58,8 +58,11 @@ const (
 	maxIMAttachmentLines = 500
 	// maxIMAttachmentContentBytes bounds parsed text persisted in the IM message and injected into QA.
 	maxIMAttachmentContentBytes = 32 << 10 // 32 KiB
-	// imAttachmentReadTimeout bounds downloading and parsing before the QA request runs.
+	// imAttachmentReadTimeout bounds downloading, parsing and OCR for one media part.
 	imAttachmentReadTimeout = time.Minute
+	// maxIMAttachmentTotalTimeout bounds the combined attachment pipeline for
+	// composite messages so sequential per-part timeouts cannot grow without limit.
+	maxIMAttachmentTotalTimeout = 5 * time.Minute
 	// streamFlushInterval is how often buffered stream content is flushed to the IM platform.
 	// This prevents API rate-limiting while keeping perceived latency low.
 	streamFlushInterval = 300 * time.Millisecond
@@ -645,6 +648,12 @@ func incomingMediaParts(msg *IncomingMessage) []IncomingMediaPart {
 // parsed text (and, for images, bounded data URIs) to the QA pipeline. This is
 // separate from the optional background knowledge-base save.
 func (s *Service) prepareIMAttachments(ctx context.Context, msg *IncomingMessage, adapter Adapter) (types.MessageAttachments, []string, []*imDownloadedAttachment, error) {
+	return s.prepareIMAttachmentsWithTimeout(ctx, msg, adapter, imAttachmentReadTimeout)
+}
+
+// prepareIMAttachmentsWithTimeout is prepareIMAttachments with an explicit
+// per-part timeout so tests can exercise timeout handling quickly.
+func (s *Service) prepareIMAttachmentsWithTimeout(ctx context.Context, msg *IncomingMessage, adapter Adapter, partReadTimeout time.Duration) (types.MessageAttachments, []string, []*imDownloadedAttachment, error) {
 	parts := incomingMediaParts(msg)
 	if len(parts) == 0 {
 		return nil, nil, nil, nil
@@ -653,7 +662,13 @@ func (s *Service) prepareIMAttachments(ctx context.Context, msg *IncomingMessage
 	if !ok {
 		return nil, nil, nil, fmt.Errorf("platform %s does not support attachment download", msg.Platform)
 	}
-	attachmentCtx, cancel := context.WithTimeout(ctx, imAttachmentReadTimeout)
+	// The pipeline is bounded overall, while each media part gets its own read
+	// timeout so a slow or hanging part cannot starve the parts after it.
+	overallTimeout := time.Duration(len(parts)) * partReadTimeout
+	if overallTimeout > maxIMAttachmentTotalTimeout {
+		overallTimeout = maxIMAttachmentTotalTimeout
+	}
+	overallCtx, cancel := context.WithTimeout(ctx, overallTimeout)
 	defer cancel()
 
 	var attachments types.MessageAttachments
@@ -661,7 +676,9 @@ func (s *Service) prepareIMAttachments(ctx context.Context, msg *IncomingMessage
 	var downloaded []*imDownloadedAttachment
 	var firstErr error
 	for i := range parts {
-		attachment, urls, dl, err := s.downloadIMAttachmentPart(attachmentCtx, msg, parts[i], downloader)
+		partCtx, partCancel := context.WithTimeout(overallCtx, partReadTimeout)
+		attachment, urls, dl, err := s.downloadIMAttachmentPart(partCtx, msg, parts[i], downloader)
+		partCancel()
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -675,10 +692,11 @@ func (s *Service) prepareIMAttachments(ctx context.Context, msg *IncomingMessage
 			downloaded = append(downloaded, dl)
 		}
 	}
-	// Text-bearing messages remain usable when every media part fails. Bare
-	// media messages still surface the first failure instead of sending an
-	// empty attachment prompt to QA.
-	hasUserText := strings.TrimSpace(msg.Content) != "" && !msg.contentSynthesized
+	// Composite text-bearing messages remain usable when every media part
+	// fails. Ordinary single attachments keep their hard-error behavior even
+	// with a user caption, and bare media messages still surface the first
+	// failure instead of sending an empty attachment prompt to QA.
+	hasUserText := len(msg.Media) > 0 && strings.TrimSpace(msg.Content) != "" && !msg.contentSynthesized
 	if len(attachments) == 0 && firstErr != nil && !hasUserText {
 		return nil, nil, nil, firstErr
 	}

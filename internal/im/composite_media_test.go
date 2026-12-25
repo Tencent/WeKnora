@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 )
 
 var pngBytes = []byte("\x89PNG\r\n\x1a\nfake-image-payload")
@@ -190,6 +191,93 @@ func TestPrepareIMAttachmentsBareImageFailureStillErrors(t *testing.T) {
 
 	if _, _, _, err := (&Service{}).prepareIMAttachments(context.Background(), msg, adapter); err == nil {
 		t.Fatal("prepareIMAttachments() error = nil, want existing single-attachment failure behaviour")
+	}
+}
+
+func TestPrepareIMAttachmentsCaptionedSingleAttachmentStillErrors(t *testing.T) {
+	cases := []struct {
+		name string
+		msg  *IncomingMessage
+		errs map[string]error
+	}{
+		{
+			name: "oversized",
+			msg: &IncomingMessage{
+				Platform:    PlatformSlack,
+				MessageType: MessageTypeFile,
+				Content:     "please summarize this file",
+				FileKey:     "file-1",
+				FileName:    "big.pdf",
+				FileSize:    maxIMAttachmentBytes + 1,
+			},
+		},
+		{
+			name: "download failure",
+			msg: &IncomingMessage{
+				Platform:    PlatformSlack,
+				MessageType: MessageTypeFile,
+				Content:     "please summarize this file",
+				FileKey:     "file-1",
+				FileName:    "big.pdf",
+			},
+			errs: map[string]error{"file-1": fmt.Errorf("download failed")},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			adapter := &compositeMediaTestAdapter{
+				lifecycleTestAdapter: &lifecycleTestAdapter{},
+				errs:                 tc.errs,
+			}
+			if _, _, _, err := (&Service{}).prepareIMAttachments(context.Background(), tc.msg, adapter); err == nil {
+				t.Fatal("prepareIMAttachments() error = nil, want single captioned attachment failure")
+			}
+		})
+	}
+}
+
+type timeoutMediaTestAdapter struct {
+	*lifecycleTestAdapter
+	blockKey string
+	contents map[string][]byte
+	calls    []string
+}
+
+func (a *timeoutMediaTestAdapter) DownloadFile(ctx context.Context, msg *IncomingMessage) (io.ReadCloser, string, error) {
+	a.calls = append(a.calls, msg.FileKey)
+	if msg.FileKey == a.blockKey {
+		<-ctx.Done()
+		return nil, "", ctx.Err()
+	}
+	content, ok := a.contents[msg.FileKey]
+	if !ok {
+		return nil, "", fmt.Errorf("unexpected file key %q", msg.FileKey)
+	}
+	return io.NopCloser(bytes.NewReader(content)), msg.FileName, nil
+}
+
+func TestPrepareIMAttachmentsGivesEachPartItsOwnTimeout(t *testing.T) {
+	adapter := &timeoutMediaTestAdapter{
+		lifecycleTestAdapter: &lifecycleTestAdapter{},
+		blockKey:             "img-1",
+		contents:             map[string][]byte{"img-2": pngBytes},
+	}
+
+	attachments, imageURLs, downloaded, err := (&Service{}).prepareIMAttachmentsWithTimeout(
+		context.Background(), compositeMixedMessage(), adapter, 100*time.Millisecond)
+	if err != nil {
+		t.Fatalf("prepareIMAttachments() error = %v, want later part to use a fresh timeout", err)
+	}
+	if got := strings.Join(adapter.calls, ","); got != "img-1,img-2" {
+		t.Errorf("download calls = %q, want both parts attempted", got)
+	}
+	if len(attachments) != 1 || len(imageURLs) != 1 || len(downloaded) != 1 {
+		t.Fatalf("attachments=%d imageURLs=%d downloaded=%d, want 1 each",
+			len(attachments), len(imageURLs), len(downloaded))
+	}
+	if attachments[0].FileName != "msg-1-2.png" {
+		t.Errorf("kept attachment = %q, want second image", attachments[0].FileName)
 	}
 }
 
