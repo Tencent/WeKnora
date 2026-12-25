@@ -387,7 +387,7 @@ func (c *ParserEngineConfig) ResolveChatParserEngine(fileType string) string {
 		for _, rule := range c.ChatParserEngineRules {
 			for _, candidate := range rule.FileTypes {
 				if normalizeParserFileType(candidate) == normalized {
-					return strings.TrimSpace(rule.Engine)
+					return parserEngineForRule(rule.Engine, fileType)
 				}
 			}
 		}

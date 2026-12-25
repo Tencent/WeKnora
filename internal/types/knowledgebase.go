@@ -350,19 +350,26 @@ func DefaultParserEngine(fileType string) string {
 
 // ResolveParserEngine returns the engine name for the given file type
 // based on the configured rules. When no rule matches it returns the
-// type-level default (see DefaultParserEngine). A rule whose engine no
-// longer declares the file type (capability list corrected in an upgrade)
-// is ignored so the type falls back to the default routing instead of a
-// guaranteed parse failure.
+// type-level default (see DefaultParserEngine).
 func (c ChunkingConfig) ResolveParserEngine(fileType string) string {
 	if rule := c.ResolveParserEngineRule(fileType); rule != nil {
-		if parserEngineSupportsType != nil &&
-			!parserEngineSupportsType(rule.Engine, fileType) {
-			return DefaultParserEngine(fileType)
-		}
-		return rule.Engine
+		return parserEngineForRule(rule.Engine, fileType)
 	}
 	return DefaultParserEngine(fileType)
+}
+
+// parserEngineForRule returns the engine a matched rule selects. When that
+// engine is registered in this process but no longer declares the file type
+// (capability list corrected in an upgrade), the type-level default is
+// returned instead, so a stale rule routes to a working engine rather than
+// to a parse the engine rejects. Shared by the knowledge-base and the
+// chat-attachment rule resolvers.
+func parserEngineForRule(engine, fileType string) string {
+	engine = strings.TrimSpace(engine)
+	if parserEngineSupportsType != nil && !parserEngineSupportsType(engine, fileType) {
+		return DefaultParserEngine(fileType)
+	}
+	return engine
 }
 
 // ResolveParserEngineRule returns the parser rule for a file type.

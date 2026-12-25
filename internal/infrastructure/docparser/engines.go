@@ -53,6 +53,17 @@ func init() {
 // tables and layout are gone. The builtin parser classifies pages
 // individually and routes scanned ones through OCR/VLM, so it is the better
 // default for the one type anydoc cannot model.
+func preferAnydocWhenAvailable(fileType string) string {
+	ft := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(fileType), "."))
+	if IsSimpleFormat(ft) || ft == "pdf" {
+		return ""
+	}
+	if anydoc.Available() && anydoc.Supports(ft, "") {
+		return AnydocEngineName
+	}
+	return ""
+}
+
 // engineDeclaresFileType reports whether a locally registered engine still
 // lists the file type among its declared inputs. Used by the types-layer
 // rule resolution to ignore saved rules that pin a type to an engine whose
@@ -71,17 +82,6 @@ func engineDeclaresFileType(engine, fileType string) bool {
 		}
 	}
 	return false
-}
-
-func preferAnydocWhenAvailable(fileType string) string {
-	ft := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(fileType), "."))
-	if IsSimpleFormat(ft) || ft == "pdf" {
-		return ""
-	}
-	if anydoc.Available() && anydoc.Supports(ft, "") {
-		return AnydocEngineName
-	}
-	return ""
 }
 
 // ---------------------------------------------------------------------------

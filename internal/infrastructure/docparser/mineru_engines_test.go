@@ -37,3 +37,27 @@ func TestResolveParserEngineIgnoresRuleForUndeclaredType(t *testing.T) {
 		t.Fatalf("undeclared type must fall back to the default routing, got mineru")
 	}
 }
+
+// The agent editor's chat-attachment policy is the same settings component
+// as the knowledge-base parser page, so it saves the same rules and needs the
+// same treatment for both chat-attachment resolvers.
+func TestChatParserEngineResolversIgnoreRuleForUndeclaredType(t *testing.T) {
+	rules := []types.ParserEngineRule{
+		{FileTypes: []string{"doc", "docx"}, Engine: MinerUEngineName},
+	}
+	agent := &types.CustomAgentConfig{ChatParserEngineRules: rules}
+	tenant := &types.ParserEngineConfig{ChatParserEngineRules: rules}
+
+	resolvers := map[string]func(string) string{
+		"agent":  agent.ResolveChatParserEngine,
+		"tenant": tenant.ResolveChatParserEngine,
+	}
+	for name, resolve := range resolvers {
+		if got := resolve("docx"); got != MinerUEngineName {
+			t.Fatalf("%s: declared type must keep the saved rule: got %q", name, got)
+		}
+		if got := resolve("doc"); got == MinerUEngineName {
+			t.Fatalf("%s: undeclared type must fall back to the default routing, got mineru", name)
+		}
+	}
+}
