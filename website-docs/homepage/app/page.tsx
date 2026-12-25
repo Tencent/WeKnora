@@ -45,25 +45,25 @@ const releaseSlides = [
   {
     name: "模型用量", icon: "trace", title: "查出哪些任务用掉了预算",
     description: "按模型、智能体、知识库或定时任务查看用量。你可以设置每日或每月预算，先接收预警，再决定是否拦截超额调用。",
-    image: "settings-model-governance", alt: "模型用量概览中按模型列出调用次数和费用，显示月度预算预警",
+    image: "release-v093-usage", alt: "设置中的模型用量概览显示共读助手的月度预算预警、近 30 天用量趋势和三个模型的费用",
     link: releaseGuide + "#models",
   },
   {
     name: "Wiki 恢复", icon: "history", title: "从未完成的页面继续整理",
     description: "查看每份文档已完成的页数和失败原因。解决问题后单独或批量重试，有构建计划的文档会从中断处继续。",
-    image: "wiki-recovery", alt: "文档 Wiki 构建结果列出各份资料的进度、模型调用次数和重试入口",
+    image: "release-v093-wiki-recovery", alt: "Wiki 构建结果中已勾选两份待重试的文档，展开显示完成页数、模型用量和失败原因",
     link: releaseGuide + "#wiki",
   },
   {
     name: "来源说明", icon: "sources", title: "在同一主题下核对不同资料",
     description: "长篇实体和概念页可以按来源分别更新。打开页面就能逐份核对说明和引用，修改一份资料时保留其他来源的内容。",
-    image: "wiki-source-notes", alt: "同一 Wiki 实体页面在正文下方分开列出多份资料的说明",
+    image: "release-v093-wiki-sources", alt: "青禾书房的 Wiki 页面在活动安排下方展开了活动手册、场地说明和报名须知的来源说明",
     link: releaseGuide + "#sources",
   },
   {
     name: "文档重解析", icon: "file", title: "确认这次解析会用哪些设置",
     description: "保留文档单独指定的选项，或一键恢复为知识库当前设置。原地重解析期间仍能搜索旧内容，新索引就绪后再切换。",
-    image: "kb-reparse-settings", alt: "重新解析确认页显示单篇文档的解析选项和恢复为知识库设置的入口",
+    image: "release-v093-reparse", alt: "冬季共读活动手册重新解析时保留了 960 字符的分块大小，可恢复为知识库设置",
     link: releaseGuide + "#reparse",
   },
 ].map(withAvailability);

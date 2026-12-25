@@ -202,6 +202,8 @@ v0.9.1 发布时的首页版本区与 `07-releases/v0.9.1.md` 使用七张产品
 
 ## v0.9.3 发布材料
 
-本版[图文与升级说明](07-releases/v0.9.3.md)介绍模型用量与预算、Wiki 恢复、按来源更新、文档重解析、索引重建和智能体如何结束重复调用。首页同步使用 `public/screenshots/` 中的 `settings-model-governance.png`、`wiki-recovery.png`、`wiki-source-notes.png` 和 `kb-reparse-settings.png`，并链接到企业微信微盘、工具变化和升级步骤。
+本版[图文与升级说明](07-releases/v0.9.3.md)介绍模型用量与预算、Wiki 恢复、按来源更新、文档重解析、索引重建和智能体如何结束重复调用。首页还链接到企业微信微盘、工具变化和升级步骤。
+
+首页版本区和版本说明共用四张完整界面截图，位于 `public/screenshots/` 下，分别为 `release-v093-usage.png`、`release-v093-wiki-recovery.png`、`release-v093-wiki-sources.png` 和 `release-v093-reparse.png`。使用 v0.9.3 前端和虚构的读书会资料，沿用 v0.9.1 的 1920 × 1056 视口、100% 缩放和 1 倍像素密度。操作指南继续使用局部截图。
 
 语音输入、网页登录、凭据保险库和原文定位移至首页的「语音输入、网页登录与原文检索」章节。v0.9.1 图文和 v0.9.0 视频沿用原路径。主仓库中的 `docs/release-v0.9.3-announcement.md` 和 `docs/release-v0.9.3-audit.md` 分别记录公告与发布核对结果。
