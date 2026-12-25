@@ -567,6 +567,37 @@ func (s *knowledgeService) updateKnowledgeUnlessSourceReplaced(ctx context.Conte
 	return s.repo.UpdateKnowledge(ctx, knowledge)
 }
 
+// saveDownloadedFileMetadata persists the object path and byte size written for
+// a file_url import. SQL stores update them under the parse attempt fence so a
+// stale worker cannot overwrite a concurrent source replacement.
+func (s *knowledgeService) saveDownloadedFileMetadata(
+	ctx context.Context, knowledge *types.Knowledge, filePath string, fileSize int64,
+) (bool, error) {
+	if store, ok := s.repo.(repository.KnowledgeIndexStore); ok {
+		saved, err := store.SaveDownloadedFile(ctx, knowledge, attemptFromCtx(ctx), filePath, fileSize)
+		if err != nil || !saved {
+			return saved, err
+		}
+		knowledge.FilePath = filePath
+		knowledge.FileSize = fileSize
+		knowledge.UpdatedAt = time.Now()
+		return true, nil
+	}
+	if s.isKnowledgeSourceReplaced(ctx, knowledge) {
+		logger.Infof(ctx, "Skip downloaded file update for %s: source file was replaced", knowledge.ID)
+		return false, nil
+	}
+	updated := *knowledge
+	updated.FilePath = filePath
+	updated.FileSize = fileSize
+	updated.UpdatedAt = time.Now()
+	if err := s.repo.UpdateKnowledge(ctx, &updated); err != nil {
+		return false, err
+	}
+	*knowledge = updated
+	return true, nil
+}
+
 // checkStorageEngineConfigured verifies that the knowledge base has a storage engine configured
 // (either at the KB level or via the tenant default).
 //
