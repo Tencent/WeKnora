@@ -135,12 +135,24 @@ func newReembedPermanentFixture(
 ) (*knowledgeService, *reembedPermanentEngine, *asynq.Task) {
 	t.Helper()
 	rows := map[string]*types.Knowledge{
-		"k1": {ID: "k1", TenantID: 7, KnowledgeBaseID: "kb", Title: "k1", Type: types.KnowledgeTypeManual, ParseStatus: types.ParseStatusCompleted},
-		"k2": {ID: "k2", TenantID: 7, KnowledgeBaseID: "kb", Title: "k2", Type: types.KnowledgeTypeManual, ParseStatus: types.ParseStatusCompleted},
+		"k1": {
+			ID: "k1", TenantID: 7, KnowledgeBaseID: "kb", Title: "k1",
+			Type: types.KnowledgeTypeManual, ParseStatus: types.ParseStatusCompleted,
+		},
+		"k2": {
+			ID: "k2", TenantID: 7, KnowledgeBaseID: "kb", Title: "k2",
+			Type: types.KnowledgeTypeManual, ParseStatus: types.ParseStatusCompleted,
+		},
 	}
 	chunks := map[string][]*types.Chunk{
-		"k1": {{ID: "c1", TenantID: 7, KnowledgeID: "k1", KnowledgeBaseID: "kb", ChunkType: types.ChunkTypeText, Content: "body", IsEnabled: true}},
-		"k2": {{ID: "c2", TenantID: 7, KnowledgeID: "k2", KnowledgeBaseID: "kb", ChunkType: types.ChunkTypeText, Content: "body", IsEnabled: true}},
+		"k1": {{
+			ID: "c1", TenantID: 7, KnowledgeID: "k1", KnowledgeBaseID: "kb",
+			ChunkType: types.ChunkTypeText, Content: "body", IsEnabled: true,
+		}},
+		"k2": {{
+			ID: "c2", TenantID: 7, KnowledgeID: "k2", KnowledgeBaseID: "kb",
+			ChunkType: types.ChunkTypeText, Content: "body", IsEnabled: true,
+		}},
 	}
 	kb := &types.KnowledgeBase{
 		ID:               "kb",
