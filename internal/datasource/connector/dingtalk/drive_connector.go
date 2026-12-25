@@ -542,10 +542,17 @@ func (c *DriveConnector) syncDrive(
 	sort.Strings(keys)
 	for _, key := range keys {
 		item := types.FetchedItem{ExternalID: key, SourceResourceID: missing[key].ResourceID, IsDeleted: true}
-		if err := h.Emit(ctx, item); err != nil {
+		err := h.Emit(ctx, item)
+		if err != nil && !errors.Is(err, datasource.ErrItemIngestFailed) {
 			return nil, err
 		}
-		delete(cur.Files, key)
+		if err != nil {
+			// A full scan may only have this item in Baseline, which is cleared below.
+			// Clear the revision so a file that reappears is imported again.
+			cur.Files[key] = driveRevision{ResourceID: item.SourceResourceID}
+		} else {
+			delete(cur.Files, key)
+		}
 		delete(cur.Baseline, key)
 		pending++
 		if pending >= 50 {

@@ -1134,6 +1134,17 @@ func fetchFailureSyncError(item *types.FetchedItem, rawMsg string) types.SyncIte
 	return e
 }
 
+func recordSyncDeletionFailure(
+	ctx context.Context, result *types.SyncResult, ds *types.DataSource, item *types.FetchedItem, err error,
+) {
+	result.Failed++
+	result.DeletionFailed++
+	logger.Errorf(ctx, "failed to hard-delete knowledge for external_id=%s (ds=%s): %v", item.ExternalID, ds.ID, err)
+	recordSyncError(result, types.SyncItemError{
+		Title: item.Title, Code: "deletion_failed", Message: "Deletion failed; see server logs",
+	})
+}
+
 // applyFetchedItem writes a single fetched item into the knowledge base and
 // updates result counters. It is the shared core of the batch loop and the
 // streaming handler so item classification (deleted / empty / ingest outcome)
@@ -1184,6 +1195,21 @@ func (s *DataSourceService) applyFetchedItem(
 			return false, nil
 		}
 		if existing == nil {
+			if ds.Type == types.ConnectorTypeDingTalkDrive {
+				// A previous attempt may have finished the soft delete before hard deletion failed.
+				removed, err := repo.HardDeleteSoftDeletedKnowledgeBySource(
+					ctx, ds.TenantID, ds.KnowledgeBaseID, ds.ID, item.ExternalID,
+				)
+				if err != nil {
+					recordSyncDeletionFailure(ctx, result, ds, item, err)
+					return false, nil
+				}
+				if removed {
+					result.Deleted++
+					recordSyncDeletedItem(result, ds, nil, item)
+					return false, nil
+				}
+			}
 			// Deletion is idempotent: the source item may already have been
 			// removed manually or by an earlier sync.
 			s.sweepStaleSubtree(ctx, ds, item)
@@ -1194,9 +1220,7 @@ func (s *DataSourceService) applyFetchedItem(
 			return false, nil
 		}
 		if deleteErr := s.knowledgeService.DeleteKnowledge(ctx, existing.ID); deleteErr != nil {
-			// The cursor is already past this item, so a failed deletion normally
-			// retries only on a later full sync. Counted separately so the
-			// sync-log message can warn the operator about this gap.
+			// Track deletion failures separately so the sync log can explain when they retry.
 			result.Failed++
 			result.DeletionFailed++
 			logger.Errorf(ctx, "failed to delete knowledge %s for external_id=%s (ds=%s): %v",
@@ -1209,15 +1233,7 @@ func (s *DataSourceService) applyFetchedItem(
 			return false, nil
 		}
 		if herr := repo.HardDeleteKnowledge(ctx, ds.TenantID, existing.ID); herr != nil {
-			result.Failed++
-			result.DeletionFailed++
-			logger.Errorf(ctx, "failed to hard-delete knowledge %s for external_id=%s (ds=%s): %v",
-				existing.ID, item.ExternalID, ds.ID, herr)
-			recordSyncError(result, types.SyncItemError{
-				Title:   item.Title,
-				Code:    "deletion_failed",
-				Message: "Deletion failed; see server logs",
-			})
+			recordSyncDeletionFailure(ctx, result, ds, item, herr)
 			return false, nil
 		}
 		s.sweepStaleSubtree(ctx, ds, item)
@@ -1463,10 +1479,13 @@ func (h *streamSyncHandler) Emit(ctx context.Context, item types.FetchedItem) er
 	}
 	if err == nil {
 		// Drive connectors fingerprint accepted documents. Report even non-blocking
-		// rejections so a failed import stays eligible for the next sync.
+		// rejections so a failed import or deletion stays eligible for the next sync.
 		tracksFileRevisions := h.ds.Type == types.ConnectorTypeWecomDrive ||
-			(h.ds.Type == types.ConnectorTypeDingTalkDrive && !item.IsDeleted)
+			h.ds.Type == types.ConnectorTypeDingTalkDrive
 		if h.isolateItemFailures && tracksFileRevisions && h.result.Failed > failedBefore {
+			if h.ds.Type == types.ConnectorTypeDingTalkDrive && item.IsDeleted {
+				h.nonBlockingFailures++
+			}
 			return datasource.ErrItemIngestFailed
 		}
 		if h.result.Created > createdBefore || h.result.Updated > updatedBefore {
@@ -1673,17 +1692,19 @@ func (s *DataSourceService) processSyncStreaming(
 	// Surface per-document failures as a partial sync (not silent success), so
 	// the sync-log drawer's failure detail explains which docs didn't make it —
 	// the visibility gap behind "status normal but not everything syncs"
-	// (Tencent/WeKnora#2136). Fetch failures abort the stream before the failed
-	// page is checkpointed, so the next run retries them; deletion failures are
-	// past the cursor and only retry on a full sync in the normal case (see
-	// applyFetchedItem).
+	// (Tencent/WeKnora#2136).
 	status := types.SyncLogStatusSuccess
 	errMsg := ""
 	if result.Failed > 0 {
 		status = types.SyncLogStatusPartial
 		errMsg = fmt.Sprintf("%d document(s) failed to sync", result.Failed)
 		if result.DeletionFailed > 0 {
-			errMsg += fmt.Sprintf("; %d deletion failure(s) will only retry on the next full sync", result.DeletionFailed)
+			if ds.Type == types.ConnectorTypeDingTalkDrive {
+				errMsg += fmt.Sprintf("; %d deletion failure(s) will retry on the next sync", result.DeletionFailed)
+			} else {
+				errMsg += fmt.Sprintf("; %d deletion failure(s) will only retry on the next full sync",
+					result.DeletionFailed)
+			}
 		}
 	}
 	if err := s.updateSyncRunResult(ctx, ds, syncLog, result, resultJSON, status, errMsg, wasPaused); err != nil {

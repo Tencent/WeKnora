@@ -303,6 +303,40 @@ func TestDriveIngestFailureRetriesAndFatalEmitStops(t *testing.T) {
 	}
 }
 
+func TestDriveRetriesFailedDeletionAfterCompletedScan(t *testing.T) {
+	for _, full := range []bool{false, true} {
+		t.Run(fmt.Sprintf("full=%t", full), func(t *testing.T) {
+			ctx := context.Background()
+			m := &driveMock{pages: map[string][]driveFile{"1:0:": {driveTestFile("a"), driveTestFile("b")}}}
+			c, ds := driveTestConnector(m), driveTestConfig()
+			cursor, err := c.FetchStream(ctx, ds, nil, &driveTestHandler{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			m.pages["1:0:"] = nil
+			fetch := c.FetchStream
+			if full {
+				fetch = c.FetchFullStream
+			}
+			h := &driveTestHandler{reject: "1:a"}
+			cursor, err = fetch(ctx, ds, cursor, h)
+			if err != nil || len(h.items) != 2 || !h.items[0].IsDeleted || !h.items[1].IsDeleted {
+				t.Fatalf("one failed deletion must allow the other to complete: items=%v err=%v", h.items, err)
+			}
+			h = &driveTestHandler{}
+			cursor, err = c.FetchStream(ctx, ds, cursor, h)
+			if err != nil || len(h.items) != 1 || !h.items[0].IsDeleted || h.items[0].ExternalID != "1:a" ||
+				h.items[0].SourceResourceID != "1" {
+				t.Fatalf("only the failed deletion should retry: items=%v err=%v", h.items, err)
+			}
+			h = &driveTestHandler{}
+			if _, err := c.FetchFullStream(ctx, ds, cursor, h); err != nil || len(h.items) != 0 {
+				t.Fatalf("completed deletions must be removed from the cursor: items=%v err=%v", h.items, err)
+			}
+		})
+	}
+}
+
 func TestDrivePickerPaginationAncestorsAndOverlappingSelections(t *testing.T) {
 	folder := driveFile{ID: "folder", SpaceID: "1", Name: "Folder", Type: "FOLDER"}
 	a := driveTestFile("a")

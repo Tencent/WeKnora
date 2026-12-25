@@ -370,6 +370,10 @@ type KnowledgeRepository interface {
 	// HardDeleteKnowledge physically removes a row after DeleteKnowledge's soft-delete
 	// cascade. Sync-internal deletions use this so rows never become tombstones.
 	HardDeleteKnowledge(ctx context.Context, tenantID uint64, id string) error
+	// HardDeleteSoftDeletedKnowledgeBySource purges rows marked deleting and already soft-deleted.
+	HardDeleteSoftDeletedKnowledgeBySource(
+		ctx context.Context, tenantID uint64, kbID, dataSourceID, externalID string,
+	) (bool, error)
 	// HardDeleteKnowledgeList is the batch counterpart of HardDeleteKnowledge.
 	HardDeleteKnowledgeList(ctx context.Context, tenantID uint64, ids []string) error
 	// SearchKnowledgeInScopes searches knowledge items by keyword within the given (tenant_id, kb_id) scopes (own + shared).
