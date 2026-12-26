@@ -508,14 +508,14 @@ func parseMentionDocRef(u string) (pendingDocName, bool) {
 	return pendingDocName{}, false
 }
 
-// escapeURL renders a Feishu-provided URL as a safe Markdown href. The docx
-// API percent-encodes link targets (e.g. http%3A%2F%2F...), so that encoding
-// is reversed first — a value that does not decode cleanly passes through
-// untouched — and only then are characters that would break the inline-link
-// syntax re-escaped.
+// escapeURL unwraps the docx API's whole-URL encoding before escaping Markdown
+// delimiters. Preserve percent escapes within an already usable URL.
 func escapeURL(u string) string {
-	if d, err := url.PathUnescape(u); err == nil {
-		u = d
+	parsed, _ := url.Parse(u)
+	if parsed == nil || (parsed.Scheme == "" && parsed.Host == "") {
+		if decoded, err := url.PathUnescape(u); err == nil {
+			u = decoded
+		}
 	}
 	r := strings.NewReplacer(" ", "%20", ")", "%29", "(", "%28")
 	return r.Replace(u)
