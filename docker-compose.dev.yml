@@ -24,13 +24,13 @@ services:
     stop_grace_period: 1m
 
   redis:
-    image: redis:7.0-alpine
+    image: valkey/valkey:9.2.1-alpine
     container_name: WeKnora-redis-dev
     ports:
       - "${REDIS_PORT:-6379}:6379"
     volumes:
       - redis_data_dev:/data
-    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
+    command: ["--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD must be set}"]
     restart: always
     networks:
       - WeKnora-network-dev
