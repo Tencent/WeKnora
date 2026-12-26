@@ -242,17 +242,21 @@ class EPUBParser(BaseParser):
         after the last chapter there. Documents the spine leaves out follow, in
         manifest order.
         """
-        documents = [
-            item
-            for item in book.get_items()
-            if item.get_type() == ebooklib.ITEM_DOCUMENT
-        ]
+        first_by_id = {}
+        remaining_documents = {}
+        for item in book.get_items():
+            # Match EbookLib's first-item lookup even for duplicate IDs.
+            first_by_id.setdefault(item.get_id(), item)
+            if item.get_type() == ebooklib.ITEM_DOCUMENT:
+                remaining_documents[item] = None
+
         ordered = []
         for idref, _linear in book.spine:
-            item = book.get_item_with_id(idref)
-            if item in documents and item not in ordered:
+            item = first_by_id.get(idref)
+            if item in remaining_documents:
                 ordered.append(item)
-        ordered.extend(item for item in documents if item not in ordered)
+                del remaining_documents[item]
+        ordered.extend(remaining_documents)
         return ordered
 
     def _process_chapter(
