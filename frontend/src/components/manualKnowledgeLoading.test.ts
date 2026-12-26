@@ -168,3 +168,82 @@ test('a current detail error is still reported', async t => {
   assert.deepEqual(p.messages, ['manualEditor.error.fetchDetailFailed'])
   assert.equal(p.vm.contentLoading, false)
 })
+
+const screenshot = { name: 'screen.png', type: 'image/png', size: 100 } as File
+
+test('pasting a screenshot uploads it to the current document and saves a short reference', async t => {
+  const uploads: any[] = []
+  const p = setup(t, { uploadManualImage: async (id: string, file: File) => {
+    uploads.push({ id, file }); return { success: true, data: { url: 'resource://image' } }
+  } })
+  await p.open('a')
+  p.vm.textareaEl = { selectionStart: 8, selectionEnd: 9, focus() {}, setSelectionRange() {} }
+  let prevented = false
+  p.vm.handleImagePaste({ clipboardData: { files: [screenshot] }, preventDefault() { prevented = true } })
+  await flush()
+  assert.equal(prevented, true)
+  assert.equal(uploads[0].id, 'a')
+  assert.equal(uploads[0].file, screenshot)
+  assert.equal(p.vm.form.content, 'Content ![manualEditor.placeholders.imageAlt](resource://image)')
+  await p.vm.handleSave('draft')
+  assert.equal(p.writes[0].payload.content, 'Content ![manualEditor.placeholders.imageAlt](resource://image)')
+})
+
+test('uploading into an unsaved draft requires saving it first and preserves content', async t => {
+  const p = setup(t)
+  p.ui.openManualEditor({ mode: 'create', kbId: 'kb', title: 'Manual', content: 'Steps' })
+  await flush()
+  await p.vm.uploadImages([screenshot])
+  assert.deepEqual(p.messages, ['manualEditor.images.saveFirst'])
+  assert.equal(p.vm.form.content, 'Steps')
+})
+
+test('a pending upload cannot insert into another visit or clear its upload state', async t => {
+  const a = deferred(), b = deferred()
+  const p = setup(t, { uploadManualImage: (id: string) => id === 'a' ? a.promise : b.promise })
+  await p.open('a')
+  const first = p.vm.uploadImages([screenshot])
+  await p.hide(); await p.open('b')
+  const second = p.vm.uploadImages([screenshot])
+  a.resolve({ success: true, data: { url: 'resource://a' } })
+  await first
+  assert.equal(p.vm.form.content, 'Content b')
+  assert.equal(p.vm.imageUploading, true)
+  b.resolve({ success: true, data: { url: 'resource://b' } })
+  await second
+  assert.equal(p.vm.imageUploading, false)
+  assert.ok(p.vm.form.content.includes('resource://b'))
+  assert.ok(!p.vm.form.content.includes('resource://a'))
+})
+
+test('a failed image upload preserves the selected text and permits retry', async t => {
+  const p = setup(t, { uploadManualImage: async () => { throw new Error('Storage full') } })
+  await p.open('a')
+  await p.vm.uploadImages([screenshot])
+  assert.equal(p.vm.form.content, 'Content a')
+  assert.equal(p.vm.imageUploading, false)
+  assert.deepEqual(p.messages, ['Storage full'])
+})
+
+test('ordinary text paste is left to the textarea and oversized images never reach the API', async t => {
+  const p = setup(t)
+  await p.open('a')
+  p.vm.handleImagePaste({ clipboardData: { files: [] }, preventDefault() { assert.fail('text paste prevented') } })
+  await p.vm.uploadImages([{ ...screenshot, size: 11 * 1024 * 1024 }])
+  assert.deepEqual(p.messages, ['manualEditor.images.invalid'])
+  assert.equal(p.vm.form.content, 'Content a')
+})
+
+
+test('a multi-image upload retains earlier successful images if a later upload fails', async t => {
+  let count = 0
+  const p = setup(t, { uploadManualImage: async () => {
+    if (++count === 2) throw new Error('Storage full')
+    return { success: true, data: { url: 'resource://first' } }
+  } })
+  await p.open('a')
+  await p.vm.uploadImages([screenshot, screenshot])
+  assert.ok(p.vm.form.content.includes('resource://first'))
+  assert.equal(p.vm.imageUploading, false)
+  assert.deepEqual(p.messages, ['Storage full'])
+})

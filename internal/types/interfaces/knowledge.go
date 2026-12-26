@@ -11,6 +11,7 @@ import (
 
 // KnowledgeService defines the interface for knowledge services.
 type KnowledgeService interface {
+	UploadManualImage(ctx context.Context, knowledgeID string, data []byte) (string, error)
 	// ReplaceKnowledgeFromDataSource atomically retires the previous row and inserts
 	// its replacement before enqueueing parsing or deleting the previous resources.
 	ReplaceKnowledgeFromDataSource(ctx context.Context, knowledgeID string, item *types.FetchedItem,
