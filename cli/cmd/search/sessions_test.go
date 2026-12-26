@@ -156,3 +156,17 @@ func TestSearchRetainsSubsecondSessionOrder(t *testing.T) {
 	assert.Contains(t, out.String(), "newer")
 	assert.NotContains(t, out.String(), "older")
 }
+
+func TestSessionsSearch_TextKeepsMultilineTitlesInOneRow(t *testing.T) {
+	out, _ := iostreams.SetForTest(t)
+	svc := &fakeSessionsSearchSvc{
+		pages: map[int][]sdk.Session{1: {{ID: "s1", Title: "Review\nnotes\tupdated"}}},
+		total: 1,
+	}
+	opts := &SessionsSearchOptions{Query: "review", Limit: 30, PageSize: sessionsPageSize}
+
+	format := &cmdutil.FormatOptions{Mode: cmdutil.FormatText}
+	require.NoError(t, runSessionsSearch(context.Background(), opts, format, svc))
+
+	assert.Contains(t, out.String(), "Review notes updated")
+}
