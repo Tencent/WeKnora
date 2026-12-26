@@ -95,20 +95,33 @@ const folderPickerItemId = ref<string | null>(null);
 
 // --- Menu document tracking ---
 const activeMenuId = ref<string | null>(null);
+const menuAnchor = computed(() => {
+  const id = activeMenuId.value;
+  if (id === null || props.batchMode || !props.canEdit) return null;
+  const index = props.items.findIndex(item => item.id === id);
+  return index < 0 ? null : { index, item: props.items[index] };
+});
+
+const closeMenu = (item = menuAnchor.value?.item) => {
+  // A late close from a previous card must not dismiss the current menu.
+  if (!item || activeMenuId.value !== item.id) return;
+  activeMenuId.value = null;
+  folderPickerItemId.value = null;
+  emit('menu-visible-change', false, item);
+};
+
+// A keyed popup can retain its old screen position after a refresh. Close it
+// and reset the parent's move flow if its trigger moves or disappears.
+watch(menuAnchor, (current, previous) => {
+  if (previous && previous.index !== current?.index) closeMenu(previous.item);
+});
+
 const onMenuVisibleChange = (visible: boolean, item: KnowledgeCard) => {
-  // Let the popup own the trigger click. Opening it in the button's click
-  // handler makes the popup interpret that same click as a request to close.
-  if (visible) {
-    dismissCardPopover();
-    if (activeMenuId.value !== item.id) folderPickerItemId.value = null;
-    activeMenuId.value = item.id;
-  } else {
-    // Closing the previous card must not dismiss a newly opened card's menu.
-    if (activeMenuId.value !== item.id) return;
-    activeMenuId.value = null;
-    folderPickerItemId.value = null;
-  }
-  emit('menu-visible-change', visible, item);
+  if (!visible) return closeMenu(item);
+  dismissCardPopover();
+  if (activeMenuId.value !== item.id) closeMenu();
+  activeMenuId.value = item.id;
+  emit('menu-visible-change', true, item);
 };
 
 // --- Parse status helpers ---
@@ -295,7 +308,10 @@ const onCardMouseLeave = () => {
 // Browsing to another folder swaps the item collection without necessarily
 // dispatching mouseleave on a card that Vue removes.
 watch(() => props.items, dismissCardPopover);
-onBeforeUnmount(dismissCardPopover);
+onBeforeUnmount(() => {
+  dismissCardPopover();
+  closeMenu();
+});
 
 const onOpenFolder = (path: string) => {
   dismissCardPopover();
@@ -303,17 +319,15 @@ const onOpenFolder = (path: string) => {
 };
 
 const onFolderPicked = (item: KnowledgeCard, path: string) => {
-  folderPickerItemId.value = null;
   if (item.isMore !== undefined) item.isMore = false;
-  activeMenuId.value = null;
+  closeMenu(item);
   emit('move-to-folder', item, path);
 };
 
 const editTags = (item: KnowledgeCard) => {
   dismissCardPopover();
-  activeMenuId.value = null;
   item.isMore = false;
-  emit('menu-visible-change', false, item);
+  closeMenu(item);
   tagEditorId.value = item.id;
 };
 
@@ -327,7 +341,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
   // Don't close menu for move — it triggers the sub-flow
   if (action !== 'move') {
     if (item.isMore !== undefined) item.isMore = false;
-    activeMenuId.value = null;
+    closeMenu(item);
   }
   emit('action', action, item);
 };
@@ -396,7 +410,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
             v-else-if="canEdit"
             :visible="activeMenuId === item.id"
             overlayClassName="card-more"
-            :on-visible-change="(v: boolean) => onMenuVisibleChange(v, item)"
+            @update:visible="(v: boolean) => onMenuVisibleChange(v, item)"
             trigger="click"
             destroy-on-close
             placement="bottom-right"
