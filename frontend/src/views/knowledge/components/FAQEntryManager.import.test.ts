@@ -11,6 +11,8 @@ import { createI18n } from 'vue-i18n'
 import english from '../../../i18n/locales/en-US/knowledge'
 import Papa from 'papaparse'
 import * as XLSX from 'xlsx'
+import { buildBiff5 } from '../../../utils/spreadsheetBiff5.fixture'
+import * as codepages from '../../../utils/spreadsheetCodepages'
 
 const require = createRequire(import.meta.url)
 const filename = fileURLToPath(new URL('./FAQEntryManager.vue', import.meta.url))
@@ -40,7 +42,10 @@ function fixture() {
     exports,
     require(id: string) {
       if (id === 'vue') return { ...Vue, onMounted() {}, onUnmounted() {} }
-      if (id === 'papaparse' || id === 'xlsx') return require(id)
+      if (id === 'papaparse') return require(id)
+      // The ESM build the app bundles: unlike require('xlsx'), it has no codepage tables.
+      if (id === 'xlsx') return XLSX
+      if (id === '../../../utils/spreadsheetCodepages') return codepages
       if (id === 'vue-i18n') return { useI18n: () => ({ t: i18n.global.t }) }
       if (id === 'vue-router') return { useRouter: () => ({}) }
       if (id === 'tdesign-vue-next') return { MessagePlugin: { warning() {}, error() {}, success() {} } }
@@ -107,6 +112,23 @@ for (const format of ['json', 'csv', 'xlsx']) {
     })
   }
 }
+
+test('Excel 95 .xls import decodes GBK text by the workbook codepage', async () => {
+  const f = fixture()
+  try {
+    const data = buildBiff5('常见问题', [
+      ['问题', '机器人回答', '分类'],
+      ['如何联系支持？', '邮件联系##电话联系', '支持'],
+    ])
+    await f.vm.processFile({ name: 'import.xls', arrayBuffer: async () => Uint8Array.from(data).buffer })
+    await f.vm.handleImport()
+    assert.equal(f.requests.length, 1)
+    const [entry] = f.requests[0][1].entries
+    assert.equal(entry.standard_question, '如何联系支持？')
+    assert.deepEqual(entry.answers, ['邮件联系', '电话联系'])
+    assert.equal(entry.tag_name, '支持')
+  } finally { f.close() }
+})
 
 test('shows an English summary and an error badge when all FAQ entries fail', () => {
   const f = fixture()

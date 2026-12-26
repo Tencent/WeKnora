@@ -9,6 +9,7 @@ import { highlightCode } from '@/utils/highlight';
 import 'katex/dist/katex.min.css';
 import { useI18n } from 'vue-i18n';
 import { sanitizeHTML, sanitizeMarkdownHTML, hydrateProtectedFileImages } from '@/utils/security';
+import { prepareLegacyCodepages } from '@/utils/spreadsheetCodepages';
 import { resolveProtectedFileAccess, type ProtectedFileAccessContext } from '@/utils/protectedFileAccess';
 import { preparePptxPreview, isCompletePptxRender } from '@/utils/pptxPreview';
 import { findMarkdownSourceRange } from '@/utils/markdownSourceLocate';
@@ -318,6 +319,7 @@ async function renderExcel(blob: Blob, fileType?: string) {
     const tsvText = decodeCSVBlob(arrayBuffer);
     workbook = XLSX.read(tsvText, { type: 'string', FS: '\t' });
   } else {
+    await prepareLegacyCodepages(XLSX, lowerType);
     workbook = XLSX.read(arrayBuffer, { type: 'array' });
   }
 

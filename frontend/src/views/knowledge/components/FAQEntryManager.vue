@@ -917,6 +917,7 @@ import {
   updateFAQImportResultDisplayStatus,
 } from '@/api/knowledge-base'
 import * as XLSX from 'xlsx'
+import { prepareLegacyCodepages } from '../../../utils/spreadsheetCodepages'
 import Papa from 'papaparse'
 import FAQTagTooltip from '@/components/FAQTagTooltip.vue'
 import KBInfoPopover from '@/components/KBInfoPopover.vue'
@@ -2005,6 +2006,7 @@ const parseCSVFile = async (file: File): Promise<FAQEntryPayload[]> => {
 
 const parseExcelFile = async (file: File): Promise<FAQEntryPayload[]> => {
   const data = await file.arrayBuffer()
+  await prepareLegacyCodepages(XLSX, file.name.split('.').pop())
   const workbook = XLSX.read(data, { type: 'array' })
   const sheetName = workbook.SheetNames[0]
   const worksheet = workbook.Sheets[sheetName]
