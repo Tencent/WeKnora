@@ -138,7 +138,9 @@ def _numeric_safe_matches(
             and (after.isdigit() or after in ".,:/%‰")
             and "\n" not in page_text[positions[end - 1]:positions[end]]
         )
-        if not left and not right:
+        # NFKD can leave a trailing accent just beyond the matched base letter.
+        partial_letter = after and unicodedata.combining(after)
+        if not left and not right and not partial_letter:
             out.append(at)
         start = at + 1
     return out
