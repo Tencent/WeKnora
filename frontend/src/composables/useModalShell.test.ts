@@ -246,7 +246,7 @@ const registryEngines = [
   },
   { Name: 'anydoc', Available: true, FileTypes: ['docx', 'doc', 'wps', 'xlsx', 'xls', 'et', 'pptx', 'ppt', 'dps', 'pdf'] },
   { Name: 'markitdown', Available: true, FileTypes: ['docx', 'wps', 'pptx', 'ppt', 'dps'] },
-  { Name: 'mineru', Available: true, FileTypes: ['pdf', 'docx', 'doc', 'pptx', 'ppt', 'xlsx'] },
+  { Name: 'mineru', Available: true, FileTypes: ['pdf', 'docx', 'pptx', 'xlsx'] },
 ]
 
 async function mountParserSettings(engines: any[]) {
@@ -299,7 +299,11 @@ test('selecting an engine that supports a subset of group extensions only binds 
   try {
     vm.handleEngineChange(['docx', 'doc', 'wps'], 'mineru')
     const mineruRule = emitted.find(r => r.engine === 'mineru')
-    assert.deepEqual([...(mineruRule?.file_types || [])], ['docx', 'doc'])
+    // mineru no longer declares doc (the self-hosted API rejects it): the
+    // selection covers docx only, and doc stays with the previous/other rule.
+    assert.deepEqual([...(mineruRule?.file_types || [])], ['docx'])
+    const docRule = emitted.find(r => r.file_types.includes('doc'))
+    assert.notEqual(docRule?.engine, 'mineru')
   } finally { unmount() }
 })
 
@@ -356,4 +360,32 @@ test('assistant changes warn without overwriting unsaved agent settings', async 
   emit('agent.update', ['agent'])
   t.mock.timers.tick(300)
   assert.equal(f.warnings.length, 2)
+})
+
+test('switching from mineru_cloud to mineru puts the new rule first', async () => {
+  let emitted: any[] = []
+  const f = fixture()
+  f.resources.parserEngines = registryEngines
+  const props = vue.reactive({
+    parserEngineRules: [
+      { file_types: ['docx', 'doc'], engine: 'mineru_cloud' },
+    ],
+    'onUpdate:parserEngineRules': (rules: any[]) => { emitted = rules },
+  })
+  const { vm, unmount } = f.mount('../views/knowledge/settings/KBParserSettings.vue', props)
+  await settle()
+  try {
+    vm.handleEngineChange(['docx', 'doc'], 'mineru')
+    // mineru 只覆盖 docx；doc 属于剩余规则。新选的规则必须排在最前，
+    // 否则 getEngineForGroup 的首条命中会顶掉用户的选择。
+    const mineruRule = emitted.find(r => r.engine === 'mineru')
+    assert.ok(mineruRule, 'mineru rule expected')
+    assert.deepEqual([...mineruRule.file_types], ['docx'])
+    const cloudLeftover = emitted.find(r => r.engine === 'mineru_cloud')
+    if (cloudLeftover) {
+      assert.deepEqual([...cloudLeftover.file_types], ['doc'])
+      // 新选的规则必须排在 mineru_cloud 剩余规则前面
+      assert.ok(emitted.indexOf(mineruRule) < emitted.indexOf(cloudLeftover))
+    }
+  } finally { unmount() }
 })

@@ -319,6 +319,20 @@ func SetPreferParserEngine(fn func(fileType string) string) {
 	preferParserEngine = fn
 }
 
+// parserEngineSupportsType, if set, reports whether an engine still declares
+// the given file type. Saved rules pin file types to engines; when an engine
+// stops declaring a type (capability list corrected in an upgrade), saved
+// rules pointing at it must be ignored instead of forcing a parse that the
+// engine rejects. The docparser package registers this so types does not
+// import the engine catalog.
+var parserEngineSupportsType func(engine, fileType string) bool
+
+// SetParserEngineSupportsType registers the declaration check used by
+// ResolveParserEngine. Pass nil to clear. Intended to be called from init().
+func SetParserEngineSupportsType(fn func(engine, fileType string) bool) {
+	parserEngineSupportsType = fn
+}
+
 // DefaultParserEngine returns the engine used when no parser_engine_rules
 // match. Empty string means builtin (docreader) or Go simple-format routing.
 // When the anydoc binding is linked it is preferred for every type it
@@ -339,9 +353,23 @@ func DefaultParserEngine(fileType string) string {
 // type-level default (see DefaultParserEngine).
 func (c ChunkingConfig) ResolveParserEngine(fileType string) string {
 	if rule := c.ResolveParserEngineRule(fileType); rule != nil {
-		return rule.Engine
+		return parserEngineForRule(rule.Engine, fileType)
 	}
 	return DefaultParserEngine(fileType)
+}
+
+// parserEngineForRule returns the engine a matched rule selects. When that
+// engine is registered in this process but no longer declares the file type
+// (capability list corrected in an upgrade), the type-level default is
+// returned instead, so a stale rule routes to a working engine rather than
+// to a parse the engine rejects. Shared by the knowledge-base and the
+// chat-attachment rule resolvers.
+func parserEngineForRule(engine, fileType string) string {
+	engine = strings.TrimSpace(engine)
+	if parserEngineSupportsType != nil && !parserEngineSupportsType(engine, fileType) {
+		return DefaultParserEngine(fileType)
+	}
+	return engine
 }
 
 // ResolveParserEngineRule returns the parser rule for a file type.
