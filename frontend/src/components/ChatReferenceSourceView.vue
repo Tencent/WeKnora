@@ -75,6 +75,7 @@ import { isKnownPreviewableFile } from '@/utils/filePreview'
 import type { ReferenceSourceTarget } from '@/utils/referenceSources'
 import {
   locatorPages,
+  mergeSourceLocators,
   parseSourceLocators,
   selectLocatorsForSentence,
   selectQuoteForSentence,
@@ -112,6 +113,7 @@ const status = ref<Status>('idle')
 const locatedPage = ref(0)
 const locate = ref<SourceLocateRequest | null>(null)
 const locators = ref<SourceLocator[]>([])
+const extraLocators = ref<SourceLocator[]>([])
 const chunkContent = ref('')
 const chunkType = ref('')
 const sourceHash = ref('')
@@ -214,6 +216,7 @@ async function loadMeta(version: number) {
 
 async function loadChunk(version: number) {
   locators.value = parseSourceLocators(props.target.locators)
+  extraLocators.value = []
   chunkContent.value = props.target.content || ''
   edited.value = false
   imageContext.value = undefined
@@ -300,6 +303,30 @@ async function loadChunk(version: number) {
     if (version !== loadVersion) return
     if (!loadedCurrent) chunkContent.value = props.target.content || ''
   }
+
+  if (version !== loadVersion || edited.value || chunkType.value === 'summary') return
+  const primaryId = props.target.chunkId
+  const extraIds = Array.from(
+    new Set((props.target.chunkIds || []).map((id) => String(id || '').trim()).filter((id) => id && id !== primaryId)),
+  )
+  if (!extraIds.length) return
+  const extraResults = await Promise.all(
+    extraIds.map(async (id): Promise<SourceLocator[]> => {
+      try {
+        const res: any = await getChunkByIdOnly(id)
+        const current = res?.data
+        if (!current || current.knowledge_id !== props.target.knowledgeId) return []
+        if (current.chunk_type === 'summary') return []
+        const parsed = parseSourceLocators(current.source_locators)
+        if ((current.content_revision || 0) > 0 && !parsed.length) return []
+        return parsed
+      } catch {
+        return []
+      }
+    }),
+  )
+  if (version !== loadVersion) return
+  extraLocators.value = mergeSourceLocators(...extraResults)
 }
 
 function resolveMode(): Mode {
@@ -313,10 +340,16 @@ function resolveMode(): Mode {
 
 function buildLocate(): SourceLocateRequest {
   const anchor = props.target.anchorText || ''
-  const selected = selectLocatorsForSentence(locators.value, anchor)
+  const hasHashMismatch = (loc: SourceLocator) =>
+    Boolean(loc.source_hash && sourceHash.value && loc.source_hash !== sourceHash.value)
+  const unavailable = edited.value || locators.value.some(hasHashMismatch)
+  const validExtraLocators = extraLocators.value.filter((loc) => !hasHashMismatch(loc))
+  const allLocators = validExtraLocators.length
+    ? mergeSourceLocators(locators.value, validExtraLocators)
+    : locators.value
+  const selected = selectLocatorsForSentence(allLocators, anchor)
   const quotes = chunkContent.value ? selectQuoteForSentence(chunkContent.value, anchor) : []
   const scope = sourceQuoteText(chunkContent.value || props.target.content || '')
-  const unavailable = edited.value || locators.value.some((loc) => loc.source_hash && sourceHash.value && loc.source_hash !== sourceHash.value)
   return { locators: unavailable ? [] : selected, quotes: unavailable ? [] : quotes, token: ++locateToken, sentence: anchor, sourceMarkdown: unavailable ? undefined : chunkContent.value, imageDigest: unavailable ? undefined : imageDigest.value, imageContext: unavailable ? undefined : imageContext.value, scope: unavailable ? '' : scope, unavailable }
 }
 
@@ -369,7 +402,12 @@ function openWebSource() {
 }
 
 watch(
-  () => [props.target.chunkId, props.target.knowledgeId, props.target.anchorText],
+  () => [
+    props.target.chunkId,
+    props.target.chunkIds?.join('\0') || '',
+    props.target.knowledgeId,
+    props.target.anchorText,
+  ],
   () => void load(),
   { immediate: true },
 )

@@ -232,6 +232,49 @@ export function parseSourceLocators(raw: unknown): SourceLocator[] {
   })
 }
 
+function sourceLocatorKey(loc: SourceLocator): string {
+  return JSON.stringify([
+    loc.type,
+    loc.mapping ?? null,
+    Boolean(loc.partial),
+    loc.source_id ?? null,
+    loc.source_hash ?? null,
+    loc.page ?? null,
+    loc.bbox ?? null,
+    loc.block ?? null,
+    loc.slide ?? null,
+    loc.sheet ?? null,
+    loc.row_start ?? null,
+    loc.row_end ?? null,
+    loc.start ?? null,
+    loc.end ?? null,
+    loc.start_ms ?? null,
+    loc.end_ms ?? null,
+    loc.section ?? null,
+    loc.title ?? null,
+    loc.quote ?? null,
+  ])
+}
+
+/** Merge locator lists in order, removing duplicates by their structural fields. */
+export function mergeSourceLocators(
+  ...groups: ReadonlyArray<ReadonlyArray<SourceLocator> | null | undefined>
+): SourceLocator[] {
+  const merged: SourceLocator[] = []
+  const seen = new Set<string>()
+  for (const group of groups) {
+    if (!Array.isArray(group)) continue
+    for (const loc of group) {
+      if (!loc) continue
+      const key = sourceLocatorKey(loc)
+      if (seen.has(key)) continue
+      seen.add(key)
+      merged.push(loc)
+    }
+  }
+  return merged
+}
+
 /** 1-based pages targeted by PDF locators, in first-seen order. */
 export function locatorPages(locators: SourceLocator[]): number[] {
   const pages: number[] = []
