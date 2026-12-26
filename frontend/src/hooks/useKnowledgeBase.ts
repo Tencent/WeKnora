@@ -132,7 +132,7 @@ export default function (knowledgeBaseId?: string) {
             parse_status: data.parse_status || '',
             error_message: data.error_message || '',
 			custom_metadata: data.custom_metadata || {},
-            tags: data.tags?.length ? data.tags : (item?.tags || []),
+            tags: data.tags || [],
           });
         }
       })
