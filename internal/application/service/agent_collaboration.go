@@ -154,31 +154,33 @@ func (s *AgentCollaboration) prune(ctx context.Context) error {
 		Delete(&collaboration.Record{}).Error; err != nil {
 		return err
 	}
-	// Each record is revisited only while it is inside this window.
+	// Walk the whole window in batches. Compaction leaves updated_at intact,
+	// so already compacted records can still appear in the next sweep.
 	var rows []collaboration.Record
-	if err := s.db.WithContext(ctx).
+	return s.db.WithContext(ctx).
 		Where("status IN ? AND updated_at < ? AND updated_at >= ?", terminal, cutoff, cutoff.Add(-24*time.Hour)).
-		Order("updated_at").Limit(500).Find(&rows).Error; err != nil {
-		return err
-	}
-	for _, row := range rows {
-		var g collaboration.Group
-		if err := json.Unmarshal([]byte(row.Data), &g); err != nil {
-			continue
-		}
-		scope := collaboration.Scope{TenantID: row.TenantID, UserID: row.UserID, SessionID: row.SessionID, ID: row.ID}
-		if len(g.Members) == 0 {
-			if err := s.db.WithContext(ctx).Where("id = ? AND version = ?", row.ID, row.Version).
-				Delete(&collaboration.Record{}).Error; err != nil {
-				return err
+		FindInBatches(&rows, 500, func(_ *gorm.DB, _ int) error {
+			for _, row := range rows {
+				var g collaboration.Group
+				if err := json.Unmarshal([]byte(row.Data), &g); err != nil {
+					continue
+				}
+				if len(g.Members) == 0 {
+					if err := s.db.WithContext(ctx).Where("id = ? AND version = ?", row.ID, row.Version).
+						Delete(&collaboration.Record{}).Error; err != nil {
+						return err
+					}
+					continue
+				}
+				scope := collaboration.Scope{
+					TenantID: row.TenantID, UserID: row.UserID, SessionID: row.SessionID, ID: row.ID,
+				}
+				if err := s.Runtime.Compact(ctx, scope); err != nil {
+					logger.Warnf(ctx, "Compact collaboration %s: %v", row.ID, err)
+				}
 			}
-			continue
-		}
-		if err := s.Runtime.Compact(ctx, scope); err != nil {
-			logger.Warnf(ctx, "Compact collaboration %s: %v", row.ID, err)
-		}
-	}
-	return nil
+			return nil
+		}).Error
 }
 
 type delegatedConfig struct {
