@@ -58,8 +58,19 @@ type ChunkingConfigOverride struct {
 	// Only used when EnableParentChild is true.
 	ChildChunkSize int `json:"child_chunk_size,omitempty" minimum:"1" maximum:"10000" extensions:"x-agent"`
 	// Strategy selects how documents are split: auto, heading, heuristic,
-	// recursive or legacy. Empty keeps the server default.
-	Strategy string `json:"strategy,omitempty" enums:"auto,heading,heuristic,recursive,legacy" extensions:"x-agent"`
+	// recursive, legacy or custom_separator (pre-chunked documents: split
+	// on CustomSeparator only). Empty keeps the server default.
+	Strategy string `json:"strategy,omitempty" enums:"auto,heading,heuristic,recursive,legacy,custom_separator" extensions:"x-agent"`
+	// CustomSeparator holds the pre-chunked document marker: chunk
+	// boundaries were decided upstream (AI pipeline / engineering tooling)
+	// and segments are joined by this literal marker (e.g. "======" or
+	// "<|chunk|>"). Only honored with the custom_separator strategy; the
+	// marker is removed from chunk content so it never reaches embeddings
+	// or RAG output. Empty keeps the KB-level marker.
+	CustomSeparator string `json:"custom_separator,omitempty" extensions:"x-agent"`
+	// CustomSeparatorOnly selects "marker only" mode of the
+	// custom_separator strategy: one marker-delimited segment = one chunk.
+	CustomSeparatorOnly bool `json:"custom_separator_only,omitempty" extensions:"x-agent"`
 	// TokenLimit caps chunk size in approximate tokens. 0 uses ChunkSize as a character count.
 	TokenLimit *int `json:"token_limit,omitempty" minimum:"0" maximum:"100000" extensions:"x-agent"`
 	// Languages hints the splitter, for example de or zh. Empty detects the language from the document.
