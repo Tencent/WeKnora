@@ -14,6 +14,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/modelcontext"
+	"github.com/Tencent/WeKnora/internal/modelgov"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -1093,6 +1094,20 @@ func (s *sessionService) handleModelFallback(ctx context.Context, chatManage *ty
 	}
 	responseChan, err := chatModel.ChatStream(ctx, fallbackMessages, opt)
 	if err != nil {
+		if code, msg, ok := modelgov.ClassifyUserError(err); ok {
+			_ = chatManage.EventBus.Emit(ctx, types.Event{
+				ID:        generateEventID("error"),
+				Type:      types.EventType(event.EventError),
+				SessionID: chatManage.SessionID,
+				Data: event.ErrorData{
+					Error:     msg,
+					ErrorCode: code,
+					Stage:     "model_fallback",
+					SessionID: chatManage.SessionID,
+				},
+			})
+			return
+		}
 		logger.Errorf(ctx, "Failed to start streaming fallback response: %v, falling back to fixed response", err)
 		s.handleFixedFallback(ctx, chatManage)
 		return

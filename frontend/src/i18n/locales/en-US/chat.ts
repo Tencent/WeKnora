@@ -566,6 +566,8 @@ export default {
     wikiFieldAffectedPages: 'Affected pages',
     wikiAffectedCount: '{count} page link(s) updated',
     processError: 'Processing error',
+    modelBudgetExceeded: 'Workspace model budget exceeded. Contact your workspace administrator or wait for the budget to reset.',
+    modelUnpriced: 'Model pricing is not configured. Ask your workspace administrator to configure pricing for this model.',
     sessionExcerpt: 'Session Excerpt',
     noAnswerContent: '(No answer content)',
     manualSourcesHeading: 'Sources',

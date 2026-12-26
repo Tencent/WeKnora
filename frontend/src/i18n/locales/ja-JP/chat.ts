@@ -566,6 +566,8 @@ export default {
     wikiFieldAffectedPages: '影響を受けるページ',
     wikiAffectedCount: '{count}件のページリンクを更新しました',
     processError: '処理エラー',
+    modelBudgetExceeded: 'ワークスペースのモデル予算を超過しました。ワークスペースの管理者に連絡するか、予算のリセットをお待ちください。',
+    modelUnpriced: 'モデルの料金が設定されていません。ワークスペースの管理者にこのモデルの料金設定を依頼してください。',
     sessionExcerpt: 'セッション抜粋',
     noAnswerContent: '（回答内容なし）',
     manualSourcesHeading: '参照元',

@@ -1261,6 +1261,10 @@ export default {
       TASK_STALLED_SUGGESTION: '处理超过阈值仍没有任何进展，且队列中已无对应任务，已被系统标记为失败。请点击「重试」；如反复出现，请检查该阶段依赖的服务（文档解析、模型、向量库）是否正常。',
       STORAGE_QUOTA_EXCEEDED: '存储空间不足',
       STORAGE_QUOTA_EXCEEDED_SUGGESTION: '文档本身解析成功，但写入索引会超出当前空间的存储配额，因此没有写入任何内容。请删除不再需要的文档释放空间，或联系管理员提高配额后重试。',
+      MODEL_BUDGET_EXCEEDED: '工作空间模型预算已超限',
+      MODEL_BUDGET_EXCEEDED_SUGGESTION: '请联系工作空间管理员，或等待预算重置后重试。',
+      MODEL_UNPRICED: '模型价格未配置',
+      MODEL_UNPRICED_SUGGESTION: '请联系工作空间管理员配置该模型的价格后重试。',
       UNKNOWN_SUGGESTION: '请查看应用日志获取详细信息。'
     },
     status: {

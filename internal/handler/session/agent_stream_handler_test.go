@@ -77,6 +77,26 @@ func TestAgentStreamHandlerInternalErrorKeepsErrorType(t *testing.T) {
 	require.True(t, evt.Done)
 }
 
+func TestAgentStreamHandlerForwardsErrorCode(t *testing.T) {
+	streams := &capturingStreamManager{}
+	h := NewAgentStreamHandler(
+		context.Background(), "sess-1", "msg-1", "req-1", 1, time.Now(),
+		&types.Message{}, streams, nil, nil, nil, nil,
+	)
+
+	err := h.handleError(context.Background(), event.Event{
+		ID: "evt-budget", Type: event.EventError,
+		Data: event.ErrorData{
+			Stage:     "agent_execution",
+			Error:     "Workspace model budget exceeded",
+			ErrorCode: "MODEL_BUDGET_EXCEEDED",
+		},
+	})
+	require.NoError(t, err)
+	require.Len(t, streams.events, 1)
+	require.Equal(t, "MODEL_BUDGET_EXCEEDED", streams.events[0].Data["error_code"])
+}
+
 func TestAgentStreamHandlerForwardsOperationDataChange(t *testing.T) {
 	streams := &capturingStreamManager{}
 	h := NewAgentStreamHandler(

@@ -752,6 +752,8 @@ export default {
     "preparingAnswer": "답변을 준비하고 있습니다…",
     "previewContent": "내용 미리보기",
     "processError": "처리 오류",
+    "modelBudgetExceeded": "워크스페이스 모델 예산을 초과했습니다. 워크스페이스 관리자에게 문의하거나 예산 초기화를 기다려 주세요.",
+    "modelUnpriced": "모델 가격이 설정되지 않았습니다. 워크스페이스 관리자에게 이 모델의 가격 설정을 요청해 주세요.",
     "rawOutputLabel": "원시 출력",
     "rawTextLabel": "원본 텍스트",
     "referenceChunkCount": "{count}개 청크",

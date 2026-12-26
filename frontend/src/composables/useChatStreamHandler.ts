@@ -1405,8 +1405,17 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
             console.warn('[Tool Result] No pending tool call found for', toolCallId || toolName)
           }
           if (data.response_type === 'error' && !toolName) {
-            const errorMsg = String(data.content || t('chat.processError'))
+            const errorMsg =
+              dataPayload.error_code === 'MODEL_BUDGET_EXCEEDED'
+                ? t('chat.modelBudgetExceeded')
+                : dataPayload.error_code === 'MODEL_UNPRICED'
+                  ? t('chat.modelUnpriced')
+                  : String(data.content || t('chat.processError'))
             message.content = errorMsg
+            if (message.isAgentMode) {
+              if (!message.agentEventStream) message.agentEventStream = []
+              message.agentEventStream.push({ type: 'answer', content: errorMsg, done: true })
+            }
             message.is_completed = true
             isReplying.value = false
             loading.value = false
