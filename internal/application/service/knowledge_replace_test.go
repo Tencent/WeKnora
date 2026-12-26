@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/hibiken/asynq"
@@ -82,6 +83,17 @@ func (r *replaceFileRepo) apply(values map[string]interface{}) {
 			r.row.ErrorMessage = value.(string)
 		}
 	}
+}
+
+func (r *replaceFileRepo) UpdateKnowledgeForTransfer(_ context.Context, before, after *types.Knowledge) error {
+	if before.ParseStatus != r.row.ParseStatus || before.KnowledgeBaseID != r.row.KnowledgeBaseID {
+		return repository.ErrKnowledgeTransferConflict
+	}
+	r.row.ParseStatus = after.ParseStatus
+	r.row.Metadata = after.Metadata
+	r.row.ErrorMessage = after.ErrorMessage
+	r.row.KnowledgeBaseID = after.KnowledgeBaseID
+	return nil
 }
 
 type replaceFileStore struct {
