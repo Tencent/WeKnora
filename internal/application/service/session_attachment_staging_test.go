@@ -879,3 +879,111 @@ func TestStageSessionAttachmentsRebindRestoresSidecarsAndLaterInputs(t *testing.
 		})
 	}
 }
+
+// sidecarTimeoutStore kills the first write of one path past the filesystem-op
+// timeout and lets the retry land in the same container.
+type sidecarTimeoutStore struct {
+	stagingSandboxManager
+	slowPath string
+	attempts int
+}
+
+func (s *sidecarTimeoutStore) SessionFileStore() sandbox.SessionFileStore { return s }
+
+func (s *sidecarTimeoutStore) WriteSessionInputFile(_ context.Context, _, filePath string, content []byte) error {
+	if filePath == s.slowPath {
+		s.attempts++
+		if s.attempts == 1 {
+			return sandbox.NewRemoteError(
+				sandbox.SandboxTypeDocker, "WriteFile", sandbox.RemoteErrorKindTimeout,
+				"WriteFile /workspace/input: killed after 30s, exit=137, no output", nil)
+		}
+	}
+	if s.files == nil {
+		s.files = make(map[string][]byte)
+	}
+	s.files[filePath] = append([]byte(nil), content...)
+	s.writes = append(s.writes, filePath)
+	return nil
+}
+
+func TestStageSessionAttachmentsRetriesKilledSidecarWrite(t *testing.T) {
+	attachment := types.MessageAttachment{
+		ID:       "parsed-doc",
+		URL:      "local://first",
+		FileName: "report.pdf",
+		FileType: ".pdf",
+		FileSize: int64(len("one")),
+	}
+	db := stagingTempDocDB(t)
+	require.NoError(t, db.Create(&types.TemporaryDocument{
+		ID: "parsed-doc", TenantID: 7, SessionID: "session-1", ResourceRef: attachment.URL,
+		FileName: "report.pdf", FileType: ".pdf", FileSize: 3,
+		Status: types.TemporaryDocumentStatusReady, Content: "extracted report",
+		ExpiresAt: time.Now().Add(time.Hour),
+	}).Error)
+	layout := sandbox.RemoteWorkspaceLayout()
+	bodyPath, err := sandboxAttachmentPath(attachment, layout.InputDir)
+	require.NoError(t, err)
+	sidecarPath := bodyPath + parsedSidecarSuffix
+	store := &sidecarTimeoutStore{slowPath: sidecarPath}
+	svc := &agentService{
+		db:              db,
+		sandboxMgr:      store,
+		fileService:     &stagingFileService{files: map[string][]byte{attachment.URL: []byte("one")}},
+		sandboxResolver: stubSandboxResolver{mgr: store},
+	}
+	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(7))
+
+	staged, err := svc.stageSessionAttachments(
+		ctx, "session-1", "cfg-remote", 7, types.MessageAttachments{attachment}, layout,
+	)
+
+	require.NoError(t, err)
+	require.Len(t, staged, 1)
+	require.Equal(t, 2, store.attempts, "a killed sidecar write must be retried once")
+	assert.Equal(t, []byte("one"), store.files[bodyPath])
+	assert.Equal(t, []byte("extracted report"), store.files[sidecarPath])
+	assert.Equal(t, []string{bodyPath, sidecarPath}, store.writes)
+}
+
+func TestStageSessionAttachmentsRestoresEarlierInputsWhenSidecarRetryRebinds(t *testing.T) {
+	attachment := types.MessageAttachment{
+		ID:       "parsed-doc",
+		URL:      "local://first",
+		FileName: "report.pdf",
+		FileType: ".pdf",
+		FileSize: int64(len("one")),
+	}
+	db := stagingTempDocDB(t)
+	require.NoError(t, db.Create(&types.TemporaryDocument{
+		ID: "parsed-doc", TenantID: 7, SessionID: "session-1", ResourceRef: attachment.URL,
+		FileName: "report.pdf", FileType: ".pdf", FileSize: 3,
+		Status: types.TemporaryDocumentStatusReady, Content: "extracted report",
+		ExpiresAt: time.Now().Add(time.Hour),
+	}).Error)
+	layout := sandbox.RemoteWorkspaceLayout()
+	bodyPath, err := sandboxAttachmentPath(attachment, layout.InputDir)
+	require.NoError(t, err)
+	sidecarPath := bodyPath + parsedSidecarSuffix
+	store := &rebindingInputStore{slowPath: sidecarPath}
+	svc := &agentService{
+		db:              db,
+		sandboxMgr:      store,
+		fileService:     &stagingFileService{files: map[string][]byte{attachment.URL: []byte("one")}},
+		sandboxResolver: stubSandboxResolver{mgr: store},
+	}
+	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(7))
+
+	staged, err := svc.stageSessionAttachments(
+		ctx, "session-1", "cfg-remote", 7, types.MessageAttachments{attachment}, layout,
+	)
+
+	require.NoError(t, err)
+	require.Len(t, staged, 1)
+	assert.Equal(t, []byte("one"), store.files[bodyPath],
+		"the attachment staged before the sidecar retry rebound must be re-established in the fresh container")
+	assert.Equal(t, []byte("extracted report"), store.files[sidecarPath])
+	assert.Equal(t, []string{bodyPath, sidecarPath, bodyPath}, store.writes,
+		"write order: attachment, sidecar retry, then the re-established attachment")
+}
