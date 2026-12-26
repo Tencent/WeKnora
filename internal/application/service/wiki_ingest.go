@@ -1619,12 +1619,15 @@ type WikiBatchContext struct {
 
 // SlugUpdate represents a single update operation for a specific slug
 type SlugUpdate struct {
-	Slug        string
-	Type        string        // "entity", "concept", "summary", "retract", "retractStale"
-	Item        extractedItem // For entity/concept
-	DocTitle    string
-	KnowledgeID string
-	SourceRef   string
+	// CustomFolderID freezes the configured placement across retries, even
+	// when a resumed document shares its slug with a new automatic plan.
+	CustomFolderID *string `json:",omitempty"`
+	Slug           string
+	Type           string        // "entity", "concept", "summary", "retract", "retractStale"
+	Item           extractedItem // For entity/concept
+	DocTitle       string
+	KnowledgeID    string
+	SourceRef      string
 	// Language is the already-resolved, human-readable language name the
 	// Reduce phase interpolates into the editor prompt (e.g. "Chinese
 	// (Simplified)"), NOT a locale code. Map resolves it once per document
@@ -3224,7 +3227,7 @@ func wikiPromptPurpose(promptTpl string) string {
 		return "wiki_summary_merge"
 	case agent.WikiKnowledgeExtractPrompt:
 		return "wiki_knowledge_extract"
-	case agent.WikiTaxonomyPlanPrompt:
+	case agent.WikiTaxonomyPlanPrompt, agent.WikiCustomTaxonomyPlanPrompt:
 		return "wiki_taxonomy_plan"
 	case agent.WikiDeduplicationPrompt:
 		return "wiki_deduplication"

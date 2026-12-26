@@ -841,6 +841,9 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 	plan := s.planBatchTaxonomy(taxonomyCtx, chatModel, kb, slugUpdates, lang)
 	stopTaxonomy()
 	batchCtx.PlannedFolderID = s.resolvePlannedFolders(ctx, kb, plan)
+	if kb.WikiConfig.HasCustomTaxonomy() {
+		freezeCustomTaxonomy(slugUpdates, batchCtx.PlannedFolderID)
+	}
 
 	// 冻结新计划后合并恢复记录；已保存的成功页只补收尾，不再参与 Reduce。
 	var resumedPages []string
@@ -2590,6 +2593,22 @@ func (s *wikiIngestService) reduceSlugUpdatesOnce(
 		return changed, affectedType, false, updateDeferred, err
 	}
 
+	customPlacement := false
+	for _, add := range additions {
+		if add.CustomFolderID == nil {
+			continue
+		}
+		customPlacement = true
+		if !exists {
+			if *add.CustomFolderID == "" {
+				folderErr := fmt.Errorf("wiki ingest: configured taxonomy folder unavailable for %q", slug)
+				return false, "", false, false, folderErr
+			}
+			page.FolderID = *add.CustomFolderID
+		}
+		break
+	}
+
 	canWriteSections := types.WikiPageProgressCommitFromContext(ctx) != nil &&
 		(len(additions) > 0 || len(retracts) > 0) &&
 		(page.ContributionVersion > 0 || !exists ||
@@ -2863,9 +2882,10 @@ func (s *wikiIngestService) reduceSlugUpdatesOnce(
 	// Apply the batch taxonomy plan, but only to pages that aren't already
 	// filed — so brand-new pages get a coherent folder while previously-filed
 	// or user-moved pages keep their placement (manual edits are authoritative).
+	// Custom taxonomy also preserves existing pages at the root.
 	// The page's category_path cache is derived from folder_id downstream by
 	// CreatePage/UpdatePage, so assigning the folder id is sufficient here.
-	if page.FolderID == "" && batchCtx != nil {
+	if page.FolderID == "" && batchCtx != nil && !customPlacement {
 		if fid := batchCtx.PlannedFolderID[slug]; fid != "" {
 			page.FolderID = fid
 		}
