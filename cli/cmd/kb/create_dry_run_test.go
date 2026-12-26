@@ -97,3 +97,12 @@ func TestKBCreate_DryRun_RejectsInvalidStorageProvider(t *testing.T) {
 	// dry-run path preserves that exact mapping (same as the live path).
 	assert.Equal(t, 5, cmdutil.ExitCode(err), "invalid --storage-provider must map to exit 5")
 }
+
+func TestKBCreate_DryRun_RejectsWhitespaceName(t *testing.T) {
+	out, _ := iostreams.SetForTest(t)
+	root := withRootHarness(NewCmdCreate(kbDryRunFactory(t)), "  ", "--dry-run", "--format", "json")
+	err := root.Execute()
+	require.Error(t, err)
+	assert.Equal(t, 5, cmdutil.ExitCode(err))
+	assert.Empty(t, out.String())
+}
