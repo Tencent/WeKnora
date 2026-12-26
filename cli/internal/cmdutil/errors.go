@@ -262,9 +262,15 @@ func NewError(code ErrorCode, message string) *Error {
 	return &Error{Code: code, Message: message}
 }
 
-// Wrapf wraps cause with a typed code and Sprintf-style message.
+// Wrapf keeps the response's backoff hint unless the final code is non-retryable.
 func Wrapf(code ErrorCode, cause error, format string, args ...any) *Error {
-	return &Error{Code: code, Message: fmt.Sprintf(format, args...), Cause: cause}
+	e := &Error{Code: code, Message: fmt.Sprintf(format, args...), Cause: cause}
+	var apiErr *sdk.APIError
+	if retryable := retryableForCode(code); (retryable == nil || *retryable) &&
+		errors.As(cause, &apiErr) && apiErr.RetryAfterSeconds > 0 {
+		e.RetryAfterSeconds = apiErr.RetryAfterSeconds
+	}
+	return e
 }
 
 // WrapHTTP wraps a transport / response error with the typed code derived
