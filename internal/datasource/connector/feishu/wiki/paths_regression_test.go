@@ -145,3 +145,52 @@ func TestWikiPartialListingKeepsAccessibleShortcut(t *testing.T) {
 	require.Contains(t, fetched, "shortcut")
 	require.Contains(t, fetched, "child", "a failed origin subtree must not suppress the accessible copy")
 }
+
+func TestWikiUnrelatedListFailureKeepsShortcutDeduped(t *testing.T) {
+	origin := fileNode("origin", "origin.pdf")
+	shortcut := fileNode("shortcut", "origin.pdf", func(n *core.WikiNode) {
+		n.NodeType = "shortcut"
+		n.OriginNodeID = "origin"
+	})
+	other := fileNode("other", "other.pdf", func(n *core.WikiNode) { n.HasChild = true })
+	server, cfg := fakeFeishuHierarchy([]core.WikiNode{origin, shortcut, other}, nil, "other")
+	defer server.Close()
+	items, _, err := NewConnector(core.RegionFeishu).FetchIncremental(
+		context.Background(), makeConfig(cfg, []string{"space1"}), nil)
+	require.NoError(t, err)
+	var fetched []string
+	for _, item := range items {
+		if item.Metadata["error"] == "" {
+			fetched = append(fetched, item.ExternalID)
+		}
+	}
+	require.ElementsMatch(t, []string{"origin", "other"}, fetched)
+}
+
+func TestWikiNestedListFailureUnderOriginKeepsShortcut(t *testing.T) {
+	origin := fileNode("origin", "origin.pdf", func(n *core.WikiNode) { n.HasChild = true })
+	shortcut := fileNode("shortcut", "origin.pdf", func(n *core.WikiNode) {
+		n.NodeType = "shortcut"
+		n.OriginNodeID = "origin"
+		n.HasChild = true
+	})
+	server, cfg := fakeFeishuHierarchy([]core.WikiNode{origin, shortcut}, map[string][]core.WikiNode{
+		"origin": {fileNode("folder", "folder.pdf", func(n *core.WikiNode) {
+			n.ParentNodeID = "origin"
+			n.HasChild = true
+		})},
+		"shortcut": {fileNode("copy", "copy.pdf", func(n *core.WikiNode) { n.ParentNodeID = "shortcut" })},
+	}, "folder")
+	defer server.Close()
+	items, _, err := NewConnector(core.RegionFeishu).FetchIncremental(
+		context.Background(), makeConfig(cfg, []string{"space1"}), nil)
+	require.NoError(t, err)
+	var fetched []string
+	for _, item := range items {
+		if item.Metadata["error"] == "" {
+			fetched = append(fetched, item.ExternalID)
+		}
+	}
+	require.Contains(t, fetched, "shortcut")
+	require.Contains(t, fetched, "copy", "an incomplete origin subtree must not suppress the accessible copy")
+}

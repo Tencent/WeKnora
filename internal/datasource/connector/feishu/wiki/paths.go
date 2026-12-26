@@ -16,17 +16,25 @@ import (
 // the new folder through the existing update=delete+recreate path.
 
 // filterShortcutSubtrees drops only shortcuts whose original subtree is also
-// in this complete listing. Never follow origins outside the selected scope:
-// the shortcut can be the only accessible copy of a document.
-func filterShortcutSubtrees(nodes []core.WikiNode) []core.WikiNode {
+// completely listed. Never follow origins outside the selected scope: the
+// shortcut can be the only accessible copy of a document. The same applies to
+// an original with a listing failure at or below it, as its descendants may be
+// missing; failures elsewhere in the tree do not affect the dedup.
+func filterShortcutSubtrees(nodes []core.WikiNode, failures ...core.WikiNodeListFailure) []core.WikiNode {
 	byToken := make(map[string]core.WikiNode, len(nodes))
 	for _, n := range nodes {
 		byToken[n.NodeToken] = n
 	}
+	incomplete := make(map[string]bool)
+	for _, f := range failures {
+		for token := f.Node.NodeToken; token != "" && !incomplete[token]; token = byToken[token].ParentNodeID {
+			incomplete[token] = true
+		}
+	}
 	redundant := make(map[string]bool)
 	for _, n := range nodes {
 		origin, ok := byToken[n.OriginNodeID]
-		if n.NodeType != "shortcut" || !ok || origin.NodeType == "shortcut" {
+		if n.NodeType != "shortcut" || !ok || origin.NodeType == "shortcut" || incomplete[origin.NodeToken] {
 			continue
 		}
 		if n.OriginSpaceID != "" && origin.SpaceID != "" && n.OriginSpaceID != origin.SpaceID {
