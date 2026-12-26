@@ -26,6 +26,7 @@ import type { Renderer } from 'marked';
 
 import { escapeHTML } from './security.ts';
 import { renderArtifactFileIcon } from './artifactFileIcon';
+import { planArtifactDownload, type EmbedArtifactAccess } from './artifactDownloadRequest';
 
 /** 与后端 artifactListItem / SSE publicArtifactViews 对齐的最小字段集。 */
 export interface ArtifactRefMeta {
@@ -50,6 +51,8 @@ export interface ArtifactRefMeta {
 export interface ArtifactRefContext {
   sessionId: string;
   messageId: string;
+  /** Present only when an embed visitor is rendering this message. */
+  embed?: EmbedArtifactAccess;
 }
 
 export interface ArtifactRefLabels {
@@ -246,7 +249,8 @@ const artifactBlobState: ArtifactBlobState = (() => {
 })();
 
 function blobCacheKey(ctx: ArtifactRefContext, index: number): string {
-  return `${ctx.sessionId}\u0000${ctx.messageId}\u0000${index}`;
+  const plane = ctx.embed ? `embed:${ctx.embed.channelId}` : 'admin';
+  return `${plane}\u0000${ctx.sessionId}\u0000${ctx.messageId}\u0000${index}`;
 }
 
 // 与 chatMarkdownRenderer 的流式图片骨架同一个类名，样式复用。
@@ -364,8 +368,22 @@ async function loadArtifactBlobURL(ctx: ArtifactRefContext, index: number): Prom
       try {
         // Imported lazily so parsing/rendering stays free of the axios
         // transport — those parts run in plain Node during unit tests.
-        const { downloadArtifact } = await import('@/api/chat');
-        const blob = await downloadArtifact(ctx.sessionId, ctx.messageId, index);
+        const plan = planArtifactDownload(ctx, index);
+        const blob = plan.mode === 'embed'
+          ? await (await import('@/api/embed')).downloadEmbedArtifact(
+            plan.channelId,
+            plan.token,
+            plan.sessionId,
+            plan.messageId,
+            plan.index,
+            plan.sessionSig,
+            plan.visitorId,
+          )
+          : await (await import('@/api/chat')).downloadArtifact(
+            plan.sessionId,
+            plan.messageId,
+            plan.index,
+          );
         const blobURL = URL.createObjectURL(blob);
         artifactBlobState.blobByKey.set(key, blobURL);
         return blobURL;

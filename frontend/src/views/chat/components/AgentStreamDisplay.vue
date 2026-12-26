@@ -784,6 +784,7 @@
     :message-id="messageIdForArtifacts"
     :artifacts="liveArtifacts"
     :preview-index="artifactPreviewIndex"
+    :embed="embedArtifactAccess"
   />
 </template>
 
@@ -854,6 +855,7 @@ import {
   installArtifactLinkRenderer,
 } from '@/utils/sandboxArtifactRefs';
 import type { ProtectedFileAccessContext } from '@/utils/protectedFileAccess';
+import type { EmbedArtifactAccess } from '@/utils/artifactDownloadRequest';
 import { unwrapFinalAnswerWrappers, thinkingEqualsAnswer } from '@/utils/finalAnswer';
 import { getAgentToolIconName } from '@/utils/agent-tool-icons';
 import { getMcpToolDisplayType, getMcpToolTitle, mcpToolResultOutput } from '@/utils/mcpToolDisplay';
@@ -1399,11 +1401,29 @@ function openArtifactDrawer(previewIndex: number | null = null) {
   showArtifactDrawer.value = true;
 }
 
+// Embed visitors have no Bearer login state, so every artifact fetch
+// (drawer download, preview document, inline image hydration) must stay on the
+// channel-scoped embed endpoint. Only web embed sessions carry channel+token;
+// other "embedded" UI modes remain on the normal authenticated API.
+const embedArtifactAccess = computed<EmbedArtifactAccess | undefined>(() => {
+  const channelId = String(props.embedChannelId || '').trim();
+  const token = String(props.embedToken || '').trim();
+  if (!props.embeddedMode || !channelId || !token) return undefined;
+  return {
+    channelId,
+    token,
+    sessionSig: String(props.embedSessionSig || '').trim(),
+    visitorId: String(props.embedVisitorId || '').trim(),
+  };
+});
+
 const artifactRefContext = computed(() => {
   const sessionId = sessionIdForArtifacts.value;
   const messageId = messageIdForArtifacts.value;
   if (!sessionId || !messageId) return null;
-  return { sessionId, messageId };
+  return embedArtifactAccess.value
+    ? { sessionId, messageId, embed: embedArtifactAccess.value }
+    : { sessionId, messageId };
 });
 
 const artifactRefLabels = computed(() => ({
