@@ -414,6 +414,27 @@ func TestList_EndTime_RFC3339Parses(t *testing.T) {
 	assert.True(t, svc.got.filter.EndTime.Equal(parsed))
 }
 
+func TestListRejectsInvalidDateFiltersBeforeClient(t *testing.T) {
+	for _, flag := range []string{"--start-time", "--end-time"} {
+		t.Run(flag, func(t *testing.T) {
+			iostreams.SetForTest(t)
+			t.Setenv("WEKNORA_KB_ID", "kb_test")
+			called := false
+			cmd := NewCmdList(&cmdutil.Factory{Client: func() (*sdk.Client, error) {
+				called = true
+				return nil, errors.New("client unavailable")
+			}})
+			cmd.SetArgs([]string{flag, "not-a-date"})
+			cmd.SilenceErrors, cmd.SilenceUsage = true, true
+			var typed *cmdutil.Error
+			require.ErrorAs(t, cmd.Execute(), &typed)
+			assert.Equal(t, cmdutil.CodeInputInvalidArgument, typed.Code)
+			assert.Contains(t, typed.Message, flag)
+			assert.False(t, called)
+		})
+	}
+}
+
 func TestList_StartTime_InvalidFormat_Rejected(t *testing.T) {
 	_, _ = iostreams.SetForTest(t)
 	opts := &ListOptions{PageSize: 20, Limit: 30, StartTime: "tomorrow"}
