@@ -29,7 +29,7 @@ import (
 const safetyMaxChars = 20000
 
 // embedRetryAttempts and embedRetryBaseDelay control the exponential backoff
-// applied to BatchEmbedWithPool calls.
+// applied to text and image embedding requests.
 const (
 	embedRetryAttempts  = 5
 	embedRetryBaseDelay = 200 * time.Millisecond
@@ -226,24 +226,37 @@ func isPermanentEmbeddingError(err error) bool {
 		statusCode != http.StatusTooManyRequests
 }
 
-// batchEmbedWithBackoff calls BatchEmbedWithPool with exponential backoff on
-// transient failures (200 / 400 / 800 / 1600 / 3200 ms). It returns the last
-// embedding result on success or the last error if every attempt failed.
 func batchEmbedWithBackoff(ctx context.Context, embedder embedding.Embedder, contentList []string) ([][]float32, error) {
+	return embedWithBackoff(ctx, "BatchEmbedWithPool", func() ([][]float32, error) {
+		return embedder.BatchEmbedWithPool(ctx, embedder, contentList)
+	})
+}
+
+// EmbedImageWithBackoff retries only the model request. Chunk creation and
+// vector writes must not be replayed after a partially successful write.
+func EmbedImageWithBackoff(
+	ctx context.Context, model embedding.ImageEmbedder, image embedding.Image,
+) ([][]float32, error) {
+	return embedWithBackoff(ctx, "BatchEmbedImages", func() ([][]float32, error) {
+		return model.BatchEmbedImages(ctx, []embedding.Image{image})
+	})
+}
+
+func embedWithBackoff(ctx context.Context, operation string, send func() ([][]float32, error)) ([][]float32, error) {
 	delay := embedRetryBaseDelay
 	var (
 		embeddings [][]float32
 		err        error
 	)
 	for attempt := 0; attempt < embedRetryAttempts; attempt++ {
-		embeddings, err = embedder.BatchEmbedWithPool(ctx, embedder, contentList)
+		embeddings, err = send()
 		if err == nil {
 			return embeddings, nil
 		}
 		if isPermanentEmbeddingError(err) {
 			return nil, fmt.Errorf("%w: %w", ErrPermanentEmbedding, err)
 		}
-		logger.Errorf(ctx, "BatchEmbedWithPool attempt %d/%d failed: %v", attempt+1, embedRetryAttempts, err)
+		logger.Errorf(ctx, "%s attempt %d/%d failed: %v", operation, attempt+1, embedRetryAttempts, err)
 		if attempt+1 < embedRetryAttempts {
 			select {
 			case <-time.After(delay):

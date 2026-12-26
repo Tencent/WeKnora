@@ -6,12 +6,16 @@ import (
 	"encoding/json"
 	"image"
 	"image/png"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	secutils "github.com/Tencent/WeKnora/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -299,6 +303,57 @@ func TestImageVectorUploadOverrideReachesWorker(t *testing.T) {
 				require.Empty(t, model.images)
 				require.Empty(t, repo.chunks)
 			}
+		})
+	}
+}
+
+func TestIndexImageVectorRetriesTransientEmbeddingFailures(t *testing.T) {
+	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
+	secutils.ResetSSRFWhitelistForTest()
+	t.Cleanup(secutils.ResetSSRFWhitelistForTest)
+	for _, tc := range []struct {
+		code  int
+		retry bool
+	}{{429, true}, {503, true}, {400, false}} {
+		t.Run(http.StatusText(tc.code), func(t *testing.T) {
+			var attempts atomic.Int32
+			vector := make([]float32, 256)
+			vector[0] = 1
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if attempts.Add(1) == 1 {
+					w.WriteHeader(tc.code)
+					_, _ = w.Write([]byte(`{"error":{"message":"rejected"}}`))
+					return
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"data": []any{map[string]any{"index": 0, "embedding": vector}},
+				})
+			}))
+			defer up.Close()
+			model, err := embedding.NewEmbedder(embedding.Config{
+				Source: types.ModelSourceRemote, Provider: "jina", ModelName: "jina-embeddings-v5-omni-small",
+				BaseURL: up.URL + "/v1", APIKey: "test", Dimensions: len(vector),
+			}, nil, nil)
+			require.NoError(t, err)
+			svc, repo, recorder, engine := imageVectorFixture(t)
+			payload := types.ImageMultimodalPayload{
+				ChunkID: "parent", KnowledgeID: "k", KnowledgeBaseID: "kb", TenantID: 1,
+			}
+			status := svc.indexImageVector(context.Background(), imageVectorKB(), payload,
+				testPNG(t), multimodalChunks(), model, engine)
+			if !tc.retry {
+				require.Contains(t, status, "failed:")
+				assert.Equal(t, int32(1), attempts.Load())
+				assert.Empty(t, repo.chunks)
+				assert.Empty(t, recorder.rows)
+				return
+			}
+			require.Equal(t, "indexed", status)
+			assert.Equal(t, int32(2), attempts.Load())
+			assert.Len(t, repo.chunks, 1)
+			assert.Len(t, recorder.rows, 1)
+			assert.Equal(t, [][]float32{vector}, recorder.vectors)
 		})
 	}
 }
