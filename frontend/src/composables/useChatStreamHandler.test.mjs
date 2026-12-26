@@ -181,6 +181,8 @@ const runAnswerCase = () => {
     {
       ...state,
       recomposeAgentAnswer: recompose,
+      persistedAssistantId: (m) => m.id,
+      messagesList: [],
       log() {},
       onAgentAnswerDone() { state.doneCount++ },
       isAgentStreamSession: () => true,
@@ -272,30 +274,44 @@ test('an ordinary finished turn is not marked truncated', () => {
   assert.equal(answer.truncated, undefined)
 })
 
+test('a revised draft does not mark the final answer as truncated on reload', () => {
+  const reconstruct = buildReconstruct()
+  const draft = { iteration: 1, thought: 'partial', intermediate_answer: true, truncated: true }
+  for (const steps of [[draft], [draft, { iteration: 2 }]]) {
+    const answer = reconstruct(steps, 'complete answer', true).at(-1)
+    assert.equal(answer.content, 'complete answer')
+    assert.equal(answer.truncated, undefined)
+  }
+})
+
+test('a fallback model answer with real partial text still carries the limit', () => {
+  const answer = buildReconstruct()([{ iteration: 0, truncated: true }], 'partial', true, true).at(-1)
+  assert.equal(answer.is_fallback, true)
+  assert.equal(answer.truncated, true)
+})
+
 test('the live answer path carries truncated onto the event and the message', () => {
-  const chunkStart = source.indexOf("case 'answer':")
-  const chunk = source.slice(chunkStart, source.indexOf("case 'artifacts_pending'", chunkStart))
-  const state = { fullContent: { value: '' } }
-  const process = vm.runInNewContext(
-    ts.transpile(`(message, rawData, dataPayload) => { const data = { ...rawData, response_type: 'answer', data: dataPayload }; const turnPromptEvents = () => message.agentEventStream || []; switch ('answer') { ${chunk} } }`),
-    {
-      ...state,
-      recomposeAgentAnswer: (m) =>
-        (m.agentEventStream || []).filter((e) => e.type === 'answer' && !e.superseded).map((e) => e.content || '').join(''),
-      log() {},
-      onAgentAnswerDone() {},
-      isAgentStreamSession: () => true,
-      loading: { value: true },
-      isReplying: { value: true },
-    },
-  )
+  const { process } = runAnswerCase()
   const message = { agentEventStream: [], _eventMap: new Map(), content: '' }
   process(message, { content: 'half an answer' }, { event_id: 'r1' })
   assert.equal(message.truncated, undefined)
   // The cap is only known at the close, so the Done marker carries it too.
-  process(message, { content: '' }, { event_id: 'r1', done: true, truncated: true })
+  process(message, { content: '', done: true }, { event_id: 'r1', truncated: true })
+  assert.equal(message._eventMap.get('r1').done, true)
   assert.equal(message._eventMap.get('r1').truncated, true)
   assert.equal(message.truncated, true)
+})
+
+test('a replacement or a later complete answer clears the previous truncation flag', () => {
+  for (const next of [{ event_id: 'r1', replace: true }, { event_id: 'r2' }]) {
+    const { process } = runAnswerCase()
+    const message = { agentEventStream: [], _eventMap: new Map(), content: '' }
+    process(message, { content: 'partial', done: true }, { event_id: 'r1', truncated: true })
+    assert.equal(message.truncated, true)
+    process(message, { content: 'complete', done: true }, next)
+    assert.equal(message._eventMap.get(next.event_id).truncated, undefined)
+    assert.equal(message.truncated, undefined)
+  }
 })
 
 test('work_event command output attaches to the pending async tool card only', () => {
