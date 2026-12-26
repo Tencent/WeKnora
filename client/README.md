@@ -277,6 +277,21 @@ if err != nil {
 
 ### 示例：管理知识分块
 
+仅修改正文或启用状态时，使用 `UpdateChunkFields`：`nil` 表示保持不变，指向 `false` 的指针表示明确禁用。旧 `UpdateChunk` 的值字段会发送默认值。
+
+```go
+chunk, err := apiClient.GetChunkByIDOnly(context.Background(), chunkID)
+if err == nil {
+    isEnabled := false
+    _, err = apiClient.UpdateChunkFields(context.Background(), chunk.KnowledgeID, chunk.ID,
+        &client.UpdateChunkFieldsRequest{IsEnabled: &isEnabled, ExpectedRevision: &chunk.ContentRevision})
+}
+if err != nil {
+    // Handle errors, including HTTP 409 revision conflicts.
+}
+```
+
+
 更新时可将目标分块的 `ContentRevision` 地址传入 `UpdateChunkRequest.ExpectedRevision`，防止覆盖其他用户的新编辑。
 收到 HTTP 409 后，应重新读取并合并编辑内容再重试。此字段为 `nil` 时省略检查，指向 `0` 时检查初始修订号。
 
