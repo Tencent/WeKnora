@@ -2,6 +2,7 @@ package compaction
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -21,8 +22,10 @@ func TestCompactionHTTPStreamCheckpoint(t *testing.T) {
 		reason    string
 		wantCalls int32
 		degraded  bool
+		outputCap int
 	}{
 		{name: "complete", wantCalls: 2},
+		{name: "small model output cap", wantCalls: 2, outputCap: 256},
 		{name: "retry after EOF", failures: 1, wantCalls: 3},
 		{name: "retry after content filter", failures: 1, reason: "content_filter", wantCalls: 3},
 		{name: "persistent content filter", failures: 4, reason: "content_filter", wantCalls: 4, degraded: true},
@@ -33,7 +36,15 @@ func TestCompactionHTTPStreamCheckpoint(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("SSRF_WHITELIST", "127.0.0.1")
 			var calls atomic.Int32
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.outputCap > 0 {
+					var request struct {
+						MaxCompletionTokens int `json:"max_completion_tokens"`
+					}
+					if assert.NoError(t, json.NewDecoder(r.Body).Decode(&request)) {
+						assert.Equal(t, tc.outputCap, request.MaxCompletionTokens)
+					}
+				}
 				failed := calls.Add(1) <= tc.failures
 				writeSummarySSE(w, failed)
 				if failed && tc.reason != "" {
@@ -46,7 +57,9 @@ func TestCompactionHTTPStreamCheckpoint(t *testing.T) {
 			model := openaicompletions.New(openaicompletions.Config{Endpoint: api.Endpoint{
 				BaseURL: server.URL, Model: "summary-test", Client: server.Client(),
 			}})
-			c := New(model, newEstimator(t), testSettings())
+			settings := testSettings()
+			settings.MaxSummaryTokens = tc.outputCap
+			c := New(model, newEstimator(t), settings)
 			messages := withStoredHistory(reactTurn(12), storedTurn("stored-turn", 1, "/workspace/a.txt"))
 			result, err := c.Compact(context.Background(), messages, ReasonThreshold)
 			require.NoError(t, err)
