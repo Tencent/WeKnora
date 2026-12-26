@@ -50,7 +50,7 @@ func NewCmdStatus(f *cmdutil.Factory) *cobra.Command {
   reachable / knowledge_count / chunk_count / is_processing / processing_count
 
 For deep verification including failed_count, use 'weknora kb check <id>'
-(1 + N HTTP, pages the doc list with parse_status=failed).
+(2 HTTP calls, including the filtered failed document count).
 
 For full metadata (config / pinned / tenant), use 'weknora kb view <id>'.`,
 		Example: `  weknora kb status kb_abc
