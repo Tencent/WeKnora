@@ -36,9 +36,12 @@ _ALIGNMENT_CELL = re.compile(r"^[:-]+$")
 _CODE_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)$")
 _BLOCK_QUOTE_MARKER = re.compile(r" {0,3}>[ \t]?")
 # A list marker: the leading indent, the bullet or number, and the spaces after
-# it. Where that run ends is the item's content column, which is what decides
-# whether a deeper line is code or a paragraph inside the item.
-_LIST_MARKER = re.compile(r"^(?P<indent>[ \t]*)(?P<bullet>[-+*]|\d{1,9}[.)])(?P<spaces>[ \t]*)")
+# it. A marker needs whitespace or end-of-line after it; "-word" and "1.word"
+# are paragraphs. Where that run ends is the item's content column, which is
+# what decides whether a deeper line is code or a paragraph inside the item.
+_LIST_MARKER = re.compile(
+    r"^(?P<indent>[ \t]*)(?P<bullet>[-+*]|\d{1,9}[.)])(?:(?P<spaces>[ \t]+)|$)"
+)
 # An ATX heading is a leaf block: unlike a paragraph it leaves nothing open for
 # the next line to continue.
 _ATX_HEADING = re.compile(r"^ {0,3}#{1,6}(?:[ \t]|$)")
@@ -51,17 +54,22 @@ _INLINE_BLOCK_START = re.compile(
 )
 
 
-def _leading_indent_width(text: str) -> int:
-    """Columns before the first non-space character; a tab advances to 4."""
-    width = 0
+def _whitespace_width(text: str, start_column: int = 0) -> int:
+    """Columns consumed by leading spaces/tabs; tabs advance to 4-column stops."""
+    column = start_column
     for ch in text:
         if ch == " ":
-            width += 1
+            column += 1
         elif ch == "\t":
-            width += 4
+            column += 4 - column % 4
         else:
             break
-    return width
+    return column - start_column
+
+
+def _leading_indent_width(text: str) -> int:
+    """Columns before the first non-whitespace character."""
+    return _whitespace_width(text)
 
 
 def _list_item_content_indent(text: str) -> Optional[int]:
@@ -69,14 +77,16 @@ def _list_item_content_indent(text: str) -> Optional[int]:
 
     CommonMark puts the content one to four columns past the marker. More than
     four spaces are the item's own indented content rather than padding, so only
-    one column counts there.
+    one column counts there. Tabs advance to the next 4-column stop from the
+    marker's end, not from column zero.
     """
     match = _LIST_MARKER.match(text)
     if match is None:
         return None
-    spaces = _leading_indent_width(match.group("spaces"))
+    marker_end = _leading_indent_width(match.group("indent")) + len(match.group("bullet"))
+    spaces = _whitespace_width(match.group("spaces") or "", marker_end)
     padding = spaces if 1 <= spaces <= 4 else 1
-    return _leading_indent_width(match.group("indent")) + len(match.group("bullet")) + padding
+    return marker_end + padding
 
 
 def _transform_outside_fences(content: str, transform: Callable[[str], str]) -> str:

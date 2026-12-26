@@ -64,6 +64,14 @@ class IndentedCodeBlockTest(unittest.TestCase):
         raw = f">     {IMAGE}"
         self.assertEqual(MarkdownImageUtil().extract_base64(raw), (raw, {}))
 
+    def test_marker_without_trailing_space_is_not_a_list_item(self):
+        for marker in ("-", "1."):
+            raw = f"{marker}not-a-list\n\n    {IMAGE}"
+            with self.subTest(marker=marker):
+                document = _parse(raw)
+                self.assertEqual(document.content, raw)
+                self.assertEqual(document.images, {})
+
 
 class RealImagesStillExtractedTest(unittest.TestCase):
     def test_indented_code_right_after_a_heading_is_code(self):
@@ -120,6 +128,22 @@ class RealImagesStillExtractedTest(unittest.TestCase):
         raw = f"- outer\n  - inner\n\n    {IMAGE}"
         document = _parse(raw)
         self.assertEqual(len(document.images), 1)
+
+    def test_tab_stop_indent_inside_list_item_is_not_code(self):
+        # "- item" has content column 2. Two spaces then a tab advances to
+        # column 4 (only 2 past the content column), so this is a paragraph
+        # continuation; treating tabs as a flat +4 would misclassify it as code.
+        raw = f"- item\n\n  \t{IMAGE}"
+        document = _parse(raw)
+        self.assertEqual(len(document.images), 1)
+
+    def test_tab_after_marker_sets_the_item_content_column(self):
+        # The tab after "-" advances from column 1 to the 4-column stop, so the
+        # content column is 4 and 8 columns is four past it: indented code.
+        raw = f"-\titem\n\n        {IMAGE}"
+        document = _parse(raw)
+        self.assertEqual(document.content, raw)
+        self.assertEqual(document.images, {})
 
 
 class IssueSampleTest(unittest.TestCase):
