@@ -244,16 +244,85 @@ func (r *ImageResolver) ResolveAndStore(
 // 各来源会分批、倒序收集图片；合并后调用可让任务序号保持文档顺序。
 // 未出现在 Markdown 中的图片保留相对顺序并排在末尾。
 func SortImagesByPosition(markdown string, images []StoredImage) []StoredImage {
+	if len(images) < 2 {
+		return images
+	}
+	// 比较器里对整篇 Markdown 反复做 strings.Index，图片多时耗时随
+	// 图片数 × 文档长度线性增长；这里单次扫描把 Markdown 里出现的 URL
+	// 位置建好索引，比较时只查表。
+	indexedPositions := firstURLPositions(markdown)
+	positionCache := make(map[string]int, len(images))
 	position := func(image StoredImage) int {
-		if i := strings.Index(markdown, image.ServingURL); image.ServingURL != "" && i >= 0 {
-			return i
+		if image.ServingURL == "" {
+			return len(markdown)
 		}
-		return len(markdown)
+		if pos, ok := positionCache[image.ServingURL]; ok {
+			return pos
+		}
+		pos, ok := indexedPositions[image.ServingURL]
+		if !ok {
+			// 没有 scheme:// 的引用（例如相对路径）退回子串查找。
+			pos = strings.Index(markdown, image.ServingURL)
+			if pos < 0 {
+				pos = len(markdown)
+			}
+		}
+		positionCache[image.ServingURL] = pos
+		return pos
 	}
 	sort.SliceStable(images, func(a, b int) bool {
 		return position(images[a]) < position(images[b])
 	})
 	return images
+}
+
+// firstURLPositions 在 Markdown 中扫描 scheme:// 形式的 URL，记录每个 URL
+// 首次出现的起始位置。URL 以 Markdown/HTML 分隔符结束，因此一个 URL 不会
+// 被当成另一个更长的 URL 的前缀（如 image_1.png 与 image_10.png）。
+func firstURLPositions(markdown string) map[string]int {
+	positions := make(map[string]int)
+	for i := 0; i < len(markdown); {
+		sep := strings.Index(markdown[i:], "://")
+		if sep < 0 {
+			break
+		}
+		sep += i
+		start := sep
+		for start > 0 && isURLSchemeByte(markdown[start-1]) {
+			start--
+		}
+		if start == sep || !isASCIIAlpha(markdown[start]) {
+			i = sep + 3
+			continue
+		}
+		end := sep + 3
+		for end < len(markdown) && !isURLDelimiter(markdown[end]) {
+			end++
+		}
+		url := markdown[start:end]
+		if _, exists := positions[url]; !exists {
+			positions[url] = start
+		}
+		i = end
+	}
+	return positions
+}
+
+func isASCIIAlpha(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+}
+
+func isURLSchemeByte(b byte) bool {
+	return isASCIIAlpha(b) || (b >= '0' && b <= '9') || b == '+' || b == '-' || b == '.'
+}
+
+func isURLDelimiter(b byte) bool {
+	switch b {
+	case ' ', '\t', '\r', '\n', '"', '\'', '(', ')', '<', '>', '[', ']', '{', '}':
+		return true
+	default:
+		return false
+	}
 }
 
 func appendStoredImage(images []StoredImage, stored StoredImage) []StoredImage {
