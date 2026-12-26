@@ -43,6 +43,9 @@ func (c *OllamaChat) convertMessages(messages []Message) []ollamaapi.Message {
 			Content:   msg.Content,
 			ToolCalls: c.toolCallFrom(msg.ToolCalls),
 		}
+		if msg.Role == "assistant" {
+			msgOllama.Thinking = msg.ReasoningContent
+		}
 		if msg.Role == "tool" {
 			msgOllama.ToolName = msg.Name
 			if _, err := strconv.Atoi(msg.ToolCallID); err != nil {
