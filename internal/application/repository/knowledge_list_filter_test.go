@@ -131,3 +131,40 @@ func TestGetKnowledgeBatch_TracksDeletionUntilSoftDelete(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, rows)
 }
+
+// Uploads keep the original extension casing (a camera file IMG_0001.JPG
+// stores file_type = "JPG"), so the extension filter must match
+// case-insensitively. URL imports are stored as type='url' with
+// file_type='html' and render as "URL" cards, so they must stay out of
+// extension-based results while the dedicated url origin filter keeps
+// finding them.
+func TestListPaged_FileTypeFilterCaseInsensitiveExcludesURLImports(t *testing.T) {
+	db := setupKnowledgeTestDB(t)
+	repo := NewKnowledgeRepository(db)
+	require.NoError(t, db.Exec(`
+		INSERT INTO knowledges (id, tenant_id, knowledge_base_id, type, file_type, channel, title, parse_status)
+		VALUES ('camera', 1, 'kb', 'file', 'JPG', 'web', 'IMG_0001', 'completed'),
+		       ('report', 1, 'kb', 'file', 'html', 'web', 'Report', 'completed'),
+		       ('page', 1, 'kb', 'url', 'html', 'web', 'Page', 'completed')
+	`).Error)
+
+	for _, tc := range []struct {
+		filter types.KnowledgeListFilter
+		want   []string
+	}{
+		{types.KnowledgeListFilter{FileType: "jpg"}, []string{"camera"}},
+		{types.KnowledgeListFilter{FileType: "html"}, []string{"report"}},
+		{types.KnowledgeListFilter{FileType: "url"}, []string{"page"}},
+	} {
+		rows, total, err := repo.ListPagedKnowledgeByKnowledgeBaseID(
+			context.Background(), 1, "kb", &types.Pagination{Page: 1, PageSize: 10}, tc.filter,
+		)
+		require.NoError(t, err)
+		var ids []string
+		for _, row := range rows {
+			ids = append(ids, row.ID)
+		}
+		assert.ElementsMatch(t, tc.want, ids, "filter: %+v", tc.filter)
+		assert.Equal(t, int64(len(tc.want)), total, "filter: %+v", tc.filter)
+	}
+}
