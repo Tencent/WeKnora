@@ -355,24 +355,513 @@ export function isValidURL(url: string): boolean {
   }
 }
 
+// 围栏代码块/行内代码里的 <script>、<iframe> 等只是示例文本：marked 会把代码
+// 内容转义成纯文本输出，最终 HTML 再由 DOMPurify 兜底，所以代码段不是攻击面；
+// 对代码段做剥离会静默损坏回答与文档中的代码示例。
+//
+// 切分按 CommonMark 的标记长度语义：结尾标记必须与开头同样长（围栏允许更长），
+// 所以四个反引号围栏里嵌套的三反引号、双反引号行内代码都能整段识别为代码，
+// 不会被提前截断。流式期间未闭合的围栏一直延伸到文末。
+//
+// 识别范围取 marked 代码范围的子集：宁可把代码当正文多剥一次（不弱化安全边界），
+// 也不把正文当代码放过。
+type MarkdownCodeSegment = { code: boolean; text: string };
+
+// HTML 块里的反引号没有代码语义：marked 把整块原样透传，块内的 <script> 会直接
+// 进入 HTML。若把块里的围栏当代码段跳过，这里的裸标签就会漏过剥离（比改动前更弱），
+// 所以识别围栏前先排除 HTML 块。
+type HtmlBlockOpen =
+  | { kind: 'raw'; closing: string }
+  | { kind: 'comment' }
+  | { kind: 'blank' };
+
+const HTML_RAW_TAG_RE = /^ {0,3}<(script|pre|style|textarea)(?=[\s>]|$)/i;
+const HTML_COMMENT_OPEN_RE = /^ {0,3}<!--/;
+// CommonMark 的块级标签表；这些标签在行首开启 HTML 块（直到下一个空行）。
+const HTML_BLOCK_TAG_RE = new RegExp(
+  '^ {0,3}</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col'
+  + '|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form'
+  + '|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem'
+  + '|meta|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody'
+  + '|td|tfoot|th|thead|title|tr|track|ul)(?=[\\s/>]|$)',
+  'i',
+);
+// 单个完整标签独占一行（CommonMark 类型 7）：行内标签这样写同样开启 HTML 块。
+const HTML_LONE_TAG_RE = /^ {0,3}(?:<[A-Za-z][\w:-]*(?:\s[^<>]*)?\/?>|<\/[A-Za-z][\w:-]*\s*>)\s*$/;
+const HTML_DECLARATION_RE = /^ {0,3}<![A-Za-z]|^ {0,3}<\?/;
+
+function countMarkerRun(text: string, index: number, marker: string): number {
+  let end = index;
+  while (text[end] === marker) {
+    end++;
+  }
+  return end - index;
+}
+
+function lineEndFrom(text: string, index: number): number {
+  const newline = text.indexOf('\n', index);
+  return newline === -1 ? text.length : newline;
+}
+
+function matchHtmlBlockStart(text: string, lineStart: number): HtmlBlockOpen | null {
+  const line = text.slice(lineStart, lineEndFrom(text, lineStart));
+  const rawTag = HTML_RAW_TAG_RE.exec(line);
+  if (rawTag) {
+    return { kind: 'raw', closing: `</${rawTag[1].toLowerCase()}>` };
+  }
+  if (HTML_COMMENT_OPEN_RE.test(line)) {
+    return { kind: 'comment' };
+  }
+  if (
+    HTML_BLOCK_TAG_RE.test(line)
+    || HTML_LONE_TAG_RE.test(line)
+    || HTML_DECLARATION_RE.test(line)
+  ) {
+    return { kind: 'blank' };
+  }
+  return null;
+}
+
+// 返回 HTML 块之后的行首位置。未闭合时延续到文末，与 marked 的块边界一致。
+function skipHtmlBlock(text: string, lineStart: number, open: HtmlBlockOpen): number {
+  if (open.kind === 'raw' || open.kind === 'comment') {
+    const closing = open.kind === 'raw' ? open.closing : '-->';
+    const haystack = open.kind === 'raw' ? text.toLowerCase() : text;
+    const closeIndex = haystack.indexOf(closing, lineStart);
+    if (closeIndex === -1) {
+      return text.length;
+    }
+    const newline = text.indexOf('\n', closeIndex + closing.length);
+    return newline === -1 ? text.length : newline + 1;
+  }
+
+  let cursor = lineStart;
+  while (cursor <= text.length) {
+    const newline = text.indexOf('\n', cursor);
+    if (newline === -1) {
+      return text.length;
+    }
+    const nextLineStart = newline + 1;
+    if (text.slice(nextLineStart, lineEndFrom(text, nextLineStart)).trim() === '') {
+      return nextLineStart;
+    }
+    cursor = nextLineStart;
+  }
+  return text.length;
+}
+
+// 列表项 / 引用块里的围栏要跟着容器缩进走：`> ```html` 和列表项内 4 空格缩进的
+// 围栏在 marked 里都是代码块。这里记录每行的容器前缀，供围栏识别使用。
+type LineContainer = {
+  quoteDepth: number;
+  quoteEnd: number;
+  indentEnd: number;
+  indent: number;
+};
+
+function parseLineContainer(text: string, lineStart: number): LineContainer {
+  let index = lineStart;
+  let quoteDepth = 0;
+  // 引用标记：前导最多 3 空格 + '>'，可连续嵌套。
+  for (;;) {
+    let probe = index;
+    let spaces = 0;
+    while (spaces < 3 && text[probe] === ' ') {
+      probe++;
+      spaces++;
+    }
+    if (text[probe] !== '>') {
+      break;
+    }
+    quoteDepth++;
+    index = probe + 1;
+    if (text[index] === ' ') {
+      index++;
+    }
+  }
+  const quoteEnd = index;
+  let indent = 0;
+  let cursor = index;
+  while (cursor < text.length && text[cursor] !== '\n') {
+    if (text[cursor] === ' ') {
+      indent++;
+    } else if (text[cursor] === '\t') {
+      indent += 4 - (indent % 4);
+    } else {
+      break;
+    }
+    cursor++;
+  }
+  return { quoteDepth, quoteEnd, indentEnd: cursor, indent };
+}
+
+type Fence = {
+  marker: string;
+  length: number;
+  bodyStart: number;
+  container: LineContainer;
+  // 围栏所在列表项的内容列（相对引用前缀的缩进）；不在列表项里时为 0。
+  listContentIndent: number;
+};
+
+function matchOpeningFence(text: string, lineStart: number): Fence | null {
+  const container = parseLineContainer(text, lineStart);
+  const index = container.indentEnd;
+  const marker = text[index];
+  if (marker !== '`' && marker !== '~') {
+    return null;
+  }
+  const length = countMarkerRun(text, index, marker);
+  if (length < 3) {
+    return null;
+  }
+  const bodyStart = lineEndFrom(text, index);
+  // CommonMark：反引号围栏的信息串里不能再出现反引号，否则不是围栏。
+  if (marker === '`' && text.slice(index + length, bodyStart).includes('`')) {
+    return null;
+  }
+  return {
+    marker,
+    length,
+    bodyStart,
+    container,
+    listContentIndent: findListContentIndent(text, lineStart, container),
+  };
+}
+
+function isBlankLine(text: string, lineStart: number, contentStart: number): boolean {
+  return text.slice(contentStart, lineEndFrom(text, lineStart)).replace(/\r$/, '').trim() === '';
+}
+
+// 列表项的正文列：项目符号（- + * 或 1.）长度 + 其后的空白列数；空白超过 4 列时按 1 列
+// 处理（CommonMark 的"内容从标记后第一个非空列开始"规则），不是列表项则返回 null。
+const HR_LINE_RE = /^([-*_])([ \t]*\1){2,}[ \t]*$/;
+
+function matchListContentIndent(text: string, lineStart: number, container: LineContainer): number | null {
+  const lineEnd = lineEndFrom(text, lineStart);
+  const index = container.indentEnd;
+  if (index >= lineEnd) {
+    return null;
+  }
+  // 列表标记最多缩进 3 列；更多缩进是缩进代码。
+  if (container.indent > 3) {
+    return null;
+  }
+  let cursor = index;
+  const first = text[cursor];
+  if (first === '-' || first === '+' || first === '*') {
+    cursor++;
+  } else if (first >= '0' && first <= '9') {
+    let digits = 0;
+    while (cursor + digits < lineEnd && digits < 9 && text[cursor + digits] >= '0' && text[cursor + digits] <= '9') {
+      digits++;
+    }
+    const afterDigits = text[cursor + digits];
+    if (afterDigits !== '.' && afterDigits !== ')') {
+      return null;
+    }
+    cursor += digits + 1;
+  } else {
+    return null;
+  }
+  // 标记后必须是行尾或空白；`-a` 不是列表项。
+  if (cursor < lineEnd && text[cursor] !== ' ' && text[cursor] !== '\t') {
+    return null;
+  }
+  if (HR_LINE_RE.test(text.slice(index, lineEnd).replace(/\r$/, ''))) {
+    return null;
+  }
+  // 展开 tab，算标记后的空白列数（tab 对齐到 4 列）。
+  // 列号从引用前缀之后起算：`container.indent` 同样不含 `> ` 前缀，两者必须同一基准。
+  let column = container.indent + (cursor - index);
+  let spaces = 0;
+  let probe = cursor;
+  while (probe < lineEnd && (text[probe] === ' ' || text[probe] === '\t')) {
+    spaces += text[probe] === '\t' ? 4 - ((column + spaces) % 4) : 1;
+    probe++;
+  }
+  if (spaces > 4) {
+    spaces = 1;
+  }
+  return column + spaces;
+}
+
+const LIST_LOOKBACK_MAX_LINES = 2000;
+
+// 行首（去缩进后）是否是会让列表项结束的块起始标记：围栏、标题、分隔线。
+function startsTerminatingBlock(text: string, lineStart: number, line: LineContainer): boolean {
+  const rest = text.slice(line.indentEnd, lineEndFrom(text, lineStart)).replace(/\r$/, '');
+  return /^(?:```|~~~|#{1,6}(?:\s|$)|(?:[*_-][ \t]*){3,}$)/.test(rest);
+}
+
+// 行首（去缩进后）是否是任意一种会开启新块的标记。缩进比列表项正文更浅的这类行
+// 会直接结束当前列表项，哪怕上一行不是空行（marked 的列表规则如此）。
+function startsAnyBlock(text: string, lineStart: number, line: LineContainer): boolean {
+  const rest = text.slice(line.indentEnd, lineEndFrom(text, lineStart)).replace(/\r$/, '');
+  return startsTerminatingBlock(text, lineStart, line)
+    || /^(?:>|<[A-Za-z]|<!--)/.test(rest)
+    || /^(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/.test(rest);
+}
+
+// 判断 contentIndent 处的列表项是否还包含着 fenceStart 那一行：沿用 marked 的列表
+// 规则——缩进不足正文列的行，在前一行是空行、前一行缩进 >=4、或前一行是围栏/标题/
+// 分隔线时结束列表项；行首是新块起点的行会直接结束列表项；否则算懒惰续行，列表项
+// 仍在继续。
+function listItemContains(
+  text: string,
+  markerStart: number,
+  contentIndent: number,
+  fenceStart: number,
+  quoteDepth: number,
+): boolean {
+  let prevBlank = false;
+  let prevIndent = contentIndent;
+  let prevBlockStart = false;
+  let cursor = lineEndFrom(text, markerStart) + 1;
+  while (cursor < fenceStart) {
+    const line = parseLineContainer(text, cursor);
+    if (line.quoteDepth !== quoteDepth) {
+      return false;
+    }
+    if (isBlankLine(text, cursor, line.indentEnd)) {
+      prevBlank = true;
+      cursor = lineEndFrom(text, cursor) + 1;
+      continue;
+    }
+    if (line.indent < contentIndent) {
+      if (prevBlank || prevIndent >= 4 || prevBlockStart || startsAnyBlock(text, cursor, line)) {
+        return false;
+      }
+      prevIndent = line.indent;
+      prevBlockStart = false;
+    } else {
+      prevIndent = line.indent;
+      prevBlockStart = startsTerminatingBlock(text, cursor, line);
+    }
+    prevBlank = false;
+    cursor = lineEndFrom(text, cursor) + 1;
+  }
+  return true;
+}
+
+// 从围栏行往前找包含它的列表项，返回该项的正文列（缩进）。找不到则返回 0（顶层）。
+function findListContentIndent(text: string, lineStart: number, container: LineContainer): number {
+  // 列表项正文列最小是 2（`- `）；围栏缩进不足 2 时不可能在列表项里。
+  if (container.indent < 2) {
+    return 0;
+  }
+  let cursor = lineStart;
+  let linesBack = 0;
+  let sawBlank = false;
+  while (cursor > 0 && linesBack < LIST_LOOKBACK_MAX_LINES) {
+    const previousStart = text.lastIndexOf('\n', cursor - 2) + 1;
+    const previous = parseLineContainer(text, previousStart);
+    // 引用层数不同说明不在同一个引用容器里。
+    if (previous.quoteDepth !== container.quoteDepth) {
+      break;
+    }
+    const blank = isBlankLine(text, previousStart, previous.indentEnd);
+    if (blank) {
+      sawBlank = true;
+      cursor = previousStart;
+      linesBack++;
+      continue;
+    }
+    const contentIndent = matchListContentIndent(text, previousStart, previous);
+    if (contentIndent !== null && contentIndent <= container.indent) {
+      if (listItemContains(text, previousStart, contentIndent, lineStart, container.quoteDepth)) {
+        return contentIndent;
+      }
+    } else if (sawBlank && previous.indent < 2) {
+      // 空行之后出现顶格/一格的普通行：它结束了更浅的列表项，继续往前找只会
+      // 误认上层列表。
+      break;
+    }
+    sawBlank = false;
+    cursor = previousStart;
+    linesBack++;
+  }
+  return 0;
+}
+
+// 返回代码段结束位置。围栏不能跨出所属容器：遇到容器结束的行，代码段就截止在那里，
+// 后面的正文必须继续剥离——marked 在容器结束时同样终止代码块，会把后面的裸标签当
+// HTML 透传出去（这是真正的 XSS 入口，不能按"代码到文末"处理）。
+function findClosingFence(text: string, fence: Fence): number {
+  const { marker, length, bodyStart, container, listContentIndent } = fence;
+  let lineStart = bodyStart + 1;
+  while (lineStart <= text.length) {
+    if (lineStart > text.length || text[lineStart - 1] !== '\n') {
+      break;
+    }
+    const line = parseLineContainer(text, lineStart);
+    if (line.quoteDepth < container.quoteDepth) {
+      return lineStart;
+    }
+    if (line.quoteDepth === container.quoteDepth) {
+      const blank = isBlankLine(text, lineStart, line.indentEnd);
+      if (!blank && text[line.indentEnd] === marker) {
+        const runLength = countMarkerRun(text, line.indentEnd, marker);
+        if (runLength >= length) {
+          let after = line.indentEnd + runLength;
+          while (text[after] === ' ' || text[after] === '\t') {
+            after++;
+          }
+          // CRLF：闭合围栏行末是 \r\n，跳过 \r 后仍以 \n 定位行尾。
+          if (text[after] === '\r') {
+            after++;
+          }
+          if (after >= text.length || text[after] === '\n') {
+            return after;
+          }
+        }
+      }
+      // 只有列表项里的围栏才按正文列判断结束：顶层围栏自己带 1~3 个空格时，
+      // 其后的代码行可以缩进更浅，那仍是同一个代码块。
+      if (!blank && line.indent < listContentIndent) {
+        return lineStart;
+      }
+    }
+    lineStart = lineEndFrom(text, lineStart) + 1;
+  }
+  return text.length;
+}
+
+// 行内代码：开头 N 个反引号必须由恰好 N 个闭合；找不到闭合就当普通文本（与
+// CommonMark 一致），这样正文里的落单反引号不会把后文整段当成代码。
+//
+// 按行预建"标记长度 -> 出现位置"索引再二分，避免逐字符重扫：一行里许多长度不同的
+// 落单反引号会把朴素扫描退化成 O(n²)（该函数在流式渲染中每帧都会执行）。
+type LineBacktickIndex = {
+  lineStart: number;
+  lineEnd: number;
+  byLength: Map<number, number[]>;
+};
+
+function buildLineBacktickIndex(text: string, lineStart: number): LineBacktickIndex {
+  const lineEnd = lineEndFrom(text, lineStart);
+  const byLength = new Map<number, number[]>();
+  let index = lineStart;
+  while (index < lineEnd) {
+    if (text[index] !== '`') {
+      index++;
+      continue;
+    }
+    const length = countMarkerRun(text, index, '`');
+    const positions = byLength.get(length);
+    if (positions) {
+      positions.push(index);
+    } else {
+      byLength.set(length, [index]);
+    }
+    index += length;
+  }
+  return { lineStart, lineEnd, byLength };
+}
+
+function findFirstAfter(positions: number[], after: number): number {
+  let low = 0;
+  let high = positions.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (positions[mid] <= after) {
+      low = mid + 1;
+    } else {
+      high = mid;
+    }
+  }
+  return low < positions.length ? positions[low] : -1;
+}
+
+function splitMarkdownCodeSegments(markdown: string): MarkdownCodeSegment[] {
+  const segments: MarkdownCodeSegment[] = [];
+  let proseStart = 0;
+  let index = 0;
+  // 行内闭合查找的行索引，按行惰性构建并只向后推进（行内匹配不会跨行）。
+  let lineIndex: LineBacktickIndex | null = null;
+
+  const push = (code: boolean, start: number, end: number) => {
+    if (end > start) {
+      segments.push({ code, text: markdown.slice(start, end) });
+    }
+  };
+
+  while (index < markdown.length) {
+    const atLineStart = index === 0 || markdown[index - 1] === '\n';
+
+    if (atLineStart) {
+      const htmlBlock = matchHtmlBlockStart(markdown, index);
+      if (htmlBlock) {
+        // HTML 块整体按正文处理（其中的裸标签必须照常剥离）。
+        index = skipHtmlBlock(markdown, index, htmlBlock);
+        continue;
+      }
+
+      const fence = matchOpeningFence(markdown, index);
+      if (fence) {
+        const closeEnd = findClosingFence(markdown, fence);
+        push(false, proseStart, index);
+        push(true, index, closeEnd);
+        proseStart = closeEnd;
+        index = closeEnd;
+        continue;
+      }
+    }
+
+    if (markdown[index] === '`') {
+      if (!lineIndex || index < lineIndex.lineStart || index > lineIndex.lineEnd) {
+        lineIndex = buildLineBacktickIndex(markdown, markdown.lastIndexOf('\n', index - 1) + 1);
+      }
+      const length = countMarkerRun(markdown, index, '`');
+      const positions = lineIndex.byLength.get(length);
+      const close = positions ? findFirstAfter(positions, index + length - 1) : -1;
+      if (close !== -1) {
+        push(false, proseStart, index);
+        push(true, index, close + length);
+        proseStart = close + length;
+        index = close + length;
+        continue;
+      }
+      index += length;
+      continue;
+    }
+
+    index++;
+  }
+
+  push(false, proseStart, markdown.length);
+  return segments;
+}
+
+const DANGEROUS_TAG_PATTERNS = [
+  /<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi,
+  /<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi,
+  /<object\b[^<]*(?:(?!<\/object>)<[^<]*)*<\/object>/gi,
+  /<embed\b[^<]*(?:(?!<\/embed>)<[^<]*)*<\/embed>/gi,
+];
+
 /**
  * 安全地处理 Markdown 内容
  * @param markdown Markdown 文本
- * @returns 安全的 HTML 字符串
+ * @returns 剥离危险标签后的 Markdown 文本
  */
 export function safeMarkdownToHTML(markdown: string): string {
   if (!markdown || typeof markdown !== 'string') {
     return '';
   }
-  
-  // 首先转义可能的 HTML 标签
-  const escapedMarkdown = markdown
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-    .replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, '')
-    .replace(/<object\b[^<]*(?:(?!<\/object>)<[^<]*)*<\/object>/gi, '')
-    .replace(/<embed\b[^<]*(?:(?!<\/embed>)<[^<]*)*<\/embed>/gi, '');
-  
-  return escapedMarkdown;
+
+  // 只在代码段之外的正文里剥离危险标签，代码示例原样保留。
+  return splitMarkdownCodeSegments(markdown)
+    .map((segment) => {
+      if (segment.code) {
+        return segment.text;
+      }
+      return DANGEROUS_TAG_PATTERNS.reduce(
+        (prose, pattern) => prose.replace(pattern, ''),
+        segment.text,
+      );
+    })
+    .join('');
 }
 
 /**
