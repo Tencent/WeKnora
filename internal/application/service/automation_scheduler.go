@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/automation"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/runtime"
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -18,22 +19,47 @@ const (
 	automationPruneEvery = time.Hour
 )
 
-// Start schedules automations until ctx ends. Every instance runs it: due
-// automations and queued runs are claimed by compare-and-set in the
-// database, so each run executes once however many instances look.
+// Start schedules automations until ctx ends or StopWithin is called. It is
+// idempotent so calling it twice never leaks a duplicate loop. Every instance
+// runs it: due automations and queued runs are claimed by compare-and-set in
+// the database, so each run executes once however many instances look.
 func (s *AutomationService) Start(ctx context.Context) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	s.mu.Lock()
+	if s.schedCancel != nil || s.draining {
+		s.mu.Unlock()
+		return
+	}
+	schedCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	s.schedCancel = cancel
+	s.schedDone = done
+	s.mu.Unlock()
+
 	go func() {
+		defer func() {
+			cancel()
+			s.mu.Lock()
+			if s.schedDone == done {
+				s.schedCancel = nil
+				s.schedDone = nil
+			}
+			s.mu.Unlock()
+			close(done)
+		}()
 		ticker := time.NewTicker(s.cfg.Tick)
 		defer ticker.Stop()
 		var pruned time.Time
 		for {
-			s.tick(ctx)
+			s.tick(schedCtx)
 			if time.Since(pruned) >= automationPruneEvery {
 				pruned = time.Now()
-				s.prune(ctx)
+				s.prune(schedCtx)
 			}
 			select {
-			case <-ctx.Done():
+			case <-schedCtx.Done():
 				return
 			case <-ticker.C:
 			case <-s.wake:
@@ -42,16 +68,61 @@ func (s *AutomationService) Start(ctx context.Context) {
 	}()
 }
 
+// StopWithin stops claiming new automation runs and waits up to timeout for
+// the scheduler loop and any in-flight runs to finish. Active runs are not
+// force-cancelled on shutdown so short runs can complete cleanly within the
+// grace window; runs that outlive the budget are left for surviving replicas
+// to settle through the existing lease-expiry (needs_attention) path.
+func (s *AutomationService) StopWithin(timeout time.Duration) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	cancel, done := s.schedCancel, s.schedDone
+	s.schedCancel, s.schedDone = nil, nil
+	if cancel == nil && done == nil {
+		s.mu.Unlock()
+		return
+	}
+	s.draining = true
+	s.mu.Unlock()
+
+	if cancel != nil {
+		cancel()
+	}
+
+	allDone := make(chan struct{})
+	go func() {
+		defer func() {
+			s.mu.Lock()
+			s.draining = false
+			s.mu.Unlock()
+			close(allDone)
+		}()
+		if done != nil {
+			// Wait for the scheduler goroutine first so no new runWG.Add(1)
+			// can race with runWG.Wait().
+			<-done
+		}
+		s.runWG.Wait()
+	}()
+	if runtime.WaitFor(allDone, timeout) {
+		return
+	}
+	logger.Warnf(context.Background(),
+		"[Automation] in-flight run still executing after %s; continuing shutdown", timeout)
+}
+
 func (s *AutomationService) tick(ctx context.Context) {
 	defer func() {
 		if r := recover(); r != nil {
 			logger.Errorf(ctx, "Automation scheduler panicked: %v", r)
 		}
 	}()
-	// The clock is normalized to UTC: next_run_at is persisted as UTC, and
-	// SQLite compares DATETIME as text, so a zoned now (e.g. +08:00) would
-	// order future tasks as due.
-	now := s.now().UTC()
+	// The clock is normalized to UTC: next_run_at and lease_until are persisted
+	// as UTC, and SQLite compares DATETIME as text, so a zoned now (e.g. +08:00)
+	// would misorder schedule claims and lease expiry.
+	now := s.nowUTC()
 	steps := []struct {
 		name string
 		run  func(context.Context, time.Time) error
@@ -96,6 +167,7 @@ func (s *AutomationService) claim(ctx context.Context, a *types.Automation, now 
 	if err != nil {
 		return s.pause(ctx, a, "the trigger is no longer valid: "+err.Error())
 	}
+	now = now.UTC()
 	dueAt := a.NextRunAt.UTC()
 	// Never claim a task before its time, whatever the query matched: the
 	// stored text may compare as due while the instant is still future.
@@ -194,12 +266,17 @@ func (s *AutomationService) startQueued(ctx context.Context, now time.Time) erro
 			}
 			continue
 		}
-		go s.execute(ctx, run)
+		s.runWG.Add(1)
+		go func(r *types.AutomationRun) {
+			defer s.runWG.Done()
+			s.execute(ctx, r)
+		}(run)
 	}
 	return nil
 }
 
 func (s *AutomationService) startRun(ctx context.Context, run *types.AutomationRun, now time.Time) (bool, error) {
+	now = now.UTC()
 	lease := now.Add(s.cfg.Lease)
 	updates := map[string]any{
 		"status": types.AutomationRunRunning, "owner": s.instance, "lease_until": lease, "updated_at": now,
@@ -245,21 +322,28 @@ func (s *AutomationService) startRun(ctx context.Context, run *types.AutomationR
 // expireLeases ends runs whose instance stopped renewing them. What their
 // tool calls did is unknown, so they are never replayed.
 func (s *AutomationService) expireLeases(ctx context.Context, now time.Time) error {
+	now = now.UTC()
 	var stale []*types.AutomationRun
 	if err := s.db.WithContext(ctx).Where("status = ? AND lease_until < ?", types.AutomationRunRunning, now).
 		Limit(automationClaimBatch).Find(&stale).Error; err != nil {
 		return err
 	}
 	for _, run := range stale {
+		// Never expire a lease whose instant is still in the future: in SQLite,
+		// a row written with a negative UTC offset may sort before a UTC now
+		// in text order while still unexpired.
+		if run.LeaseUntil == nil || !run.LeaseUntil.Before(now) {
+			continue
+		}
 		ok, err := s.finishRun(ctx, run, []string{types.AutomationRunRunning},
 			types.AutomationRunNeedsAttention,
 			"the instance executing this run stopped; check the conversation for what it already did",
 			func(db *gorm.DB) *gorm.DB { return db.Where("lease_until < ?", now) })
-		if err != nil {
-			return err
-		}
 		if ok {
 			s.closeAbandonedMessage(ctx, run)
+		}
+		if err != nil {
+			return err
 		}
 	}
 	return nil
@@ -268,22 +352,23 @@ func (s *AutomationService) expireLeases(ctx context.Context, now time.Time) err
 // closeAbandonedMessage completes the message of a run whose executor died,
 // so its conversation does not look generating forever.
 func (s *AutomationService) closeAbandonedMessage(ctx context.Context, run *types.AutomationRun) {
-	if run.SessionID == "" || run.AssistantMessageID == "" {
+	if run.SessionID == "" || run.AssistantMessageID == "" || run.TenantID == 0 {
 		return
 	}
-	msg, err := s.messages.GetMessage(ctx, run.SessionID, run.AssistantMessageID)
+	msgCtx := context.WithValue(context.WithoutCancel(ctx), types.TenantIDContextKey, run.TenantID)
+	msg, err := s.messages.GetMessage(msgCtx, run.SessionID, run.AssistantMessageID)
 	if err != nil || msg == nil || msg.IsCompleted || msg.RunState == types.MessageRunStateAwaitingInput {
 		return
 	}
-	msg.IsCompleted, msg.UpdatedAt = true, s.now()
+	msg.IsCompleted, msg.UpdatedAt = true, s.nowUTC()
 	if msg.Content == "" {
 		msg.Content = "The run was interrupted."
 	}
-	if err := s.messages.UpdateMessage(ctx, msg); err != nil {
-		logger.Warnf(ctx, "Close message of abandoned automation run %s: %v", run.ID, err)
+	if err := s.messages.UpdateMessage(msgCtx, msg); err != nil {
+		logger.Warnf(msgCtx, "Close message of abandoned automation run %s: %v", run.ID, err)
 	}
 	if s.streams != nil {
-		_ = s.streams.ClearLiveRun(ctx, run.SessionID, run.AssistantMessageID)
+		_ = s.streams.ClearLiveRun(msgCtx, run.SessionID, run.AssistantMessageID)
 	}
 }
 
@@ -364,7 +449,7 @@ func (s *AutomationService) queueResume(ctx context.Context, runID, promptID str
 	res := s.db.WithContext(ctx).Model(&types.AutomationRun{}).
 		Where("id = ? AND status = ? AND pending_prompt_id = ? AND cancel_requested = ?",
 			runID, types.AutomationRunAwaitingApproval, promptID, false).
-		Updates(map[string]any{"status": types.AutomationRunQueued, "resume": true, "updated_at": s.now()})
+		Updates(map[string]any{"status": types.AutomationRunQueued, "resume": true, "updated_at": s.nowUTC()})
 	if res.Error == nil && res.RowsAffected > 0 {
 		s.Wake()
 	}
@@ -420,7 +505,8 @@ func (s *AutomationService) RecoverAnswered(ctx context.Context, p *types.AgentP
 			return false, err
 		}
 	}
-	until := s.now().Add(30 * time.Second)
+	// agent_prompts.lease_until is normalized and compared in UTC.
+	until := s.nowUTC().Add(30 * time.Second)
 	return s.broker.Store().Transition(ctx, p.ID, types.AgentPromptTransition{
 		From: []string{types.AgentPromptAnswered}, To: types.AgentPromptAnswered,
 		ExpectedOwner: &p.OwnerInstance, LeaseUntil: &until,
@@ -433,7 +519,7 @@ func (s *AutomationService) finishRun(
 	ctx context.Context, run *types.AutomationRun, from []string, status, reason string,
 	narrow func(*gorm.DB) *gorm.DB,
 ) (bool, error) {
-	now := s.now()
+	now := s.nowUTC()
 	query := s.db.WithContext(context.WithoutCancel(ctx)).Model(&types.AutomationRun{}).
 		Where("id = ? AND status IN ?", run.ID, from)
 	if narrow != nil {
@@ -498,7 +584,7 @@ func (s *AutomationService) pause(ctx context.Context, a *types.Automation, reas
 		Where("id = ? AND enabled = ?", a.ID, true).
 		Updates(map[string]any{
 			"enabled": false, "next_run_at": nil, "paused_reason": reason,
-			"version": gorm.Expr("version + 1"), "updated_at": s.now(),
+			"version": gorm.Expr("version + 1"), "updated_at": s.nowUTC(),
 		})
 	if res.Error != nil || res.RowsAffected == 0 {
 		return res.Error
@@ -544,7 +630,7 @@ func (s *AutomationService) prune(ctx context.Context) {
 		}
 		old := s.db.Model(&types.AutomationRun{}).
 			Where("automation_id = ? AND scheduled_at <= ? AND status IN ?",
-				o.AutomationID, cutoff.ScheduledAt, finished)
+				o.AutomationID, cutoff.ScheduledAt.UTC(), finished)
 		s.dropRuns(ctx, old)
 	}
 	orphaned := s.db.Model(&types.AutomationRun{}).Where("status IN ?", finished).

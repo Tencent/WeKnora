@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/vlm"
 	"github.com/Tencent/WeKnora/internal/types"
 )
@@ -570,6 +571,21 @@ func (r *runContext) execute(ctx context.Context, id types.ImageActionID) error 
 	if !ok || spec.handler == nil {
 		return fmt.Errorf("image pipeline %q schedules action %q, which this build does not implement",
 			r.pipelineID, id)
+	}
+	// Both pipelines use the same model for their first action and OCR.
+	// An immediate second request after throttling or an incompatible image
+	// format cannot recover the image. Leave retries to the queue instead.
+	if r.vlmErr != nil {
+		var httpErr *api.HTTPError
+		var rejected *api.RejectedError
+		throttled := errors.As(r.vlmErr, &httpErr) && httpErr.StatusCode == 429
+		if throttled || errors.As(r.vlmErr, &rejected) || api.IsMultimodalNotSupportedError(r.vlmErr) {
+			r.out[keyOutcome] = outcomeFailed
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return r.vlmErr
+		}
 	}
 	r.actions = append(r.actions, id)
 	return spec.handler(ctx, r)

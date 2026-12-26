@@ -25,7 +25,7 @@
     <!-- Plan Display -->
     <PlanDisplay v-else-if="displayType === 'plan'" :data="toolData as PlanData" />
 
-    <!-- Database Query Display -->
+    <!-- Historical results from the retired database tool. -->
     <DatabaseQuery v-else-if="displayType === 'database_query'" :data="toolData as DatabaseQueryData" />
 
     <!-- Web Search Results Display -->

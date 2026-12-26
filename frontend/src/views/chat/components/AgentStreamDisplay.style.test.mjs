@@ -38,6 +38,26 @@ test('steer seals animation while keeping the preceding timeline open without co
   assert.equal(state.shouldShowCollapsedSteps.value, false)
 })
 
+test('only a settled, visible final answer can change the completion label and show the limit', () => {
+  const displayEvents = ref([{ type: 'answer', content: 'partial', done: true, truncated: true }])
+  const isConversationDone = ref(false)
+  const wasUserStopped = ref(false)
+  const block = source.slice(source.indexOf('const pinnedAnswerEvent ='), source.indexOf('const pinnedPageLinks ='))
+  const notice = vm.runInNewContext(block + '\ntruncatedAnswer', {
+    computed, displayEvents, isConversationDone, wasUserStopped,
+  })
+  assert.equal(notice.value, null)
+  isConversationDone.value = true
+  assert.equal(notice.value, displayEvents.value[0])
+  wasUserStopped.value = true
+  assert.equal(notice.value, null)
+  wasUserStopped.value = false
+  for (const patch of [{ done: false }, { superseded: true }, { intermediate_answer: true }, { content: ' ' }, { truncated: false }]) {
+    displayEvents.value = [displayEvents.value[0], { ...displayEvents.value[0], ...patch }]
+    assert.equal(notice.value, null)
+  }
+})
+
 test('agent steps use compact muted timeline styling', () => {
   const theme = readFileSync(join(here, '../../../components/css/chat-timeline-theme.less'), 'utf8')
   assert.match(source, /\.chat-timeline-theme\(\)/)

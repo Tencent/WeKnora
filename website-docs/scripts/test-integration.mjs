@@ -93,11 +93,13 @@ try {
 
   // Navigation to the current release feature docs, returning through the explicit home link.
   for (const feature of [
-    { button: '语音输入 按住说话，改好文字再发送', anchor: 'voice', heading: '按住说话' },
-    { button: '凭据保险库 下次登录，直接选已保存的账号', anchor: 'vault', heading: '个人凭据保险库' },
+    { button: '模型用量 查出哪些任务用掉了预算', anchor: 'models', heading: '模型用量' },
+    { button: 'Wiki 恢复 从未完成的页面继续整理', anchor: 'wiki', heading: 'Wiki 构建中断' },
+    { button: '来源说明 在同一主题下核对不同资料', anchor: 'sources', heading: '各份资料的说明' },
+    { button: '文档重解析 确认这次解析会用哪些设置', anchor: 'reparse', heading: '重新解析' },
   ]) {
     await page.locator('#release').getByRole('button', { name: feature.button, exact: true }).click();
-    const destination = '/docs/07-releases/v0.9.1.html#' + feature.anchor;
+    const destination = '/docs/07-releases/v0.9.3.html#' + feature.anchor;
     await page.locator('#release a[href="' + destination + '"]').click();
     const heading = page.locator('.VPDoc #' + feature.anchor);
     await heading.waitFor();

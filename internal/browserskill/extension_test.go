@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -39,6 +40,10 @@ func TestRealExtension(t *testing.T) {
 	t.Cleanup(m.Close)
 	m.publicURL = "ws" + strings.TrimPrefix(server.URL, "http") + "/extension"
 	fixture := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/broken" {
+			// A dropped connection shows Chrome's own unobservable error page.
+			panic(http.ErrAbortHandler)
+		}
 		if r.URL.Path == "/slow-error-page" {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusServiceUnavailable)
@@ -112,6 +117,7 @@ func TestRealExtension(t *testing.T) {
  onclick="document.querySelector('#result').textContent='你好 '+document.querySelector('#name').value">Save</button>
 <p id="result"></p>
 <a id="new-tab" href="/linked" target="_blank" rel="noopener">Open linked page</a>
+<a id="broken-link" href="/broken">Broken link</a>
 <button id="popup" onclick="window.open('/popup', '_blank', 'width=480,height=320')">Open popup</button>
 <p id="scroll-target" style="margin-top:2400px">Scroll destination</p>`,
 		)
@@ -120,6 +126,21 @@ func TestRealExtension(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	scope := Scope{1, "real-extension-test"}
+	type agentTab struct {
+		ID  int    `json:"tab_id"`
+		URL string `json:"url"`
+	}
+	agentTabs := func(ctx context.Context, scope Scope, session string) ([]agentTab, error) {
+		listed, err := m.Call(ctx, scope, session, "tab_list", map[string]any{"scope": "agent"})
+		if err != nil {
+			return nil, err
+		}
+		var result struct {
+			Tabs []agentTab `json:"tabs"`
+		}
+		err = json.Unmarshal(listed, &result)
+		return result.Tabs, err
+	}
 	call := func(
 		ctx context.Context, scope Scope, session, method string, params map[string]any,
 	) (json.RawMessage, error) {
@@ -150,6 +171,23 @@ func TestRealExtension(t *testing.T) {
 					params = map[string]any{}
 				}
 				params["context_id"], params["observation_id"] = receipt.Context, receipt.Observation
+			} else if method == "navigate" && !status.Paused {
+				// Chrome can still be committing the initial about:blank when
+				// session.start returns. Verify the new window before navigating.
+				tabs, err := agentTabs(ctx, scope, session)
+				deadline := time.Now().Add(3 * time.Second)
+				for err == nil && len(tabs) == 1 && tabs[0].URL == "" && time.Now().Before(deadline) {
+					time.Sleep(20 * time.Millisecond)
+					tabs, err = agentTabs(ctx, scope, session)
+				}
+				if err != nil {
+					return nil, err
+				}
+				if len(tabs) != 1 || tabs[0].URL != "about:blank" {
+					return nil, fmt.Errorf("unexpected initial task tabs: %v", tabs)
+				}
+				params = maps.Clone(params)
+				params["tab_id"] = tabs[0].ID
 			}
 		}
 		result, err := m.Call(ctx, scope, session, method, params)
@@ -270,6 +308,25 @@ func TestRealExtension(t *testing.T) {
 	require.NotEmpty(t, receipt.Context)
 	require.NotEmpty(t, receipt.Observation)
 	require.Contains(t, string(synced), "Save")
+	waited, err := m.Call(ctx, scope, "chat", "wait_ms", map[string]any{"duration_ms": 20})
+	require.NoError(t, err)
+	require.JSONEq(t, `{"waited_ms":20}`, string(waited))
+	_, err = m.Call(ctx, scope, "chat", "fill", map[string]any{"selector": "#name", "value": "implicit"})
+	require.ErrorAs(t, err, &controlErr)
+	require.Contains(t, string(controlErr.Data), "cooperation_sync_required")
+	unchanged, err := m.Call(ctx, scope, "chat", "snapshot", nil)
+	require.NoError(t, err)
+	require.NotContains(t, string(unchanged), "implicit")
+	// The daemon can supply a cached context, but never an observation.
+	// On a live page neither an observation alone nor a bare navigation works.
+	for _, params := range []map[string]any{
+		{"url": fixture.URL + "/linked", "observation_id": receipt.Observation},
+		{"url": fixture.URL + "/linked"},
+	} {
+		_, err = m.Call(ctx, scope, "chat", "navigate", params)
+		require.ErrorAs(t, err, &controlErr)
+		require.Equal(t, "permission_denied", controlErr.Code)
+	}
 	_, err = m.Call(ctx, scope, "chat", "fill", map[string]any{
 		"selector": "#name", "value": "shared control", "context_id": receipt.Context,
 	})
@@ -519,6 +576,11 @@ func TestRealExtension(t *testing.T) {
 			// task stop preserves it and releases its debugger attachment.
 		} else if _, err = call(ctx, scope, "chat", "tab_close", map[string]any{"tab_id": popupID}); err != nil {
 			t.Fatal(err)
+		} else {
+			tabs, err := agentTabs(ctx, scope, "chat")
+			require.NoError(t, err)
+			require.Len(t, tabs, 1)
+			require.Equal(t, snapshot.TabID, tabs[0].ID)
 		}
 	}
 	// An unrelated user-created tab is routed out of the Agent Window. It
@@ -891,8 +953,11 @@ func TestRealExtension(t *testing.T) {
 	}
 	_, err = call(ctx, scope, "chat", "tab_close", map[string]any{"tab_id": lastTab.ID})
 	require.ErrorContains(t, err, "Before closing the last tab")
-	_, err = call(ctx, scope, "chat", "tab_create", map[string]any{"url": "about:blank", "active": false})
+	blank, err := call(ctx, scope, "chat", "tab_create", map[string]any{"url": "about:blank", "active": false})
 	require.NoError(t, err)
+	var next agentTab
+	require.NoError(t, json.Unmarshal(blank, &next))
+	require.Positive(t, next.ID)
 	if _, err = call(ctx, scope, "chat", "tab_close", map[string]any{"tab_id": lastTab.ID}); err != nil {
 		t.Fatal(err)
 	}
@@ -902,6 +967,24 @@ func TestRealExtension(t *testing.T) {
 	if m.Status(scope, "chat").Paused {
 		t.Fatal("agent tab_close was reported as a user interrupt")
 	}
+	// The new blank tab has no receipt even though the first tab was synced.
+	_, err = m.Call(ctx, scope, "chat", "navigate", map[string]any{"tab_id": next.ID, "url": fixture.URL})
+	require.NoError(t, err)
+	_, err = call(ctx, scope, "chat", "click", map[string]any{"tab_id": next.ID, "selector": "#broken-link"})
+	require.NoError(t, err)
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		_, err := m.Call(ctx, scope, "chat", "cooperate", map[string]any{"tab_id": next.ID, "action": "sync"})
+		var loadErr *RPCError
+		require.ErrorAs(c, err, &loadErr)
+		require.Contains(c, string(loadErr.Data), "page_load_failed", "%s", loadErr.Message)
+	}, 5*time.Second, 200*time.Millisecond)
+	require.NoError(t, m.Control(ctx, scope, "chat", "pause"))
+	require.NoError(t, m.Control(ctx, scope, "chat", "resume"))
+	_, err = m.Call(ctx, scope, "chat", "navigate_back", map[string]any{"tab_id": next.ID})
+	require.NoError(t, err)
+	recovered, err := m.Call(ctx, scope, "chat", "snapshot", map[string]any{"tab_id": next.ID})
+	require.NoError(t, err)
+	require.Contains(t, string(recovered), "Save")
 	if err = m.FinishTurn(ctx, scope, "chat", false); err != nil {
 		t.Fatal(err)
 	}

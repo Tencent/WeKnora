@@ -123,7 +123,20 @@ func (h *HousekeepingService) Start(ctx context.Context) error {
 	if h.started {
 		return nil
 	}
+	// Delivery is independent of the optional stalled-job sweeper.
+	if h.task != nil {
+		if _, err := h.cron.AddFunc(
+			"0 * * * * *",
+			func() { h.rearmPostProcess(context.Background()) },
+		); err != nil {
+			return err
+		}
+	}
 	if !housekeepingEnabled() {
+		if h.task != nil {
+			h.cron.Start()
+			h.started = true
+		}
 		logger.Infof(ctx, "[Housekeeping] disabled via WEKNORA_HOUSEKEEPING_ENABLED=false")
 		return nil
 	}
@@ -165,7 +178,7 @@ func (h *HousekeepingService) StopWithin(timeout time.Duration) {
 // single sweep without waiting for the cron tick.
 func (h *HousekeepingService) runSweep(ctx context.Context) {
 	threshold := h.staleThreshold()
-	cutoff := time.Now().Add(-threshold)
+	cutoff := time.Now().UTC().Add(-threshold)
 	// Finalize rows can outlive every document's finalizing state, so they
 	// need their own scan rather than depending on Sweep A's candidates.
 	h.rearmWikiFinalizers(ctx, threshold)
@@ -194,7 +207,7 @@ func (h *HousekeepingService) runSweep(ctx context.Context) {
 	// visibly. Housekeeping promotes both states to 'failed' once the
 	// span heartbeat is older than the threshold.
 	var candidates []types.Knowledge
-	if err := h.db.WithContext(ctx).
+	if err := apprepo.ExcludePendingPostProcess(h.db.WithContext(ctx)).
 		Where("parse_status IN ? AND updated_at < ?",
 			[]string{types.ParseStatusPending, types.ParseStatusProcessing, types.ParseStatusFinalizing}, cutoff).
 		Find(&candidates).Error; err != nil {
@@ -224,7 +237,7 @@ func (h *HousekeepingService) runSweep(ctx context.Context) {
 	// A Wiki op protects its row only for so long. Re-arming covers a lost
 	// trigger, but a consumer that fails before claiming anything never
 	// consumes the op, and the row would sit in "finalizing" forever.
-	wikiHeld, wikiExpired := splitExpiredWikiHolds(wikiHeld, wikiHeartbeat, time.Now().Add(-wikiHoldLimit))
+	wikiHeld, wikiExpired := splitExpiredWikiHolds(wikiHeld, wikiHeartbeat, time.Now().UTC().Add(-wikiHoldLimit))
 	for id, beat := range wikiHeartbeat {
 		if heartbeat == nil {
 			heartbeat = make(map[string]time.Time)
@@ -265,7 +278,7 @@ func (h *HousekeepingService) runSweep(ctx context.Context) {
 	// is shorter because summary tasks are bounded by a single LLM call.
 	// No span heartbeat exists for the summary stage (it lives in a
 	// downstream asynq task), so we accept the original simple check.
-	summaryCutoff := time.Now().Add(-1 * time.Hour)
+	summaryCutoff := time.Now().UTC().Add(-1 * time.Hour)
 	resSummary := h.db.WithContext(ctx).Model(&types.Knowledge{}).
 		Where("summary_status = ? AND updated_at < ?", types.SummaryStatusProcessing, summaryCutoff).
 		Update("summary_status", types.SummaryStatusFailed)
@@ -417,7 +430,7 @@ func (h *HousekeepingService) recoverStrandedPendingSummaries(ctx context.Contex
 		Where("summary_status = ? AND parse_status IN ? AND updated_at < ?",
 			types.SummaryStatusPending,
 			[]string{types.ParseStatusCompleted, types.ParseStatusFailed, types.ParseStatusCancelled},
-			cutoff).
+			cutoff.UTC()).
 		Find(&rows).Error; err != nil {
 		logger.Warnf(ctx, "[Housekeeping] pending summary query failed: %v", err)
 		return
@@ -524,9 +537,8 @@ func (h *HousekeepingService) recoverStalled(
 	for _, k := range stuck {
 		site := sites[k.ID]
 		msg := stallMessage(k, site, heartbeat, threshold)
-		res := h.db.WithContext(ctx).Model(&types.Knowledge{}).
-			Where("id = ? AND parse_status IN ?", k.ID,
-				[]string{types.ParseStatusPending, types.ParseStatusProcessing, types.ParseStatusFinalizing}).
+		res := apprepo.ExcludePendingPostProcess(h.db.WithContext(ctx).Model(&types.Knowledge{})).
+			Where("id = ? AND parse_status = ? AND updated_at = ?", k.ID, k.ParseStatus, k.UpdatedAt).
 			Updates(map[string]interface{}{
 				"parse_status":           types.ParseStatusFailed,
 				"error_message":          msg,
@@ -689,7 +701,7 @@ func stallMessage(
 func (h *HousekeepingService) closeStalledSpans(
 	ctx context.Context, knowledgeID string, site *stallSite, msg string,
 ) {
-	now := time.Now()
+	now := time.Now().UTC()
 	for _, sp := range site.open {
 		status := types.SpanStatusCancelled
 		if site.failed[sp.ID] {
@@ -908,7 +920,7 @@ func (h *HousekeepingService) rearmWikiFinalizers(ctx context.Context, threshold
 		Joins("JOIN tenants t ON t.id = task_pending_ops.tenant_id AND t.deleted_at IS NULL").
 		Where("task_pending_ops.task_type = ? AND task_pending_ops.scope = ?", wikiFinalizeTaskType, wikiTaskScope).
 		Group("task_pending_ops.tenant_id, task_pending_ops.scope_id").
-		Having("MIN(task_pending_ops.enqueued_at) < ?", time.Now().Add(-threshold)).
+		Having("MIN(task_pending_ops.enqueued_at) < ?", time.Now().UTC().Add(-threshold)).
 		Order("MIN(task_pending_ops.enqueued_at)").Scan(&scopes).Error
 	if err != nil {
 		logger.Warnf(ctx, "[Housekeeping] pending wiki finalize scan failed: %v", err)
@@ -950,7 +962,7 @@ func (h *HousekeepingService) reapTerminalSpans(ctx context.Context) {
 		logger.Warnf(ctx, "[Housekeeping] terminal span scan failed: %v", err)
 		return
 	}
-	now := time.Now()
+	now := time.Now().UTC()
 	var closed int64
 	for _, r := range rows {
 		msg := terminalSpanMessage

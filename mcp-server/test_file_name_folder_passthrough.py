@@ -67,6 +67,15 @@ class CreateKnowledgeFromFileTest(unittest.TestCase):
             )
             client.create_knowledge_from_file("kb-1", "doc.pdf")
         self.assertNotIn("fileName", post.call_args.kwargs["data"])
+        self.assertNotIn("enable_multimodel", post.call_args.kwargs["data"])
+
+    def test_only_explicit_url_multimodal_choices_are_sent(self):
+        client = srv.WeKnoraClient("http://localhost:8080/api/v1", "k")
+        with mock.patch.object(client, "_request") as req:
+            client.create_knowledge_from_url("kb-1", "https://example.com")
+            self.assertEqual(req.call_args.kwargs["json"], {"url": "https://example.com"})
+            client.create_knowledge_from_url("kb-1", "https://example.com", False)
+            self.assertIs(req.call_args.kwargs["json"]["enable_multimodel"], False)
 
 
 class ListKnowledgeFolderTest(unittest.TestCase):
