@@ -38,6 +38,12 @@ async function fixture(options: {
   providersByType?: Record<string, any[]>
   loadProviders?: (type?: string) => Promise<void>
   resolve?: (params: any) => Promise<any>
+  ollama?: {
+    start?: (name: string) => Promise<any>
+    progress?: (id: string) => Promise<any>
+    models?: () => Promise<any[]>
+  }
+  timers?: { setTimeout: any; clearTimeout: any; setInterval: any; clearInterval: any }
 } = {}) {
   const requests: any[] = []
   const saves: any[] = []
@@ -79,7 +85,11 @@ async function fixture(options: {
   }
   const exports: any = {}
   runInNewContext(compiled, {
-    exports, URL, setInterval, clearInterval, setTimeout, clearTimeout, JSON,
+    exports, URL, JSON,
+    setInterval: options.timers?.setInterval ?? setInterval,
+    clearInterval: options.timers?.clearInterval ?? clearInterval,
+    setTimeout: options.timers?.setTimeout ?? setTimeout,
+    clearTimeout: options.timers?.clearTimeout ?? clearTimeout,
     window: { addEventListener() {}, removeEventListener() {} },
     console: { error() {}, debug() {}, log() {} },
     require(name: string) {
@@ -91,7 +101,10 @@ async function fixture(options: {
       }
       if (name === '@/api/initialization') return {
         checkRemoteModel: check, testEmbeddingModel: check, checkRerankModel: check, checkASRModel: check,
-        listModelProviders: async () => [], checkOllamaStatus: async () => ({ available: false }),
+        listModelProviders: async () => [], checkOllamaStatus: async () => ({ available: !!options.ollama }),
+        downloadOllamaModel: options.ollama?.start,
+        getDownloadProgress: options.ollama?.progress,
+        listOllamaModels: options.ollama?.models,
         resolveModelCatalog: async (params: any) => { resolves.push(params); return options.resolve ? options.resolve(params) : {
           provider: params.provider, api: 'openai-completions', base_url: params.base_url, remote_model: params.model,
           cataloged: false, model: {}, capabilities: { provider: params.provider, api: 'openai-completions', cataloged: false, reasoning: false, thinking_levels: [], thinking_format: 'none' },
@@ -1298,3 +1311,265 @@ test('opening the model editor refreshes its catalog candidates', async () => {
     assert.equal(f.catalogEvents[0], 'refresh')
   } finally { f.close() }
 })
+
+
+function downloadClock() {
+  let nextId = 0
+  const pending = new Map<number, { callback: () => Promise<void>; repeat: boolean; delay: number }>()
+  const schedule = (callback: () => Promise<void>, delay: number, repeat: boolean) => {
+    const id = ++nextId
+    pending.set(id, { callback, delay, repeat })
+    return id
+  }
+  return {
+    timers: {
+      setTimeout: (callback: () => Promise<void>, delay: number) => schedule(callback, delay, false),
+      setInterval: (callback: () => Promise<void>, delay: number) => schedule(callback, delay, true),
+      clearTimeout: (id: number) => pending.delete(id),
+      clearInterval: (id: number) => pending.delete(id),
+    },
+    get polling() { return [...pending.values()].filter(task => task.delay === 1000).length },
+    runPoll() {
+      const entry = [...pending].find(([, task]) => task.delay === 1000)
+      assert.ok(entry, 'the current download must have scheduled a poll')
+      const [id, task] = entry
+      if (!task.repeat) pending.delete(id)
+      return task.callback()
+    },
+  }
+}
+
+const settleDownload = async () => {
+  await nextTick()
+  await new Promise(resolve => setImmediate(resolve))
+  await nextTick()
+}
+
+async function downloadFixture(ollama: NonNullable<Parameters<typeof fixture>[0]>['ollama'] = {}) {
+  const clock = downloadClock()
+  const starts: string[] = []
+  const polls: string[] = []
+  const f = await fixture({ timers: clock.timers, ollama: {
+    start: async name => { starts.push(name); return ollama.start ? ollama.start(name) : { taskId: name, status: 'pending', progress: 0 } },
+    progress: async id => { polls.push(id); return ollama.progress ? ollama.progress(id) : { status: 'completed', progress: 100 } },
+    models: ollama.models ?? (async () => [{ name: 'download-a', size: 1 }]),
+  } })
+  f.vm.formData.source = 'local'
+  await settleDownload()
+  return { ...f, clock, starts, polls }
+}
+
+async function selectDownload(f: Awaited<ReturnType<typeof downloadFixture>>, name = 'download-a') {
+  f.vm.formData.modelName = `__download__${name}`
+  await settleDownload()
+}
+
+test('Ollama download completes, refreshes the list, and selects the model', async () => {
+  const f = await downloadFixture()
+  try {
+    await selectDownload(f)
+    assert.equal(f.vm.downloading, true)
+    await f.clock.runPoll(); await settleDownload()
+    assert.equal(f.vm.formData.modelName, 'download-a')
+    assert.equal(f.vm.downloading, false)
+    assert.equal(f.clock.polling, 0)
+    assert.deepEqual(Array.from(f.vm.ollamaModelList, (model: any) => model.name), ['download-a'])
+    assert.equal(f.toasts.filter(text => text === 'model.editor.downloadCompleted').length, 1)
+  } finally { f.close() }
+})
+
+test('an already installed Ollama model completes without polling a missing task id', async () => {
+  const f = await downloadFixture({ start: async () => ({ status: 'completed', progress: 100 }) })
+  try {
+    await selectDownload(f)
+    assert.equal(f.vm.formData.modelName, 'download-a')
+    assert.equal(f.vm.downloading, false)
+    assert.equal(f.clock.polling, 0)
+    assert.deepEqual(f.polls, [])
+  } finally { f.close() }
+})
+
+for (const boundary of ['source', 'hidden and reopened', 'unmounted', 'type', 'replaced form']) {
+  test(`an Ollama start response cannot outlive its ${boundary} context`, async () => {
+    const started = deferred<any>()
+    const f = await downloadFixture({ start: () => started.promise })
+    let unmounted = false
+    try {
+      await selectDownload(f)
+      if (boundary === 'source') f.vm.formData.source = 'remote'
+      else if (boundary === 'hidden and reopened') {
+        f.props.visible = false; await settleDownload()
+        f.props.visible = true
+      } else if (boundary === 'unmounted') { f.close(); unmounted = true }
+      else if (boundary === 'type') await f.vm.selectModelType('embedding')
+      else f.vm.resetForm()
+      await settleDownload()
+      const previousToasts = f.toasts.length
+      started.resolve({ taskId: 'old-task', status: 'pending', progress: 0 })
+      await settleDownload()
+      assert.equal(f.clock.polling, 0)
+      assert.equal(f.toasts.length, previousToasts, 'an old start must not announce itself in the next context')
+    } finally { if (!unmounted) f.close() }
+  })
+}
+
+test('a late Ollama poll cannot overwrite a cancelled and reopened editor', async () => {
+  const progress = deferred<any>()
+  const f = await downloadFixture({ progress: () => progress.promise })
+  try {
+    await selectDownload(f)
+    const poll = f.clock.runPoll()
+    f.vm.handleCancel(); await settleDownload()
+    f.props.visible = true; await settleDownload()
+    f.vm.formData.modelName = 'new-dialog-model'; await settleDownload()
+    const previousToasts = f.toasts.length
+    progress.resolve({ status: 'completed', progress: 100 })
+    await poll; await settleDownload()
+    assert.equal(f.vm.formData.modelName, 'new-dialog-model')
+    assert.equal(f.toasts.length, previousToasts)
+    assert.equal(f.clock.polling, 0)
+  } finally { f.close() }
+})
+
+for (const nextChoice of ['another installed model', 'remote model']) {
+  test(`Ollama completion refresh cannot replace the user's ${nextChoice}`, async () => {
+    const models = deferred<any[]>()
+    const f = await downloadFixture({ models: () => models.promise })
+    try {
+      await selectDownload(f)
+      const poll = f.clock.runPoll(); await settleDownload()
+      if (nextChoice === 'remote model') f.vm.formData.source = 'remote'
+      f.vm.formData.modelName = 'chosen-b'; await settleDownload()
+      const previousToasts = f.toasts.length
+      models.resolve([{ name: 'download-a' }]); await poll; await settleDownload()
+      assert.equal(f.vm.formData.modelName, 'chosen-b')
+      assert.equal(f.toasts.length, previousToasts)
+      assert.deepEqual(Array.from(f.vm.ollamaModelList), [], 'a stale completion refresh must not publish its list')
+    } finally { f.close() }
+  })
+}
+
+for (const response of [
+  { status: 'failed', progress: 0 },
+  { status: 'unknown', taskId: 'unexpected', progress: 0 },
+  { status: 'pending', progress: 0 },
+]) {
+  test(`Ollama download rejects unusable start ${JSON.stringify(response)}`, async () => {
+    const f = await downloadFixture({ start: async () => response })
+    try {
+      await selectDownload(f)
+      assert.equal(f.vm.downloading, false)
+      assert.equal(f.clock.polling, 0)
+      assert.ok(f.toasts.some(text => /download(Start)?Failed/.test(text)))
+    } finally { f.close() }
+  })
+}
+
+test('Ollama polling is serial and retries a transient failure', async () => {
+  const progress = deferred<any>()
+  let calls = 0
+  const f = await downloadFixture({ progress: async () => {
+    calls++
+    if (calls === 1) return progress.promise
+    return { status: 'completed', progress: 100 }
+  } })
+  try {
+    await selectDownload(f)
+    const poll = f.clock.runPoll(); await settleDownload()
+    assert.equal(f.clock.polling, 0, 'a slow progress request must not overlap the next poll')
+    progress.reject(new Error('temporary network failure')); await poll; await settleDownload()
+    assert.equal(f.clock.polling, 1)
+    assert.equal(f.vm.downloading, true)
+    await f.clock.runPoll(); await settleDownload()
+    assert.equal(f.vm.formData.modelName, 'download-a')
+    assert.equal(f.clock.polling, 0)
+  } finally { progress.resolve({ status: 'downloading', progress: 1 }); f.close() }
+})
+
+test('selecting another Ollama download gives its timer and completion exclusive ownership', async () => {
+  const oldProgress = deferred<any>()
+  const f = await downloadFixture({ progress: id => id === 'download-a' ? oldProgress.promise : Promise.resolve({ status: 'completed', progress: 100 }) })
+  try {
+    await selectDownload(f)
+    const oldPoll = f.clock.runPoll()
+    await selectDownload(f, 'download-b')
+    assert.deepEqual(f.starts, ['download-a', 'download-b'])
+    assert.equal(f.clock.polling, 1)
+    oldProgress.resolve({ status: 'completed', progress: 100 }); await oldPoll; await settleDownload()
+    assert.equal(f.clock.polling, 1, 'the obsolete poll must not clear the newer download timer')
+    assert.equal(f.vm.currentDownloadModel, 'download-b')
+    await f.clock.runPoll(); await settleDownload()
+    assert.equal(f.vm.formData.modelName, 'download-b')
+  } finally { f.close() }
+})
+
+
+test('reselecting the same pending Ollama download reuses its observation', async () => {
+  const started = deferred<any>()
+  const f = await downloadFixture({ start: () => started.promise })
+  try {
+    await selectDownload(f)
+    await selectDownload(f)
+    assert.deepEqual(f.starts, ['download-a'])
+    started.resolve({ taskId: 'download-a', status: 'downloading', progress: 5 })
+    await settleDownload()
+    assert.equal(f.clock.polling, 1)
+    await f.clock.runPoll(); await settleDownload()
+    assert.equal(f.vm.formData.modelName, 'download-a')
+  } finally { f.close() }
+})
+
+test('a failed Ollama progress response clears its observation instead of retrying', async () => {
+  const f = await downloadFixture({ progress: async () => ({ status: 'failed', progress: 20, message: 'disk full' }) })
+  try {
+    await selectDownload(f)
+    await f.clock.runPoll(); await settleDownload()
+    assert.equal(f.vm.downloading, false)
+    assert.equal(f.clock.polling, 0)
+    assert.equal(f.vm.currentDownloadModel, '')
+    assert.ok(f.toasts.includes('disk full'))
+  } finally { f.close() }
+})
+
+
+test('selecting an installed model during a normal Ollama list refresh clears its loading state', async () => {
+  const models = deferred<any[]>()
+  const f = await downloadFixture({ models: () => models.promise })
+  try {
+    const refresh = f.vm.loadOllamaModels()
+    await settleDownload()
+    f.vm.formData.modelName = 'chosen-b'; await settleDownload()
+    models.resolve([{ name: 'chosen-b' }]); await refresh; await settleDownload()
+    assert.equal(f.vm.loadingOllamaModels, false)
+    assert.deepEqual(Array.from(f.vm.ollamaModelList, (model: any) => model.name), ['chosen-b'])
+  } finally { f.close() }
+})
+
+for (const order of ['completion first', 'focus first']) {
+  test(`overlapping Ollama completion and focus lists preserve the newest list: ${order}`, async () => {
+    const completionModels = deferred<any[]>()
+    const focusModels = deferred<any[]>()
+    let calls = 0
+    const f = await downloadFixture({ models: () => ++calls === 1 ? completionModels.promise : focusModels.promise })
+    try {
+      await selectDownload(f)
+      const completion = f.clock.runPoll(); await settleDownload()
+      const focus = f.vm.loadOllamaModels(); await settleDownload()
+      const complete = async () => {
+        completionModels.resolve([{ name: 'download-a' }])
+        await completion; await settleDownload()
+      }
+      const focused = async () => {
+        focusModels.resolve([{ name: 'download-a' }, { name: 'installed-b' }])
+        await focus; await settleDownload()
+      }
+      if (order === 'completion first') { await complete(); await focused() }
+      else { await focused(); await complete() }
+      assert.equal(f.vm.formData.modelName, 'download-a')
+      assert.deepEqual(Array.from(f.vm.ollamaModelList, (model: any) => model.name), ['download-a', 'installed-b'])
+      assert.equal(f.vm.loadingOllamaModels, false)
+      assert.equal(f.vm.downloading, false)
+      assert.equal(f.clock.polling, 0)
+    } finally { f.close() }
+  })
+}
