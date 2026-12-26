@@ -524,14 +524,45 @@ func (c *Connector) fetchDatabase(
 			"records past the vendor query limit are missing from this run", id, len(records))
 	}
 
-	item, err := c.buildDatabaseItem(ctx, client, id, dbTitle, records)
+	items, err := c.buildDatabaseItems(ctx, client, id, dbTitle, records)
 	if err != nil {
 		return nil, truncated, err
 	}
-	if item != nil {
-		return []types.FetchedItem{*item}, truncated, nil
+	return items, truncated, nil
+}
+
+// buildDatabaseItems splits a database into one FetchedItem per record
+// instead of a single Markdown table document (Tencent/WeKnora#3313).
+// The old single document grew with the whole database (4.75MB / 5647
+// chunks in the reported case), so one embedding 429 discarded the entire
+// database's already-paid-for batches and the item ended parse_status=failed.
+// Per-record items are ingested, chunked and embedded independently, so a
+// failure only retries the failed record. Each record reuses buildRecordItem,
+// so a record's properties and page body keep the same shape as when the
+// record is synced on its own. A record whose blocks fail to load still
+// aborts the round (the same contract as fetchPage): its edit time is not
+// acknowledged, so the next sync retries it instead of silently dropping it.
+func (c *Connector) buildDatabaseItems(
+	ctx context.Context, client *notionClient, id string, dbTitle string, records []notionPage,
+) ([]types.FetchedItem, error) {
+	if len(records) == 0 {
+		return nil, nil
 	}
-	return nil, truncated, nil
+	propNames := extractPropertySchema(records[0])
+	items := make([]types.FetchedItem, 0, len(records))
+	for _, record := range records {
+		if record.InTrash {
+			continue
+		}
+		item, err := c.buildRecordItem(ctx, client, record, propNames, dbTitle)
+		if err != nil {
+			return nil, fmt.Errorf("build notion record %s in database %s: %w", record.ID, id, err)
+		}
+		if item != nil {
+			items = append(items, *item)
+		}
+	}
+	return items, nil
 }
 
 // fetchDatabaseIncremental syncs only changed records by comparing edit times against cursor.
@@ -581,15 +612,28 @@ func (c *Connector) fetchDatabaseIncremental(
 			id, changedCount, len(records))
 	}
 
-	// Rebuild the entire database table if any record changed, or if we don't have previous times (first sync)
+	// Sync only the records that changed (or all of them on first sync):
+	// with per-record items there is no table document to rebuild, so an
+	// unchanged record produces no item and a failed record no longer
+	// drags the whole database down with it (Tencent/WeKnora#3313).
 	if changedCount > 0 || len(prevEditTimes) == 0 {
-		item, err := c.buildDatabaseItem(ctx, client, id, dbTitle, records)
+		changed := records
+		if len(prevEditTimes) > 0 {
+			changed = nil
+			for _, record := range records {
+				if record.InTrash {
+					continue
+				}
+				if prevTime, existed := prevEditTimes[record.ID]; !existed || !record.LastEditedTime.Equal(prevTime) {
+					changed = append(changed, record)
+				}
+			}
+		}
+		items, err := c.buildDatabaseItems(ctx, client, id, dbTitle, changed)
 		if err != nil {
 			return nil, nil, truncated, err
 		}
-		if item != nil {
-			return []types.FetchedItem{*item}, recordEditTimes, truncated, nil
-		}
+		return items, recordEditTimes, truncated, nil
 	}
 
 	return nil, recordEditTimes, truncated, nil
@@ -697,114 +741,6 @@ func (c *Connector) buildRecordItem(
 			"channel":     types.ChannelNotion,
 			"object_type": objectTypePage,
 			"database":    dbTitle,
-		},
-	}, nil
-}
-
-// buildDatabaseItem converts a database into a single Markdown table document.
-func (c *Connector) buildDatabaseItem(
-	ctx context.Context, client *notionClient, id string, dbTitle string, records []notionPage,
-) (*types.FetchedItem, error) {
-	if len(records) == 0 {
-		return nil, nil
-	}
-
-	propNames := extractPropertySchema(records[0])
-
-	var content strings.Builder
-	title := dbTitle
-	if title == "" {
-		title = defaultUntitledName
-	}
-	content.WriteString("# " + title + "\n\n")
-
-	// Table header
-	content.WriteString("| Title ")
-	for _, name := range propNames {
-		content.WriteString("| " + strings.ReplaceAll(name, "|", "\\|") + " ")
-	}
-	content.WriteString("|\n|")
-	content.WriteString("---|")
-	for range propNames {
-		content.WriteString("---|")
-	}
-	content.WriteString("\n")
-
-	var extraContent strings.Builder
-
-	// Table rows
-	for _, record := range records {
-		if record.InTrash {
-			continue
-		}
-
-		recordTitle := record.Title
-		if recordTitle == "" {
-			recordTitle = defaultUntitledName
-		}
-
-		content.WriteString("| " + strings.ReplaceAll(recordTitle, "|", "\\|") + " ")
-
-		if record.RawProperties != nil {
-			var props map[string]interface{}
-			json.Unmarshal(record.RawProperties, &props)
-			for _, name := range propNames {
-				val := ""
-				if propMap, ok := props[name].(map[string]interface{}); ok {
-					val = propertyToString(propMap)
-				}
-				val = strings.ReplaceAll(val, "\n", "<br>")
-				val = strings.ReplaceAll(val, "|", "\\|")
-				content.WriteString("| " + val + " ")
-			}
-		}
-		content.WriteString("|\n")
-
-		// Fetch blocks for the record, in case it has page content.
-		// Propagate non-404 block errors instead of silently omitting the record
-		// body and acknowledging its edit time in the cursor.
-		blocks, err := client.GetBlockChildrenAll(ctx, record.ID)
-		if err != nil {
-			if !errors.Is(err, datasource.ErrResourceNotFound) {
-				return nil, fmt.Errorf("get blocks for notion record %s in database %s: %w", record.ID, id, err)
-			}
-			logger.Warnf(ctx, "[Notion] failed to get blocks for record %s: %v", record.ID, err)
-		} else if len(blocks) > 0 {
-			if resolveErr := resolveFileUploads(ctx, client, blocks); resolveErr != nil {
-				logger.Warnf(ctx, "[Notion] failed to resolve file uploads for record %s: %v", record.ID, resolveErr)
-			}
-			markdown, _ := BlocksToMarkdown(blocks)
-			if strings.TrimSpace(markdown) != "" {
-				extraContent.WriteString("\n## " + recordTitle + " 内容\n\n" + markdown + "\n")
-			}
-		}
-	}
-
-	if extraContent.Len() > 0 {
-		content.WriteString("\n" + extraContent.String())
-	}
-
-	bodyStr := strings.TrimSpace(content.String())
-	if bodyStr == "" {
-		return nil, nil
-	}
-
-	updatedAt := time.Now()
-	if len(records) > 0 {
-		updatedAt = records[0].LastEditedTime
-	}
-
-	return &types.FetchedItem{
-		ExternalID:  id,
-		Title:       title,
-		Content:     []byte(bodyStr),
-		ContentType: contentTypeMarkdown,
-		FileName:    title + ".md",
-		URL:         fmt.Sprintf("https://notion.so/%s", strings.ReplaceAll(id, "-", "")),
-		UpdatedAt:   updatedAt,
-		Metadata: map[string]string{
-			"channel":     types.ChannelNotion,
-			"object_type": objectTypeDatabase,
 		},
 	}, nil
 }

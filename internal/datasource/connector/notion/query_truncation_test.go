@@ -156,7 +156,10 @@ func TestFetchIncrementalTruncatedQuerySkipsDeletions(t *testing.T) {
 	require.NoError(t, err, "a truncated round is a partial success, not a failed sync")
 	require.NotNil(t, next, "a truncated round still returns a cursor")
 	require.Len(t, items, 1)
-	require.Equal(t, "ds-1", items[0].ExternalID)
+	// A database now syncs as one item per record (Tencent/WeKnora#3313):
+	// the single record read before the query was capped is the item,
+	// not the database container.
+	require.Equal(t, "r1", items[0].ExternalID)
 	require.False(t, items[0].IsDeleted)
 	for _, item := range items {
 		require.False(t, item.IsDeleted,
