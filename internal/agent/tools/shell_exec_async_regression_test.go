@@ -16,9 +16,10 @@ import (
 func TestCommandInWorkDirPreservesCommentsAndHeredocs(t *testing.T) {
 	for _, command := range []string{"printf ok # comment", "cat <<'EOF'\nok\nEOF"} {
 		t.Run(command, func(t *testing.T) {
-			plain, err := exec.Command("/bin/bash", "-c", command).CombinedOutput()
+			bash := requireBash(t)
+			plain, err := exec.Command(bash, "-c", command).CombinedOutput()
 			require.NoError(t, err)
-			wrapped, err := exec.Command("/bin/bash", "-c", commandInWorkDir(t.TempDir(), command)).CombinedOutput()
+			wrapped, err := exec.Command(bash, "-c", commandInWorkDir(t.TempDir(), command)).CombinedOutput()
 			require.NoError(t, err, "valid shell input broke after wrapping: %s", wrapped)
 			require.Equal(t, string(plain), string(wrapped))
 		})
