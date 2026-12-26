@@ -110,8 +110,16 @@ func imageURLDocumentSpans(url string, c types.ParsedChunk) ([]imageDocSpan, boo
 		}
 	}
 
-	appendMatches(searchutil.MarkdownImageRegex.FindAllStringSubmatchIndex(c.Content, -1), 2, false)
-	appendMatches(searchutil.HTMLImageSrcRegex.FindAllStringSubmatchIndex(c.Content, -1), searchutil.HTMLImageSrcURLGroup, true)
+	appendMatches(
+		searchutil.MarkdownImageRegex.FindAllStringSubmatchIndex(c.Content, -1),
+		2,
+		false,
+	)
+	appendMatches(
+		searchutil.HTMLImageSrcRegex.FindAllStringSubmatchIndex(c.Content, -1),
+		searchutil.HTMLImageSrcURLGroup,
+		true,
+	)
 
 	if len(localSpans) == 0 {
 		return nil, false, false

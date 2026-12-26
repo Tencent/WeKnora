@@ -236,7 +236,11 @@ type overlapImageEnrichRepo struct {
 	children []*types.Chunk
 }
 
-func (r *overlapImageEnrichRepo) ListChunksByParentIDs(_ context.Context, _ uint64, parentIDs []string) ([]*types.Chunk, error) {
+func (r *overlapImageEnrichRepo) ListChunksByParentIDs(
+	_ context.Context,
+	_ uint64,
+	parentIDs []string,
+) ([]*types.Chunk, error) {
 	want := make(map[string]bool, len(parentIDs))
 	for _, id := range parentIDs {
 		want[id] = true

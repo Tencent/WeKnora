@@ -618,7 +618,8 @@ func TestProcessDocumentInlineImageTasksCompleteKnowledge(t *testing.T) {
 			ownedImages++
 		}
 	}
-	require.Equal(t, 30, ownedImages, "every scheduled unique image should resolve to an owning text chunk even across chunk overlap")
+	require.Equal(t, 30, ownedImages,
+		"every scheduled unique image should resolve to an owning text chunk even across chunk overlap")
 	chunksByID := make(map[string]*types.Chunk, len(chunkRepo.chunks))
 	ocrChunks, captionChunks := 0, 0
 	for _, chunk := range chunkRepo.chunks {
