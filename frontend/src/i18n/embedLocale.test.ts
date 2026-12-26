@@ -4,6 +4,8 @@ import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import { createI18n } from 'vue-i18n'
+
 import embedI18n, {
   applyEmbedLocale,
   initEmbedI18n,
@@ -35,6 +37,17 @@ const EMBED_BUNDLES: Record<EmbedLocale, Record<string, unknown>> = {
   'ko-KR': embedKoKR,
   'ja-JP': embedJaJP,
   'ru-RU': embedRuRU,
+}
+
+// Literal locale keys per bundle (same shape as the app's own createI18n call)
+// so the messages argument keeps a checkable type.
+const EMBED_MESSAGES_BY_LOCALE = {
+  'zh-CN': { 'zh-CN': embedZhCN },
+  'zh-TW': { 'zh-TW': embedZhTW },
+  'en-US': { 'en-US': embedEnUS },
+  'ko-KR': { 'ko-KR': embedKoKR },
+  'ja-JP': { 'ja-JP': embedJaJP },
+  'ru-RU': { 'ru-RU': embedRuRU },
 }
 
 const EXPECTED_CONVERSATION_TIME_KEYS = [
@@ -75,6 +88,21 @@ const ADMIN_ONLY_EMBED_PUBLISH_KEYS = [
 
 test('supported embed locales include zh-CN, zh-TW, en-US, ko-KR, ja-JP, ru-RU', () => {
   assert.deepEqual([...SUPPORTED_LOCALES].sort(), ['en-US', 'ja-JP', 'ko-KR', 'ru-RU', 'zh-CN', 'zh-TW'].sort())
+})
+
+test('embed attachment limit copy interpolates the configured size in every locale', () => {
+  for (const locale of Object.keys(EMBED_MESSAGES_BY_LOCALE) as EmbedLocale[]) {
+    const i18n = createI18n({
+      legacy: false,
+      locale,
+      fallbackLocale: locale,
+      warnHtmlMessage: false,
+      messages: EMBED_MESSAGES_BY_LOCALE[locale],
+    })
+    const text = i18n.global.t('input.fileUpload.tooLarge', { max: 73 })
+    assert.match(text, /73/, `${locale}: tooLarge copy must interpolate the configured limit`)
+    assert.doesNotMatch(text, /\{max\}/, `${locale}: tooLarge copy must not leak the placeholder`)
+  }
 })
 
 test('embed i18n entry lazily loads slim per-locale bundles without static bundling', () => {

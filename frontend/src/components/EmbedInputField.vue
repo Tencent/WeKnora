@@ -117,6 +117,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { MAX_FILE_SIZE_BYTES, MAX_FILE_SIZE_MB } from '@/utils'
 import { embedToast } from '@/utils/embedToast'
 import { isEmbedImageFile } from '@/utils/embedFile'
 
@@ -220,15 +221,14 @@ const onPaste = (event: ClipboardEvent) => {
 }
 
 const addAttachmentFiles = (files: File[]) => {
-  const maxSize = 20 * 1024 * 1024
   for (const file of files) {
     if (isEmbedImageFile(file)) continue
     if (uploadedAttachments.value.length >= 5) {
       embedToast(t('input.fileUpload.tooMany'))
       break
     }
-    if (file.size > maxSize) {
-      embedToast(t('input.fileUpload.tooLarge'))
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      embedToast(t('input.fileUpload.tooLarge', { max: MAX_FILE_SIZE_MB }))
       continue
     }
     uploadedAttachments.value.push({ file })
