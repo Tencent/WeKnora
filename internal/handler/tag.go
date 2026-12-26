@@ -219,13 +219,13 @@ func (h *TagHandler) UpdateTag(c *gin.Context) {
 
 // DeleteTag godoc
 // @Summary      删除标签
-// @Description  删除标签，可使用force=true强制删除被引用的标签，content_only=true仅删除标签下的内容而保留标签本身
+// @Description  删除标签。force=true 会强制删除被引用的标签，并同时删除该标签下的所有文档或 FAQ 内容；content_only=true 仅删除标签下的内容而保留标签本身
 // @Tags         标签管理
 // @Accept       json
 // @Produce      json
 // @Param        id            path      string              true   "知识库ID"  extensions(x-agent=knowledge_base_id)
 // @Param        tag_id        path      string              true   "标签ID (UUID或seq_id)"  extensions(x-agent=tag_id)
-// @Param        force         query     bool                false  "强制删除"
+// @Param        force         query     bool                false  "强制删除（同时删除该标签下的所有文档/FAQ 内容，不只是删除标签本身）"
 // @Param        content_only  query     bool                false  "仅删除内容，保留标签"
 // @Param        body          body      DeleteTagRequest    false  "删除选项"
 // @Success      200           {object}  handler.SuccessResponse  "删除成功"

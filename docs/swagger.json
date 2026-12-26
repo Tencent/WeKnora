@@ -9802,7 +9802,7 @@
                 "x-agent-hint": "Renames a tag. tag_id comes from knowledge_base.list_tags. A field left out is kept."
             },
             "delete": {
-                "description": "删除标签，可使用force=true强制删除被引用的标签，content_only=true仅删除标签下的内容而保留标签本身",
+                "description": "删除标签。force=true 会强制删除被引用的标签，并同时删除该标签下的所有文档或 FAQ 内容；content_only=true 仅删除标签下的内容而保留标签本身",
                 "consumes": [
                     "application/json"
                 ],
@@ -9832,7 +9832,7 @@
                     },
                     {
                         "type": "boolean",
-                        "description": "强制删除",
+                        "description": "强制删除（同时删除该标签下的所有文档/FAQ 内容，不只是删除标签本身）",
                         "name": "force",
                         "in": "query"
                     },
