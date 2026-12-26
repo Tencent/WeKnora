@@ -91,7 +91,7 @@ func TestReparsePreservesExplicitSettingsUntilReset(t *testing.T) {
 		ParserEngineRules: []types.ParserEngineRule{},
 	}
 	for i, request := range []*types.KnowledgeProcessOverrides{overrides, nil, {}} {
-		_, err := h.svc.ReparseKnowledge(h.ctx, h.original.ID, request)
+		_, err := h.svc.ReparseKnowledge(h.ctx, h.original.ID, &types.ReparseKnowledgeOptions{ProcessConfig: request})
 		require.NoError(t, err)
 		require.Equal(t, i < 2, h.tasks.payloads[i].EnableMultimodel)
 		require.Equal(t, "使用手册", h.repo.row.GetMetadata()["source"])

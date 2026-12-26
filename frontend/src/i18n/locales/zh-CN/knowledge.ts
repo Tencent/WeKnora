@@ -1390,6 +1390,7 @@ export default {
     reparseSource: '待重新解析文档',
     reparseHint: '默认跟随知识库当前设置，保留此文档的单独设置。',
     resetToKb: '恢复为知识库设置',
+    generateWiki: '本次生成 Wiki',
     manualCharCount: '{count} 个字符',
     pdfForceScanned: {
       label: '按扫描件解析 PDF',

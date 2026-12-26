@@ -2149,22 +2149,25 @@ const confirmRebuildKnowledge = async (index: number, item: KnowledgeCard) => {
       },
     });
     if (current() && result.mode === 'reparse' && result.reparse?.knowledgeId === item.id) {
-      await submitReparse(result.reparse.knowledgeId, result.processConfig);
+      await submitReparse(result.reparse.knowledgeId, result);
     }
   } catch {
     // cancelled
   }
 };
 
-const submitReparse = async (id: string, processConfig?: KnowledgeProcessOverrides) => {
+const submitReparse = async (id: string, result?: UploadConfirmResult) => {
   try {
-    await reparseKnowledge(id, processConfig ? { process_config: processConfig } : undefined);
+    await reparseKnowledge(id, result && {
+      process_config: result.processConfig,
+      skip_wiki: result.skipWiki || undefined,
+    });
     delete traceAvailableById[id];
     traceAvailableById[id] = true;
     MessagePlugin.success(t('knowledgeBase.rebuildSubmitted'));
     resetPage();
     loadKnowledgeFiles(kbId.value);
-    scheduleWikiStatusProbes();
+    if (!result?.skipWiki) scheduleWikiStatusProbes();
   } catch (error: any) {
     MessagePlugin.error(error?.message || t('knowledgeBase.rebuildFailed'));
   }

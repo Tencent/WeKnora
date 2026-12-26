@@ -480,6 +480,7 @@ export default {
     reparseSource: 'Document to reparse',
     reparseHint: 'Uses current knowledge base settings and keeps document overrides.',
     resetToKb: 'Reset to knowledge base settings',
+    generateWiki: 'Generate Wiki for this rebuild',
     manualCharCount: '{count} characters'
   },
   knowledgeStages: {

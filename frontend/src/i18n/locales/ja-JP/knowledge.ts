@@ -480,6 +480,7 @@ export default {
     reparseSource: '再解析するドキュメント',
     reparseHint: '最新のナレッジベース設定に、この文書の個別設定を適用します。',
     resetToKb: 'ナレッジベース設定に戻す',
+    generateWiki: '今回の再解析で Wiki を生成',
     manualCharCount: '{count}文字'
   },
   knowledgeStages: {

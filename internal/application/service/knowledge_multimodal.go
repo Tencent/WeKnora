@@ -340,6 +340,7 @@ func buildImageTasks(ctx context.Context, knowledge *types.Knowledge, kb *types.
 			Language:            lang,
 			ImageSourceType:     imageSourceType,
 			Attempt:             attempt,
+			SkipWiki:            skipWikiFromCtx(ctx),
 			ImageIndex:          idx,
 			CounterBatch:        counterBatch,
 			SourceLocators:      img.SourceLocators,

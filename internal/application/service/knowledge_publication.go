@@ -142,6 +142,7 @@ func postProcessPayload(ctx context.Context, k *types.Knowledge) ([]byte, error)
 	payload := types.KnowledgePostProcessPayload{
 		TenantID: k.TenantID, KnowledgeID: k.ID, KnowledgeBaseID: k.KnowledgeBaseID,
 		Language: types.LanguageFromContextOrDefault(ctx), Attempt: attemptFromCtx(ctx),
+		SkipWiki: skipWikiFromCtx(ctx),
 	}
 	langfuse.InjectTracing(ctx, &payload)
 	return json.Marshal(payload)

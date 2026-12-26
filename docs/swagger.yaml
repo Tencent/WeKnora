@@ -13761,6 +13761,9 @@ definitions:
         - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeProcessOverrides'
         description: ProcessConfig replaces document overrides. An empty object resets
           to current knowledge base settings.
+      skip_wiki:
+        description: SkipWiki skips automatic Wiki generation for this attempt only.
+        type: boolean
     type: object
   internal_handler.ResetUserPasswordRequest:
     properties:
