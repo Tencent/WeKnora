@@ -6,22 +6,54 @@ ARG APK_MIRROR_ARG
 # This base image has no CA certificates. Install them from the original HTTP
 # Debian source before swapping in a mirror: mirrors.tencent.com redirects
 # apt to HTTPS, and that handshake fails without a trust store.
+# The sed below rewrites the scheme as well as the host, so the substituted
+# mirror is reached over HTTPS. On networks that intercept plain-HTTP egress
+# (returning an authentication portal instead of the signed InRelease), an
+# http:// mirror makes apt fail with "Clearsigned file isn't valid".
 RUN if [ -n "$APK_MIRROR_ARG" ]; then \
         apt-get update && \
         apt-get install -y --no-install-recommends ca-certificates && \
         rm -rf /var/lib/apt/lists/* && \
-        sed -i "s@deb.debian.org@${APK_MIRROR_ARG}@g" /etc/apt/sources.list.d/debian.sources; \
+        sed -i "s@http://deb.debian.org@https://${APK_MIRROR_ARG}@g" /etc/apt/sources.list.d/debian.sources; \
     fi && \
     apt-get update && \
     apt-get install -y --no-install-recommends git python3 ca-certificates curl build-essential cmake pkg-config && \
     rm -rf /var/lib/apt/lists/*
 ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo
 ENV PATH=/usr/local/cargo/bin:$PATH
-RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+# Optional mirror for the Rust toolchain and the crates.io index. Leave empty
+# to use the upstream defaults. Set these on hosts whose egress to
+# sh.rustup.rs / crates.io is slow or blocked (e.g. CN networks, where the
+# toolchain download alone can take ~20 minutes).
+# CARGO_CRATES_IO_INDEX_ARG is exported as CARGO_REGISTRIES_CRATES_IO_INDEX,
+# cargo's own variable for pointing at an alternative index. The value must
+# carry the protocol prefix, e.g. sparse+https://<host>/crates.io-index/. It is
+# deliberately not named CARGO_REGISTRY_INDEX_ARG: build args are injected as
+# environment variables, and cargo treats CARGO_REGISTRY_INDEX as its
+# registry-publish setting and rejects the build when that name is present.
+ARG RUSTUP_DIST_SERVER_ARG
+ARG RUSTUP_UPDATE_ROOT_ARG
+ARG CARGO_CRATES_IO_INDEX_ARG
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    if [ -n "$RUSTUP_DIST_SERVER_ARG" ]; then export RUSTUP_DIST_SERVER="$RUSTUP_DIST_SERVER_ARG"; fi && \
+    if [ -n "$RUSTUP_UPDATE_ROOT_ARG" ]; then export RUSTUP_UPDATE_ROOT="$RUSTUP_UPDATE_ROOT_ARG"; fi && \
+    if [ -n "$CARGO_CRATES_IO_INDEX_ARG" ]; then \
+        export CARGO_REGISTRIES_CRATES_IO_INDEX="$CARGO_CRATES_IO_INDEX_ARG"; \
+    fi && \
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+        | sh -s -- -y --profile minimal --default-toolchain stable
 COPY scripts/build_browserskill.sh scripts/browserskill-release.json ./scripts/
 ARG TARGETOS
 ARG TARGETARCH
-RUN bash scripts/build_browserskill.sh /opt/weknora/browserskill "${TARGETOS}/${TARGETARCH}"
+# Override when github.com is unreachable from the build host (e.g. air-gapped
+# or filtered networks). Must serve the same BrowserSkill history, since the
+# pinned commit is checked out after the clone.
+ARG BROWSERSKILL_REPO_URL
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    if [ -n "$BROWSERSKILL_REPO_URL" ]; then export BROWSERSKILL_REPO_URL="$BROWSERSKILL_REPO_URL"; fi && \
+    bash scripts/build_browserskill.sh /opt/weknora/browserskill "${TARGETOS}/${TARGETARCH}"
 
 # Build stage
 FROM golang:1.26-bookworm AS builder
@@ -41,7 +73,7 @@ ENV GOSUMDB=${GOSUMDB_ARG}
 
 # Install dependencies
 RUN if [ -n "$APK_MIRROR_ARG" ]; then \
-        sed -i "s@deb.debian.org@${APK_MIRROR_ARG}@g" /etc/apt/sources.list.d/debian.sources; \
+        sed -i "s@http://deb.debian.org@https://${APK_MIRROR_ARG}@g" /etc/apt/sources.list.d/debian.sources; \
     fi && \
     apt-get update && \
     apt-get install -y git build-essential libsqlite3-dev curl
@@ -55,7 +87,16 @@ COPY go.mod go.sum ./
 COPY third_party/anydoc-go/go.mod third_party/anydoc-go/go.mod
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY cmd/download cmd/download
-RUN go run cmd/download/duckdb/duckdb.go
+# DuckDB's INSTALL defaults to the plain-HTTP repository
+# http://extensions.duckdb.org. On networks that intercept cleartext egress
+# (returning an HTML portal page instead of the gzip archive), the install
+# fails with "Input is not a GZIP stream". Pass an HTTPS URL or an internal
+# mirror to override the repository; leaving it unset keeps the default.
+ARG DUCKDB_EXTENSION_REPOSITORY_ARG
+RUN if [ -n "$DUCKDB_EXTENSION_REPOSITORY_ARG" ]; then \
+        export DUCKDB_EXTENSION_REPOSITORY="$DUCKDB_EXTENSION_REPOSITORY_ARG"; \
+    fi && \
+    go run cmd/download/duckdb/duckdb.go
 COPY . .
 RUN --mount=type=cache,target=/go/pkg/mod bash ./scripts/copy-licenses.sh /license-bundle
 
@@ -76,9 +117,17 @@ ENV BUILD_TIME=${BUILD_TIME_ARG}
 ARG WITH_ANYDOC=1
 ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo
 ENV PATH=/usr/local/cargo/bin:$PATH
+ARG RUSTUP_DIST_SERVER_ARG
+ARG RUSTUP_UPDATE_ROOT_ARG
+ARG CARGO_CRATES_IO_INDEX_ARG
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     if [ "$WITH_ANYDOC" = "1" ]; then \
+        if [ -n "$RUSTUP_DIST_SERVER_ARG" ]; then export RUSTUP_DIST_SERVER="$RUSTUP_DIST_SERVER_ARG"; fi && \
+        if [ -n "$RUSTUP_UPDATE_ROOT_ARG" ]; then export RUSTUP_UPDATE_ROOT="$RUSTUP_UPDATE_ROOT_ARG"; fi && \
+        if [ -n "$CARGO_CRATES_IO_INDEX_ARG" ]; then \
+            export CARGO_REGISTRIES_CRATES_IO_INDEX="$CARGO_CRATES_IO_INDEX_ARG"; \
+        fi && \
         curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
             | sh -s -- -y --profile minimal --default-toolchain stable && \
         ./scripts/build-anydoc-lib.sh; \
@@ -123,7 +172,7 @@ RUN apt-get update && \
 
 # Then switch to mirror if specified and install other packages
 RUN if [ -n "$APK_MIRROR_ARG" ]; then \
-        sed -i "s@deb.debian.org@${APK_MIRROR_ARG}@g" /etc/apt/sources.list.d/debian.sources; \
+        sed -i "s@http://deb.debian.org@https://${APK_MIRROR_ARG}@g" /etc/apt/sources.list.d/debian.sources; \
     fi && \
     apt-get update && \
     apt-get install -y --no-install-recommends \
