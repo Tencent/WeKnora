@@ -6,6 +6,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/hibiken/asynq"
@@ -125,4 +126,39 @@ func TestMapOneDocumentRecoveredTurnsPanicIntoError(t *testing.T) {
 	require.ErrorContains(t, err, "panicked")
 	assert.Nil(t, result)
 	assert.Nil(t, updates)
+}
+
+type wikiTenantCapturingModelService struct {
+	interfaces.ModelService
+	gotTenant uint64
+	gotModel  string
+	err       error
+}
+
+func (s *wikiTenantCapturingModelService) GetChatModel(ctx context.Context, modelID string) (chat.Chat, error) {
+	s.gotTenant, _ = types.TenantIDFromContext(ctx)
+	s.gotModel = modelID
+	return nil, s.err
+}
+
+func TestWikiIngestResolvesSynthesisModelUnderKnowledgeBaseTenant(t *testing.T) {
+	payload, err := json.Marshal(WikiIngestPayload{TenantID: 7, KnowledgeBaseID: "kb-1"})
+	require.NoError(t, err)
+	model := &wikiTenantCapturingModelService{err: errors.New("stop after model lookup")}
+	svc := &wikiIngestService{
+		kbService: &wikiGuardKBService{kb: &types.KnowledgeBase{
+			ID: "kb-1", TenantID: 9,
+			IndexingStrategy: types.IndexingStrategy{WikiEnabled: true},
+			WikiConfig:       &types.WikiConfig{SynthesisModelID: "m-1"},
+		}},
+		modelService: model,
+		pendingRepo:  &wikiUnavailablePendingRepo{drainKeys: []string{"k-1"}},
+	}
+	ctx := types.WithTaskRetryMetadata(context.Background(), 1, 3)
+
+	err = svc.ProcessWikiIngest(ctx, asynq.NewTask(types.TypeWikiIngest, payload))
+
+	require.ErrorContains(t, err, "stop after model lookup")
+	assert.Equal(t, "m-1", model.gotModel)
+	assert.Equal(t, uint64(9), model.gotTenant)
 }
