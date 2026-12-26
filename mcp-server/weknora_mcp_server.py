@@ -21,6 +21,7 @@ from urllib.parse import quote
 import urllib3
 import requests
 from mcp.server import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from requests.exceptions import RequestException
 from upload_paths import resolve_upload_file_path, set_active_transport
 
@@ -283,9 +284,8 @@ class WeKnoraClient:
         """Resolve an agent ID or name to its canonical ID.
 
         If *agent_id_or_name* is already a UUID it is returned unchanged.
-        Otherwise an exact ``id`` match takes precedence over the first
+        Otherwise an exact ``id`` match takes precedence over a unique
         case-insensitive ``name`` match.
-        Raises ValueError when no match is found.
         """
         if self._UUID_RE.match(agent_id_or_name):
             return agent_id_or_name
@@ -294,37 +294,43 @@ class WeKnoraClient:
         if isinstance(agents, dict):
             agents = agents.get("list", agents.get("items", []))
         needle = agent_id_or_name.lower()
-        name_match = None
+        matches: set[str] = set()
         for agent in (agents or []):
             if not isinstance(agent, dict):
                 continue
             if agent.get("id") == agent_id_or_name:
                 return agent["id"]
-            if name_match is None and agent.get("name", "").lower() == needle:
-                name_match = agent["id"]
-        if name_match is not None:
-            return name_match
+            if agent.get("name", "").lower() == needle:
+                matches.add(agent["id"])
+        if len(matches) > 1:
+            raise ToolError(
+                f"Agent name {agent_id_or_name!r} matches {len(matches)} agents "
+                f"({', '.join(sorted(matches))}). Use the id instead."
+            )
+        if matches:
+            return matches.pop()
         raise ValueError(
             f"Agent {agent_id_or_name!r} not found. "
             "Use list_agents to see available agent IDs and names."
         )
 
     def resolve_kb_id(self, kb_id_or_name: str) -> str:
-        """Resolve a knowledge base name to its UUID if needed.
-
-        If *kb_id_or_name* is already a UUID it is returned unchanged.
-        Otherwise all knowledge bases are listed and the first one whose
-        ``name`` matches (case-insensitive) is returned.
-        Raises ValueError when no match is found.
-        """
+        """Return an explicit UUID or a unique name match, preferring owned bases."""
         if self._UUID_RE.match(kb_id_or_name):
             return kb_id_or_name
-        # Search own + shared knowledge bases for a name match
         needle = kb_id_or_name.lower()
         for source in (self.list_knowledge_bases, self.list_shared_knowledge_bases):
-            for kb in _normalize_kb_entries(source()):
-                if kb.get("name", "").lower() == needle:
-                    return kb["id"]
+            matches = {
+                kb["id"] for kb in _normalize_kb_entries(source())
+                if kb.get("name", "").lower() == needle
+            }
+            if len(matches) > 1:
+                raise ToolError(
+                    f"Knowledge base name {kb_id_or_name!r} matches {len(matches)} knowledge bases "
+                    f"({', '.join(sorted(matches))}). Use the id instead."
+                )
+            if matches:
+                return matches.pop()
         raise ValueError(
             f"Knowledge base {kb_id_or_name!r} not found. "
             "Use list_knowledge_bases or list_shared_knowledge_bases to see available IDs and names."
