@@ -28,6 +28,8 @@ func TestDocumentProgressRequiresSystemAdmin(t *testing.T) {
 			{http.MethodGet, "/api/v1/system/admin/runtime/documents"},
 			{http.MethodGet, "/api/v1/system/admin/runtime/documents/doc"},
 			{http.MethodPost, "/api/v1/system/admin/runtime/documents/wiki-start"},
+			{http.MethodGet, "/api/v1/system/admin/knowledge-usage"},
+			{http.MethodGet, "/api/v1/system/admin/knowledge-usage/kb"},
 		} {
 			w := httptest.NewRecorder()
 			r.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{"count":1}`)))

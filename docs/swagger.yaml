@@ -5937,6 +5937,159 @@ definitions:
         description: Last updated time
         type: string
     type: object
+  github_com_Tencent_WeKnora_internal_types.KnowledgeUsageStat:
+    properties:
+      avg_score:
+        description: AvgScore is ScoreSum/ScoreCount, 0 when nothing was scored.
+        type: number
+        x-agent: true
+        x-agent-response: true
+      cited_answers:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+      cited_chunks:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+      first_used_at:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      knowledge_base_id:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      knowledge_id:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      knowledge_title:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      last_used_at:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      retrieve_chunk_hits:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+      retrieve_requests:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+    type: object
+  github_com_Tencent_WeKnora_internal_types.KnowledgeUsageStatsResponse:
+    properties:
+      active_document_total:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+      document_total:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+      from:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      knowledge_base_id:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      timezone:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      to:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      top:
+        description: |-
+          Top lists the most-used documents in the window, ordered by
+          RetrieveRequests then CitedAnswers.
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageStat'
+        type: array
+        x-agent: true
+        x-agent-response: true
+      tracking_complete:
+        description: |-
+          TrackingComplete reports whether the whole requested window sits inside
+          the tracked range, i.e. from >= tracking_since. It is the flag a caller
+          should branch on before treating zero_usage as evidence: true means the
+          window is fully covered, false means it starts before counting began and
+          zero counts are not proof of disuse. Derived here so every consumer does
+          not have to re-derive the same date comparison; false when nothing has
+          been tracked yet.
+        type: boolean
+        x-agent: true
+        x-agent-response: true
+      tracking_since:
+        description: |-
+          TrackingSince is the earliest day this KB has a usage row for, empty when
+          it has none yet. Callers must read it before drawing conclusions from
+          zero_usage: a window that starts before tracking began reports documents
+          as unused only because nobody was counting yet. This matters most right
+          after an upgrade, when the table is new and every existing document would
+          otherwise look dead on the first report.
+        type: string
+        x-agent: true
+        x-agent-response: true
+      trend:
+        description: Trend is the KB-wide daily series across the window.
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageTrendPoint'
+        type: array
+        x-agent: true
+        x-agent-response: true
+      zero_usage:
+        description: |-
+          ZeroUsage lists live documents in the KB with no counters in the window,
+          capped so a large KB cannot blow up the response.
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageStat'
+        type: array
+        x-agent: true
+        x-agent-response: true
+      zero_usage_total:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+    type: object
+  github_com_Tencent_WeKnora_internal_types.KnowledgeUsageTrendPoint:
+    properties:
+      cited_answers:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+      cited_chunks:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+      date:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      retrieve_chunk_hits:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+      retrieve_requests:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+    type: object
+  github_com_Tencent_WeKnora_internal_types.KnowledgeUsageWorkspaceOption:
+    properties:
+      tenant_id:
+        type: integer
+      tenant_name:
+        type: string
+    type: object
   github_com_Tencent_WeKnora_internal_types.ListJoinRequestsResponse:
     properties:
       requests:
@@ -9296,6 +9449,164 @@ definitions:
       updated_at:
         description: Last update timestamp
         type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageDetailResponse:
+    properties:
+      active_document_total:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+      document_total:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+      from:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      knowledge_base_id:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      knowledge_base_name:
+        type: string
+      tenant_id:
+        type: integer
+      tenant_name:
+        type: string
+      timezone:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      to:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      top:
+        description: |-
+          Top lists the most-used documents in the window, ordered by
+          RetrieveRequests then CitedAnswers.
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageStat'
+        type: array
+        x-agent: true
+        x-agent-response: true
+      tracking_complete:
+        description: |-
+          TrackingComplete reports whether the whole requested window sits inside
+          the tracked range, i.e. from >= tracking_since. It is the flag a caller
+          should branch on before treating zero_usage as evidence: true means the
+          window is fully covered, false means it starts before counting began and
+          zero counts are not proof of disuse. Derived here so every consumer does
+          not have to re-derive the same date comparison; false when nothing has
+          been tracked yet.
+        type: boolean
+        x-agent: true
+        x-agent-response: true
+      tracking_since:
+        description: |-
+          TrackingSince is the earliest day this KB has a usage row for, empty when
+          it has none yet. Callers must read it before drawing conclusions from
+          zero_usage: a window that starts before tracking began reports documents
+          as unused only because nobody was counting yet. This matters most right
+          after an upgrade, when the table is new and every existing document would
+          otherwise look dead on the first report.
+        type: string
+        x-agent: true
+        x-agent-response: true
+      trend:
+        description: Trend is the KB-wide daily series across the window.
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageTrendPoint'
+        type: array
+        x-agent: true
+        x-agent-response: true
+      zero_usage:
+        description: |-
+          ZeroUsage lists live documents in the KB with no counters in the window,
+          capped so a large KB cannot blow up the response.
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageStat'
+        type: array
+        x-agent: true
+        x-agent-response: true
+      zero_usage_total:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+    type: object
+  github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageKBRow:
+    properties:
+      active_document_total:
+        type: integer
+      cited_answers:
+        type: integer
+      cited_chunks:
+        type: integer
+      document_total:
+        type: integer
+      knowledge_base_id:
+        type: string
+      knowledge_base_name:
+        type: string
+      last_used_at:
+        type: string
+      retrieve_chunk_hits:
+        type: integer
+      retrieve_requests:
+        type: integer
+      tenant_id:
+        type: integer
+      tenant_name:
+        type: string
+      zero_usage_total:
+        type: integer
+    type: object
+  github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageOverviewResponse:
+    properties:
+      from:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageKBRow'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      summary:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageSummary'
+      timezone:
+        type: string
+      to:
+        type: string
+      total:
+        type: integer
+      workspaces:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageWorkspaceOption'
+        type: array
+    type: object
+  github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageSummary:
+    properties:
+      active_document_total:
+        type: integer
+      cited_answers:
+        type: integer
+      cited_chunks:
+        type: integer
+      document_total:
+        type: integer
+      knowledge_base_count:
+        type: integer
+      retrieve_chunk_hits:
+        type: integer
+      retrieve_requests:
+        type: integer
+      workspace_count:
+        type: integer
+      zero_usage_total:
+        type: integer
     type: object
   github_com_Tencent_WeKnora_internal_types.SystemSetting:
     properties:
@@ -21801,6 +22112,70 @@ paths:
         target: knowledge_base.get
       x-agent-hint: Renames a tag. tag_id comes from knowledge_base.list_tags. A field
         left out is kept.
+  /knowledge-bases/{id}/usage-stats:
+    get:
+      description: 按天聚合的「文档是否真的被用上」报表：检索命中次数（含从未变成回答的检索）、被回答引用次数、平均相似度，以及窗口内零使用的文档清单。天数按部署时区归档，响应中的
+        timezone 字段返回时区名。
+      parameters:
+      - description: 知识库ID
+        in: path
+        name: id
+        required: true
+        type: string
+        x-agent: knowledge_base_id
+      - description: 起始日期 YYYY-MM-DD（默认30天前）
+        in: query
+        name: from
+        type: string
+      - description: 结束日期 YYYY-MM-DD（默认今天）
+        in: query
+        name: to
+        type: string
+      - description: Top列表条数（默认50，上限500）
+        in: query
+        name: top_limit
+        type: integer
+      - description: top_limit 的别名
+        in: query
+        name: top
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 使用统计
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageStatsResponse'
+              type: object
+        "400":
+          description: 日期格式错误
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "403":
+          description: 无权访问知识库
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "404":
+          description: 知识库不存在
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 获取知识库文档使用统计
+      tags:
+      - 知识库
+      x-agent:
+        id: knowledge_base.usage_stats
+        risk: read
+      x-agent-hint: 'Which documents in this knowledge base are actually used, and
+        which are dead weight: retrieval hits, answer citations, and zero-usage documents
+        over a date window. Use it to decide what to archive or what to re-index rather
+        than deleting by age.'
   /knowledge-bases/copy:
     post:
       consumes:
@@ -29556,6 +29931,137 @@ paths:
       summary: 获取平台审计日志
       tags:
       - 审计日志
+  /system/admin/knowledge-usage:
+    get:
+      description: SystemAdmin per-KB usage with workspace filter, search, sort and
+        pagination.
+      parameters:
+      - description: Start date YYYY-MM-DD in the deployment timezone (default 30
+          days before to)
+        in: query
+        name: from
+        type: string
+      - description: End date YYYY-MM-DD in the deployment timezone (default today)
+        in: query
+        name: to
+        type: string
+      - description: Workspace ID filter
+        in: query
+        name: tenant_id
+        type: integer
+      - description: Alias of tenant_id
+        in: query
+        name: workspace_id
+        type: integer
+      - description: Knowledge base or workspace name substring, at most 200 characters
+        in: query
+        name: search
+        type: string
+      - description: 'Sort column: retrieve_requests (default), cited_answers, zero_usage_total,
+          document_total'
+        in: query
+        name: sort
+        type: string
+      - default: 1
+        description: Page number, starting at 1
+        in: query
+        name: page
+        type: integer
+      - default: 20
+        description: Page size, 1-100
+        in: query
+        name: page_size
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageOverviewResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - Bearer: []
+      summary: Platform-wide knowledge usage report
+      tags:
+      - System Admin
+  /system/admin/knowledge-usage/{kb_id}:
+    get:
+      description: SystemAdmin drilldown for one knowledge base without requiring
+        membership in the owning workspace.
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: kb_id
+        required: true
+        type: string
+      - description: Start date YYYY-MM-DD in the deployment timezone
+        in: query
+        name: from
+        type: string
+      - description: End date YYYY-MM-DD in the deployment timezone
+        in: query
+        name: to
+        type: string
+      - description: Top list size (default 50, max 500)
+        in: query
+        name: top_limit
+        type: integer
+      - description: Alias of top_limit
+        in: query
+        name: top
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.SystemKnowledgeUsageDetailResponse'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - Bearer: []
+      summary: Platform-wide knowledge usage detail for one knowledge base
+      tags:
+      - System Admin
   /system/admin/list:
     get:
       description: |-

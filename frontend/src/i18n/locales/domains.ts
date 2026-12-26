@@ -78,6 +78,7 @@ export const DOMAIN_BY_NAMESPACE: Readonly<Record<string, LocaleDomain>> = {
 
   // knowledge bases, wiki, FAQ, chunking & multimodal pipelines
   knowledgeBase: 'knowledge',
+  knowledgeUsage: 'knowledge',
   knowledgeList: 'knowledge',
   knowledgeEditor: 'knowledge',
   knowledgeStages: 'knowledge',

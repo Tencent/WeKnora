@@ -30,6 +30,11 @@ type PipelineRequest struct {
 	// top-k slot, so sibling children of the same parent cannot crowd out other
 	// pages. Set by the knowledge-search API; off by default.
 	ParentSlotAggregation bool `json:"parent_slot_aggregation,omitempty"`
+	// CountUsage marks this pipeline run as a retrieval the user actually
+	// asked for, so its hits are counted in the per-document usage report.
+	// Runtime only: set by the entry points (knowledge-search, knowledge-qa)
+	// and read by the search stage; never persisted or echoed.
+	CountUsage bool `json:"-"`
 
 	// QueryImage is set when the caller submits an image to search by
 	// similarity instead of by text. Vector recall then embeds the image with
@@ -341,6 +346,7 @@ func (c *ChatManage) Clone() *ChatManage {
 			DisableVectorMatch:       c.DisableVectorMatch,
 			DisableKeywordsMatch:     c.DisableKeywordsMatch,
 			ParentSlotAggregation:    c.ParentSlotAggregation,
+			CountUsage:               c.CountUsage,
 			RerankModelID:            c.RerankModelID,
 			RerankTopK:               c.RerankTopK,
 			RerankThreshold:          c.RerankThreshold,

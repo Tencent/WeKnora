@@ -429,6 +429,11 @@ func (p *PluginSearch) searchByTargets(
 		return nil, nil
 	}
 
+	// One chat turn, many targets: open a retrieval scope so a document matched
+	// by more than one target is counted once. The combined full-KB search and
+	// the per-target searches below all run under this context.
+	ctx = types.WithRetrievalScope(ctx)
+
 	queryText := strings.TrimSpace(chatManage.RewriteQuery)
 
 	// Batch-fetch KB records to determine embedding model grouping.
@@ -597,6 +602,7 @@ func (p *PluginSearch) searchByTargets(
 						SkipContextEnrichment: true,
 						DisableVectorMatch:    disableVector,
 						DisableKeywordsMatch:  chatManage.DisableKeywordsMatch,
+						CountUsage:            chatManage.CountUsage,
 					}
 					res, err := p.knowledgeBaseService.HybridSearch(ctx, fullKBIDs[0], params)
 					if err != nil {
@@ -677,6 +683,7 @@ func (p *PluginSearch) searchSingleTarget(
 		SkipContextEnrichment: true,
 		DisableVectorMatch:    disableVector,
 		DisableKeywordsMatch:  chatManage.DisableKeywordsMatch,
+		CountUsage:            chatManage.CountUsage,
 	}
 	if t.Type == types.SearchTargetTypeKnowledge {
 		params.KnowledgeIDs = t.KnowledgeIDs

@@ -57,6 +57,7 @@ import { useUploadConfirmStore, type UploadConfirmResult } from '@/stores/upload
 import { useUploadTasksStore } from '@/stores/uploadTasks';
 import WikiBrowser from './wiki/WikiBrowser.vue';
 import ImageGallery from './gallery/ImageGallery.vue';
+import KnowledgeUsagePanel from './KnowledgeUsagePanel.vue';
 import { getWikiStats } from '@/api/wiki';
 import {
   isKnowledgeParseInFlight,
@@ -97,7 +98,7 @@ const kbLoading = ref(false);
 const docListLoading = ref(true);
 const isFAQ = computed(() => (kbInfo.value?.type || '') === 'faq');
 const isWiki = computed(() => !!kbInfo.value?.indexing_strategy?.wiki_enabled);
-const validTabs = ['documents', 'wiki', 'graph', 'gallery'] as const
+const validTabs = ['documents', 'wiki', 'graph', 'gallery', 'usage'] as const
 type KbTab = typeof validTabs[number]
 const initTab = validTabs.includes(route.query.tab as any) ? (route.query.tab as KbTab) : 'documents'
 const activeKbTab = ref<KbTab>(initTab);
@@ -130,6 +131,9 @@ const kbViewTabs = computed(() => {
     )
   }
   tabs.push({ key: 'gallery', icon: 'image', label: t(`${w}.tabGallery`), tip: t(`${w}.tabGalleryTip`) })
+  if (canViewUsageStats.value) {
+    tabs.push({ key: 'usage', icon: 'chart-bar', label: t('knowledgeUsage.tab'), tip: t('knowledgeUsage.tabTip') })
+  }
   return tabs
 })
 const shownKbTab = computed<KbTab>(() =>
@@ -307,6 +311,19 @@ const currentSharedKb = computed(() =>
 // active switcher rather than "how this KB became visible to me". Presence
 // in the share list is the authoritative signal.
 const isViaShare = computed(() => !!currentSharedKb.value);
+
+// Usage statistics belong to the workspace that owns the knowledge base. The
+// backend rejects caller tenants other than the owner, so hide the tab for
+// org-shared KBs and for cross-tenant visibility via shared agents.
+const canViewUsageStats = computed(() => {
+  if (isViaShare.value) return false;
+  const ownerTenantId = (kbInfo.value as any)?.tenant_id;
+  const activeTenantId = (authStore as any).effectiveTenantId ?? (authStore as any).currentTenantId;
+  if (ownerTenantId != null && activeTenantId != null && Number(ownerTenantId) !== Number(activeTenantId)) {
+    return false;
+  }
+  return true;
+});
 
 // Effective permission: from direct org share list or from GET /knowledge-bases/:id (e.g. agent-visible KB).
 // Declared first: the canEdit / canManage gates below treat an explicit
@@ -2611,9 +2628,12 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
       <!-- Image Gallery (4th tab) -->
       <ImageGallery v-if="activeKbTab === 'gallery' && kbId" :knowledge-base-id="kbId" :can-edit="canEdit" @open-source-doc="openSourceDoc" />
 
+      <!-- Usage statistics (document KBs only) -->
+      <KnowledgeUsagePanel v-if="shownKbTab === 'usage' && kbId" :key="kbId" :knowledge-base-id="kbId" />
+
       <!-- wiki/graph tabs only exist on wiki KBs; a stale tab (?tab= or one
            carried over from a previous KB) falls back to documents. -->
-      <template v-if="activeKbTab === 'documents' || (!isWiki && activeKbTab !== 'gallery')">
+      <template v-if="shownKbTab === 'documents'">
         <div class="knowledge-main">
           <KbFolderTree v-if="showFolderTree && !folderTreeCollapsed" :tree="folderTree" :selected-path="selectedFolderPath"
             :loading="folderTreeLoading" :can-edit="canEdit" :root-label="kbInfo?.name"

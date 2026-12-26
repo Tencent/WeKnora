@@ -1892,5 +1892,89 @@ export default {
       },
       description: '先觀察圖片特徵並進行圖片描述，再根據圖片特徵決定是否呼叫 OCR 對圖片進行辨識，以節省模型呼叫次數並提升解析速度。當辨識到圖片為可校正的文件或標籤頁照片時，會在辨識前自動擺正並裁切頁面，以提升 OCR 準確率；若校正失敗則直接使用原圖。'
     }
+  },
+  knowledgeUsage: {
+    tab: '使用統計',
+    tabTip: '查看此知識庫中哪些文件真正被使用',
+    refresh: '重新整理',
+    apply: '查詢',
+    loading: '正在載入使用統計…',
+    loadFailed: '使用統計載入失敗，請稍後重試。',
+    timezoneNote: '日期依 {timezone} 時區統計',
+    rangeNote: '{from} 至 {to}',
+    trackingIncomplete: '使用統計自 {since} 開始記錄；較早日期中的零使用文件可能只是當時尚未開始統計。',
+    metrics: {
+      documentTotal: '文件總數',
+      activeDocuments: '有使用文件',
+      zeroUsage: '零使用文件',
+      retrieveRequests: '檢索次數',
+      citedAnswers: '回答引用次數'
+    },
+    filters: {
+      from: '開始日期',
+      to: '結束日期',
+      topLimit: 'Top 筆數',
+      workspace: '工作區',
+      allWorkspaces: '全部工作區',
+      search: '搜尋',
+      searchPlaceholder: '知識庫名稱或工作區名稱',
+      sort: '排序',
+      sortRetrieve: '檢索次數',
+      sortCited: '引用次數',
+      sortZero: '零使用文件數',
+      sortDocuments: '文件總數'
+    },
+    trend: {
+      title: '每日趨勢',
+      empty: '所選時間範圍內沒有檢索或引用記錄。',
+      timezone: '每日 · {timezone}',
+      retrieveLegend: '檢索次數',
+      citedLegend: '回答引用次數',
+      tooltip: '{date}：檢索 {retrieve} 次，引用 {cite} 次'
+    },
+    top: {
+      title: 'Top 使用文件',
+      rank: '#',
+      document: '文件',
+      retrieveRequests: '檢索次數',
+      retrieveChunkHits: '命中分塊數',
+      citedAnswers: '引用回答數',
+      citedChunks: '引用分塊數',
+      avgScore: '平均相似度',
+      lastUsed: '最近使用',
+      empty: '所選時間範圍內沒有文件被檢索或引用。'
+    },
+    zero: {
+      title: '零使用文件',
+      document: '文件',
+      empty: '所選時間範圍內所有存活文件均被使用過。',
+      capped: '共 {total} 篇零使用文件，目前顯示 {shown} 篇。'
+    },
+    admin: {
+      title: '知識使用統計',
+      description: '跨工作區查看知識庫和文件的真實使用情況：檢索命中、回答引用以及零使用文件。',
+      workspace: '工作區',
+      knowledgeBase: '知識庫',
+      documents: '文件總數',
+      activeDocuments: '有使用文件',
+      zeroUsage: '零使用文件',
+      retrieveRequests: '檢索次數',
+      citedAnswers: '引用次數',
+      lastUsed: '最近使用',
+      empty: '沒有符合篩選條件的知識庫。',
+      page: '第 {page} / {pages} 頁',
+      prev: '上一頁',
+      next: '下一頁',
+      back: '返回報表',
+      summary: {
+        workspaces: '工作區數',
+        knowledgeBases: '知識庫數',
+        documents: '文件總數',
+        activeDocuments: '有使用文件',
+        zeroUsage: '零使用文件',
+        retrieveRequests: '檢索總次數',
+        citedAnswers: '引用總次數'
+      }
+    }
   }
 }

@@ -1892,5 +1892,89 @@ export default {
       },
       description: '먼저 이미지 특징을 관찰하여 설명을 생성하고, 그 특징을 바탕으로 OCR 실행 여부를 결정합니다. 모델 호출을 절약하고 분석 속도를 높입니다 이미지가 보정 가능한 문서나 라벨 사진으로 인식되면 인식 전에 페이지를 자동으로 정렬하고 잘라내어 OCR 정확도를 높입니다. 보정에 실패하면 원본 이미지를 사용합니다.'
     }
+  },
+  knowledgeUsage: {
+    tab: '사용 통계',
+    tabTip: '이 지식베이스에서 어떤 문서가 실제로 사용되는지 확인',
+    refresh: '새로고침',
+    apply: '조회',
+    loading: '사용 통계를 불러오는 중…',
+    loadFailed: '사용 통계를 불러오지 못했습니다. 다시 시도해 주세요.',
+    timezoneNote: '날짜는 {timezone} 시간대 기준입니다',
+    rangeNote: '{from} ~ {to}',
+    trackingIncomplete: '사용 통계는 {since}부터 기록되었습니다. 그 이전 날짜의 미사용 문서는 아직 집계되지 않았을 수 있습니다.',
+    metrics: {
+      documentTotal: '문서 수',
+      activeDocuments: '사용된 문서',
+      zeroUsage: '미사용 문서',
+      retrieveRequests: '검색 횟수',
+      citedAnswers: '답변 인용 횟수'
+    },
+    filters: {
+      from: '시작일',
+      to: '종료일',
+      topLimit: 'Top 개수',
+      workspace: '워크스페이스',
+      allWorkspaces: '모든 워크스페이스',
+      search: '검색',
+      searchPlaceholder: '지식베이스 또는 워크스페이스 이름',
+      sort: '정렬',
+      sortRetrieve: '검색 횟수',
+      sortCited: '인용 횟수',
+      sortZero: '미사용 문서 수',
+      sortDocuments: '문서 수'
+    },
+    trend: {
+      title: '일별 추이',
+      empty: '선택한 기간에 검색 또는 인용 기록이 없습니다.',
+      timezone: '일별 · {timezone}',
+      retrieveLegend: '검색 횟수',
+      citedLegend: '답변 인용 횟수',
+      tooltip: '{date}: 검색 {retrieve}회, 인용 {cite}회'
+    },
+    top: {
+      title: '많이 사용된 문서',
+      rank: '#',
+      document: '문서',
+      retrieveRequests: '검색 횟수',
+      retrieveChunkHits: '청크 적중 수',
+      citedAnswers: '답변 인용 횟수',
+      citedChunks: '인용 청크 수',
+      avgScore: '평균 유사도',
+      lastUsed: '최근 사용',
+      empty: '선택한 기간에 검색되거나 인용된 문서가 없습니다.'
+    },
+    zero: {
+      title: '미사용 문서',
+      document: '문서',
+      empty: '선택한 기간에 모든 활성 문서가 사용되었습니다.',
+      capped: '전체 {total}개 미사용 문서 중 {shown}개 표시.'
+    },
+    admin: {
+      title: '지식 사용 통계',
+      description: '워크스페이스 전반에서 지식베이스와 문서가 실제로 어떻게 사용되는지 확인합니다: 검색 적중, 답변 인용, 미사용 문서.',
+      workspace: '워크스페이스',
+      knowledgeBase: '지식베이스',
+      documents: '문서 수',
+      activeDocuments: '사용된 문서',
+      zeroUsage: '미사용 문서',
+      retrieveRequests: '검색 횟수',
+      citedAnswers: '인용 횟수',
+      lastUsed: '최근 사용',
+      empty: '조건에 맞는 지식베이스가 없습니다.',
+      page: '페이지 {page} / {pages}',
+      prev: '이전',
+      next: '다음',
+      back: '리포트로 돌아가기',
+      summary: {
+        workspaces: '워크스페이스',
+        knowledgeBases: '지식베이스',
+        documents: '문서 수',
+        activeDocuments: '사용된 문서',
+        zeroUsage: '미사용 문서',
+        retrieveRequests: '총 검색 횟수',
+        citedAnswers: '총 인용 횟수'
+      }
+    }
   }
 }

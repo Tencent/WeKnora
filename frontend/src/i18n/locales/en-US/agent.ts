@@ -1379,7 +1379,8 @@ export default {
           create_tag: 'Create knowledge base tag',
           update_tag: 'Update knowledge base tag',
           delete_tag: 'Delete knowledge base tag',
-          list_shared: 'List shared knowledge bases'
+          list_shared: 'List shared knowledge bases',
+          usage_stats: 'Get document usage statistics'
         },
         faq: {
           batch_update: 'Batch update FAQ states and tags',

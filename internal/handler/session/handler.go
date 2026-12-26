@@ -49,6 +49,9 @@ type Handler struct {
 	// sandboxIDLookup resolves a session's bound sandbox without provisioning.
 	sandboxIDLookup SandboxIDLookup
 	memoryService   interfaces.MemoryService // Service for cross-session long-term memory
+	// usageService records per-document citation counters. Nil disables the
+	// recording; the answer path never depends on it.
+	usageService interfaces.KnowledgeUsageCitationRecorder
 	// userService / memberService back the sandbox terminal's self-contained
 	// handshake (browser WebSocket upgrades cannot send Authorization).
 	userService   interfaces.UserService
@@ -110,6 +113,7 @@ func NewHandler(
 	workspaceCheckpointer *service.WorkspaceCheckpointer,
 	sandboxIDLookup SandboxIDLookup,
 	memoryService interfaces.MemoryService,
+	usageService interfaces.KnowledgeUsageCitationRecorder,
 	userService interfaces.UserService,
 	memberService interfaces.TenantMemberService,
 	terminalService *service.SandboxTerminalService,
@@ -145,6 +149,7 @@ func NewHandler(
 		workspaceCheckpointer: workspaceCheckpointer,
 		sandboxIDLookup:       sandboxIDLookup,
 		memoryService:         memoryService,
+		usageService:          usageService,
 		userService:           userService,
 		memberService:         memberService,
 		terminalService:       terminalService,
