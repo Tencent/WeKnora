@@ -1847,7 +1847,7 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 		return s.processChunks(ctx, kb, knowledge, passageChunks, passageOpts)
 	} else {
 		// File import
-		convertResult, err = s.convert(ctx, payload, kb, knowledge, eff, isLastRetry)
+		convertResult, err = s.convertWithPreparedParse(ctx, payload, kb, knowledge, eff, retryCount, isLastRetry)
 		if err != nil {
 			return err
 		}
