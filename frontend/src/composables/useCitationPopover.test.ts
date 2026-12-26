@@ -9,7 +9,7 @@ import type { useChatCitationPopover } from './useChatCitationPopover.ts'
 import type { useEmbedCitationPopover } from './useEmbedCitationPopover.ts'
 
 const compiled = new Map<string, string>()
-for (const file of ['useCitationPopover', 'useChatCitationPopover', 'useEmbedCitationPopover', '../utils/citationChunkCache']) {
+for (const file of ['useCitationPopover', 'useChatCitationPopover', 'useEmbedCitationPopover', 'useEmbedRequestToken', '../utils/citationChunkCache']) {
   compiled.set(file, ts.transpileModule(readFileSync(new URL(`${file}.ts`, import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText)
@@ -45,7 +45,7 @@ class Element {
 const kb = (id = 'chunk') => new Element('citation-kb', { 'data-chunk-id': id, 'data-doc': 'Document' })
 const web = () => new Element('citation-web', { 'data-url': 'https://example.com/source' })
 
-function fixture(mode: 'chat' | 'embed', options: { drawer?: boolean; refs?: citationMarkdown.CitationKnowledgeRef[] } = {}) {
+function fixture(mode: 'chat' | 'embed', options: { drawer?: boolean; refs?: citationMarkdown.CitationKnowledgeRef[]; resolver?: () => Promise<string> } = {}) {
   const timers = new Map<number, { at: number; callback: () => void }>()
   let now = 0, nextId = 0, hovered = false
   const win = Object.assign(new Element(), {
@@ -81,6 +81,7 @@ function fixture(mode: 'chat' | 'embed', options: { drawer?: boolean; refs?: cit
         if (path === '@/utils/citationAnchor') return { citationAnchorText: () => '' }
         if (path === '@/composables/useChatReferencesDrawer') return { useChatReferencesDrawer: () => options.drawer ? { open: (args: any) => drawerCalls.push(args) } : null }
         if (path === './useCitationPopover') return load('useCitationPopover')
+        if (path === './useEmbedRequestToken') return load('useEmbedRequestToken')
         if (path === '@/api/knowledge-base') return { getChunkByIdOnly: (...args: string[]) => request('chat', ...args) }
         if (path === '@/api/embed') return { getEmbedChunkById: (...args: string[]) => request('embed', ...args) }
         throw new Error(`Unexpected import: ${path}`)
@@ -97,13 +98,18 @@ function fixture(mode: 'chat' | 'embed', options: { drawer?: boolean; refs?: cit
     createElement: () => ({}), createText: () => ({}), createComment: () => ({}), parentNode: () => null, nextSibling: () => null,
   })
   const app = renderer.createApp({ setup() {
-    const common = { getKnowledgeReferences: () => refs.value }
-    state = mode === 'chat'
-      ? (load('useChatCitationPopover').useChatCitationPopover as typeof useChatCitationPopover)(root, {
-        ...common, sessionId: () => session.value, embedChannelId: () => channel.value, embedToken: () => token.value,
-      })
-      : (load('useEmbedCitationPopover').useEmbedCitationPopover as typeof useEmbedCitationPopover)(root, channel, token, common)
-    return () => null
+    if (options.resolver) load('useEmbedRequestToken').provideEmbedTokenResolver(options.resolver)
+    return () => vue.h({
+      setup() {
+        const common = { getKnowledgeReferences: () => refs.value }
+        state = mode === 'chat'
+          ? (load('useChatCitationPopover').useChatCitationPopover as typeof useChatCitationPopover)(root, {
+            ...common, sessionId: () => session.value, embedChannelId: () => channel.value, embedToken: () => token.value,
+          })
+          : (load('useEmbedCitationPopover').useEmbedCitationPopover as typeof useEmbedCitationPopover)(root, channel, token, common)
+        return () => null
+      },
+    })
   } })
   app.mount({})
   return {
@@ -345,5 +351,32 @@ test('only chat observes viewport changes and keeps hovered popups open', t => {
     assert.equal(f.state.float.value.visible, mode === 'chat')
     f.setHovered(false); f.win.fire('resize'); f.tick(120)
     assert.equal(f.state.float.value.visible, false)
+  }
+})
+
+test('chat and embed popovers resolve the token on demand instead of using the token prop', async t => {
+  for (const mode of ['chat', 'embed'] as const) {
+    const f = fixture(mode, { resolver: async () => 'resolved-token' }); t.after(f.close)
+    f.channel.value = 'channel-a'
+    f.token.value = 'expired-token'
+    f.fire('click', kb()); await flush()
+    assert.equal(f.requests.length, 1)
+    assert.equal(f.requests[0]!.route, 'embed')
+    assert.deepEqual(f.requests[0]!.args, ['channel-a', 'resolved-token', 'chunk'])
+    f.requests[0]!.pending.resolve('fresh passage'); await flush()
+    assert.equal(f.state.float.value.content, 'fresh passage')
+    assert.equal(f.state.float.value.error, '')
+  }
+})
+
+test('a failed on-demand token resolution shows the load error without falling back to the stale prop', async t => {
+  for (const mode of ['chat', 'embed'] as const) {
+    const f = fixture(mode, { resolver: async () => { throw new Error('refresh failed') } }); t.after(f.close)
+    f.channel.value = 'channel-a'
+    f.token.value = 'expired-token'
+    f.fire('click', kb()); await flush()
+    assert.equal(f.requests.length, 0)
+    assert.equal(f.state.float.value.error, mode === 'chat' ? 'agentStream.citation.loadFailed' : 'Failed to load')
+    assert.equal(f.state.float.value.loading, false)
   }
 })

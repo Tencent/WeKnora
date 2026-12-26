@@ -5,6 +5,7 @@
     :visitor-id="visitorId"
     :channel-id="channelId"
     :token="token"
+    :get-embed-token="getEmbedToken"
     :agent-id="agentId"
     :kb-ids="kbIds"
     :welcome-message="welcomeMessage"
@@ -40,6 +41,7 @@ defineProps<{
   visitorId: string
   channelId: string
   token: string
+  getEmbedToken?: (rejectedToken?: string) => Promise<string>
   agentId: string
   kbIds: string[]
   welcomeMessage?: string
