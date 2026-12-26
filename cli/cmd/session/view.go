@@ -3,6 +3,7 @@ package sessioncmd
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -15,6 +16,7 @@ import (
 const (
 	defaultFullLimit = 50
 	maxFullLimit     = 1000
+	messagePageLimit = 200 // API cap for a single LoadMessages request.
 )
 
 // sessionViewFields enumerates the fields surfaced for `--format json` discovery on
@@ -127,7 +129,7 @@ func runView(ctx context.Context, opts *ViewOptions, fopts *cmdutil.FormatOption
 
 	var msgs []sdk.Message
 	if opts.Full {
-		msgs, err = svc.LoadMessages(ctx, id, opts.Limit, nil)
+		msgs, err = loadViewMessages(ctx, svc, id, opts.Limit)
 		if err != nil {
 			return cmdutil.WrapHTTP(err, "load messages for session %q", id)
 		}
@@ -196,4 +198,28 @@ func parseTS(s string) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return t, true
+}
+
+// loadViewMessages walks backward from the latest page while preserving the
+// API's oldest-first order in the rendered history.
+func loadViewMessages(ctx context.Context, svc ViewService, id string, limit int) ([]sdk.Message, error) {
+	var messages []sdk.Message
+	var before *time.Time
+	for len(messages) < limit {
+		pageSize := min(limit-len(messages), messagePageLimit)
+		page, err := svc.LoadMessages(ctx, id, pageSize, before)
+		if err != nil {
+			return nil, err
+		}
+		if len(page) == 0 || (before != nil && !page[len(page)-1].CreatedAt.Before(*before)) {
+			break
+		}
+		messages = slices.Concat(page, messages)
+		oldest := page[0].CreatedAt
+		if len(page) < pageSize || oldest.IsZero() {
+			break
+		}
+		before = &oldest
+	}
+	return messages, nil
 }
