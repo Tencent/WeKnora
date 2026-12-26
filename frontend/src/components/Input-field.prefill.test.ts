@@ -5,10 +5,11 @@ import vm from 'node:vm'
 import { after, before, test } from 'node:test'
 import { createPinia } from 'pinia'
 import { createRenderer, defineComponent, h, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { createMemoryHistory, createRouter, isNavigationFailure, NavigationFailureType, onBeforeRouteUpdate, RouterView, useRoute } from 'vue-router'
+import { createMemoryHistory, createRouter, onBeforeRouteUpdate, RouterView, useRoute } from 'vue-router'
 import { createServer, type ViteDevServer } from 'vite'
 import { parse } from '@vue/compiler-sfc'
 import ts from 'typescript'
+import { navigateToNewChat } from './GlobalCommandPalette/navigateToNewChat.ts'
 
 const input = parse(readFileSync(new URL('./Input-field.vue', import.meta.url), 'utf8')).descriptor.scriptSetup!.content
 const inputSource = ts.createSourceFile('input.ts', input, ts.ScriptTarget.ES2022, true)
@@ -130,7 +131,7 @@ async function fixture(path = '/platform/creatChat', initial = '') {
   await flush()
   const { startChat } = execute(`${start.getText(startSource).replace(/^export /, '')}\nuseStartChat()`, {
     useRouter: () => router, useMenuStore: () => menu, useSettingsStore: () => settings,
-    isNavigationFailure, NavigationFailureType,
+    navigateToNewChat,
   }) as { startChat(query: string, kbIds?: string[], fileIds?: string[]): void }
   return { router, menu, settings, instances, startChat, dispose: () => app.unmount(),
     main: () => instances.slice().reverse().find(item => !item.embedded && item.connected)!,
