@@ -442,8 +442,9 @@ func (c *Connector) fetchStream(
 			}
 			full, err := client.body(ctx, summary.ID)
 			var item types.FetchedItem
+			resolver := newAssetResolver(client)
 			if err == nil {
-				item, err = markdownItemWithImagePolicy(ctx, client, resourceID, summary, full, refreshImages)
+				item, err = markdownItem(ctx, resolver, resourceID, summary, full)
 			}
 			if err != nil {
 				if ctx.Err() != nil {
@@ -483,7 +484,12 @@ func (c *Connector) fetchStream(
 				version = bodyVersion
 			}
 			next.SpacePages[resourceID][summary.ID] = version
-			if refreshImages && imagesKnown {
+			if refreshImages {
+				// Even unknown revisions need a fingerprint to detect last-image removal.
+				// A pending retry must differ from both the previous hash and an empty list.
+				if resolver.retryImages {
+					imageVersion = "retry"
+				}
 				next.PageImageVersions[summary.ID] = imageVersion
 			}
 			if err := h.Checkpoint(ctx, next.syncCursor()); err != nil {
@@ -655,29 +661,9 @@ func classifyConfluenceError(err error) (code, reason string) {
 }
 
 func markdownItem(
-	ctx context.Context,
-	client *client,
-	resourceID string,
-	summary page,
-	full pageBody,
+	ctx context.Context, resolver *assetResolver, resourceID string, summary page, full pageBody,
 ) (types.FetchedItem, error) {
-	return markdownItemWithImagePolicy(ctx, client, resourceID, summary, full, false)
-}
-
-func markdownItemWithImagePolicy(
-	ctx context.Context, client *client, resourceID string, summary page, full pageBody, requireImages bool,
-) (types.FetchedItem, error) {
-	html := full.Body.View.Value
-	// Inline same-origin private Confluence images as data URIs so the generic
-	// docparser image pipeline can persist them and rewrite to resource:// URLs.
-	// Normally best-effort; attachment refresh must not acknowledge failed downloads.
-	resolver := newAssetResolver(client)
-	html = resolver.Resolve(ctx, html)
-	if requireImages && resolver.downloadFailed {
-		return types.FetchedItem{}, fmt.Errorf(
-			"could not refresh Confluence page images; retaining previous version for retry",
-		)
-	}
+	html := resolver.Resolve(ctx, full.Body.View.Value)
 	if err := ctx.Err(); err != nil {
 		return types.FetchedItem{}, err
 	}
@@ -713,7 +699,7 @@ func markdownItemWithImagePolicy(
 		Content:          []byte(markdown),
 		ContentType:      "text/markdown",
 		FileName:         pageFileName(summary.Title, summary.ID),
-		URL:              client.resourceURL(summary.Links.WebUI),
+		URL:              resolver.client.resourceURL(summary.Links.WebUI),
 		UpdatedAt:        pageUpdatedAt(summary),
 		SourceResourceID: resourceID,
 		Metadata:         metadata,

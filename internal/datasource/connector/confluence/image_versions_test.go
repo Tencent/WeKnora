@@ -19,7 +19,10 @@ type imageRevisionAPI struct {
 	secondPage      []attachment
 	attachmentCalls int
 	failSecondList  bool
-	failImage       bool
+	imageStatus     int
+	imageType       string
+	redirect        string
+	imageErr        error
 	imageBytes      string
 }
 
@@ -43,12 +46,15 @@ func (a *imageRevisionAPI) response(req *http.Request) (*http.Response, error) {
 	}
 	if req.URL.Path == "/wiki/download/chart.png" {
 		a.imageCalls++
-		status := http.StatusOK
-		if a.failImage {
-			status = http.StatusForbidden
+		if a.imageErr != nil {
+			return nil, a.imageErr
+		}
+		header := http.Header{"Content-Type": []string{a.imageType}}
+		if a.redirect != "" {
+			header.Set("Location", a.redirect)
 		}
 		return &http.Response{
-			StatusCode: status, Header: http.Header{"Content-Type": []string{"image/png"}},
+			StatusCode: a.imageStatus, Header: header,
 			Body: io.NopCloser(strings.NewReader(a.imageBytes)),
 		}, nil
 	}
@@ -63,6 +69,7 @@ func revisionAttachment(id, name string, version int) attachment {
 
 func imageRevisionFixture(cloud bool) (*imageRevisionAPI, *Connector, *types.DataSourceConfig) {
 	a := &imageRevisionAPI{
+		imageStatus: http.StatusOK, imageType: "image/png",
 		streamAPI: streamAPI{
 			cloud: cloud, pages: []streamPage{{id: "p1", title: "Guide", version: 1}},
 			bodyHTML: map[string]string{"p1": `<p>Guide</p><img src="/wiki/download/chart.png">`},
@@ -125,7 +132,7 @@ func TestImageAttachmentRefreshUpdatesUnchangedPage(t *testing.T) {
 
 func TestImageAttachmentRefreshRetriesUnacknowledgedChanges(t *testing.T) {
 	for _, cloud := range []bool{false, true} {
-		for _, failure := range []string{"body", "image", "ingest", "listing"} {
+		for _, failure := range []string{"body", "ingest", "listing"} {
 			t.Run(fmt.Sprintf("cloud=%t/%s", cloud, failure), func(t *testing.T) {
 				a, c, cfg := imageRevisionFixture(cloud)
 				ctx := context.Background()
@@ -138,8 +145,6 @@ func TestImageAttachmentRefreshRetriesUnacknowledgedChanges(t *testing.T) {
 				switch failure {
 				case "body":
 					a.bodyStatus = map[string]int{"p1": http.StatusForbidden}
-				case "image":
-					a.failImage = true
 				case "ingest":
 					failed.emitErr = datasource.ErrItemIngestFailed
 				case "listing":
@@ -157,7 +162,7 @@ func TestImageAttachmentRefreshRetriesUnacknowledgedChanges(t *testing.T) {
 				}
 				require.Equal(t, baseline, decodeCursor(cur).PageImageVersions["p1"],
 					"do not mutate the caller's cursor")
-				a.bodyStatus, a.failImage, a.failSecondList = nil, false, false
+				a.bodyStatus, a.failSecondList = nil, false
 				recovered := &captureHandler{}
 				_, err = c.FetchStream(ctx, cfg, retryCursor, recovered)
 				require.NoError(t, err)
@@ -262,4 +267,83 @@ func TestUnknownImageRevisionNeverAcknowledgesUnchanged(t *testing.T) {
 	_, err = c.FetchStream(ctx, cfg, cur, next)
 	require.NoError(t, err)
 	require.Len(t, next.items, 1)
+
+	a.files = []attachment{}
+	a.bodyHTML["p1"] = "<p>Removed</p>"
+	removed := &captureHandler{}
+	_, err = c.FetchStream(ctx, cfg, cur, removed)
+	require.NoError(t, err)
+	require.Len(t, removed.items, 1)
+	require.Contains(t, string(removed.items[0].Content), "Removed")
+}
+
+func TestImageFailureKeepsBodyAndRetriesOnlyTransientErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		retry bool
+		setup func(*imageRevisionAPI)
+	}{
+		{"missing", false, func(a *imageRevisionAPI) { a.imageStatus = 404 }},
+		{"forbidden", false, func(a *imageRevisionAPI) { a.imageStatus = 403 }},
+		{"non-image", false, func(a *imageRevisionAPI) { a.imageType = "text/html" }},
+		{"oversize", false, func(a *imageRevisionAPI) { a.imageBytes = strings.Repeat("x", int(maxImageBytes)+1) }},
+		{"redirect", false, func(a *imageRevisionAPI) {
+			a.imageStatus, a.redirect = 302, "https://other.example/chart.png"
+		}},
+		{"network", true, func(a *imageRevisionAPI) { a.imageErr = io.ErrUnexpectedEOF }},
+		{"rate-limit", true, func(a *imageRevisionAPI) { a.imageStatus = 429 }},
+		{"server", true, func(a *imageRevisionAPI) { a.imageStatus = 503 }},
+	} {
+		for _, cloud := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/cloud=%t", tc.name, cloud), func(t *testing.T) {
+				a, c, cfg := imageRevisionFixture(cloud)
+				ctx := t.Context()
+				tc.setup(a)
+				first := &captureHandler{}
+				cur, err := c.FetchStream(ctx, cfg, nil, first)
+				require.NoError(t, err)
+				require.Len(t, first.items, 1)
+				require.Contains(t, string(first.items[0].Content), "Guide")
+				require.Contains(t, string(first.items[0].Content), "/wiki/download/chart.png")
+				require.Empty(t, first.items[0].Metadata["error"])
+				a.imageStatus, a.imageErr = 200, nil
+				next := &captureHandler{}
+				_, err = c.FetchStream(ctx, cfg, cur, next)
+				require.NoError(t, err)
+				if tc.retry {
+					require.Len(t, next.items, 1)
+					require.Contains(t, string(next.items[0].Content), "data:image/png;base64,")
+				} else {
+					require.Empty(t, next.items)
+				}
+			})
+		}
+	}
+}
+
+func TestImageRetryAfterTextEditWithUnchangedAttachment(t *testing.T) {
+	a, c, cfg := imageRevisionFixture(false)
+	ctx := t.Context()
+	cur, err := c.FetchStream(ctx, cfg, nil, &captureHandler{})
+	require.NoError(t, err)
+
+	a.pages[0].version++
+	a.bodyHTML["p1"] = `<p>Edited</p><img src="/wiki/download/chart.png">`
+	a.imageStatus = http.StatusServiceUnavailable
+	edited := &captureHandler{}
+	cur, err = c.FetchStream(ctx, cfg, cur, edited)
+	require.NoError(t, err)
+	require.Len(t, edited.items, 1)
+	require.Contains(t, string(edited.items[0].Content), "Edited")
+
+	a.imageStatus = http.StatusOK
+	recovered := &captureHandler{}
+	cur, err = c.FetchStream(ctx, cfg, cur, recovered)
+	require.NoError(t, err)
+	require.Len(t, recovered.items, 1)
+	require.Contains(t, string(recovered.items[0].Content), "data:image/png;base64,")
+	quiet := &captureHandler{}
+	_, err = c.FetchStream(ctx, cfg, cur, quiet)
+	require.NoError(t, err)
+	require.Empty(t, quiet.items)
 }
