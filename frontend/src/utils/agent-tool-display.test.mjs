@@ -173,6 +173,24 @@ test('getRagPipelineStepTitle uses web labels when search_source is web', () => 
   assert.equal(title, 'agentStream.toolStatus.webSearch')
 })
 
+test('getRagPipelineStepTitle keeps the web label for JSON-string tool arguments', () => {
+  assert.equal(
+    getRagPipelineStepTitle(t, {
+      tool_name: 'knowledge_search',
+      arguments: '{"search_source":"web"}',
+    }),
+    'agentStream.toolStatus.webSearch',
+  )
+  assert.equal(
+    getRagPipelineStepTitle(t, {
+      tool_name: 'knowledge_search',
+      arguments: '{"search_source":"knowledge"}',
+      tool_data: { search_source: 'web' },
+    }),
+    'agentStream.toolStatus.webSearch',
+  )
+})
+
 test('getRagPipelineStepTitle uses attachment parsing labels', () => {
   assert.equal(
     getRagPipelineStepTitle(t, { tool_name: 'attachment_parsing', pending: true }),
