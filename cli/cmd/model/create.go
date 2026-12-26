@@ -125,6 +125,16 @@ else goes through repeatable --param key=value.`,
 				return err
 			}
 			opts.Type = canonType
+			if c.Flags().Changed("dimension") {
+				if opts.Type != string(sdk.ModelTypeEmbedding) {
+					return cmdutil.NewError(
+						cmdutil.CodeInputInvalidArgument, "--dimension applies only to embedding models",
+					)
+				}
+				if opts.Dimension <= 0 {
+					return cmdutil.NewError(cmdutil.CodeInputInvalidArgument, "--dimension must be positive")
+				}
+			}
 			canonSource, err := cmdutil.ValidateEnum("source", opts.Source, createSourceValues)
 			if err != nil {
 				return err
