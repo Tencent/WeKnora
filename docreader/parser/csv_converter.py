@@ -28,15 +28,16 @@ class EscapedCSVConverter(CsvConverter):
             if stream_info.charset
             else str(from_bytes(data).best())
         )
-        rows = list(csv.reader(io.StringIO(content)))
-        if not rows:
+        rows = csv.reader(io.StringIO(content))
+        header = next((row for row in rows if row), None)
+        if header is None:
             return DocumentConverterResult(markdown="")
-        width = len(rows[0])
+        width = len(header)
         output = [
-            "| " + " | ".join(_escape_cell(c) for c in rows[0]) + " |",
+            "| " + " | ".join(_escape_cell(c) for c in header) + " |",
             "| " + " | ".join(["---"] * width) + " |",
         ]
-        for row in rows[1:]:
+        for row in rows:
             cells = row[:width] + [""] * max(0, width - len(row))
             output.append("| " + " | ".join(_escape_cell(c) for c in cells) + " |")
         return DocumentConverterResult(markdown="\n".join(output))
