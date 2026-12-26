@@ -206,27 +206,6 @@ func faqStandardQuestion(c *types.Chunk) string {
 	return strings.TrimSpace(meta.StandardQuestion)
 }
 
-// faqMatchText returns the standard question plus metadata answers of an FAQ
-// chunk as extra text for in-document query scans. question_only indexing
-// keeps answers out of Chunk.Content, so readByQuery must match them from the
-// same metadata the row costing and snippet rendering already read. Returns
-// "" for non-FAQ chunks or when metadata is missing/unparseable.
-func faqMatchText(c *types.Chunk) string {
-	if c == nil || c.ChunkType != types.ChunkTypeFAQ {
-		return ""
-	}
-	meta, err := c.FAQMetadata()
-	if err != nil || meta == nil {
-		return ""
-	}
-	parts := make([]string, 0, 1+len(meta.Answers))
-	if q := strings.TrimSpace(meta.StandardQuestion); q != "" {
-		parts = append(parts, q)
-	}
-	parts = append(parts, meta.Answers...)
-	return strings.Join(parts, "\n")
-}
-
 // enrichChunkImageInfo populates chunk.ImageInfo for a batch of parent text
 // chunks by looking up their image_ocr / image_caption children. Chunks that
 // already have a non-empty ImageInfo are left untouched.

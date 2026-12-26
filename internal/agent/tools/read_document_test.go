@@ -768,56 +768,73 @@ func TestReadDocumentQueryBudgetsFAQAnswersAcrossScanPages(t *testing.T) {
 	}
 }
 
-// question_only indexing keeps FAQ answers in metadata, out of Chunk.Content.
-// A query scan that only matches content plus the standard question misses the
-// answers even though the page read renders them; the scan must match the
-// metadata answers too (upstream issue: answer-only, mixed and regex queries
-// all returned match_count=0 while {"id":"doc-1"} showed the answers).
+// In question_only mode the page and the query scan must both see metadata answers.
 func TestReadDocumentQueryMatchesFAQAnswersInQuestionOnlyMode(t *testing.T) {
 	tool, repo := newReadDocumentFixture(1)
 	faq := repo.ordered[0]
 	faq.ChunkType = types.ChunkTypeFAQ
 	faq.Content = "Q: When do we ship?\n"
+	answers := []string{"Every weekday.", "Express cutoff is 16:30.", "Weekend pickup:\nBy appointment."}
 	if err := faq.SetFAQMetadata(&types.FAQChunkMetadata{
-		StandardQuestion: "When do we ship?",
-		Answers:          []string{"Every weekday.", "Express cutoff is 16:30."},
+		StandardQuestion:  "When do we ship?",
+		NegativeQuestions: []string{"Holiday returns"},
+		Answers:           answers,
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	// The page read renders both answers from metadata.
+	// The page read renders every answer from metadata.
 	page, err := tool.Execute(context.Background(), json.RawMessage(`{"id":"doc-1"}`))
 	if err != nil || !page.Success {
 		t.Fatalf("page res=%+v err=%v", page, err)
 	}
-	for _, answer := range []string{"Every weekday.", "Express cutoff is 16:30."} {
+	for _, answer := range answers {
 		if !strings.Contains(page.Output, "<answer>"+answer+"</answer>") {
 			t.Fatalf("page output missing answer %q: %s", answer, page.Output)
 		}
 	}
 
-	render := func(res *types.ToolResult) string {
-		return modelcontext.NewRegistry(true).ModelToolResultForTool(ToolReadDocument, res)
-	}
-	cases := []string{
-		`{"id":"doc-1","query":"16:30"}`,
-		`{"id":"chunk-0","query":"ship EXPRESS"}`,
-		`{"id":"doc-1","query":"cutoff is [0-9]+:30","regex":true}`,
-	}
-	for _, args := range cases {
-		res, err := tool.Execute(context.Background(), json.RawMessage(args))
-		if err != nil || !res.Success {
-			t.Fatalf("%s: res=%+v err=%v", args, res, err)
-		}
-		if res.Data["match_count"] != 1 {
-			t.Fatalf("%s: match_count = %v, want 1 (data=%+v)", args, res.Data["match_count"], res.Data)
-		}
-		ids, _ := res.Data["chunk_ids"].([]string)
-		if len(ids) != 1 || ids[0] != "chunk-0" {
-			t.Fatalf("%s: matched %v, want [chunk-0]", args, ids)
-		}
-		if out := render(res); !strings.Contains(out, "16:30") {
-			t.Fatalf("%s: model output missing the cutoff answer: %s", args, out)
-		}
+	for _, tc := range []struct {
+		id, query string
+		regex     bool
+		want      int
+	}{
+		{"doc-1", "16:30", false, 1},
+		{"chunk-0", "ship EXPRESS", false, 1},
+		{"doc-1", "weekday EXPRESS", false, 1},
+		{"doc-1", "ship missing", false, 0},
+		{"doc-1", "Holiday", false, 0},
+		{"doc-1", "cutoff is [0-9]+:30", true, 1},
+		// Anchors belong to each field, including non-final answers.
+		{"doc-1", "ship[?]$", true, 1},
+		{"doc-1", "^When do we ship[?]$", true, 1},
+		{"doc-1", "^Express cutoff", true, 1},
+		{"doc-1", "weekday[.]$", true, 1},
+		// Match real line breaks within an answer, never artificial field boundaries.
+		{"doc-1", "weekday[.][[:space:]]+Express", true, 0},
+		{"doc-1", "ship[?][[:space:]]+Every", true, 0},
+		{"doc-1", "pickup:[[:space:]]+By", true, 1},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			args, err := json.Marshal(ReadDocumentInput{ID: tc.id, Query: tc.query, Regex: tc.regex})
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := tool.Execute(t.Context(), args)
+			if err != nil || !res.Success {
+				t.Fatalf("query res=%+v err=%v", res, err)
+			}
+			if res.Data["match_count"] != tc.want {
+				t.Fatalf("match_count = %v, want %d", res.Data["match_count"], tc.want)
+			}
+			ids, _ := res.Data["chunk_ids"].([]string)
+			if len(ids) != tc.want || (tc.want == 1 && ids[0] != "chunk-0") {
+				t.Fatalf("unexpected matched chunks: %v", ids)
+			}
+			out := modelcontext.NewRegistry(true).ModelToolResultForTool(ToolReadDocument, res)
+			if strings.Contains(out, answers[1]) != (tc.want == 1) {
+				t.Fatalf("unexpected model output: %s", out)
+			}
+		})
 	}
 }

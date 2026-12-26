@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -456,13 +457,7 @@ scan:
 				continue
 			}
 			content := enrichChunkContent(c)
-			haystack := content
-			// FAQ answers render from metadata even with question_only indexing;
-			// match against them too or answer-only queries miss the entry.
-			if extra := faqMatchText(c); extra != "" {
-				haystack += "\n" + extra
-			}
-			if matchesAll(matchers, haystack) {
+			if matchesDocumentQuery(c, content, matchers) {
 				snippet := extractChunkMatchSnippet(c, matchers)
 				cost := readDocumentRowCost(c, content) + escapedRunes(snippet)
 				// Keep the first match even if it is oversized so the cursor advances.
@@ -537,6 +532,28 @@ func fitChunksToBudget(chunks []*types.Chunk, budget int) []*types.Chunk {
 		}
 	}
 	return chunks
+}
+
+// In question_only mode FAQ answers are visible on the page but absent from
+// content. Words may match different fields, but a single regex must match
+// within one field so its anchors and any real line breaks retain their meaning.
+func matchesDocumentQuery(c *types.Chunk, content string, matchers []*regexp.Regexp) bool {
+	if c.ChunkType != types.ChunkTypeFAQ {
+		return matchesAll(matchers, content)
+	}
+	meta, err := c.FAQMetadata()
+	if err != nil || meta == nil {
+		return matchesAll(matchers, content)
+	}
+	for _, m := range matchers {
+		if m.MatchString(content) || (meta.StandardQuestion != "" && m.MatchString(meta.StandardQuestion)) {
+			continue
+		}
+		if !slices.ContainsFunc(meta.Answers, m.MatchString) {
+			return false
+		}
+	}
+	return true
 }
 
 func matchesAll(matchers []*regexp.Regexp, s string) bool {
