@@ -216,12 +216,10 @@ type toolArgumentPolicy func(toolName, key string) bool
 // DecodeToolCallsWithPolicy restores handles in every string argument. Fields
 // explicitly owned by the named tool receive the bare durable ID, so dynamic
 // tools with coincidentally named fields do not inherit built-in source
-// semantics; bareText fields (SQL) receive bare IDs inside the expression;
-// all other text receives durable text forms (URLs and weknora:// URIs).
+// semantics. All other text receives durable URLs and weknora:// URIs.
 func (r *sourceRegistry) DecodeToolCallsWithPolicy(
 	toolCalls []types.LLMToolCall,
 	policy toolArgumentPolicy,
-	bareText toolArgumentPolicy,
 ) {
 	for i := range toolCalls {
 		toolName := toolCalls[i].Function.Name
@@ -229,7 +227,6 @@ func (r *sourceRegistry) DecodeToolCallsWithPolicy(
 			toolCalls[i].Function.Arguments,
 			false,
 			func(key string) bool { return policy == nil || policy(toolName, key) },
-			func(key string) bool { return bareText != nil && bareText(toolName, key) },
 		)
 	}
 }
@@ -366,7 +363,6 @@ func (r *sourceRegistry) EncodeMessagesWithPolicies(
 				out[i].ToolCalls[j].Function.Arguments,
 				true,
 				func(key string) bool { return argumentPolicy == nil || argumentPolicy(toolName, key) },
-				nil,
 			)
 		}
 	}
@@ -444,7 +440,6 @@ func (r *sourceRegistry) decodeJSONWithPolicy(
 	raw string,
 	encode bool,
 	allowed func(string) bool,
-	bareText func(string) bool,
 ) string {
 	if r == nil || strings.TrimSpace(raw) == "" {
 		return raw
@@ -453,10 +448,7 @@ func (r *sourceRegistry) decodeJSONWithPolicy(
 	if err := json.Unmarshal([]byte(raw), &value); err != nil {
 		return raw
 	}
-	if bareText == nil {
-		bareText = func(string) bool { return false }
-	}
-	value = r.walkJSON("", value, encode, allowed, bareText)
+	value = r.walkJSON("", value, encode, allowed)
 	encoded, err := json.Marshal(value)
 	if err != nil {
 		return raw
@@ -469,7 +461,6 @@ func (r *sourceRegistry) walkJSON(
 	value interface{},
 	encode bool,
 	allowed func(string) bool,
-	bareText func(string) bool,
 ) interface{} {
 	switch typed := value.(type) {
 	case string:
@@ -498,17 +489,14 @@ func (r *sourceRegistry) walkJSON(
 				return id
 			}
 		}
-		if bareText(lower) {
-			return r.DecodeBareText(typed)
-		}
 		return r.DecodeDurableText(typed)
 	case []interface{}:
 		for i := range typed {
-			typed[i] = r.walkJSON(key, typed[i], encode, allowed, bareText)
+			typed[i] = r.walkJSON(key, typed[i], encode, allowed)
 		}
 	case map[string]interface{}:
 		for childKey, item := range typed {
-			typed[childKey] = r.walkJSON(childKey, item, encode, allowed, bareText)
+			typed[childKey] = r.walkJSON(childKey, item, encode, allowed)
 		}
 	}
 	return value

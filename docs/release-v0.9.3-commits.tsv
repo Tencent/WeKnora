@@ -1,0 +1,524 @@
+commit	date	subject
+4a8a3e9697be01ea66c40dd1888d1a263032c5d6	2026-09-20	fix(wiki): renew and owner-scope the per-slug reduce lock
+11637ee2fcef9ca596976c599e55624bf9e78126	2026-10-26	fix(agent): stop loops of identical successful tool calls
+2039cd4eebdb5e2d9075355a758ee61a53a72ba4	2026-10-26	fix(agent): fingerprint every model-visible tool result field
+6ff7b201a98d7884b4d17b002bfb3c3e57fe3eff	2026-10-26	fix(agent): include image descriptions and nil output files in fingerprint
+ad9882e53c2c5099a82ae89f0cd3c2d4f315c100	2026-10-26	Merge upstream main into fix/agent-repeated-successful-tool-calls
+a577a9a35681484a6358b3765769bdcb74f168e7	2026-10-26	fix(agent): never count wait_agent rounds as repeats
+8ad54f82a2a897809c0940fa4e567715cb8875ed	2026-10-27	fix(wiki): expose document build results and retry archived failures
+a852fbfcca30f82c8d6ee6b3f85885778d042e55	2026-10-27	Merge remote-tracking branch 'origin/main' into fix/wiki-dead-letter-recovery
+156460824e7b8d5632368d89523f8e1d90b891bd	2026-10-27	fix(wiki): use shared typography tokens in recovery drawer
+0f7f601b40f0b0bfe2dd2373b473d9be8f43b432	2026-10-27	test(automation): wait for due run completion before asserting
+3693ca2dad56ec4d624dac03d6e23a5f10fb1487	2026-11-03	fix(faq): preserve recommendation flags during import
+db548e05433d66d43119d9847c553d9ba54e1e44	2026-11-10	fix(models): send images in vision connection tests
+c34ae4d7feafb95a86257405e1346ae01e5b4a3b	2026-11-14	fix(agent): ignore shell timing and pending attachment waits in loop guards
+a382185a2c97141114ead571f43daea83455c17a	2026-11-19	chore: sync vision connection fix with main
+cdac5b5825a250e12f69e6f639d41caea2fd5fbd	2026-11-23	fix(wiki): enforce the per-document ingest page limit
+9dd6d99208b2233e2a68bd8e8ca9d451f8b74c0e	2026-11-23	fix: reclaim idle Docker sandboxes on a schedule
+f8dec6e31ddeea48556105bd026192716149cfe6	2026-11-25	fix(models): allow longer vision connection probes
+d42e5967898642eb23a52657e6bff0459141c6c4	2026-11-25	fix(agent): wrap lines over the 120-column lint limit
+f8b0f4239932c64f753674cf550d52b9c0ffb3e0	2026-11-25	fix(mcp): preserve saved directories when tools/list omits the tools array (#5917)
+e1cc30034ffa058d018aedfe18619a2d2d6e74c1	2026-11-25	fix(mcp): return 503 when service lookup fails during directory refresh (#5921)
+70e8321c8b2cc9755c6346033f6fb12ee580af21	2026-11-25	fix(chat): localize branch tooltips for user messages and assistant replies (#5922)
+67cf368592dc6b96e4472ce4e979c63cd7f48e46	2026-11-25	feat(client): support FAQ JSON exports and report HTTP failures (#5937)
+1ba38ae0332bf8f6b782995a7d6e3881e746bdd6	2026-11-25	fix(client): preserve FAQ import failure details (#5938)
+7326605a6a263be71326bfb699bdecc9e0c11938	2026-11-25	fix(gitlab): collapse selected ancestors across sibling paths (#5939)
+44a5f5bab77b394c4ae9f6d645c5554a314d57ce	2026-11-25	fix(wiki): ignore CRLF normalization in revision comparisons (#5941)
+95b92b18ead7d79e390db22d7b296fba80e2b74b	2026-11-25	fix(wiki): retain bracketed page titles in tool references (#5942)
+5b74b241085820ce02510e4559cfaeca1a7a2f23	2026-11-25	fix(chat): retain user-authored citation examples in Markdown exports (#5943)
+c71463bdc1a93bb5309faaf621295f9f3beaed41	2026-11-25	fix(preview): preserve literal table examples inside Markdown fences (#5944)
+1df6b5ffd01fdaa551d44aff7093643193514831	2026-11-25	fix(preview): recognize extensionless Dockerfiles and Makefiles (#5945)
+829d4651fe8619751ce3002755d22b172f108045	2026-11-25	fix(artifacts): include scanned and modern images in the image filter (#5946)
+cf53c4900aab723b0e4bbbcd6c883d8a1e195e06	2026-11-25	fix(automation): keep one-shot schedules editable with unknown timezones (#5947)
+3b08791f714af527461a98e178dab9569ceb1aa8	2026-11-25	fix(cli): show document classification in creation previews (#5950)
+290de286f225a234fa5465215b58957f0dbc8822	2026-11-25	fix(docreader): count EPUB chapters by rendered documents, not "## " lines (#5951)
+02fe68a15872987e4d4e51aa1f277d50b27005c5	2026-11-25	fix(agent): derive MCP badges from the runtime selection rule (#5963)
+afa8b727b53cb6df366047fd204307bcd5ee25d1	2026-11-25	fix(mcp): preserve numeric precision in structured tool results (#5919)
+8b1fde8de994790f48a17c35477507daefed64ec	2026-11-25	fix(knowledge): close the embedding span when the quota check rejects an ingest (#5949)
+5ea2d157b5926113b487593a6cc749ea9489e1a5	2026-11-25	fix(models): honor final Responses tool arguments (#5965)
+d62d4311627785d6e1ccc07a816db86c9df65daf	2026-11-25	fix(docreader): honor document charset when MIME label is unknown (#5926)
+8453d02fbea33f0304421e8113dd5dc8b858a27f	2026-11-25	fix(docreader): preserve EPUB chapters with mixed-case suffixes (#5928)
+8e1b970240e0cda0ab8f33e217adc918d2faa8a2	2026-11-25	test(docreader): merge the figure onto the writer's page so pypdf 7 keeps the fixture (#5933)
+b2429384440a44e80c7b0bf35855f3514772dfee	2026-11-25	feat(cli): cancel document parsing by ID (#5940)
+1ab3977c099963c94236efa8a56b53f59ae91a64	2026-11-25	fix(chat): report stalled history pagination during Markdown export (#5948)
+0fe8da78967e734dc79a6389983eece98e7d06b8	2026-11-25	docs(architecture): sync vendor count and MCP client version (#5925)
+e99cac61e054d4cf1d53d5f9cd884705754de41d	2026-11-25	fix(postgres): limit HNSW compatibility retries to setting failures (#5955)
+62ec3d1f04cf9d849ffb9a7c7df6173eea0cfebb	2026-11-25	feat(cli): select a chat model for a single RAG question (#5852)
+fc5bd35edba231a7c4bdf9ee4db18a70bac2ff19	2026-11-25	fix(cli): preserve numeric precision in raw API fields (#5849)
+263bfd43fbeac017e2a110d850df22d5b4c01596	2026-11-25	feat(cli): inspect summary and image chunks by type (#5848)
+54c86bfc419c1e3cc53a678afd7da606f23863ae	2026-11-26	fix(cli): guide empty filename searches toward content search (#5776)
+9a21c7d39fc543cdbca793a267f0c67c96e556a9	2026-11-26	fix(client): expose original document locations with search hits (#5763)
+4cb6d5d67a78013bff1ab9a672b56c097f857862	2026-11-26	fix(client): retain the target of MCP and skill mentions (#5762)
+45cf98ec63ef757958166f69f724d92c4c5ada96	2026-11-26	fix(client): report failures in knowledge move progress (#5760)
+e0676600461dec282a8966f090cfb327b796987a	2026-11-26	文档：.env.example 补写缺失的环境变量 (#5802)
+c804b988d4111cae1c1b272c21722f3f8990534f	2026-11-26	docs(client): fix stale README references and example step numbering (#5794)
+b89265fc24ca98db5c4a535793a0adba593a57fc	2026-11-26	test(mcp): make the mcp-server test suite run on a Windows host (#5785)
+5147c94853bf1c58e52874109962d12ed1912cf2	2026-11-26	test(errors): add unit tests for error constructors and sentinels (#5739)
+c28919013566a2e659a6d722a62848cda5963373	2026-11-26	fix(mcp-server): allow agent chats without a knowledge base (#5410)
+a639daf342981eb942d80da2777ee20d62f19e94	2026-11-26	fix(datasource): ignore stale sync log responses (#5886)
+cb7185378be3aced85d7d0bc26082d5565bf0022	2026-11-26	fix(agent): align empty MCP mode with runtime (#5883)
+6531e02caead04e52334271bdce441e4ee982217	2026-11-26	fix(cli): identify prematurely closed downloads as network errors (#5905)
+21723dc28ae20fe7b0d49583a5500417ca774a30	2026-11-26	fix(cli): report unusable files during skill installation (#5904)
+f5010aa5bd459212df34afe583d3a86d05def9e8	2026-11-26	fix(cli): reject nonpositive document polling durations (#5900)
+fcdb5328c544800f1c1804350256ec34408ef2d7	2026-11-26	fix(cli): validate recursive upload flags during dry runs (#5899)
+b93f7c107f4321e0639dbb93273eb57db29f03ae	2026-11-26	fix(cli): find remote registrations by provider in model list (#5898)
+3f46202018e365e69c64be64b4bb051a5db5c82c	2026-11-26	fix(cli): truncate table previews at grapheme boundaries (#5897)
+6c898ddda94518e05baa8b916d24a3277aff8c1a	2026-11-26	fix(cli): expand native Windows home paths for skill installation (#5896)
+b93c677b75c9507c4484606023af708bfdffa325	2026-11-26	fix(chat): derive the attachment format gate from the shared import set (#5907)
+fbea6e8b22d42d45a416f8a1d3c2601e2af18949	2026-11-26	fix(feishu): recover rejected cached tenant access tokens (#5859)
+9e670b15cc6fa3f1d7d60b710811f4b9f30c9e16	2026-11-26	fix(im): preserve Redis QA queue reservation ownership (#5819)
+2d846bbdf726b9999fe96f5e9cf1c56b8a65df84	2026-11-26	fix(docreader): clean up DOCX page images on every host, not only where TMPDIR is /tmp (#5795)
+66daf0401400419a434dd02cf680574a96b52354	2026-11-26	fix(ratelimit): count same-millisecond requests separately in Redis (#5791)
+e5fbe967aa949769a095e21c7106ef1b490f3679	2026-11-26	fix(utils): truncate SanitizeHTML on a rune boundary (#5790)
+43da768599cdd464fd47382a4c2825ff6f9e681e	2026-11-26	test(frontend): cover password policy rules and streaming tail-fade gaps (#5786)
+2fe8a4de49213b212f155d7cffde1fdd5fb223a1	2026-11-26	fix: clarify DocReader SSRF allowlist errors for web imports (#5737)
+a6caf67efa02360165194aa34fc8c31e777ef5f0	2026-11-26	fix(upload): preserve GBK filenames on Windows (#5730)
+aa8dd90a64fca358247e1318ef9ea6cdfdb409d7	2026-11-26	fix(faq): discard stale paged responses after a filter reset (#5582)
+e36d8e043d337a6904c2de862ef4c590d5a9afae	2026-11-26	fix(deps): bump github.com/andybalholm/brotli from 1.2.0 to 1.2.8 (#5701)
+8ed8bd705992f6d9f041bca1d0bbf4d4a6e4ee64	2026-11-26	fix(docreader): retain PDF citation bounds across numeric lines (#5694)
+6e00c549c02f944a9c438308688c1d10ec819109	2026-11-26	fix(datasource): preserve concurrent edits when clearing resync marker (#5693)
+ec0ce5d00cff037c04d5a613204f89047c808d75	2026-11-26	fix(vlm): reject a truncated WeKnoraCloud VLM completion (#5682)
+e1cd96b0ab91a181686ae689598911b95d46892c	2026-11-26	fix(docreader): keep inline backtick matching within Markdown blocks (#5678)
+a4b240e6b1afbbe654be0de54677deac3e7a4593	2026-11-26	fix: rearm durable wiki work despite fresh retry spans (#5670)
+c1d654909df359d72d6419d27aec7e1232158a40	2026-11-26	test(handler): pin shared-space KB visibility to actual shares (#5668)
+cf98c8ac15b97261b2e86fed5c0e9a1a69a4f198	2026-11-26	fix(chat): retain image chunk links in model context (#5666)
+e90d449fd6ba13aabf5c4bd1426cae1551c4a448	2026-11-26	fix(wiki): get-or-create wiki pages in batch ingest to survive slug races (#5660)
+ad108350f3237d93711ecc21624a608c681e2840	2026-11-26	fix(rerank): reject null LKEAP scores instead of ranking them as zero (#5638)
+bddc7ba6666015019344b79481bacca159db1f2a	2026-11-26	fix(chat): cap image size in thinking panels and reference popups (#5616)
+f487a154b8abd14e5f3d2afe39aa28b88afba325	2026-11-26	fix(cli): distinguish unavailable document chunk counts from zero (#5784)
+3b8ad96af6e2474351b6ce98bd04a7625ff79a19	2026-11-26	feat(cli): distinguish and filter document folders in listings (#5780)
+05cab4a32cada1b3ba58b155944e49becd78a75a	2026-11-26	fix(client): preserve subsecond document filter boundaries (#5779)
+74bf54f7aae0decf01283e33e086d6cd7cf9f5b9	2026-11-26	fix(cli): title new chat sessions from the opening question (#5778)
+4ef2ecffeb206a8cc151ed78758e591bfdc60c04	2026-11-26	test(cli): add unit tests for the mcp command tree (#5774)
+42a95a2ed9853f0ae02a15115f70532bdffc24f1	2026-11-26	修复：DeduplicateWithScore 平分时顺序不确定 (#5805)
+57e8106ea9035ba0b1bcd9eae839c41deaa1ce67	2026-11-26	feat(mcp): follow wiki index cursors by page type (#5769)
+7918c64fb3d265f2b8b0c8bc79183d56d59129b5	2026-11-26	fix(client): send knowledge tags in the server wire format (#5768)
+6f138143a856d6b245a48aad2581ccf5a850c3a0	2026-11-26	feat(client): configure OAuth for an MCP service after discovery (#5767)
+5f9e27599d6d85646b274c41129928a0b370433d	2026-11-26	feat(client): pass parser overrides for individual knowledge imports (#5766)
+c976a1535765e8184c7a6127d257fa40440829e0	2026-11-26	feat(client): send the active page and selected text with assistant questions (#5765)
+a58cafa6744577882bf72b7fe5cbdf614b6434f2	2026-11-26	fix(client): retain token usage on completed turns and message reload (#5764)
+cf29e7ffa3f296ff6101ef77e6376def919ca8af	2026-11-26	fix(client): preserve chunking strategy on knowledge base updates (#5761)
+abbb5f9fbceaee1a47f90310fa0ebcec2bd37f29	2026-11-26	fix(mcp): return the persisted answer on chat completion (#5759)
+20252431d206a9bb8559a7449bf87d3a0daca49d	2026-11-26	fix(mcp): request recursive knowledge folder listings (#5758)
+181b23413ad75532bff8e021db4f866d901dbcc8	2026-11-26	fix(demo): use a configured reranker model and report load failures (#5757)
+466440ae8517b54e8c59b2114f46b8da33e5f09b	2026-11-26	fix(mcp): check for the required server API during preflight (#5756)
+8aa9a037853ae153ce993559a7d8d42e538e8c47	2026-11-26	fix(catalog): read and generate model JSON as UTF-8 (#5753)
+dab6b4123dd95f0cb22705e603a2805c41760e44	2026-11-26	fix(utils): report blocked SSRF ports before the DNS lookup (#5806)
+ccb8e7806be07bc5ac67e24dbfd520314ec52543	2026-11-26	测试：为 configcopy 的 Clone 补单元测试 (#5803)
+173049a004e86e819f779af3ce578fd0050ce225	2026-11-26	修复：开发 compose 的 minio 镜像固定版本 (#5798)
+7394a3c93b9e1bb6f4e9292bdcac4b1c4487d99d	2026-11-26	文档：删除 client/README 中不存在的 Agent 测试工具章节 (#5797)
+d3231fd3424cc8cd42ebd3ab3052d436a7336f54	2026-11-26	修复：删除 docreader/Makefile 中不存在的 docker 目标声明 (#5796)
+c08ac114520d6c3c16b31746c8d60ec78d208bad	2026-11-26	docs(docreader): document 10 missing environment variables (#5793)
+8fa8c4ef53564d86ac111764a4314ed79fe11508	2026-11-26	fix(helm): pin minio and qdrant image tags to match docker-compose.yml (#5789)
+b04c5fe59d6cabdea129d8faae1446d3452274af	2026-11-26	fix(helm): declare nameOverride, fullnameOverride, and frontend appHost/appPort in values.yaml (#5788)
+4a3dd12ab78cce9b370ea80db66a7f7078ce6ae6	2026-11-26	fix(cli): align message history limits with the server (#5855)
+8a1c468b651c6c0b5f01a4bea370e9e98566ae1b	2026-11-26	fix(cli): return the existing document ID on duplicate ingestion (#5854)
+57aacebf1da5aa0590a56762e7a9620c1c2fbb65	2026-11-26	feat(cli): list assistant conversation history (#5853)
+aa4b67112105b8fffdf9f25c91acde8598956e32	2026-11-26	fix(cli): retain embedding options when setting dimension (#5851)
+ed633c3821684dfa46b3973323d8748aba3418f5	2026-11-26	fix(cli): preserve numeric precision in raw API fields (#5849)
+26a59b5a96151e8507863e00fd4860c7a91de5c9	2026-11-26	feat(cli): inspect summary and image chunks by type (#5848)
+466f329a2228da363dee9a177d8f5bb6681e28b2	2026-11-26	fix(cli): keep chronological server order in session search (#5847)
+f75a51affdff200132587c7afc34606e073cfb4c	2026-11-26	feat(cli): scope chunk retrieval to selected documents (#5783)
+3f6e63a63e6de1c3f36384397d96f7e062e5f52d	2026-11-26	fix(cli): allow listing manual documents in draft status (#5777)
+8b10365a4a637157bcbbb2915d68ef69eadde62f	2026-11-26	chore(build): declare missing .PHONY targets in root Makefile (#5771)
+2c08a258590f3b5e0aee816baeaa5528c8c1333b	2026-11-26	fix(client): retain the target of MCP and skill mentions (#5762)
+d5a4786e4dec66de46987c77f90700d5a9bdab57	2026-11-26	fix(build): resolve version metadata from the script checkout (#5755)
+fc8c6900eee2b917e35dfdaeee717760fca74bf4	2026-11-26	fix(mcp): let an explicit port override the environment (#5754)
+7ff65aff06efceeddacb352bf813a990438a5b76	2026-11-26	测试：为模型目录查询补单元测试 (#5804)
+a978eb1b0eed1a721ad8b8deee77dd248cde9cf5	2026-11-26	文档：.env.example 补写缺失的环境变量 (#5802)
+4217c66a059b75db987fd05a9ae8906c72e7f5ab	2026-11-26	fix(chat): recover unavailable chat model selections (#5841)
+cf959d9c58991042dcdf45e09845c78e97762faf	2026-11-26	fix(sourceloc): keep one displaced unit from orphaning later source locators (#5621)
+d32231b8298bdcf774046bee7d581178f9c4e83d	2026-11-26	perf(feishu): list wiki directories with bounded concurrency (#5596)
+37f5b6fae2c68ac934fda9f5558bb2f83521c9c0	2026-11-26	fix(wecom): split webhook replies over the 2048-byte markdown limit (#5588)
+6bc8dee7dfef15bebebe6d6013e273c234f9b21c	2026-11-26	fix(telegram): deliver answers over the 4096-character message limit (#5573)
+9b1e91fcce81865c3e56b895c798bfcabd2bc5de	2026-11-26	fix(docreader): keep images in HTML table cells and headings (#5572)
+0f90a205c64865b62fdca66fcdb508c53795e2c8	2026-11-26	fix(rerank): reject malformed Cohere rankings (#5569)
+64c1db1a572605ede843cfd4df7b12d06d1b4234	2026-11-26	fix(docreader): match MHTML CID schemes case-insensitively (#5540)
+8460bd5fe1d561d1761a356cff8d218729c7e181	2026-11-26	fix(docreader): order numbered chapters in the EPUB ZIP fallback (#5539)
+14809a55e55dd74514907ee0d637b47dde2507b5	2026-11-26	fix(vlm): send grayscale and palette images to the model as RGB (#5531)
+675e966ba569ebb3de84b93d0e2f78c1f7f47a1b	2026-11-26	fix(docreader): retain vertical merges in converted DOC tables (#5524)
+4551bdcd3e510f5304745b3094476add78ea3692	2026-11-26	fix(docreader): escape table cell pipes in EPUB chapters (#5523)
+896afa0df87ce0f94573ed0639e1d50238c8d334	2026-11-26	fix(docreader): recover XMind maps from classic XML (#5504)
+224f19cebcc355acbbe166e63cda573f8a6c48d8	2026-11-26	feat(mcp): include source file citations in knowledge search (#5497)
+c21960133dac1fa234aa3d0696f2f45bbe45cbd5	2026-11-26	fix(docreader): preserve TIFF and SVG image MIME types (#5495)
+162bef82ea81d4a86d6a3bc8e93800fdbf31d35d	2026-11-26	fix(docreader): close Excel readers after parsing (#5494)
+357ea94695a91213b81022b658bdad314663bf8e	2026-11-26	fix(docreader): convert legacy PPT bytes mislabeled as PPTX (#5490)
+63f76a8ec3a7a1a55860a3fce9d3bf18bfaad94b	2026-11-26	fix(docreader): preserve image references in EPUB SVG wrappers (#5464)
+612551008396d0ec4c56472024f8de716c6ec9d6	2026-11-26	docs: explain retrieval with managed PostgreSQL (#5460)
+fcf8e7baf2d10c590cfaa33a9b6453788c523603	2026-11-26	fix(im): localize the initial thinking placeholder (#5459)
+7f3c82221f3a95105059912f87fd177a8bdd2b0a	2026-11-26	fix(client): retain image rerank diagnostics (#5458)
+54943f591edb19cbe93aa1dadf211ae13f34df17	2026-11-26	fix(frontend): attach command palette dialog to body above settings overlays (#5439)
+2a9977d6436a900364b99c1272647910c7c4f870	2026-11-26	fix(mcp-server): report suspended agent runs (#5412)
+66f4a6a940a770d42eda877ba3d259fe344584cc	2026-11-26	fix(session): retain SSE title state across polls (#5395)
+027b977e01275e2331fe7503c47852dc2255e0d7	2026-11-26	feat(embedding): support Ollama keep-alive configuration (#5394)
+fbc6f1ee5dcd5cb602baf1b9bb1baa5405292aa1	2026-11-26	fix(docreader): escape CSV fields in MarkItDown output (#5392)
+56ea2c3e14ec4f30b413a3490511e758a3d002ad	2026-11-26	fix(docreader): keep image filenames from breaking Markdown (#5391)
+a5fe72ba4048fb5dd0182c9fb3ad6f7d7bc233a0	2026-11-26	fix(docreader): preserve body order in terminal DOCX fallback (#5390)
+e2df429a508dfd2065ee3acbf704996af24c9bc3	2026-11-26	fix(agent): decode legacy CSV encodings before data analysis (#5381)
+6313724334f659582ed2bfeb140ea7d4c5f05444	2026-11-26	fix(chat): keep replayed steer continuations reactive (#5374)
+ff07ad658f72be30a23f72ebe29149cda7bf4bfb	2026-11-26	perf(agent): batch knowledge base metadata lookups (#5373)
+d9712744d18e8ab6247f5b53fd6e4813f21dd325	2026-11-26	perf(agent): skip artifact lookups when loading LLM history (#5368)
+b2e3d2e6ed950bd74d480bfd522ac069c3e69f86	2026-11-26	fix(wiki): leave code examples alone when stripping dead links (#5357)
+1bda6139137b062b3a5dd888cc21040b8e64a19f	2026-11-26	fix(feishu): distinguish export and download failure reasons (#5353)
+4abd1d00c553e6f053d1da9105ab82a824371f8b	2026-11-26	fix(datasource): retain safe source URLs for downloaded documents (#5352)
+6fdd7ec83c97139dc27b51a836ddf3bdb319ef2c	2026-11-26	fix: MCP OAuth and IM webhook callback URLs for sub-path deployments (#5340)
+54500b715764f17c8485d28a6b14c1ac316ba30e	2026-11-26	fix(docreader): resolve archived images against the HTML base URL (#5336)
+d426fce082a789e444473532cf730d90e57dd735	2026-11-26	perf(graph): stabilize Neo4j merge lock order (#5328)
+ee529b1bfb1d0ff51428d5b372ac3f328092d2aa	2026-11-26	fix(graph): keep valid items when extraction array contains non-objects (#5308)
+296671393561097bb467b92d3b7d212daa09dc1b	2026-11-26	fix(client): parse missing FAQImportProgress fields from server (#5702)
+f8793064be64c8bc7675e38d2bf9d6273d8ea95a	2026-11-26	修复：生产 compose 给 neo4j 补 healthcheck (#5801)
+76dca97a91a2e7961c823d079e346870c51c4121	2026-11-26	fix(cli): disclose unverified knowledge base configuration after a saved write (#5856)
+b24402ac8eaa0ec93d66a4076e7e4d037658afa3	2026-11-26	test(mcp): make the mcp-server test suite run on a Windows host (#5785)
+de88f52dace8ffe015c370abf20aa9207fe37591	2026-11-26	test(mcp-server): include root test files in pytest testpaths (#5738)
+7568552593d6d507c84bc0b7cc0af3fc18294e36	2026-11-26	fix(chat): omit rewritten evidence when the anchor revision changes (#5893)
+2371b3cb4379c3e2349e16aa68ba4aae7b0a0c1e	2026-11-26	fix(embedding): cancel in-flight sub-batches on first error (#5892)
+2ae375a14cfd797811803a9301b78b4bd14e2357	2026-11-26	test(html): drive the main-content ratio guard from a known fragment (#5890)
+5f31306f91f09036e07a09bae5689e439deeb686	2026-11-26	fix(knowledge): answer 400 for an unsupported upload type (#5877)
+e472821c4d87ef8949e6d1d5b42fd5e498e8f1f9	2026-11-26	fix(memory): reject unusable embedding vectors (#5875)
+e96a28c4359ac8b2d06a85eb35392c10d735bca0	2026-11-26	fix(attachments): budget duplicate document IDs once (#5869)
+42d22ce9221a2f0e420ab1f68f55b8c7a7d72133	2026-11-26	perf(docreader): avoid rescanning PDF source end offsets (#5863)
+511ab1fdc5a04f6666c20fa3415a5e9a30a43cc2	2026-11-26	fix(docreader): preserve literal text when expanding XLSX merges (#5862)
+5951587640405fce20eb71dc32c89ce1c34e0b5f	2026-11-26	fix(wiki): retry incomplete provider response envelopes (#5840)
+b7dea2cbfa402d4ebd58fdc28d51d9253bf2c36a	2026-11-26	fix(types): keep the mark that distinguishes C# and F# in topic keys (#5832)
+e6d3c5fd9718967356dec2bf7208dfa35749d7da	2026-11-26	fix(docparser): stabilize JSON chunk order for equal numeric keys (#5827)
+a0e9186db6156bdfa7d590f8c1f36b40e3fde071	2026-11-26	perf(chunker): avoid retaining lines during document profiling (#5826)
+713ccc881e2cf91779603753d8c45014ac55e956	2026-11-26	fix(search): preserve image evidence during parent slot aggregation (#5825)
+e3289a478535b1ce50e453dbf8528e722b7a28fc	2026-11-26	perf(agent): avoid indexing old cut points during compaction (#5824)
+60eba9269033a7ce02a53c1625ff1ab6d6e11434	2026-11-26	perf(models): reduce copying in streamed tool calls and file progress (#5816)
+8e5b154dc4a7c1d4f28a9835d577e37d7394be86	2026-11-26	perf(rerank): stop decoding at the passage limit (#5815)
+ffb427a09ba8d6f180858de208c6c10f38793b6c	2026-11-26	perf(search): bound rune decoding for chunk boundary joins (#5814)
+b0fbd3462cb93683499251039633ecacf9b68083	2026-11-26	fix(storageurl): retain storage schemes split across stream deltas (#5813)
+bfc2f82a2e5ce02e62fa982306c86d5d7069ce33	2026-11-26	perf(wiki): bound text decoding when extracting search snippets (#5812)
+e07ac17f715f892172ed82fc1f1f6e09092a6c36	2026-11-26	fix(reranking): exclude empty passages before candidate budgeting (#5811)
+ccc510c94c1756bf7a11c8c13c1dfdb64daf961d	2026-11-26	fix(agent): stop reading canceled provider streams (#5810)
+f2b0ee65b8eb4bfd0b477ea5a27fb457fb5d24ea	2026-11-26	perf(agent): avoid copying accumulated streaming text (#5809)
+0038861328c024e3f8843ada8d4145dbf0df8701	2026-11-26	fix(cli): display FAQ entry counts when listing knowledge bases (#5901)
+c0578c52f43494bd5a023d05954455b9b47cfc2c	2026-11-26	fix(retriever): restore ParadeDB keyword search with question generation off (#5611)
+8769af67846fb763d9e282b23208211b3fb250f4	2026-11-26	fix: cut captured bodies and skill file text on a rune boundary (#5347)
+94df4a549741c51ed2aa07417579a268843d51c0	2026-11-26	fix(docreader): recover MHTML images with invalid content locations (#5532)
+59e069c064808edd6816fc1adc69f7b0f1b01e65	2026-11-26	修复：开发 compose 的 neo4j 镜像固定版本 (#5799)
+1999505e8511cd54fd7ac939776a1fa925a57d6c	2026-11-26	fix(download): parse quoted protected filenames (#5375)
+9f06550039ae777c457ba86a612e423e43f03bd7	2026-11-26	fix: support KB-scoped knowledge reparse routes (#5538)
+c9d175e6c0d0cbd3afcb43ccbaf01037a0b69d31	2026-11-26	fix: preserve MinerU image page locators through ingestion (#5558)
+b1650a3b23a33ab54f46145fb217154e2d049460	2026-11-26	fix(docreader): stop retrying encrypted documents (#5653)
+7a59925b60f22f7bb78affcf611173eb62dc02cf	2026-11-26	fix(notion): treat has_more without next_cursor as an incomplete data source query (#5607)
+0e6c86c9bd05157588a5c9db2f30328ac652a7e4	2026-11-26	fix(wiki): disambiguate mutation targets by knowledge base (#5479)
+ed25db25d563b2d3cb4c1971c8c890a3da251479	2026-11-26	fix(docx): remove the shared document copy when a worker fails (#5887)
+b2c9edcd5efa4cfede0852a36b4da287dfe1b491	2026-11-26	fix(excel): hand the workbook to pandas as a stream so pandas 3 detects it (#5865)
+e36a3a9ecea778d7d940a49226fb991a20c41068	2026-11-26	fix(chat): reject truncated Markdown history exports (#5996)
+91d27bdfecc194061c9c6a83ee2684bc02edb998	2026-11-26	fix(parser): honor explicitly empty document parser rules (#5995)
+c4c22eecf71c26c33d698c97edca64d3b0457ad0	2026-11-26	fix(docreader): keep backslash-escaped image markers literal (#5994)
+e76daae95b6906f04f9bdcf812ffd2b420cb7b1b	2026-11-26	fix(client): keep every agent config field through an update (#5988)
+cddbd4b9affa36a4c7d0b334a77f319b559798ce	2026-11-26	fix(chunk): break chunk_index ties by ID when paging document chunks (#5986)
+f4d82fcd7429d0ea78829a232d6a0749ea9ddbb6	2026-11-26	fix(rerank): skip the rerank stage when the query has no text (#5983)
+a3ad834e0d84799f25e44b1e11f18894e2920038	2026-11-26	fix(image-query): sniff query images before trusting the declaration and report embed failures as 400 (#5981)
+1c370a2574e48ccdad24dee05503585a2a2bee61	2026-11-26	fix(image-query): reject knowledge searches that cannot match anything (#5979)
+37a5f24034e545aecd7ea1f850d98739b986cbe4	2026-11-26	fix(agent): validate the ASR model selection when an agent is saved (#5975)
+2ee1b0c228e49878078b3f121f82102212a4ab93	2026-11-26	fix(credential): reject trailing JSON on credential endpoints (#5973)
+d1e86dc288abf78044237bf8978bb990934418c1	2026-11-26	fix(docreader): stabilize XLSX percent-format comparisons (#5999)
+c744fc44a53ec27cb88dd6e08b0d12a79df79ad3	2026-11-26	fix(i18n): keep the request language in background tasks and generated text (#5263)
+96ac7dcc399050ffce6a64efb07932053732246a	2026-11-26	fix(agent): count recovered embedding group failures (#5246)
+0ab2533bd495453e2852f8af2f7d16812a8288ff	2026-11-26	fix(multimodal): honor cancellation during remote image downloads (#5241)
+64c4fa49912592930a90d7b56fee000c1c00b596	2026-11-26	fix(embed): apply renewed host session tokens to the active chat (#5234)
+00be30e373e1ee1310ba7695234f690dceaf131b	2026-11-26	fix(datasource): separate DingTalk discovery from scope validation (#5216)
+14bc0dff0605cd8501de3f4ce5e585f5770f8ba8	2026-11-26	feat(frontend): allow configuring the public MCP endpoint base URL (#5205)
+4d1318a5de4f4c9f90ed5004ec14828c424c0f47	2026-11-26	fix(mcp-server): encode wiki slugs in page URLs (#5150)
+abe7ae3fa5ba0ccde703e5189d85f3b61ad043ca	2026-11-26	feat(faq): add batch mode and select loaded entries (#5143)
+957aff89d49cb8f911ff2083584dd6ae13792241	2026-11-26	fix(voice): report dictation failures by who can fix them (#5977)
+70413f228bd128b9b98815ef09240d1e9dc93934	2026-11-26	fix(wiki): repair broken links before stripping them (#5235)
+054937e05db94252a2bd410bc7094de0b475ec63	2026-11-26	fix(docreader): preserve text on text-only figure pages (#5083)
+13475f7f2d5dbee174af13998b0861bfe3df9f50	2026-11-26	fix(frontend): render mermaid diagrams in wiki pages (#5082)
+a85b22a7c445a739ea3ffea7165fcaa9c472d40a	2026-11-26	fix(docreader): clip top-level image bounds to PDF page (#5062)
+3e98c38e0604a1c32823ef57a0d304c720e2bce3	2026-11-26	perf(chunker): avoid rescanning prefixes and overlap boundaries (#5045)
+3a12c1eec41b87dbccceaff50eaa168893b1ed38	2026-11-26	fix(memory): preserve provenance on automatic updates (#5040)
+9979800d4aee38b894d2c0dd83bf14ab5589db23	2026-11-26	perf(wiki): avoid full graph SVG rewrites on hover and layout (#5036)
+997ad9f2dfbaba43d8d54afb919f1c08b1d36a59	2026-11-26	fix(env): leave APK_MIRROR_ARG empty to match its comment (#5013)
+0ca71f9b3f3518b9185d82c2e270ea2389319ab1	2026-11-26	fix(preview): verify spreadsheet citation row mappings (#5004)
+2e4c58736e019a4db3b753ac17a7295ef74f8ae1	2026-11-26	fix(docreader): preserve notes on untitled XMind topics (#4996)
+23883032ec0d863ebc4be30f56af7cd5fff33452	2026-11-26	fix(confluence): acknowledge the fetched body version (#4987)
+904b524cdfd7681631b8d992f784ea60ca4d8475	2026-11-26	fix(favorites): keep shared caches scoped across navigation (#4984)
+4cba71934d4d8a1143e98b7ed09c6a3059bf16d5	2026-11-26	fix(voice): discard transcription results after composer context changes (#4983)
+e3d8c87ea64f7fd38320ecdfbc9f840f15b6f3e0	2026-11-26	fix(artifacts): reject list snapshots invalidated by deletion (#4924)
+f2863f2e39ae859ff19970cab153fee3ae8776c0	2026-11-26	fix(citations): resolve indexed passages before ambiguous titles (#4922)
+3c53046e2d0cfb233e8717ac7b43043a56005d42	2026-11-26	fix(docreader): release executor inputs before memory cleanup (#5145)
+7e10862c44e3055ce3140f017fb7a0e312a9fb14	2026-11-26	fix(faq): finalize entry-load failures after retries are exhausted (#4849)
+95147747e4d3a9d9adb92df6d2de501f43b00a41	2026-11-26	fix(web_search): clamp Google num and Tavily max_results to the API limits (#4848)
+00b3456722da67ae281d0d11298e35f8841e11ac	2026-11-26	fix(data-analysis): isolate tables for overlapping runs (#4847)
+73d0e73aa297d5e125bbb7baa02aa32aaf56a774	2026-11-26	fix(models): preserve Chat Completions refusal text (#4813)
+a1bc8dfb8af240d4fe08af6dad7879cad43b2993	2026-11-26	fix(cmdk): isolate search state across palette lifecycle (#4728)
+9da2b9b30afdef36e57036a4fd3aa5de70d4e467	2026-11-26	fix(agent): wiki_read_page 截断对模型可见，避免 agent 拿半页整页覆盖 (#3585)
+dc77eba0f8d7d80f517e47f41f6eab78a9e7258e	2026-11-26	log(agent): 明确打出"收尾合成不带工具"，让"工具调用被当正文"有迹可循 (#3577)
+3eb476bb9509a94ea67a0418c0ce8598fe8507c2	2026-11-26	fix(datasource): handle IMA business rate limits before auth errors (#5200)
+4da91f9bd4019b9fba39e0f24803638fd580e979	2026-11-26	fix(docreader): parse WeChat articles whose paragraphs are <section> blocks (#5104)
+fe3a52acfc188104404538dc5183c6b801e6914b	2026-11-26	fix(models): stop hardcoding image detail in OpenAI-compatible requests (#3451) (#3457)
+1f904400cf14277169b15161f28fc7b9b4da9859	2026-11-26	feat(knowledge): make URL import size limit configurable (#3253)
+029834459e767db654311a842c5677ca37244ccc	2026-11-26	feat(mcp): expose wiki_graph tool for the link-graph endpoint (#3205)
+dd10bc73c29f7cd13860bd8ea919d09f68bf4e39	2026-11-26	Revert five changes that fail integration on main (#6008)
+3b36d23dcb729987f64b1a6e054354a90048b3ee	2026-11-26	docs: add RAG quality tuning playbook (#2938)
+b638d398896079fc8505cc1e2d3d13630c775315	2026-11-27	test(common): cover ExtractBalancedJSON and PipelineLog (#6075)
+ce31fc0a097790d58bd2ebf89248286309efd62b	2026-11-27	fix(client): expose MCP API key header configuration (#6068)
+dce09a94533cc3b16fde6b566ee40ef899ae78ef	2026-11-27	fix(client): expose OSS and KS3 storage check configs (#6067)
+568fc7e10688f23e8ad4d515027a74e3e63cc87b	2026-11-27	fix(client): retain knowledge base indexing strategy in responses (#6048)
+1cd8c7105747ed7cdecdad078b17922cdfd4404c	2026-11-27	fix(client): encode batch knowledge tag updates as arrays (#6047)
+56e833a90239f01d485ad93fcff9ab7f5c7b0375	2026-11-27	fix(client): send manual knowledge tags in server format (#6046)
+6c2472db19fa10bf41353b5f3eee4943c635d1a5	2026-11-27	fix(client): expose chunk revisions for guarded updates (#6044)
+3f91db3ae28a834f6b9f15c3ee48851da1d377b9	2026-11-27	fix(web_search): restore provider max-results clamps (#6018)
+f4a4d57aa6fc59fa1cbea037903f4ab2cf099f5c	2026-11-27	fix(knowledge): report an invalid import URL as a client error (#6039)
+686a2125f233588eaaeea3a681bcd959f796f82b	2026-11-27	docs(confluence): explain when incremental sync skips page bodies (#6072)
+3bdbff7fb5f2c8e0f6fa7933ccf88709970a1ca5	2026-11-27	fix(config): give builtin-rerank-default a name like the LLM and embedding entries (#6074)
+af6bb927895ab586361f789dd38edadd4ce0272c	2026-11-27	docs: document ENV_FILE, JIEBA_DICT_DIR and WEKNORA_WEB_DIR in .env.example (#6073)
+9a6b4ad57f935168f2acf5cad32f8cee4aec6010	2026-11-27	fix(frontend): restore main's frontend checks (#6009)
+8a247aa25afd88aa94813b724da034f13654564d	2026-11-27	fix(mcp): retain OAuth credentials after temporary refresh failures (#6062)
+fd582fd166a2b8ed9f4167d8f6de302cfb3314e2	2026-11-27	fix(cli): reject an ambiguous --kb name instead of picking the first match (#6037)
+9600109336128f1da5e34030a958d43e1bb2cb6c	2026-11-27	fix(datasource): change pause/resume status without rewriting sync progress (#6040)
+d2ac2e9c9a59194ffee3c4575c7c936d58a3b397	2026-11-27	fix(embedding): rebase merged-batch indices in embedding replies (#6038)
+98f6ccb9c7dffec8d41090b44a269232a04cc825	2026-11-27	fix(docreader): measure word gaps on the advance box, not the ink box (#6017)
+4881f3690c98bf85c3e57e44dcc0a8c82d0729f4	2026-11-27	fix(docreader): escape table cell pipes in PPTX slides (#6019)
+c3d15662632074ed2eedbca85d8ae9be52164956	2026-11-27	fix(docreader): keep EPUB text that precedes the first heading in place (#6020)
+9f2897c8ae6070a9ed371b18f97ea2d13fc56a32	2026-11-27	fix(wiki): compare in_links as jsonb so wiki lint runs on postgres (#6012)
+1773614ece8dff87117b7f8836a11548e5d69ae3	2026-11-27	fix(docreader): let the latin-1 fallback report an undetectable encoding (#6050)
+65e7cd141dc5e6e31764fce1dd42537a94cf2cc4	2026-11-27	fix(cli): keep relative times within unit bounds (#6080)
+fb60bb5e1036d4b338994ea2fd85ad61d36a7b7d	2026-11-27	fix(knowledge): display original URLs for synchronized files (#6071)
+8997528c04cf56e77565a258afe968322fdbe4b5	2026-11-27	ci(dsh-weknora): restore the pinned headless integration check (#6066)
+88b1df157dc497dfdd9fb76520b82a3fd4de47b5	2026-11-27	fix(organization): guard searchable space search against stale responses and leaked timers (#6059)
+6acc4f64adef314b70a28ceab0bb4c6a530b184c	2026-11-27	fix(space): ignore stale organization list responses on quick switches (#6052)
+08ac0a9234b269dd505ddc1efc6fd3f7c27cb7e5	2026-11-27	fix(knowledge): prevent stale tag search responses from overwriting state (#6051)
+dd0ce098bb4d4793bef1a43cd36ad88ad6bf8f4d	2026-11-27	fix(frontend): ship PDF.js CMaps for citation previews (#6013)
+cf9732c9124e0ef045e13914475056881bf612b6	2026-11-27	docs(dsh-weknora): clarify chat session side effects (#6014)
+7261d5d7ed4cc08238a4462a5027886ae3fc90e2	2026-11-27	fix(embed): lazy-load widget iframe on first open (#6022)
+51c7e66db21d731c455aebec0fad71f8c1b3e6e5	2026-11-27	fix(qa): don't add the fixed fallback answer after a stop (#6076)
+6cd02c2a2dfae8faa65a6037ec51fcdc10662012	2026-11-27	fix(confluence): keep inline task states when converting pages (#6054)
+660695e1584a230f4285f119ea5bb50e3fd8fdee	2026-11-27	fix(confluence): keep strikethrough when converting pages (#6053)
+6bb0e61a65a12a987fb0a68d22456680157052d7	2026-11-27	fix(knowledge): honor explicit zero document token budgets (#6086)
+b5b3fe81df14ee3efc351528c8fbaf45d9c2d327	2026-11-27	fix(wiki): gate the empty-page escape hatch on having no sources left (#6030)
+4764a81a9d21cb0ae7d40636babc78ec4fd38884	2026-11-27	fix(knowledge): skip blank embedding inputs in batch indexing (#6023)
+c3786353b79b0541ebd5c37b40b6fbd905053ef6	2026-11-27	fix(confluence): drop draw.io data and Jira loading placeholders (#6055)
+29f6c081915d20ecb924ba27890f8dfe92e450a8	2026-11-30	fix(knowledge): preserve source metadata in document details (#6177)
+4af8cba2d0a24088cb18ac577de96dc949d3a391	2026-11-30	fix(client): retain document tags and custom metadata (#6179)
+3034b8306c746644516c3bf63eb5aee38bf11e97	2026-11-30	fix(tenant): guard TenantSelector search and pagination against races (#6195)
+3d4424c40053db2631a1c1595d23870681e91afe	2026-11-30	fix(settings): guard Ollama polling, status checks, and model list against races (#6196)
+39bc87dd51feaaa8af8083af0aced85a898e05f2	2026-11-30	fix(system): guard SystemAuditLog refresh, pagination, and unmount against races (#6197)
+a33076802b6932168a515c6e3ee0332d7b55e7e4	2026-11-30	fix(docparser): keep PaddleOCR-VL source locations on their pages (#5619)
+aa87ffb8d26ba4c1ffb1183b29ed101abe6ae614	2026-11-30	fix(wiki): support SQLite dialect for source_refs queries
+fd53741ed3e4e478b7643a8599eda19e6e2fd2fa	2026-11-30	fix(embed): bind host visitor identity to ems_ tokens for multi-tenant isolation (#6094)
+2074d0ab4e55391ea2f4120b8f24ab0a41f366eb	2026-12-01	fix(wiki): trim SQLite source_ref IDs and fix Postgres test slug collision
+a22746fa09ec2e2fe9304f3cb16c4966a60c3735	2026-12-01	style(embed): resolve revive lint warnings in embed session service and auth tests
+f8e683c77cbcd1defa9beaccd9bb57fd0b201ced	2026-12-01	Merge pull request #6256 from NianJiuZst/fix/wiki-source-refs-sqlite
+1f6d14c48e153f79d53afb59b0a9bc31b82c4d45	2026-12-01	feat(docparser): support Kingsoft WPS Office formats (.wps, .et, .dps) (#6261)
+8ded8208c39ecd31b6b27c257a9254501b1fd2b4	2026-12-01	fix(access): fix shared-space knowledge base image authorization and preview hydration
+12d95255248ec061d143eeedab707ff281c8d2a9	2026-12-01	Merge pull request #6278 from NianJiuZst/feat/wps-office-formats-6261
+3b8c6288b00682a4817b3a9af1911af90eab3a39	2026-12-01	Merge pull request #6258 from NianJiuZst/fix/embed-visitor-binding-6094
+6caa5a578d23f15e3de1a8056348e6eaebae34c5	2026-12-01	Merge pull request #6279 from NianJiuZst/fix/shared-space-kb-images-6272
+54a6ce53540cc58ae570dea7450d82325480f273	2026-12-01	fix(opensearch): stop question overwrites and add re-embed rebuild mode
+975b10c3df8b99c6ec0917fb034e5d4a6dadec71	2026-12-01	chore(deps): bump the cli-deps group in /cli with 3 updates
+e4f6a4ce6bd25828607359e996d0328dfdbdc389	2026-12-02	fix(security): restrict docreader reconnect to SystemAdmin JWT sessions
+659557bb1217a8feb3b49f49a4c961834221b7c8	2026-12-02	style(docparser): add exported doc comment on GRPCDocumentReader.Reconnect
+882650cdabbc35761efa531437a0ff2c2f39cd9e	2026-12-02	fix(wiki): preserve long pending-operation deduplication keys
+75d4f2e3ac20992b6ad7f15785f6945801a77596	2026-12-02	fix(web-search): return empty DuckDuckGo results without an error
+2034db08173a559b47c886dff991774a09bdb189	2026-12-02	fix(ipclass): classify IPv4-translated addresses by their payload
+2936e44049cb63671a4c3d561b6338b991efe53f	2026-12-02	Merge pull request #6343 from NianJiuZst/fix/docreader-reconnect-system-admin
+3c61eae83329054a8b8d89bdd68901cd5741c693	2026-12-02	fix(automation): persist heartbeat leases and run timestamps in UTC for SQLite
+b52b4f91dc9774469b1d73ced70ca2cb73a3e868	2026-12-03	fix(wiki): limit oversized full-page rewrite inputs
+dc74b04fefe6cb179c7a30f5c24701664074718d	2026-12-03	fix(wiki): resume page progress and settle completed documents early
+59a400f3659580031b28f65775c30ef352621c91	2026-12-03	Merge pull request #6362 from NianJiuZst/fix/automation-heartbeat-utc-sqlite
+6fe91b10e3cbc6d888420b1b2bdec80b25c91eef	2026-12-03	fix(automation): return an empty array for exhausted trigger previews
+eebc324edd4014b656b06b471cb79e958215d31a	2026-12-04	Merge remote-tracking branch 'upstream/main' into fix/enforce-wiki-ingest-page-limit
+a0f45a40d8f6f163e58f327ac0c77922fae6926c	2026-12-04	fix(cli): let doc wait poll other documents during backoff
+68a4604a7914f7d2c966618331ec6193e763b7d6	2026-12-04	feat: support MiniMax M4 reasoning on both chat endpoints
+330c54a07eea5f8652a18b43808b53ecc134dab6	2026-12-04	docs: regenerate model catalog Swagger schema
+dbcf5f19f1d44aca5ed47100a4690790e6e0c7e6	2026-12-04	chore: sync vision connection fix with latest main
+e96d2d5edaffaa1298e013992e8a05412d2068ac	2026-12-04	fix(knowledge): include files imported by link in the URL source filter
+98e920f8be1011df4c95ce4b6f8d2520aa9fbd69	2026-12-04	fix(sql): reject unsupported table sources before tenant filtering
+4a0a32b5aeadc16bca3e2f3b2449a161cb9b6d90	2026-12-04	Merge pull request #5363 from KKtwo/fix/vision-model-connection
+240cc8d67cf2f8af64b1e51e184054326bae3752	2026-12-04	Merge pull request #6559 from octo-patch/feat/minimax-m4-reasoning
+3f273a1c30c46189b89af690b52739bbb1dc7923	2026-12-05	fix(security): prevent non-system-admin exfiltration of builtin model and overlay secrets
+e88949a62a9c37100b8c4d9b40387981e0af9a2c	2026-12-05	fix(lint): check c.Error results and avoid shadowing builtin min
+8aa64585363f9835bf5075e76b1caece77f7c4b1	2026-12-05	fix(frontend): apply escapeMarkdown in chat rendering and cut per-frame stream cost
+1fabe76c573cfdcf6c489dca0968b880bd9e77b6	2026-12-05	fix(lint): check c.Error results in model credentials handler
+3bd845e4e965a6a2b9c4cfd560601ae4138ab263	2026-12-04	Merge pull request #6587 from NianJiuZst/fix/fe-stream-render-perf
+294154d7231a1d89bfc4913eb935a01768497a3b	2026-12-05	fix(embed): serve only channel-bound knowledge files from the embed file proxy
+e6dda4e19535469fb1484e0dc87c0a4129aecaa0	2026-12-05	fix(security): redact IM channel credentials in responses and encrypt at rest
+9d28d7f004039d2cf8cec14ade95020ef34642d9	2026-12-04	Merge pull request #6344 from NianJiuZst/fix/builtin-model-secret-exfiltration
+d0569a0dce09a21e12d3fadca358a3325c9ace76	2026-12-04	Merge pull request #6588 from NianJiuZst/fix/im-channel-credentials-security
+cd6d85137b393095b8200eb914c577705d710d3f	2026-12-05	Integrate Wiki changes from #4951
+e9473853dc3b25200bf31b28ead7c0990d448180	2026-12-05	Integrate Wiki changes from #6347
+e658b1d8012801b888fbe4eda144dc3d1c8325f6	2026-12-05	Integrate Wiki changes from #3443
+3c20effb15d71bb3e12f90665fa82162cc0d4093	2026-12-05	Integrate Wiki changes from #5858
+29ff687bdabd6173fb577860e93a768cd6053a3f	2026-12-05	Integrate Wiki changes from #6477
+6e27e47ec757dd347ed341ae4c4530e33c378997	2026-12-05	Sequence pending key migration after Wiki progress and source fencing
+725ea0102ab763ec641d4e02b1fcd37d1028ca9e	2026-12-05	Integrate Wiki document recovery from #4817 using the current source-reference query
+21ba7c4379c96cb387fa60ada10b45498df5fdfe	2026-12-04	Merge pull request #6589 from NianJiuZst/fix/embed-file-proxy-channel-scope
+516584ffb905e9ecd385eb38dd55feb898a41d57	2026-12-05	fix(mcp): bind MCP OAuth redirects and embed OAuth to the channel
+032060bcd45bb3afc4bd2686b4ae1ce894bfa597	2026-12-05	fix(wiki): bound retries across deliveries and resume archived document progress
+59d55ffe0d49478e2f6024c058be845537c6a561	2026-12-05	Sync upstream main before Wiki regression checks
+c95019b1983dbe10b857f0d82b4fcb909d152a6f	2026-12-05	fix(wiki): keep recovery messages in the knowledge locale modules
+ca021919ef664d74e262e08858720bbd099a71e4	2026-12-04	Merge pull request #6590 from NianJiuZst/fix/embed-mcp-oauth-redirect-binding
+f0c62a0afa856bc8e537345a09e21e4b3a12b46e	2026-12-05	Merge pull request #6355 from Luckyou-d/fix/ipclass-ipv4-translated
+f32e53b3b5aa3e2ac136f5b333e419df4d716b4f	2026-12-05	fix(wiki): isolate document failures and preserve progress across pauses
+169c3eeb5cb8724c29b8b2dee3cc660e2eb2bf7c	2026-12-05	fix(storage): resolve bound storage backends in KB delete and cross-storage image clones
+6b9198745b01c9d648547234d81667cc2dabe0fd	2026-12-05	fix(sql): verify rewritten statements against the authorized syntax tree
+a53126dc77cd7684f7f3cb43adbddcdd23692f95	2026-12-05	fix(files): reject ambiguous tenant paths before authorization and signing
+2bc57259df8bc260e627b984ac71015d285d082b	2026-12-05	fix(parser): restrict per-document overrides before merging trusted settings
+adcf9707f773982ca090b96a302c81843a818f70	2026-12-05	fix(mcp): reserve builtin status and server-owned fields on creation
+011fa5d02928bb8672fefc0184a9854977bf67b2	2026-12-05	fix(sandbox): bind stored credentials to destinations and gate private access
+a24367d0011d6685ebddc0ee081e5d3b13e4d726	2026-12-05	Merge pull request #6597 from Tencent/fix/wiki-ingest-retry-budget
+509eb06dc2fbff0261c2ab3dfb024cbcaba2c917	2026-12-05	fix(docreader): update PDF character map loading
+c4fd85a35e627154f110a55f475fc27fbe277767	2026-12-05	fix(docreader): isolate native conversions and restrict slide image formats
+90ae0e7b43eeb62aa259bcab5fb629af5717e5e1	2026-12-05	fix(docreader): bound archive expansion on both parsing paths
+fdaee687f78dd9ef61495ff930182139b32bc378	2026-12-05	fix: address Go lint findings
+0e0d915f28a1e7d4b4b0e3ed0c7f82c87202bd68	2026-12-05	fix: address Go lint findings
+65965b0c177251688cc1dd55d1612f7798026c79	2026-12-05	fix: address Go lint findings
+2d5475a777a669b679f5ac02a8d7aafe2577e32f	2026-12-05	fix: address Go lint findings
+447b74b05935f85630624671bdf49fe26021dda0	2026-12-05	fix: address Go lint findings
+af15d162f43808b0a7669c4e4b9b44b451873df2	2026-12-05	fix(im): verify Mattermost attachments against their source post
+f0383673b80daebb98a92cb79bc39c5804ea583e	2026-12-05	fix(docreader): authenticate parser requests and isolate the service
+04006d6940662bc6ec00ddb6ff75bfdd51fa6f82	2026-12-05	fix(embed): authenticate cached session grants and enforce signed expiry
+102954ceda37e01953c9b8067b769ca4e9f9ed10	2026-12-05	test(sandbox): cover header retention across E2B host changes
+384da4dc343376932b9433376f20751b5d858275	2026-12-05	test(docreader): authenticate the live CI client and require a successful connection
+319b24073e7b9c9b499cf16ea68b43d561ff832f	2026-12-05	fix(mcp): apply endpoint credential checks to all service updates
+c737c5f0ca4d2a2ec4eaa5fcc520a2005fa986de	2026-12-05	test(mcp): group endpoint cases with update tests to avoid a creation test conflict
+765bac8e701d14bacb36b21a28ac4d406a8d5bd7	2026-12-05	docs(api): sync generated per-document option descriptions
+39da0de205efc7433e1c9c47cc016534285cf6af	2026-12-05	fix(mcp): protect historical OAuth grants and warn before endpoint changes
+4d13d394c5453340bb5776980e4a0022adacaa5e	2026-12-05	Merge pull request #6619 from Tencent/fix/bound-document-archives
+68f10a63d4c10904d75aba0f61f306dde1715dd0	2026-12-05	Merge pull request #6618 from Tencent/fix/update-pdf-reader
+1d6429db0bc7a3f47a05b4127a24632fc8fb536b	2026-12-05	Merge pull request #6620 from Tencent/fix/isolate-native-converters
+bfad3b366c1428da77ea011ea15aeb46c7177d2e	2026-12-05	fix(mcp): allow moves without stored headers and cover directory refresh
+f1e8f84f5966abcdb5870c7613922b0b28aa1cf0	2026-12-05	Merge pull request #6611 from Tencent/fix/reserve-mcp-identity
+601d1d150efa4b0a440333d6be8299b9f57390f8	2026-12-05	Merge pull request #6608 from Tencent/fix/verify-sql-rewrite
+07836eb686316ff0ad884832b3205f590cffff5e	2026-12-05	Merge pull request #6609 from Tencent/fix/validate-storage-ownership
+d3e4dbfa6ca2ecdbc8913d0d590d7611cc1bc712	2026-12-05	Merge pull request #6612 from Tencent/fix/bind-sandbox-credentials
+4c8771ab88ec072df49984aa98f5282412c2d3e2	2026-12-05	Merge pull request #6610 from Tencent/fix/restrict-document-options
+cbab48e898ad5208405a7ca16febd3684b760256	2026-12-05	Merge pull request #6624 from Tencent/fix/protect-mcp-endpoint-changes
+7ba10144beb9f05b413f68c138181a2229d056ca	2026-12-05	Merge pull request #6621 from Tencent/fix/protect-docreader-service
+d5ba52ffbb3683cd454bf9797bc6f854db7e5a3f	2026-12-05	Merge pull request #6622 from Tencent/fix/verify-mattermost-files
+0853e08bdbc2e7c53198d7f7b5d9bbd253107a25	2026-12-05	Merge pull request #6623 from Tencent/fix/sign-embed-grants
+3d411e9e4ba52e9f1efaa302588e094160a99d4d	2026-12-05	style(storage): fix golangci-lint gofumpt and revive findings
+29cab1de318bf26b9fa805d7906a8cf22d48aa3d	2026-12-05	Merge pull request #6605 from NianJiuZst/fix/kb-multistorage-delete-clone
+3f24ee545df86c76f49d596d9e357a243181f1b4	2026-12-05	fix(searchutil): enrich repeated images without rescanning injected blocks (#6122)
+2bb781eb6a25bc48c0d5b52d1d7ee259d8996a90	2026-12-05	fix(searchutil): sort merged image info by URL before marshaling (#6124)
+91da837714736d80502eaf963d036bc5e89939a4	2026-12-06	fix: prevent infinite retry loop when loading FAQ entries fails (#6511)
+bf6579bff2e504419087d6c29b43638aaacad564	2026-12-07	fix(docreader): bound gRPC read-ahead after large PDF requests
+132749d9dbbb81bdb155df8576fc2dc0c972e008	2026-12-07	Merge upstream main into idle Docker sandbox reclamation
+fe5536297a040aa2cf2ece307bf1a73a346c77c5	2026-12-07	fix(chat_pipeline): stop comparing removed outer chunk in removePartialOverlaps (#6717)
+08563f0934247d0ea461e3570915b2c273fc08e9	2026-12-08	fix(extract): stop retrying graph extract tasks whose chunk or knowledge is gone
+72950dbb8a6644c6d148f0664bf639acf1bf20ca	2026-12-08	Merge pull request #6512 from TonybotNi/fix/empty-trigger-preview
+f32dc4bcd3cd81c1b1e246d0352d0555ee7ee6c2	2026-12-08	fix(frontend): add aria-labels to icon-only model action buttons
+3e7749a8d9082336adf0e532393f3f806937426f	2026-12-08	fix: localize FAQ import results and show the correct status icon (#6678)
+e651516b8695d7d704b15ff5dd3ba407909402e5	2026-12-09	fix(searchutil): trim the known overlap when rebuilding text from chunks (#6804)
+58896060a730fa6385e436b86b17a4c0f84e0ea5	2026-12-09	fix(im): answer Telegram replies, addressed commands and captions (#6801)
+3465bda7d5cb61c6a25a09eff5fa01112c9da594	2026-12-09	fix(agent): report memory search read failures (#6799)
+54c1a641dca92e6d98111ff8dddcc9b7252e42a8	2026-12-09	fix(docreader): match embedded Markdown images at their own opener (#6782)
+430a701e0ddab97149dc158b073f7f54d724cd51	2026-12-10	fix(runtime): harden multi-replica HA sync and graceful shutdown (#6848)
+22f68558b4f8d68fad06de61532d12bad5cee77e	2026-12-10	fix: group yesterday's chats correctly when daylight saving time ends (#6433)
+1d070477d5081599ae7b817be9247ab3a08e3690	2026-12-10	fix(sandbox): allow force delete when provider inventory is unverifiable
+6027c0d176134947f491960577309f0809d231c6	2026-12-11	fix(frontend): prevent embed weak-network query drops and slim embed/core bundles (#6894)
+a87dc17b31f4e0849200967c68262d61cea80846	2026-12-11	chore(ci): add contributor PR rate limiting and contributing guidelines (#6931)
+b6cb51c8dc1e53c34dbbf8e4df942a84a77272e1	2026-12-11	fix(db): split SQLite WAL RW pools, normalize UTC timestamps, embed migrations, and automate PG/SQLite schema parity (#6895)
+f99323c6f2c8fe2ec4c2879ae2aeceef8b18e6d0	2026-12-11	fix(agent): use authorized tenant for wiki page creation (#6204)
+c5650a03da4eef53bb0241b13b62c55c917693b0	2026-12-11	fix(chat): escape attachment-parsing failure text before rendering it as HTML (#6740)
+db2e943a9d085259eb2eebfc23b5caf8b57ad136	2026-12-11	fix(embedding): stop silently capping Ollama embeddings at 511 tokens (#6915)
+ee0b7e628789213248c7cd5414cd4b1f3ededc33	2026-12-11	fix(retriever): keep || out of the ParadeDB keyword query (#6326)
+0aadb3112cad9b6a3066e7bca1bf4852fd1ad936	2026-12-11	fix(crypto): fail fast on invalid SYSTEM_AES_KEY and accept hex/base64 keys (#5146)
+61f2189dc29a16937ce8be2f44a2dfcfc049b1de	2026-12-11	fix(wiki): restore Chinese keyword search and drop unused indexes (#6901)
+ff44a4e2e8ac912443ee30cb196edb16863e30a3	2026-12-11	refactor(frontend): migrate last 5 chat SFCs to TS and type all 30 SSE stream events (#6936)
+a34ca57af7111d16c14b6c2dec0f276ff4d659b8	2026-12-13	fix(knowledge): publish parsed content atomically and recover async handoffs (#6968)
+f9423cc8b253437aca1236632cda3106bb9f54ec	2026-12-13	fix(browser): upgrade BrowserSkill to v0.6.0 and surface handshake rejections (#6930)
+c69c9900e061926c8592eb5b1f52b16ff842c348	2026-12-13	feat(mcp): forward session secrets as per-request MCP headers (#6935)
+48c8b39a645c4d318d390f3595a217244fb943e4	2026-12-13	refactor(knowledge): split post-processing workers out of knowledge_process.go (#6966)
+0ba620714723a9914e3404058b5a7066b759bf7b	2026-12-13	refactor(wiki): share Markdown and empty states across reader, index and graph
+b9d24337839beed7b8eccfcaa165f26bcb4bc7e0	2026-12-13	fix(agent): prevent implicit deletions in file edits
+24c73b3ebb9a78b69cceb467d44c91212ea87920	2026-12-13	refactor(wiki): separate the graph view and SVG canvas from the reader
+0046aee9717bdc1a6d53a5d1c5d19cddebf2ec3d	2026-12-13	refactor(wiki): isolate sidebar paging, directory actions and search
+a910f826f93d1b39611342be1cfbbd9da01f5387	2026-12-13	fix(wiki): keep the reader and history on the latest successful navigation
+1a5cbbbfd7544b81489d73aa87cb6526ac3bc791	2026-12-13	fix(wiki): scope pending edits and deletions to their pages
+b05c61327cb6073c55a93601f9bb9445f22a294d	2026-12-13	Merge pull request #6973 from NianJiuZst/codex/split-wiki-browser
+d167127197930233527b55cdfe77db3544a826d8	2026-12-13	Merge pull request #6971 from NianJiuZst/codex/validate-agent-edits
+673e785516f8c191a19e72f2298724f2d9d757ac	2026-12-14	feat(datasource): sync existing WeCom Drive spaces and online documents
+a67ae905fea9e95b9068ead3334a2ddebcfd344d	2026-12-14	fix(datasource): paginate WeCom Drive and recover from rate limits
+f8b6bb11412f0ee43e7c04da90e25b4f06a16685	2026-12-14	fix(datasource): use WeCom Drive spaces instead of recent files
+3e477b6716a8e1068685d13d8df455a9c0d8e8b5	2026-12-14	fix(agent): use catalog capabilities when registering knowledge tools
+e09481552bd15752d450ca08b167d09a75229f5f	2026-12-14	Merge pull request #6995 from NianJiuZst/codex/agent-tool-capabilities
+5a66b36bd510003f790a67ac0ea774c85cd2de1f	2026-12-14	feat: meter model usage, enforce workspace budgets and fail over chat requests
+05dc7bf0fdeec3146a9006e0ae6babf9bd35cd0d	2026-12-15	feat(mcp): edit dynamic headers in the MCP service dialog
+33593fe3d30fadf797c2bda68505b54d160bc874	2026-12-15	fix(modelgov): meter wire requests and preserve model identity across retries
+ba27d4b974e4668b81bfedc36a281495ae1a8dc8	2026-12-15	fix(mcp): sync untouched endpoint and parent updated_at in service dialog
+be120da84db72f314cd81ad6ed137d8c56e19944	2026-12-15	fix: stop FAQ import retries when embedding provider returns HTTP 410
+85d0714fb962fa2c35269ba1d326487252a53224	2026-12-15	style: fix import grouping and document ErrEmbeddingGone
+729db26682937f9086b17ecfec92cc12b6fa8b3f	2026-12-16	fix(session): pass config.yaml sampling options to knowledge QA
+87d4643224f7d7fd9de99533425a0a0e46978d34	2026-12-16	fix(embedding): generalize permanent 4xx fail-fast and add FAQ/indexing tests
+c7ecfd3443a1c3f4990e0e9dfd3d760c983abf1b	2026-12-16	Merge pull request #7027 from minigold92/fix/knowledge-qa-sampling-config
+5625bc5cca53036df891fca83957c7247e170e69	2026-12-16	Merge pull request #6998 from NianJiuZst/codex/model-governance
+d537eab60206710c5da407877c4d7d8b015923f2	2026-12-16	Merge pull request #7015 from QuantumJumper23/api-error
+77f931c5560972817cdd68bfc45b654f077b65b3	2026-12-16	fix(sandbox): guard Docker idle cleanup against active execs and failed checks
+2022f3681239275877a0bad55b59ae892aace3f7	2026-12-16	Merge #5505 from ychy7001 to build on the repeated tool round guard
+cbed4de515eca21e03cbf935ba326cbe435284c9	2026-12-16	fix(docreader): filter, stream, and bound OpenDataLoader images to prevent OOM (#7012)
+2ddfb11e867d9dd97e0786a00e2611cdafd7ea3e	2026-12-16	fix(wiki): cover full long documents via segmented Map-Reduce ingest (#7021)
+8a724c8b6d3baadb3a2bfff8521acdad7504c77c	2026-12-16	fix(knowledge): enforce chunk_size bounds for document ingestion
+3ac1d96ec2af96758b396998a18a89352359a81c	2026-12-16	fix(agent): stop failed retries and tool cycles with evidence-based synthesis
+1e623514596f48cc56c36c1fd1b20f4776dba672	2026-12-16	fix(agent): distinguish browser hand-back waits from active job polls
+92c9fa25fe5a61ec5ee136fa2a1217ddbde36940	2026-12-16	style(wiki): apply De Morgan's law for staticcheck QF1001
+e27b35f7333e500170d729ba10aabfa9f73c3883	2026-12-16	Merge pull request #7035 from NianJiuZst/codex/fix-chunk-size-3539
+15ea2b3dd50f0d931f71283636829fbf4f8bdaf5	2026-12-16	Merge pull request #7032 from NianJiuZst/fix/odl-image-oom-7012
+5ac734457705dd122831b37264de707508797e98	2026-12-16	Merge pull request #7034 from NianJiuZst/fix/wiki-long-doc-coverage-7021
+2b5d6b0c698e1c27ca07d4c757d0dd64a8425beb	2026-12-16	Merge pull request #7036 from NianJiuZst/codex/react-tool-loops
+c8b1cb9148297dad6bfe43f935bcdee24829038c	2026-12-16	fix(extract): preserve retriable errors across parent and chunk checks
+5d02896299919897ff3fea10a15bdb3e34cbe8fd	2026-12-16	Merge pull request #6755 from goul4rt/fix/extract-orphan-chunk-skip
+a950398469d4a0d0cd23108fd396deb1248af1a7	2026-12-16	fix(knowledge): cancel in-flight tasks for finalizing documents on delete (#6756)
+f85a35e27cb5ec90c8fc78eeacf615c7a0e85085	2026-12-16	fix(knowledge): stop orphaned enrichment and preserve transient failures
+d5b6c73195eb5c6d157c9f1e1a7ce3a2ae172cdd	2026-12-16	fix(queue): batch cleanup for cancelled and deleting documents by tenant and attempt
+7936139e25cd4bf2e8cc0f911eef68a9bdff2fc6	2026-12-16	fix(wiki): resume timed-out ingestion and update hub sources independently
+8f02a73ff2616174d1f56be84f46ebaed6f41a31	2026-12-16	docs(wiki): show how to read source notes on a shared page
+55084b641e24e3cc7a9cb8a1a014afd97d67f29f	2026-12-16	fix(knowledge): keep retryable reads and acknowledge completed fan-out
+0c1702032008f22e82f91115c9f1fee6994ba04a	2026-12-16	fix(faq): settle deleted imports and guard batch accounting
+175747df96d30bb6210d8266f2feafa3a088d5ca	2026-12-16	fix(knowledge): honor KB settings on reparse and require images for VLM
+18efb0772970e103ab36a27f43e5a78d51da03b5	2026-12-16	style(client): format document settings for the SDK lint gate
+77864f0feaf865f2ce763ce30d056a7d875cf713	2026-12-17	fix(wiki): preserve hub pages in lint, expose source titles, and keep links on summary repair
+053ce1b7eeb032102449d078b4a0503278cdf1e1	2026-12-17	fix(knowledge): retry FAQ batch CAS, allow legacy cancel attempt 0, async reparse cleanup, and NEO4J-off postprocess
+bfc0bb90cc4b08942aac28613b319bbe74b745a1	2026-12-17	fix(knowledge): sanitize GetMetadata, strip _explicit in responses, restore client UnmarshalJSON, and handle inline VLM in dialog
+9dd8ea4278772c115412f22005f2ffd9beec1f9e	2026-12-17	fix(knowledge): handle empty model_id on inline VLM overrides and honor legacy SDK edits after unmarshal
+3ffebf84836bc6197e720599f5071d50b939948e	2026-12-17	fix(knowledge): verify adopted_legacy marker for attempt-0 cancel and retry FAQ batch only on CAS conflict
+568e4fc14462f3a079ec7dce9563637b2a506f34	2026-12-17	Merge pull request #7038 from NianJiuZst/codex/wiki-ingest-reliability
+c51097d116c8cde6e077426cbc27f9dfd85bb383	2026-12-17	Merge pull request #7037 from NianJiuZst/codex/fix-knowledge-tasks-6715
+9934eb99935cae283c988a4abb340e0244b4f8a3	2026-12-17	Merge pull request #7039 from NianJiuZst/codex/kb-processing-settings
+33144b09562368c9c91a511fd64ab08fa9dd3f31	2026-12-17	fix(client): stop KB update from clearing image processing config
+db7fbd4a703d18de2ed86c270bd642e05e6356ab	2026-12-18	fix(sandbox): block removing Cube denyOut rules while skill snapshot exists
+0412d989ba62f876d4fc4a5c01a0db47ef8bf037	2026-12-18	style(sandbox): wrap long lines to satisfy lll linter
+46535d15a199eeffc34707ea87d5e3073badf41f	2026-12-18	Merge pull request #6889 from xixi-box/fix/issue-6886-22f6855-97eba88d
+cceded3ff6c05a7531beb7ff1e92d0b740aef0e7	2026-12-18	test(knowledge): enable question generation config in TestQuestionBatchRetriesTemporaryChunkReadFailure
+4a0fdb5d95f530a675b8aaa54ee9ce7647cabf0b	2026-12-18	Merge pull request #7088 from Tencent/fix/cube-snapshot-deny-out-guard
+96f57c249abd993f371769f33f39c7d99376e49b	2026-12-18	Merge pull request #6532 from gouyu-hou/fix/cli-doc-wait-poll-slots
+7068551d63776ed1fea9329d8847258fc2e71c36	2026-12-18	Merge pull request #6571 from gouyu-hou/fix/knowledge-url-import-source-filter
+d48fed7952f363a4090c5d6315e047b13e503ff1	2026-12-18	Merge pull request #6712 from gouyu-hou/fix/docreader-grpc-read-buffer
+82ee1c73554e0a48c0ed0465bd42ea05172ab14d	2026-12-18	Merge pull request #5088 from hahahahahayesyeseys/fix/faq-import-recommendation
+c664bb04de19033615734fee5be30298cd4cbab3	2026-12-18	style(client): wrap long line in KB config test
+f3cd1524a2a813dcc13aa9b4d5bc0f1660a9ef1b	2026-12-18	Merge pull request #7069 from amazon-yu/fix/kb-config-image-processing
+10f8f980428ba2b07129a1f194ad2997435d289d	2026-12-18	Merge pull request #5878 from xixi-box/fix/issue-5868-032c67f-9b46c737
+0eb4ecf6a3ea454ae800409bc5c29cf629ba1b72	2026-12-18	fix(service): resolve embedding models by owner tenant across KB operations
+e822b3de460e2117c6edf9d432d76506da27ec1b	2026-12-18	test(faq): set KnowledgeID in recommendation import fixture
+f1a0cde5cda90d506e09ba61cfdb3d84b92a150d	2026-12-18	Merge pull request #7100 from Tencent/fix/cross-tenant-embedding-model
+cf7befb9686cd80d7f3637e19635a1bdc4708d0b	2026-12-18	fix(knowledge): request structured JSON output for summary/wiki/auto-tag passes and repair stray quotes (#7074)
+3b7f18c988802a65b27a2dbecc6df4bb3122e087	2026-12-19	fix: decode knowledge TXT previews as UTF-8 (#6078)
+ccc8eb2da9ac4f4e0c0046145533591d39d5d658	2026-12-22	Merge pull request #6349 from yogev-nimble/codex/duckduckgo-empty-results
+e3a111a79f06aa49f392d7d729f0901c8c93961b	2026-12-22	Merge pull request #6974 from ochanism/feat/6917-dynamic-headers-ui
+291ca9f57b02317636063ce4cb7bcaf701b6af20	2026-12-22	fix(sandbox): fall back to v2 E2B templates and surface provider errors (#6758)
+a3d5338e239a0ce95638f38becd7f398e19808db	2026-12-23	feat(mcp): add built-in values as dynamic header sources
+361b4fb4f5d39006bcb22d7d5a0a9e8ce3858408	2026-12-23	fix(mcp): preserve upstream errors for built-in dynamic headers and polish dialog/docs
+08b6e672b1a5978e2015e66c6cd1fd64d27bb5b8	2026-12-23	Merge pull request #7206 from ochanism/feat/6917-builtin-header-sources
+1fbf2c48a19342c91132b750dca424b29763dee6	2026-12-23	feat(agent): scale tool-result and search limits with context windows above 200K (#7183)
+e79dce4368e9a98a2dff0284fd87f8dcc9ce22f8	2026-12-23	fix(knowledge): return 400 for oversized stored names (#7179)
+059babd89d1f9ba2b4c23720e8d9d12f645344f1	2026-12-23	fix(duckdb): bound startup waiting for extension setup (#7180)
+55f5ab2442664b2ed6aeb1e02c18e3eb46d7cebf	2026-12-23	fix(agent): preserve explicit temperature=0 across model API adapters (#6870)
+ac32fac5f5af563cc26f5aef562cdc0e5a51038a	2026-12-23	fix(im): return final edit errors from Slack, DingTalk and Mattermost FinalizeStream (#6840)
+febf8500677289547918f37b0fbe69a483bfd1ac	2026-12-23	fix(compaction): reject filtered summary prefixes (#7171)
+46b7f332ca9c7e093c1c19f9845dbf3261b86a4c	2026-12-23	fix(agent): exclude the active chat before limiting conversation search (#7124)
+bade61aac5fa0fffd652e88c54315aa9db980344	2026-12-23	fix(docreader): hide the proxy password in the config dump (#5911)
+808569f9d71202933d9e4bbf4cb2a36aad8d55a1	2026-12-23	fix(cli): bound the keyring availability probe without switching stores (#7142)
+c5c5d894662118de42bf29216620ab363637a786	2026-12-23	fix(cli): reject hosts that already include /api/v1 (#7128)
+21cfc01d55f3e200a36c336ac1d1326231dad9eb	2026-12-23	fix(tags): delete web tags by UUID (#7181)
+267a8d8e90ae407c35053b1281862b455381d430	2026-12-23	test(wiki): cover claim race after snapshot (#6757)
+ab0bafaafe21f3443af7a86100b7d2f0c2f26d62	2026-12-23	fix(preview): skip embedded HTML when rendering DOCX files
+406dec26f02c9ea1b2c3f1a50e93db7e5a95ec77	2026-12-23	fix(agent): replace data_analysis with scoped table queries
+3d8a814284a4622f48c9353df37044d3c8265142	2026-12-23	Merge DOCX preview rendering changes
+6e740a05a1baa9f4118b39eb8ee2d327abbe9264	2026-12-25	refactor(agent): retire the database_query tool (#7260)
+60b35210e07118b8d4b2905cb0e51e502435f7e9	2026-12-25	docs(cli): root view/list --jq examples at the envelope's .data (#6729)
+64b61564d115d6f8a14c9aca7bdfe844ac64da5e	2026-12-25	fix(agent): reject @MCP pinning for an unset selection mode (#6897)

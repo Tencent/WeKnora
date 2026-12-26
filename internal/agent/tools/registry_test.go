@@ -26,6 +26,18 @@ func (m *mockTool) Execute(ctx context.Context, args json.RawMessage) (*types.To
 	return &types.ToolResult{Success: true}, nil
 }
 
+func TestRegistryCannotReintroduceRetiredDatabaseQuery(t *testing.T) {
+	const name = "database_query"
+	registry := NewToolRegistry()
+	registry.RegisterTool(&mockTool{name: name})
+	registry.RegisterDeferredTool(&mockTool{name: name})
+	require.Empty(t, registry.ListTools())
+	result, err := registry.ExecuteTool(context.Background(), name, json.RawMessage(`{"sql":"SELECT 1"}`))
+	require.NoError(t, err)
+	require.False(t, result.Success)
+	require.Contains(t, result.Error, "no longer available")
+}
+
 // registerMany registers a batch of mock tools with the given names.
 func registerMany(t *testing.T, r *ToolRegistry, names []string) {
 	t.Helper()

@@ -72,7 +72,7 @@ type PipelineRequest struct {
 	FAQDirectAnswerThreshold float64 `json:"-"`
 	FAQScoreBoost            float64 `json:"-"`
 
-	// DataAnalysisEnabled controls whether the in-pipeline DuckDB SQL
+	// DataAnalysisEnabled controls whether the in-pipeline structured
 	// data-analysis stage runs. Off by default to avoid an extra LLM call on
 	// every RAG request that happens to retrieve CSV/Excel chunks.
 	DataAnalysisEnabled bool `json:"-"`
@@ -154,7 +154,7 @@ const (
 	RetrievalStageFilterTopK = "filter_top_k"
 )
 
-// DataAnalysisFailure records that automated SQL data analysis on a retrieved
+// DataAnalysisFailure records that automated table analysis on a retrieved
 // tabular document was attempted and failed, so the answer prompt can warn the
 // model not to manually calculate exact aggregates from partial text excerpts.
 type DataAnalysisFailure struct {

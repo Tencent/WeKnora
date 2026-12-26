@@ -263,7 +263,9 @@ pipeline = types.NewPipelineBuilder().
 
 ### DATA_ANALYSIS — DuckDB 表格数据分析 {#_3-8-data-analysis-—-duckdb-表格数据分析}
 
-`data_analysis.go`。默认关闭（`DataAnalysisEnabled` 来自 Agent 配置）。若 `MergeResult` 命中 CSV/Excel 文件：先滤掉 `table_column`/`table_summary` 类型 chunk，取第一个数据文件，用 `tools.NewDataAnalysisTool` 将文件载入 DuckDB 取得 schema，让 LLM 判断是否需要数据分析并生成 DuckDB SQL（结构化输出 `DataAnalysisInput`），执行后把结果作为 `MatchTypeDataAnalysis`、score=1.0 的合成 SearchResult 追加进 `MergeResult`。
+`data_analysis.go` 实现可选的表格分析阶段，由 Agent 配置中的 `data_analysis_enabled` 控制，默认关闭。管道从检索结果选定首个 CSV 或 Excel 文档，过滤表格描述分块，加载文档并读取实际列名。模型只决定是否需要分析及所需的结构化查询操作。文档选择由管道负责，模型无法通过查询更改数据源。
+
+与 Agent 的 `query_table` 共用 `TableLoader.Query`。服务端按实际列名和受支持的操作编译查询，筛选值通过参数传入。分析成功后，将结果以 `MatchTypeDataAnalysis` 和 1.0 分加入 `MergeResult`。分析失败时，回答模型会收到提示，避免用局部片段估算精确统计结果。
 
 ### INTO_CHAT_MESSAGE — 上下文组装 {#_3-9-into-chat-message-—-上下文组装}
 
