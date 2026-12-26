@@ -54,6 +54,20 @@ func TestDownload_DefaultUsesServerFilename(t *testing.T) {
 	assert.Equal(t, "PDF-1.4 bytes", string(got))
 }
 
+func TestDownload_LongServerFilename(t *testing.T) {
+	_, _ = iostreams.SetForTest(t)
+	t.Chdir(t.TempDir())
+	// The final name fits a 255-byte component, even though appending a
+	// temporary-file suffix to it would exceed the limit.
+	name := strings.Repeat("a", 246) + ".pdf"
+	svc := &fakeDownloadSvc{content: "document bytes", filename: name}
+	require.NoError(t, runDownload(t.Context(), &DownloadOptions{}, textFopts(), svc, "doc_abc"))
+
+	got, err := os.ReadFile(name)
+	require.NoError(t, err)
+	assert.Equal(t, svc.content, string(got))
+}
+
 func TestDownload_OutFile(t *testing.T) {
 	_, _ = iostreams.SetForTest(t)
 	dest := filepath.Join(t.TempDir(), "out.bin")
