@@ -237,7 +237,7 @@ class XMindParser(BaseParser):
         if content_format == "json":
             try:
                 sheets = _parse_json_sheets(payload)
-            except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            except ValueError as exc:
                 fallback = _read_content_entry(content, ("xml",))
                 if fallback is None:
                     raise ValueError("invalid XMind content.json") from exc
