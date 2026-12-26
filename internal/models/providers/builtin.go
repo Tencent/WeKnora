@@ -8,6 +8,7 @@ func Builtins() []*Definition {
 		newAliyunProvider(),
 		newAnthropicProvider(),
 		newAzureOpenaiProvider(),
+		newBullModelProvider(),
 		newCohereProvider(),
 		newDeepseekProvider(),
 		newGeminiProvider(),
