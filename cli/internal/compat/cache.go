@@ -1,9 +1,11 @@
 package compat
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -13,16 +15,17 @@ import (
 
 const ttl = 24 * time.Hour
 
-func cachePath() (string, error) {
-	return xdg.Path("XDG_CACHE_HOME", ".cache", "server-info.yaml")
+func cachePath(host string) (string, error) {
+	key := sha256.Sum256([]byte(strings.TrimRight(host, "/")))
+	return xdg.Path("XDG_CACHE_HOME", ".cache", fmt.Sprintf("server-info-%x.yaml", key))
 }
 
 // LoadCache reads the cached Info. Returns (info, fresh, err).
 //
 //	info == nil when no cache exists (err == nil)
 //	fresh == false when the cache is missing or TTL-expired
-func LoadCache() (*Info, bool, error) {
-	p, err := cachePath()
+func LoadCache(host string) (*Info, bool, error) {
+	p, err := cachePath(host)
 	if err != nil {
 		return nil, false, err
 	}
@@ -42,8 +45,8 @@ func LoadCache() (*Info, bool, error) {
 }
 
 // SaveCache atomically writes Info to the cache file (mode 0600).
-func SaveCache(info *Info) error {
-	p, err := cachePath()
+func SaveCache(host string, info *Info) error {
+	p, err := cachePath(host)
 	if err != nil {
 		return err
 	}
