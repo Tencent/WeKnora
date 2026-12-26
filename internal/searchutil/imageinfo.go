@@ -352,21 +352,52 @@ func MergeImageInfoJSON(perChunk map[string]string) string {
 	if len(perChunk) == 0 {
 		return ""
 	}
-	seen := make(map[string]bool)
+	// Walk chunks in key order so a conflict between two records of the same
+	// image resolves identically on every call.
+	chunkIDs := make([]string, 0, len(perChunk))
+	for id := range perChunk {
+		chunkIDs = append(chunkIDs, id)
+	}
+	sort.Strings(chunkIDs)
+
+	index := make(map[string]int)
 	var all []types.ImageInfo
-	for _, raw := range perChunk {
+	for _, id := range chunkIDs {
 		var infos []types.ImageInfo
-		if err := json.Unmarshal([]byte(raw), &infos); err != nil {
+		if err := json.Unmarshal([]byte(perChunk[id]), &infos); err != nil {
 			continue
 		}
 		for _, info := range infos {
-			key := info.URL
+			key := imageInfoSortKey(info)
 			if key == "" {
-				key = info.OriginalURL
+				continue
 			}
-			if key != "" && !seen[key] {
-				seen[key] = true
+			i, ok := index[key]
+			if !ok {
+				index[key] = len(all)
 				all = append(all, info)
+				continue
+			}
+			// Same image seen again: keep the first non-empty value of each
+			// field so OCR text and caption from different chunks both survive.
+			prev := &all[i]
+			if prev.SHA256 == "" {
+				prev.SHA256 = info.SHA256
+			}
+			if prev.URL == "" {
+				prev.URL = info.URL
+			}
+			if prev.OriginalURL == "" {
+				prev.OriginalURL = info.OriginalURL
+			}
+			if prev.Caption == "" {
+				prev.Caption = info.Caption
+			}
+			if prev.OCRText == "" {
+				prev.OCRText = info.OCRText
+			}
+			if prev.Attrs.Schema == "" && len(prev.Attrs.Attrs) == 0 {
+				prev.Attrs = info.Attrs
 			}
 		}
 	}
