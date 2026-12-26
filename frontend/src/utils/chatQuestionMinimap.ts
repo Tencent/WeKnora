@@ -1,3 +1,5 @@
+import { marked, type Token, type Tokens } from 'marked'
+
 export const QUESTION_TICK_INSET_PX = 8
 export const QUESTION_TICK_GAP_PX = 8
 export const QUESTION_TICK_MOUNTAIN_GAIN = 0.8
@@ -137,15 +139,32 @@ export function questionDisplayText(
   return normalized.length > 0 ? normalized : attachmentPlaceholder
 }
 
+function previewTokenText(tokens: Token[]): string {
+  return tokens.map(token => {
+    switch (token.type) {
+      case 'code':
+      case 'space':
+      case 'br':
+      case 'hr': return ' '
+      case 'html': return token.block ? ' ' : ''
+      case 'list': return (token as Tokens.List).items.map(item => previewTokenText(item.tokens)).join(' ') + ' '
+      case 'table': {
+        const table = token as Tokens.Table
+        return [table.header, ...table.rows]
+          .map(row => row.map(cell => previewTokenText(cell.tokens)).join(' ')).join(' ') + ' '
+      }
+      case 'heading':
+      case 'paragraph':
+      case 'blockquote': return previewTokenText(token.tokens ?? []) + ' '
+      default:
+        if ('tokens' in token && token.tokens) return previewTokenText(token.tokens)
+        return 'text' in token ? token.text : ''
+    }
+  }).join('')
+}
+
 export function answerPreviewText(content: string | undefined): string {
-  const normalized = (content ?? '')
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/[#>*_~-]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-  return normalized
+  return previewTokenText(marked.lexer(content ?? '')).replace(/\s+/g, ' ').trim()
 }
 
 export function tickMountainScale(tickY: number, pointerY: number | null): number {
