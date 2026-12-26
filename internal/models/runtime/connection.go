@@ -25,6 +25,15 @@ type Connection struct {
 func (r *Resolved) Endpoint(kind types.ModelType, c Connection) (api.Endpoint, error) {
 	v := r.Vendor
 	creds := c.Credentials
+	if kind == types.ModelTypeDecision {
+		if strings.TrimSpace(creds.APIKey) == "" {
+			return api.Endpoint{}, fmt.Errorf("System One API key is required")
+		}
+		return api.Endpoint{
+			BaseURL: r.BaseURL, URL: r.BaseURL, Model: r.RemoteModel, ModelID: c.ModelID,
+			Auth: api.BearerAuth(creds.APIKey), Headers: c.Headers, Client: c.Client,
+		}, nil
+	}
 	defaultURL := v.GetDefaultURL(kind)
 	allowDeploymentSecrets := api.SameURLOrigin(r.BaseURL, defaultURL)
 	usedDefaultAPIKey := false

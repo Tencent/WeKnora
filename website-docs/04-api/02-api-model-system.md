@@ -50,7 +50,7 @@ curl "$BASE/api/v1/models/catalog/resolve?provider=deepseek&model=deepseek-v4-pr
 | --- | --- | --- | --- |
 | `name` | string | 是（`binding:"required"`） | 模型名 |
 | `display_name` | string | 否 | 显示名 |
-| `type` | string | 是（`binding:"required"`） | 模型类型：`KnowledgeQA` / `Embedding` / `Rerank` / `VLLM` / `ASR`（按原样保存，不接受 `chat` 等前端写法） |
+| `type` | string | 是（`binding:"required"`） | 模型类型：`KnowledgeQA` / `Embedding` / `Rerank` / `VLLM` / `ASR` / `Decision`（使用表中的拼写） |
 | `source` | string | 是（`binding:"required"`） | 来源（`local` / `remote`） |
 | `description` | string | 否 | 描述 |
 | `parameters` | object | 是（`binding:"required"`） | 连接参数（`base_url`、`provider`、`extra_config`、`spec`、`context_window` 等，字段见[模型管理](../03-features/06-models.md#模型配置字段)）。创建时可直接带 `api_key` / `app_secret`，之后经 credentials 子资源修改 |
@@ -67,6 +67,8 @@ curl "$BASE/api/v1/models/catalog/resolve?provider=deepseek&model=deepseek-v4-pr
 curl -X POST $BASE/api/v1/models -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"name":"gpt-5.5","type":"KnowledgeQA","source":"remote","parameters":{"provider":"openai","base_url":"https://api.openai.com/v1","api_key":"sk-..."}}'
 ```
+
+注册百炼 System One 决策模型时，将 `type` 设为 `Decision`、`source` 设为 `remote`，并提供 `parameters.provider: "aliyun"`、工作空间的 `parameters.base_url` 以及该模型的 `parameters.api_key`。例如模型名为 `decision-model`，工作空间 URL 为 `https://<workspace-id>.cn-beijing.maas.aliyuncs.com`。完整的 `/compatible-mode/v1/systemone` URL 也可使用。参见 [百炼决策模型 API](https://help.aliyun.com/zh/model-studio/decision-model-api)。
 
 ### GET /api/v1/models
 
@@ -115,6 +117,14 @@ curl -X POST $BASE/api/v1/models/m-1/copy -H "Authorization: Bearer $TOKEN" \
 
 ```bash
 curl -X POST $BASE/api/v1/models/m-1/debug -H "Authorization: Bearer $TOKEN" -F 'input=你好'
+```
+
+调试 `Decision` 模型时，传入文本 `input`、分类指令 `options.decision.instructions` 和至少两个类别组成的 `options.decision.intents` 字典。调用成功后，`data.raw_response` 包含选中的 `intent` 和模型报告的 `confidence`。
+
+```bash
+curl -X POST "$BASE/api/v1/models/$MODEL_ID/debug" -H "Authorization: Bearer $TOKEN" \
+  -F 'input=我的订单重复扣费了' \
+  -F 'options={"decision":{"instructions":"选择工单处理部门","intents":{"billing":"支付、账单和退款","technical":"产品故障和集成问题"}}}'
 ```
 
 ### PUT /api/v1/models/:id

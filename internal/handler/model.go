@@ -98,7 +98,7 @@ func (h *ModelHandler) CreateModel(c *gin.Context) {
 			return
 		}
 	}
-	if err := validateCatalogParameters(req.Name, req.Type, &req.Parameters); err != nil {
+	if err := validateCatalogParameters(req.Name, req.Type, req.Source, &req.Parameters); err != nil {
 		_ = c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
@@ -305,7 +305,8 @@ type ModelDebugOptions struct {
 	ReasoningEffort string `json:"reasoning_effort,omitempty"`
 	// Similarity makes an embedding test score the documents (and an
 	// optional image) against the input as a search query.
-	Similarity bool `json:"similarity,omitempty"`
+	Similarity bool                  `json:"similarity,omitempty"`
+	Decision   *decisionDebugOptions `json:"decision,omitempty"`
 }
 
 func parseModelDebugOptions(raw string) (ModelDebugOptions, error) {
@@ -531,6 +532,10 @@ func (h *ModelHandler) DebugModel(c *gin.Context) {
 	)
 	if file, header, fileErr := c.Request.FormFile("file"); fileErr == nil {
 		defer file.Close()
+		if model.Type == types.ModelTypeDecision {
+			_ = c.Error(errors.NewBadRequestError("decision models only accept text input"))
+			return
+		}
 		fileName = header.Filename
 		fileSize = header.Size
 		maxFileBytes := secutils.GetMaxFileSize()
@@ -564,6 +569,12 @@ func (h *ModelHandler) DebugModel(c *gin.Context) {
 	observations := gin.H{}
 
 	switch model.Type {
+	case types.ModelTypeDecision:
+		if len(documents) != 0 {
+			_ = c.Error(errors.NewBadRequestError("decision models only accept text input"))
+			return
+		}
+		debugDecision(ctx, c, model, input, opts.Decision, started, requestPreview, observations)
 	case types.ModelTypeKnowledgeQA:
 		if len(fileBytes) > 0 && !modelDebugChatAcceptsImages(model) {
 			_ = c.Error(errors.NewBadRequestError("chat model does not accept images"))
@@ -819,7 +830,11 @@ func (h *ModelHandler) UpdateModel(c *gin.Context) {
 	if effectiveType == "" {
 		effectiveType = model.Type
 	}
-	if err := validateCatalogParameters(effectiveName, effectiveType, &req.Parameters); err != nil {
+	effectiveSource := req.Source
+	if effectiveSource == "" {
+		effectiveSource = model.Source
+	}
+	if err := validateCatalogParameters(effectiveName, effectiveType, effectiveSource, &req.Parameters); err != nil {
 		_ = c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
@@ -864,9 +879,7 @@ func (h *ModelHandler) UpdateModel(c *gin.Context) {
 
 	// SDK updates omit source and type. Keep the stored source and persist
 	// the effective type used for parameter validation when they are absent.
-	if req.Source != "" {
-		model.Source = req.Source
-	}
+	model.Source = effectiveSource
 	model.Type = effectiveType
 
 	logger.Infof(ctx, "Updating model, ID: %s, Name: %s", id, model.Name)
@@ -1015,6 +1028,9 @@ func (h *ModelHandler) DeleteModel(c *gin.Context) {
 // cannot interpret (unknown extra_config.api, unknown compat keys, bad
 // reasoning levels) so a typo fails at save time instead of at the first
 // call. Every model type is checked; see modelruntime.ValidateRow.
-func validateCatalogParameters(name string, modelType types.ModelType, params *types.ModelParameters) error {
+func validateCatalogParameters(name string, modelType types.ModelType, source types.ModelSource, params *types.ModelParameters) error {
+	if modelType == types.ModelTypeDecision && source != types.ModelSourceRemote {
+		return fmt.Errorf("decision models require a remote source")
+	}
 	return modelruntime.ValidateRow(name, modelType, params)
 }
