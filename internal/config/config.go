@@ -212,18 +212,21 @@ type ConversationConfig struct {
 
 // SummaryConfig 摘要配置
 type SummaryConfig struct {
-	MaxInputChars       int     `yaml:"max_input_chars"       json:"max_input_chars"` // Max input characters for summary generation (default: 16384)
-	MaxTokens           int     `yaml:"max_tokens"            json:"max_tokens"`
-	RepeatPenalty       float64 `yaml:"repeat_penalty"        json:"repeat_penalty"`
-	TopK                int     `yaml:"top_k"                 json:"top_k"`
-	TopP                float64 `yaml:"top_p"                 json:"top_p"`
-	FrequencyPenalty    float64 `yaml:"frequency_penalty"     json:"frequency_penalty"`
-	PresencePenalty     float64 `yaml:"presence_penalty"      json:"presence_penalty"`
-	Temperature         float64 `yaml:"temperature"           json:"temperature"`
-	Seed                int     `yaml:"seed"                  json:"seed"`
-	MaxCompletionTokens int     `yaml:"max_completion_tokens" json:"max_completion_tokens"`
-	NoMatchPrefix       string  `yaml:"no_match_prefix"       json:"no_match_prefix"`
-	Thinking            *bool   `yaml:"thinking"              json:"thinking"`
+	// MaxInputChars is the max input characters for summary generation (default: 16384).
+	MaxInputChars    int     `yaml:"max_input_chars"       json:"max_input_chars"`
+	MaxTokens        int     `yaml:"max_tokens"            json:"max_tokens"`
+	RepeatPenalty    float64 `yaml:"repeat_penalty"        json:"repeat_penalty"`
+	TopK             int     `yaml:"top_k"                 json:"top_k"`
+	TopP             float64 `yaml:"top_p"                 json:"top_p"`
+	FrequencyPenalty float64 `yaml:"frequency_penalty"     json:"frequency_penalty"`
+	PresencePenalty  float64 `yaml:"presence_penalty"      json:"presence_penalty"`
+	// Temperature uses a pointer so an omitted YAML field (nil) stays distinct
+	// from an explicit 0.
+	Temperature         *float64 `yaml:"temperature"           json:"temperature"`
+	Seed                int      `yaml:"seed"                  json:"seed"`
+	MaxCompletionTokens int      `yaml:"max_completion_tokens" json:"max_completion_tokens"`
+	NoMatchPrefix       string   `yaml:"no_match_prefix"       json:"no_match_prefix"`
+	Thinking            *bool    `yaml:"thinking"              json:"thinking"`
 
 	// Prompt template ID fields — resolved to text by backfillConversationDefaults
 	PromptID          string `yaml:"prompt_id"           json:"prompt_id"`

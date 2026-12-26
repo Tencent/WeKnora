@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/models/api"
+	"github.com/Tencent/WeKnora/internal/models/api/openaicompletions"
 	"github.com/Tencent/WeKnora/internal/models/providers"
 	modelruntime "github.com/Tencent/WeKnora/internal/models/runtime"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -91,4 +93,51 @@ func TestConsumeModelDebugChatStream(t *testing.T) {
 	require.NotNil(t, got.Usage)
 	assert.Equal(t, 7, got.Usage.TotalTokens)
 	assert.Len(t, got.StreamEvents, 5)
+}
+
+func TestBuildModelDebugChatOptionsPreservesExplicitZeroTemperature(t *testing.T) {
+	client := openaicompletions.New(openaicompletions.Config{
+		Endpoint: api.Endpoint{Model: "gpt-4o"},
+		Settings: api.OpenAICompletionsSettings{SupportsTemperature: true},
+	})
+	msgs := []api.Message{{Role: "user", Content: "ping"}}
+
+	t.Run("omitted temperature stays unset", func(t *testing.T) {
+		opts, err := parseModelDebugOptions(`{"max_tokens":128}`)
+		require.NoError(t, err)
+		chatOpts := buildModelDebugChatOptions(opts)
+		assert.Zero(t, chatOpts.Temperature)
+		assert.False(t, chatOpts.TemperatureSet)
+
+		body, err := client.BuildRequestBody(msgs, chatOpts, false)
+		require.NoError(t, err)
+		_, ok := body["temperature"]
+		assert.False(t, ok)
+	})
+
+	t.Run("explicit zero temperature sets TemperatureSet and reaches wire body", func(t *testing.T) {
+		opts, err := parseModelDebugOptions(`{"temperature":0}`)
+		require.NoError(t, err)
+		chatOpts := buildModelDebugChatOptions(opts)
+		assert.Zero(t, chatOpts.Temperature)
+		assert.True(t, chatOpts.TemperatureSet)
+
+		body, err := client.BuildRequestBody(msgs, chatOpts, false)
+		require.NoError(t, err)
+		temp, ok := body["temperature"]
+		require.True(t, ok, "explicit temperature=0 must be present in wire body")
+		assert.Equal(t, 0.0, temp)
+	})
+
+	t.Run("positive temperature sets TemperatureSet and value", func(t *testing.T) {
+		opts, err := parseModelDebugOptions(`{"temperature":0.7}`)
+		require.NoError(t, err)
+		chatOpts := buildModelDebugChatOptions(opts)
+		assert.Equal(t, 0.7, chatOpts.Temperature)
+		assert.True(t, chatOpts.TemperatureSet)
+
+		body, err := client.BuildRequestBody(msgs, chatOpts, false)
+		require.NoError(t, err)
+		assert.Equal(t, 0.7, body["temperature"])
+	})
 }

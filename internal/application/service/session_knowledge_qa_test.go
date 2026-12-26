@@ -185,3 +185,50 @@ func TestHandleModelFallback_IncludesHistoryMessages(t *testing.T) {
 	assert.Equal(t, "user", chatModel.lastMessages[3].Role)
 	assert.Contains(t, chatModel.lastMessages[3].Content, "现在还能继续讲吗？")
 }
+
+func TestHandleModelFallback_TemperatureSetPropagation(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		summary     types.SummaryConfig
+		wantTemp    float64
+		wantTempSet bool
+	}{
+		{
+			name:        "explicit zero propagates TemperatureSet",
+			summary:     types.SummaryConfig{Temperature: 0, TemperatureSet: true},
+			wantTemp:    0,
+			wantTempSet: true,
+		},
+		{
+			name:        "omitted temperature leaves TemperatureSet false",
+			summary:     types.SummaryConfig{},
+			wantTemp:    0,
+			wantTempSet: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			chatModel := &optionsCaptureChatModel{}
+			svc := &sessionService{
+				modelService: &stubModelService{chatModel: chatModel},
+			}
+			bus := event.NewEventBus()
+			cm := &types.ChatManage{
+				PipelineRequest: types.PipelineRequest{
+					SessionID:      "session-1",
+					Query:          "hello",
+					ChatModelID:    "chat-model",
+					FallbackPrompt: "Answer: {{query}}",
+					SummaryConfig:  tc.summary,
+				},
+				PipelineContext: types.PipelineContext{
+					EventBus: bus.AsEventBusInterface(),
+				},
+			}
+
+			svc.handleModelFallback(context.Background(), cm)
+			require.NotNil(t, chatModel.opts)
+			assert.Equal(t, tc.wantTemp, chatModel.opts.Temperature)
+			assert.Equal(t, tc.wantTempSet, chatModel.opts.TemperatureSet)
+		})
+	}
+}

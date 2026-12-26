@@ -40,6 +40,8 @@ type SummaryConfig struct {
 	NoMatchPrefix string `json:"no_match_prefix"`
 	// Temperature
 	Temperature float64 `json:"temperature"`
+	// TemperatureSet distinguishes an explicit 0 temperature from an unset zero value.
+	TemperatureSet bool `json:"-"`
 	// Seed
 	Seed int `json:"seed"`
 	// Max completion tokens

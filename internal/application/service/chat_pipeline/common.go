@@ -46,6 +46,7 @@ func prepareChatModel(ctx context.Context, modelService interfaces.ModelService,
 	effort := chat.SanitizeReasoningEffort(ctx, chatManage.SummaryConfig.ReasoningEffort, "session summary config")
 	opt := &chat.ChatOptions{
 		Temperature:         chatManage.SummaryConfig.Temperature,
+		TemperatureSet:      chatManage.SummaryConfig.TemperatureSet,
 		TopP:                chatManage.SummaryConfig.TopP,
 		Seed:                chatManage.SummaryConfig.Seed,
 		MaxTokens:           chatManage.SummaryConfig.MaxTokens,
