@@ -202,6 +202,7 @@ class ImageData:
     local_path: str = ""
     object: Optional[Image.Image] = None
     url: str = ""
+    para_idx: Optional[int] = None
 
 
 @dataclass
@@ -695,6 +696,7 @@ class Docx:
 
         # Initialize result containers
         self.all_lines = []
+        self._image_markdown_by_para: Dict[int, str] = {}
 
     def _get_request_id(self):
         """Get current request ID"""
@@ -1061,6 +1063,13 @@ class Docx:
                             logger.error(
                                 f"Error processing image from page {page_num}: {str(e)}"
                             )
+                    if (
+                        image_data.para_idx is not None
+                        and image_data.local_path in image_url_map
+                    ):
+                        self._image_markdown_by_para[image_data.para_idx] = (
+                            image_url_map[image_data.local_path]
+                        )
 
             image_upload_elapsed = time.time() - image_upload_start
             logger.info(
@@ -1178,13 +1187,18 @@ class Docx:
             if child.tag == _W_P:
                 # Paragraphs inside a content control are not in the page
                 # mapping; they follow the range of the paragraphs around them.
-                include = para_i in allowed if direct else in_page_range()
+                current_para_i = para_i
+                include = current_para_i in allowed if direct else in_page_range()
                 if direct:
                     para_i += 1
                 if include:
                     text = _paragraph_text(child).strip()
                     if text:
                         parts.append(text)
+                    if direct:
+                        image_md = self._image_markdown_by_para.get(current_para_i)
+                        if image_md:
+                            parts.append(image_md)
                 continue
             if in_page_range():
                 table = Table(child, self.doc._body)
@@ -1339,7 +1353,7 @@ def process_page_multiprocess(
             return []
 
         # Extract page content
-        combined_text, image_objects, content_sequence = (
+        combined_text, image_objects, content_sequence, image_para_indices = (
             _extract_page_content_in_process(
                 process_logger,
                 doc,
@@ -1357,7 +1371,9 @@ def process_page_multiprocess(
 
         if enable_multimodal:
             # First pass: save all images to temporary files
-            for i, image_object in enumerate(image_objects):
+            for i, (para_idx, image_object) in enumerate(
+                zip(image_para_indices, image_objects)
+            ):
                 img_path = _save_image_to_temp(
                     process_logger, image_object, page_num, i
                 )
@@ -1366,6 +1382,7 @@ def process_page_multiprocess(
                     image_data = ImageData()
                     image_data.local_path = img_path
                     image_data.object = image_object
+                    image_data.para_idx = para_idx
                     image_data_list.append(image_data)
 
             process_logger.info(
@@ -1445,7 +1462,7 @@ def _extract_page_content_in_process(
     paragraphs: List[int],
     enable_multimodal: bool,
     max_image_size: int,
-) -> Tuple[str, List[Any], List[Tuple[str, Any]]]:
+) -> Tuple[str, List[Any], List[Tuple[str, Any]], List[int]]:
     """Extract page content in a process
 
     Args:
@@ -1466,6 +1483,7 @@ def _extract_page_content_in_process(
 
     # Instead of separate collections, track content in paragraph sequence
     content_sequence = []
+    image_para_indices: List[int] = []
     current_text = ""
 
     processed_paragraphs = 0
@@ -1503,6 +1521,7 @@ def _extract_page_content_in_process(
 
                 # Add image to sequence
                 content_sequence.append(("image", image_object))
+                image_para_indices.append(para_idx)
                 paragraphs_with_images += 1
 
         if processed_paragraphs % 50 == 0:
@@ -1535,7 +1554,7 @@ def _extract_page_content_in_process(
 
     combined_text = "\n\n".join(text_parts) if text_parts else ""
 
-    return combined_text, images, content_sequence
+    return combined_text, images, content_sequence, image_para_indices
 
 
 def _extract_image_in_process(
