@@ -7,8 +7,10 @@ import (
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/hibiken/asynq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -390,4 +392,54 @@ func TestMoveWikiRetractionIsDurableBeforeRemovingPageSources(t *testing.T) {
 	var op WikiPendingOp
 	require.NoError(t, json.Unmarshal(opsFor(pending.ops, "kb-src")[0].Payload, &op))
 	require.Equal(t, []string{"concept/source"}, op.PageSlugs)
+}
+
+func TestDeleteKnowledgePreservesIncomingWikiLinks(t *testing.T) {
+	ctx, h, db := newWikiRevisionTestService(t)
+	// Match the production partial index so a deleted slug can be reused.
+	require.NoError(t, db.Exec("DROP INDEX IF EXISTS idx_kb_slug").Error)
+	require.NoError(t, db.Exec(`CREATE UNIQUE INDEX idx_wiki_pages_kb_slug
+         ON wiki_pages (knowledge_base_id, slug) WHERE deleted_at IS NULL`).Error)
+	seedWikiTestKnowledgeBase(t, db, "kb", 7)
+	f := newDocumentWriteFixture(t)
+	f.kbs.values["kb"].IndexingStrategy.WikiEnabled = true
+	f.svc.wikiRepo = repository.NewWikiPageRepository(db)
+	f.svc.wikiService = h.svc
+	f.svc.taskPendingRepo = &moveWikiPendingRepo{}
+	f.svc.task = &autoTagRecordingQueue{}
+	create := func(slug, body string, refs ...string) *types.WikiPage {
+		page, err := h.svc.CreatePage(ctx, &types.WikiPage{
+			TenantID: 7, KnowledgeBaseID: "kb", Slug: slug, Title: "Title " + slug,
+			PageType: types.WikiPageTypeConcept, Content: body, Summary: "Original summary", SourceRefs: refs,
+		})
+		require.NoError(t, err)
+		return page
+	}
+	b := create("concept/b", "Shared", "doc", "other")
+	a := create("concept/a", "Removed [[concept/b]]", "doc")
+	orphan := create("concept/orphan", "Unlinked", "doc")
+	c := create("concept/c", "Edited [[concept/a|label]] and [[concept/b]]", "other")
+	raw := []byte(`{"tenant_id":7,"knowledge_base_id":"kb","knowledge_ids":["doc"]}`)
+	require.NoError(t, f.svc.ProcessKnowledgeListDelete(ctx, asynq.NewTask(types.TypeKnowledgeListDelete, raw)))
+	get := func(slug string) *types.WikiPage {
+		page, err := h.svc.GetPageBySlug(ctx, "kb", slug)
+		require.NoError(t, err)
+		return page
+	}
+	target := get(a.Slug)
+	require.NotEqual(t, a.ID, target.ID)
+	require.NotContains(t, target.Content, "Removed")
+	require.Empty(t, target.Summary)
+	require.Empty(t, target.SourceRefs)
+	require.Empty(t, target.OutLinks)
+	require.Equal(t, types.StringArray{c.Slug}, target.InLinks)
+	_, err := h.svc.GetPageBySlug(ctx, "kb", orphan.Slug)
+	require.ErrorIs(t, err, repository.ErrWikiPageNotFound)
+	doc := &types.Knowledge{ID: "doc", TenantID: 7, KnowledgeBaseID: "kb"}
+	require.NoError(t, f.svc.cleanupWikiReferences(ctx, doc, nil))
+	require.Equal(t, target.ID, get(a.Slug).ID)
+	require.Equal(t, types.StringArray{"other"}, get(b.Slug).SourceRefs)
+	require.Equal(t, types.StringArray{c.Slug}, get(b.Slug).InLinks)
+	require.Equal(t, c.Content, get(c.Slug).Content)
+	require.ElementsMatch(t, types.StringArray{a.Slug, b.Slug}, get(c.Slug).OutLinks)
 }
