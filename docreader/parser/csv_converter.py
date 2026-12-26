@@ -28,7 +28,9 @@ class EscapedCSVConverter(CsvConverter):
             if stream_info.charset
             else str(from_bytes(data).best())
         )
-        rows = list(csv.reader(io.StringIO(content, newline="")))
+        # A doubled CR before LF produces an empty record. Keep rows
+        # containing explicit empty fields, which still have columns.
+        rows = [row for row in csv.reader(io.StringIO(content, newline="")) if row]
         if not rows:
             return DocumentConverterResult(markdown="")
         width = len(rows[0])
