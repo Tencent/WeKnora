@@ -5377,6 +5377,13 @@ definitions:
           for document knowledge bases
         x-agent: true
         x-agent-detail: true
+      retrieval_config:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeBaseRetrievalConfig'
+        description: |-
+          RetrievalConfig applies only to knowledge-search for a single full KB in
+          the caller's workspace. An explicit request rerank.threshold takes precedence.
+          Multi-KB, shared, file- and tag-scoped searches keep the workspace default.
       share_count:
         description: ShareCount indicates the number of organizations this knowledge
           base is shared with (not stored in database)
@@ -5505,6 +5512,10 @@ definitions:
         - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.QuestionGenerationConfig'
         description: QuestionGenerationConfig replaces generated-question settings
           when set. nil means no change.
+      retrieval_config:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeBaseRetrievalConfig'
+        description: Omission keeps the setting. An empty object clears the override.
       storage_backend_id:
         description: StorageBackendID rebinds file storage. nil means no change.
         type: string
@@ -5617,6 +5628,15 @@ definitions:
         items:
           $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.NamedCount'
         type: array
+    type: object
+  github_com_Tencent_WeKnora_internal_types.KnowledgeBaseRetrievalConfig:
+    properties:
+      rerank_threshold:
+        description: Omit or set to null to inherit. Zero and negative scores are
+          valid.
+        maximum: 10
+        minimum: -10
+        type: number
     type: object
   github_com_Tencent_WeKnora_internal_types.KnowledgeBaseShare:
     properties:
@@ -7941,8 +7961,8 @@ definitions:
         type: string
       threshold:
         description: |-
-          Threshold is the minimum rerank model score. Nil uses the tenant
-          RetrievalConfig. A pointer because 0 and negative scores are valid.
+          Threshold overrides the optional single-KB knowledge-search default,
+          then the tenant default. Zero and negative scores are valid.
         type: number
       top_k:
         description: TopK caps the reranked results. Zero uses the endpoint's result
@@ -12569,6 +12589,13 @@ definitions:
           for document knowledge bases
         x-agent: true
         x-agent-detail: true
+      retrieval_config:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeBaseRetrievalConfig'
+        description: |-
+          RetrievalConfig applies only to knowledge-search for a single full KB in
+          the caller's workspace. An explicit request rerank.threshold takes precedence.
+          Multi-KB, shared, file- and tag-scoped searches keep the workspace default.
       share_count:
         description: ShareCount indicates the number of organizations this knowledge
           base is shared with (not stored in database)
@@ -13473,6 +13500,11 @@ definitions:
         allOf:
         - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.QuestionGenerationConfig'
         description: Generated questions for each chunk.
+      retrieval_config:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeBaseRetrievalConfig'
+        description: Single-KB knowledge-search defaults. A null or empty object restores
+          inheritance.
       storage_backend_id:
         description: Storage instance to bind. Omit to keep the current one.
         type: string

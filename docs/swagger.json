@@ -33037,6 +33037,14 @@
                     "x-agent": true,
                     "x-agent-detail": true
                 },
+                "retrieval_config": {
+                    "description": "RetrievalConfig applies only to knowledge-search for a single full KB in\nthe caller's workspace. An explicit request rerank.threshold takes precedence.\nMulti-KB, shared, file- and tag-scoped searches keep the workspace default.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeBaseRetrievalConfig"
+                        }
+                    ]
+                },
                 "share_count": {
                     "description": "ShareCount indicates the number of organizations this knowledge base is shared with (not stored in database)",
                     "type": "integer"
@@ -33193,6 +33201,14 @@
                         }
                     ]
                 },
+                "retrieval_config": {
+                    "description": "Omission keeps the setting. An empty object clears the override.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeBaseRetrievalConfig"
+                        }
+                    ]
+                },
                 "storage_backend_id": {
                     "description": "StorageBackendID rebinds file storage. nil means no change.",
                     "type": "string"
@@ -33342,6 +33358,17 @@
                     "items": {
                         "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.NamedCount"
                     }
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_types.KnowledgeBaseRetrievalConfig": {
+            "type": "object",
+            "properties": {
+                "rerank_threshold": {
+                    "description": "Omit or set to null to inherit. Zero and negative scores are valid.",
+                    "type": "number",
+                    "maximum": 10,
+                    "minimum": -10
                 }
             }
         },
@@ -36327,7 +36354,7 @@
                     "type": "string"
                 },
                 "threshold": {
-                    "description": "Threshold is the minimum rerank model score. Nil uses the tenant\nRetrievalConfig. A pointer because 0 and negative scores are valid.",
+                    "description": "Threshold overrides the optional single-KB knowledge-search default,\nthen the tenant default. Zero and negative scores are valid.",
                     "type": "number"
                 },
                 "top_k": {
@@ -42228,6 +42255,14 @@
                     "x-agent": true,
                     "x-agent-detail": true
                 },
+                "retrieval_config": {
+                    "description": "RetrievalConfig applies only to knowledge-search for a single full KB in\nthe caller's workspace. An explicit request rerank.threshold takes precedence.\nMulti-KB, shared, file- and tag-scoped searches keep the workspace default.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeBaseRetrievalConfig"
+                        }
+                    ]
+                },
                 "share_count": {
                     "description": "ShareCount indicates the number of organizations this knowledge base is shared with (not stored in database)",
                     "type": "integer"
@@ -43448,6 +43483,14 @@
                     "allOf": [
                         {
                             "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.QuestionGenerationConfig"
+                        }
+                    ]
+                },
+                "retrieval_config": {
+                    "description": "Single-KB knowledge-search defaults. A null or empty object restores inheritance.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeBaseRetrievalConfig"
                         }
                     ]
                 },

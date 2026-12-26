@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS task_dead_letters (
 
 const taskQueueKnowledgeBaseTestDDL = `
 CREATE TABLE IF NOT EXISTS knowledge_bases (
+    retrieval_config TEXT,
     profile_config TEXT,
     generated_profile TEXT,
     id         VARCHAR(64) PRIMARY KEY,
@@ -389,6 +390,7 @@ func TestTaskPendingOps_DeleteByScope_RejectsMissingScope(t *testing.T) {
 func TestTaskPendingOps_EnqueueIfKnowledgeBaseActive(t *testing.T) {
 	db := setupTaskQueueTestDB(t)
 	require.NoError(t, db.Exec(`CREATE TABLE knowledge_bases (
+    retrieval_config TEXT,
     profile_config TEXT,
     generated_profile TEXT,
 		id VARCHAR(64) PRIMARY KEY,

@@ -348,6 +348,108 @@ func TestCopyKnowledgeBase_CarriesProfileConfigButNotGeneratedProfile(t *testing
 	assert.Nil(t, tgt.GeneratedProfile, "the clone derives its own description after its documents land")
 }
 
+func TestCopyAndDuplicateKnowledgeBaseRetrievalConfig(t *testing.T) {
+	threshold, zero := 0.08, 0.0
+	override := &types.KnowledgeBaseRetrievalConfig{RerankThreshold: &threshold}
+	zeroOverride := &types.KnowledgeBaseRetrievalConfig{RerankThreshold: &zero}
+	for _, tc := range []struct {
+		name   string
+		config *types.KnowledgeBaseRetrievalConfig
+		want   *types.KnowledgeBaseRetrievalConfig
+	}{
+		{"override", override, override},
+		{"explicit_zero", zeroOverride, zeroOverride},
+		{"absent_or_null", nil, nil},
+		{"empty_or_null_threshold", &types.KnowledgeBaseRetrievalConfig{}, nil},
+	} {
+		for _, operation := range []string{"copy", "duplicate"} {
+			t.Run(operation+"/"+tc.name, func(t *testing.T) {
+				repo := newFakeKBRepo()
+				source := &types.KnowledgeBase{
+					ID: "src", Name: "src", TenantID: 1, EmbeddingModelID: "embed-1",
+					RetrievalConfig: tc.config,
+				}
+				repo.rows["src"] = source
+				svc := newPR3KBService(repo, &fakeRegistry{}, &fakeOwnership{})
+
+				var target *types.KnowledgeBase
+				if operation == "copy" {
+					_, copied, err := svc.CopyKnowledgeBase(copyTaskTestContext(t, repo, ""), "src", "")
+					require.NoError(t, err)
+					target = copied
+				} else {
+					duplicated, err := svc.DuplicateKnowledgeBase(ctxWithTenant(1), "src")
+					require.NoError(t, err)
+					target = duplicated
+				}
+				require.NotNil(t, target)
+				require.NotEqual(t, source.ID, target.ID)
+				stored, err := repo.GetKnowledgeBaseByIDAndTenant(t.Context(), target.ID, 1)
+				require.NoError(t, err)
+				require.Equal(t, tc.want, stored.RetrievalConfig)
+				require.Equal(t, tc.want, target.RetrievalConfig)
+				if tc.want != nil {
+					assert.NotSame(t, source.RetrievalConfig, target.RetrievalConfig)
+					assert.NotSame(t, source.RetrievalConfig.RerankThreshold, target.RetrievalConfig.RerankThreshold)
+				}
+			})
+		}
+	}
+}
+
+func TestCopyKnowledgeBaseKeepsExistingTargetRetrievalConfig(t *testing.T) {
+	sourceThreshold, targetThreshold, zero := 0.08, 0.25, 0.0
+	for _, tc := range []struct {
+		name   string
+		config *types.KnowledgeBaseRetrievalConfig
+	}{
+		{"inherit", nil},
+		{"own_override", &types.KnowledgeBaseRetrievalConfig{RerankThreshold: &targetThreshold}},
+		{"explicit_zero", &types.KnowledgeBaseRetrievalConfig{RerankThreshold: &zero}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newFakeKBRepo()
+			repo.rows["src"] = &types.KnowledgeBase{
+				ID: "src", Name: "src", TenantID: 1, EmbeddingModelID: "embed-1",
+				RetrievalConfig: &types.KnowledgeBaseRetrievalConfig{RerankThreshold: &sourceThreshold},
+			}
+			repo.rows["dst"] = &types.KnowledgeBase{
+				ID: "dst", Name: "dst", TenantID: 1, EmbeddingModelID: "embed-1",
+				RetrievalConfig: tc.config,
+			}
+			svc := newPR3KBService(repo, &fakeRegistry{}, &fakeOwnership{})
+			_, target, err := svc.CopyKnowledgeBase(copyTaskTestContext(t, repo, "dst"), "src", "dst")
+			require.NoError(t, err)
+			require.Equal(t, "dst", target.ID)
+			require.Equal(t, tc.config, target.RetrievalConfig)
+			require.Equal(t, tc.config, repo.rows["dst"].RetrievalConfig)
+			require.Len(t, repo.rows, 2)
+		})
+	}
+}
+
+func TestCopyKnowledgeBaseRetryKeepsReservedTargetRetrievalConfig(t *testing.T) {
+	repo := newFakeKBRepo()
+	original, changed := 0.08, 0.25
+	repo.rows["src"] = &types.KnowledgeBase{
+		ID: "src", Name: "src", TenantID: 1, EmbeddingModelID: "embed-1",
+		RetrievalConfig: &types.KnowledgeBaseRetrievalConfig{RerankThreshold: &original},
+	}
+	svc := newPR3KBService(repo, &fakeRegistry{}, &fakeOwnership{})
+	ctx := copyTaskTestContext(t, repo, "")
+	_, first, err := svc.CopyKnowledgeBase(ctx, "src", "")
+	require.NoError(t, err)
+	require.Equal(t, &types.KnowledgeBaseRetrievalConfig{RerankThreshold: &original}, first.RetrievalConfig)
+
+	repo.rows["src"].RetrievalConfig = &types.KnowledgeBaseRetrievalConfig{RerankThreshold: &changed}
+	_, target, err := svc.CopyKnowledgeBase(ctx, "src", first.ID)
+	require.NoError(t, err)
+	require.Equal(t, first.ID, target.ID)
+	require.Equal(t, first.RetrievalConfig, target.RetrievalConfig)
+	require.Equal(t, &types.KnowledgeBaseRetrievalConfig{RerankThreshold: &original}, repo.rows[target.ID].RetrievalConfig)
+	require.Len(t, repo.rows, 2)
+}
+
 func TestDuplicateKnowledgeBase_DropsGeneratedProfile(t *testing.T) {
 	repo := newFakeKBRepo()
 	repo.rows["src"] = &types.KnowledgeBase{
@@ -603,4 +705,32 @@ func copyTaskTestContext(t *testing.T, repo *fakeKBRepo, dst string) context.Con
 	)
 	require.NoError(t, err)
 	return ctx
+}
+
+func TestKnowledgeBaseRerankThresholdLifecycle(t *testing.T) {
+	ctx := ctxWithTenantStorage(1, "minio")
+	svc := newPR3KBService(newFakeKBRepo(), &fakeRegistry{}, &fakeOwnership{})
+	score := 0.08
+	override := &types.KnowledgeBaseRetrievalConfig{RerankThreshold: &score}
+	kb, err := svc.CreateKnowledgeBase(ctx, &types.KnowledgeBase{Name: "kb", RetrievalConfig: override})
+	require.NoError(t, err)
+	require.Equal(t, override, kb.RetrievalConfig)
+	repo := &storageUpdateKBRepo{kb: *kb}
+	svc.repo = repo
+	_, err = svc.UpdateKnowledgeBase(ctx, kb.ID, "next", "", &types.KnowledgeBaseConfig{}, nil)
+	require.NoError(t, err)
+	require.Equal(t, override, repo.kb.RetrievalConfig)
+	for _, bad := range []float64{-10.01, 10.01} {
+		cfg := &types.KnowledgeBaseRetrievalConfig{RerankThreshold: &bad}
+		_, err = svc.CreateKnowledgeBase(ctx, &types.KnowledgeBase{Name: "bad", RetrievalConfig: cfg})
+		require.ErrorContains(t, err, "rerank_threshold")
+		_, err = svc.UpdateKnowledgeBase(ctx, kb.ID, "next", "", &types.KnowledgeBaseConfig{RetrievalConfig: cfg}, nil)
+		require.ErrorContains(t, err, "rerank_threshold")
+		require.Equal(t, 1, repo.saves)
+	}
+	_, err = svc.UpdateKnowledgeBase(ctx, kb.ID, "next", "", &types.KnowledgeBaseConfig{
+		RetrievalConfig: &types.KnowledgeBaseRetrievalConfig{},
+	}, nil)
+	require.NoError(t, err)
+	require.Nil(t, repo.kb.RetrievalConfig)
 }

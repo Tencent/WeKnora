@@ -127,6 +127,15 @@ func (s *knowledgeBaseService) GetRepository() interfaces.KnowledgeBaseRepositor
 	return s.repo
 }
 
+func validateKBRetrievalConfig(cfg *types.KnowledgeBaseRetrievalConfig) error {
+	if cfg != nil && cfg.RerankThreshold != nil {
+		if score := *cfg.RerankThreshold; score < -10 || score > 10 {
+			return apperrors.NewBadRequestError("rerank_threshold must be between -10 and 10")
+		}
+	}
+	return nil
+}
+
 // CreateKnowledgeBase creates a new knowledge base.
 //
 // When VectorStoreID is set, the binding is validated against the caller's
@@ -142,6 +151,10 @@ func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 	if n, tooLong := types.NameTooLong(kb.Name); tooLong {
 		return nil, apperrors.NewBadRequestError(fmt.Sprintf(
 			"name is %d characters; the maximum is %d", n, types.MaxNameRunes))
+	}
+
+	if err := validateKBRetrievalConfig(kb.RetrievalConfig); err != nil {
+		return nil, err
 	}
 
 	// Generate UUID and set creation timestamps
@@ -666,6 +679,12 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 		}
 		if config.WikiConfig != nil {
 			kb.WikiConfig = config.WikiConfig
+		}
+		if config.RetrievalConfig != nil {
+			if err := validateKBRetrievalConfig(config.RetrievalConfig); err != nil {
+				return nil, err
+			}
+			kb.RetrievalConfig = config.RetrievalConfig
 		}
 		if config.AutoTagConfig != nil {
 			config.AutoTagConfig.Normalize()
@@ -1535,6 +1554,11 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 			cfg := *sourceKB.ProfileConfig
 			profileConfig = &cfg
 		}
+		var retrievalConfig *types.KnowledgeBaseRetrievalConfig
+		if sourceKB.RetrievalConfig != nil && sourceKB.RetrievalConfig.RerankThreshold != nil {
+			threshold := *sourceKB.RetrievalConfig.RerankThreshold
+			retrievalConfig = &types.KnowledgeBaseRetrievalConfig{RerankThreshold: &threshold}
+		}
 		// Preserve VectorStoreID so the cloned KB lands on the same
 		// physical index. GORM `<-:create` permits the value at INSERT.
 		targetKB = &types.KnowledgeBase{
@@ -1554,6 +1578,7 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 			StorageConfig:         sourceKB.StorageConfig,
 			FAQConfig:             faqConfig,
 			ProfileConfig:         profileConfig,
+			RetrievalConfig:       retrievalConfig,
 			VectorStoreID:         sourceKB.VectorStoreID,
 		}
 		// The clone is owned by the caller, not the original creator —

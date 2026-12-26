@@ -134,7 +134,7 @@ func TestBuildKBResponse_StripsVectorStoreIDForSharedKB(t *testing.T) {
 		SummaryModelID:   "s",
 		VectorStoreID:    &storeID,
 	}
-	got := buildKBResponse(kb, types.SharedStoreDisplay(), nil)
+	got := buildKBResponse(kb, types.SharedStoreDisplay(), 0, nil)
 	m, ok := got.(map[string]interface{})
 	if !ok {
 		t.Fatalf("expected map result, got %T", got)
@@ -174,7 +174,7 @@ func TestBuildKBResponse_KeepsVectorStoreIDForOwnerKB(t *testing.T) {
 		EngineType: "elasticsearch",
 		Status:     "available",
 	}
-	got := buildKBResponse(kb, view, nil)
+	got := buildKBResponse(kb, view, kb.TenantID, nil)
 	m, ok := got.(map[string]interface{})
 	if !ok {
 		t.Fatalf("expected map result, got %T", got)

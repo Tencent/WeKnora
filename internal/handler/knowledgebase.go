@@ -115,6 +115,7 @@ func (h *KnowledgeBaseHandler) resolveResourceRewriter(c *gin.Context) (*storage
 func buildKBResponse(
 	kb *types.KnowledgeBase,
 	storeView types.StoreDisplay,
+	callerTenantID uint64,
 	extras map[string]interface{},
 ) interface{} {
 	b, err := json.Marshal(kb)
@@ -127,6 +128,10 @@ func buildKBResponse(
 	}
 	if storeView.Source == types.StoreSourceShared {
 		delete(m, "vector_store_id")
+	}
+	// Unbound KBs use the default store display even when shared.
+	if storeView.Source == types.StoreSourceShared || kb.TenantID != callerTenantID {
+		delete(m, "retrieval_config")
 	}
 	if storeView.Name != "" {
 		m["vector_store_name"] = storeView.Name
@@ -181,7 +186,7 @@ func (h *KnowledgeBaseHandler) buildKBListResponse(
 				view = v
 			}
 		}
-		out = append(out, buildKBResponse(kb, view, nil))
+		out = append(out, buildKBResponse(kb, view, callerTenantID, nil))
 	}
 	return out
 }
@@ -205,7 +210,7 @@ func (h *KnowledgeBaseHandler) buildKBListResponse(
 func sharedKBRow(
 	info *types.SharedKnowledgeBaseInfo, extras map[string]interface{},
 ) map[string]interface{} {
-	kbView := buildKBResponse(info.KnowledgeBase, types.SharedStoreDisplay(), nil)
+	kbView := buildKBResponse(info.KnowledgeBase, types.SharedStoreDisplay(), 0, nil)
 	row := map[string]interface{}{
 		"knowledge_base":   kbView,
 		"share_id":         info.ShareID,
@@ -316,7 +321,7 @@ type KnowledgeBaseJSON struct {
 
 // KnowledgeBaseView is KnowledgeBaseJSON plus the optional vector-store
 // display fields buildKBResponse merges in. Shared responses omit
-// vector_store_id; owned responses include it via the embedded struct.
+// vector_store_id and retrieval_config; owner responses include both when set.
 type KnowledgeBaseView struct {
 	KnowledgeBaseJSON
 	VectorStoreName       string `json:"vector_store_name,omitempty"`
@@ -490,7 +495,7 @@ func (h *KnowledgeBaseHandler) CreateKnowledgeBase(c *gin.Context) {
 		return
 	}
 	var req types.KnowledgeBase
-	if err := json.Unmarshal(body, &req); err != nil {
+	if err := decodeKnowledgeBaseCreate(body, &req); err != nil {
 		logger.Error(ctx, "Failed to parse request parameters", err)
 		_ = c.Error(apperrors.NewBadRequestError("Invalid request parameters").WithDetails(err.Error()))
 		return
@@ -500,9 +505,6 @@ func (h *KnowledgeBaseHandler) CreateKnowledgeBase(c *gin.Context) {
 		_ = c.Error(apperrors.NewBadRequestError("name cannot be empty"))
 		return
 	}
-	// A partial indexing_strategy must not turn the omitted pipelines off.
-	// Missing flags keep the defaults: vector and keyword on, wiki and graph off.
-	fillOmittedIndexingFlags(body, &req)
 	if err := validateExtractConfig(req.ExtractConfig); err != nil {
 		logger.Error(ctx, "Invalid extract configuration", err)
 		c.Error(err)
@@ -543,7 +545,7 @@ func (h *KnowledgeBaseHandler) CreateKnowledgeBase(c *gin.Context) {
 	callerTenantID := c.GetUint64(types.TenantIDContextKey.String())
 	c.JSON(http.StatusCreated, gin.H{
 		"success": true,
-		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb, callerTenantID), nil),
+		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb, callerTenantID), callerTenantID, nil),
 	})
 }
 
@@ -598,7 +600,7 @@ func (h *KnowledgeBaseHandler) GetKnowledgeBase(c *gin.Context) {
 		// Include my_permission in data so frontend can show role (e.g. "只读") instead of "--" for agent-visible KBs
 		extras = map[string]interface{}{"my_permission": permission}
 	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": buildKBResponse(kb, storeView, extras)})
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": buildKBResponse(kb, storeView, tenantID, extras)})
 }
 
 // ListKnowledgeBases godoc
@@ -815,7 +817,7 @@ func (h *KnowledgeBaseHandler) TogglePinKnowledgeBase(c *gin.Context) {
 	callerTenantID := c.GetUint64(types.TenantIDContextKey.String())
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
-		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb, callerTenantID), nil),
+		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb, callerTenantID), callerTenantID, nil),
 	})
 }
 
@@ -829,24 +831,57 @@ type UpdateKnowledgeBaseRequest struct {
 	// accepts a top-level vlm_config.
 	VLMConfig             *types.VLMConfig `json:"vlm_config"`
 	questionModelProvided bool
+	chunkingProvided      bool
+	descriptionProvided   bool
 }
 
-// UnmarshalJSON retains whether an older client supplied the question-model binding.
+// UnmarshalJSON tracks optional settings to preserve edits from older clients.
 func (r *UpdateKnowledgeBaseRequest) UnmarshalJSON(data []byte) error {
 	type plain UpdateKnowledgeBaseRequest
 	if err := json.Unmarshal(data, (*plain)(r)); err != nil {
 		return err
 	}
 	var payload struct {
-		Config struct {
+		Description json.RawMessage `json:"description"`
+		Config      struct {
+			Chunking  json.RawMessage            `json:"chunking_config"`
+			Retrieval json.RawMessage            `json:"retrieval_config"`
 			Questions map[string]json.RawMessage `json:"question_generation_config"`
 		} `json:"config"`
 	}
 	if err := json.Unmarshal(data, &payload); err != nil {
 		return err
 	}
+	if err := validateKBRetrievalFields(payload.Config.Retrieval); err != nil {
+		return err
+	}
+	// Preserve the difference between omitted (keep) and explicit null (clear).
+	if r.Config != nil && payload.Config.Retrieval != nil && r.Config.RetrievalConfig == nil {
+		r.Config.RetrievalConfig = &types.KnowledgeBaseRetrievalConfig{}
+	}
+	r.chunkingProvided = payload.Config.Chunking != nil
+	r.descriptionProvided = payload.Description != nil
 	_, r.questionModelProvided = payload.Config.Questions["model_id"]
 	return nil
+}
+
+func (r *UpdateKnowledgeBaseRequest) preserveOmittedSettings(kb *types.KnowledgeBase) {
+	if r.Config == nil {
+		return
+	}
+	// Both fields are values, not pointers. A threshold-only PUT must not
+	// replace the KB description or parser settings with zero values.
+	if r.Config.RetrievalConfig != nil {
+		if !r.chunkingProvided {
+			r.Config.ChunkingConfig = kb.ChunkingConfig
+		}
+		if !r.descriptionProvided {
+			r.Description = kb.Description
+		}
+	}
+	if !r.questionModelProvided && r.Config.QuestionGenerationConfig != nil && kb.QuestionGenerationConfig != nil {
+		r.Config.QuestionGenerationConfig.ModelID = kb.QuestionGenerationConfig.ModelID
+	}
 }
 
 // UpdateKnowledgeBase godoc
@@ -888,10 +923,7 @@ func (h *KnowledgeBaseHandler) UpdateKnowledgeBase(c *gin.Context) {
 		c.Error(apperrors.NewBadRequestError("Invalid request parameters").WithDetails(err.Error()))
 		return
 	}
-	if !req.questionModelProvided && req.Config != nil && req.Config.QuestionGenerationConfig != nil &&
-		currentKB.QuestionGenerationConfig != nil {
-		req.Config.QuestionGenerationConfig.ModelID = currentKB.QuestionGenerationConfig.ModelID
-	}
+	req.preserveOmittedSettings(currentKB)
 	if err := validateKnowledgeBaseSettingsUpdate(c, currentKB, req.Config, req.VLMConfig); err != nil {
 		_ = c.Error(err)
 		return
@@ -930,18 +962,18 @@ func (h *KnowledgeBaseHandler) UpdateKnowledgeBase(c *gin.Context) {
 	callerTenantID := c.GetUint64(types.TenantIDContextKey.String())
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
-		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb, callerTenantID), nil),
+		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb, callerTenantID), callerTenantID, nil),
 	})
 }
 
 // validateKnowledgeBaseSettingsUpdate applies the same settings permissions to
 // PUT and PATCH. Shared editors may edit content, while model settings require
-// an admin share. Only the owner workspace may change the storage binding.
+// an admin share. Only the owner workspace may change storage or retrieval defaults.
 func validateKnowledgeBaseSettingsUpdate(
 	c *gin.Context, kb *types.KnowledgeBase, cfg *types.KnowledgeBaseConfig, vlm *types.VLMConfig,
 ) error {
 	settings := vlm != nil || cfg != nil && (cfg.EmbeddingModelID != nil || cfg.SummaryModelID != nil ||
-		cfg.StorageBackendID != nil || cfg.ASRConfig != nil ||
+		cfg.StorageBackendID != nil || cfg.ASRConfig != nil || cfg.RetrievalConfig != nil ||
 		questionModelBindingChanged(kb, cfg.QuestionGenerationConfig))
 	if !settings {
 		return nil
@@ -949,6 +981,9 @@ func validateKnowledgeBaseSettingsUpdate(
 	ownWorkspace, err := kbSettingsAccess(c, kb)
 	if err != nil {
 		return err
+	}
+	if !ownWorkspace && cfg != nil && cfg.RetrievalConfig != nil {
+		return apperrors.NewForbiddenError("只有知识库所属空间可以修改检索配置")
 	}
 	if !ownWorkspace && cfg != nil && cfg.StorageBackendID != nil &&
 		kbStorageBindingChanged(kb, *cfg.StorageBackendID, "") {
@@ -1001,6 +1036,8 @@ type PatchKnowledgeBaseRequest struct {
 	FAQ *types.FAQConfig `json:"faq_config"`
 	// Wiki page settings.
 	Wiki *types.WikiConfig `json:"wiki_config"`
+	// Single-KB knowledge-search defaults. A null or empty object restores inheritance.
+	Retrieval *types.KnowledgeBaseRetrievalConfig `json:"retrieval_config"`
 	// Automatic tagging.
 	AutoTag *types.AutoTagConfig `json:"auto_tag_config"`
 	// AI description of the knowledge base.
@@ -1133,6 +1170,17 @@ func applyKnowledgeBasePatch(
 		cfg.WikiConfig = &wiki
 	}
 
+	if raw, ok := sections["retrieval_config"]; ok {
+		if err := validateKBRetrievalFields(raw); err != nil {
+			return out, err
+		}
+		cfg.RetrievalConfig = patch.Retrieval
+		if cfg.RetrievalConfig == nil {
+			cfg.RetrievalConfig = &types.KnowledgeBaseRetrievalConfig{}
+		}
+		used = true
+	}
+
 	autoTag := types.AutoTagConfig{}
 	if kb.AutoTagConfig != nil {
 		autoTag = *kb.AutoTagConfig
@@ -1214,15 +1262,43 @@ func applyKnowledgeBasePatch(
 	return out, nil
 }
 
-// fillOmittedIndexingFlags keeps DefaultIndexingStrategy for flags the
-// create body did not mention.
-func fillOmittedIndexingFlags(raw []byte, kb *types.KnowledgeBase) {
+// Reject unsupported settings at the API boundary, not when reading stored
+// JSON. Otherwise a misspelled threshold looks like an explicit reset ({}).
+func validateKBRetrievalFields(raw json.RawMessage) error {
+	if len(raw) == 0 {
+		return nil
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return apperrors.NewBadRequestError("invalid retrieval_config")
+	}
+	for key := range fields {
+		if key != "rerank_threshold" {
+			return apperrors.NewBadRequestError("retrieval_config only supports rerank_threshold")
+		}
+	}
+	return nil
+}
+
+func decodeKnowledgeBaseCreate(raw []byte, kb *types.KnowledgeBase) error {
+	if err := json.Unmarshal(raw, kb); err != nil {
+		return err
+	}
 	var body map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &body); err != nil {
-		return
+		return err
 	}
-	strategyRaw, ok := body["indexing_strategy"]
-	if !ok || len(strategyRaw) == 0 || string(strategyRaw) == "null" {
+	if err := validateKBRetrievalFields(body["retrieval_config"]); err != nil {
+		return err
+	}
+	fillOmittedIndexingFlags(body["indexing_strategy"], kb)
+	return nil
+}
+
+// fillOmittedIndexingFlags keeps DefaultIndexingStrategy for flags the
+// create body did not mention.
+func fillOmittedIndexingFlags(strategyRaw json.RawMessage, kb *types.KnowledgeBase) {
+	if len(strategyRaw) == 0 || string(strategyRaw) == "null" {
 		return
 	}
 	var present map[string]json.RawMessage
@@ -1333,7 +1409,7 @@ func (h *KnowledgeBaseHandler) PatchKnowledgeBase(c *gin.Context) {
 	callerTenantID := c.GetUint64(types.TenantIDContextKey.String())
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
-		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb, callerTenantID), nil),
+		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb, callerTenantID), callerTenantID, nil),
 	})
 }
 
@@ -1682,10 +1758,12 @@ func (h *KnowledgeBaseHandler) DuplicateKnowledgeBase(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{
 		"success": true,
 		"data": DuplicateKnowledgeBaseResponse{
-			SourceID:      sourceID,
-			TargetID:      targetKB.ID,
-			Message:       "Knowledge base duplicate created",
-			KnowledgeBase: buildKBResponse(targetKB, h.resolveKBStoreView(ctx, targetKB, callerTenantID), nil),
+			SourceID: sourceID,
+			TargetID: targetKB.ID,
+			Message:  "Knowledge base duplicate created",
+			KnowledgeBase: buildKBResponse(
+				targetKB, h.resolveKBStoreView(ctx, targetKB, callerTenantID), callerTenantID, nil,
+			),
 		},
 	})
 }
