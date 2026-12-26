@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"html"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -61,7 +62,8 @@ const (
 // only performs the one step that pipeline cannot do on its own: an
 // authenticated fetch of Confluence-private bytes.
 type assetResolver struct {
-	client *client
+	client      *client
+	retryImages bool
 }
 
 func newAssetResolver(c *client) *assetResolver { return &assetResolver{client: c} }
@@ -77,6 +79,7 @@ func (r *assetResolver) Resolve(ctx context.Context, content string) string {
 	if r == nil || r.client == nil {
 		return content
 	}
+	r.retryImages = false
 	// Data URI images already in the page consume the same downstream budget as the
 	// ones we generate, so reserve room for them before inlining any private image.
 	available := maxPageImages - countDataURIImages(content)
@@ -170,6 +173,17 @@ func countDataURIImages(content string) int {
 	return count
 }
 
+// Keep original links for permanent failures. Transport and body read
+// errors can recover without a new attachment revision.
+func retryImageDownload(err error) bool {
+	var api *apiError
+	if errors.As(err, &api) {
+		return api.status == http.StatusRequestTimeout || api.status == http.StatusTooManyRequests || api.status >= 500
+	}
+	return !errors.Is(err, errImageTooLarge) && !errors.Is(err, errImageNonImageContent) &&
+		!errors.Is(err, errImageRedirectOffOrigin) && !errors.Is(err, errImageRedirectLimit)
+}
+
 // downloadAll fetches each candidate with bounded concurrency and returns a
 // URL-keyed cache of the successful ones as data URIs, holding at most
 // maxPageInlineBytes of them. Failures and images past the budget are logged
@@ -192,6 +206,11 @@ func (r *assetResolver) downloadAll(ctx context.Context, urls []string) map[stri
 			data, mime, err := r.client.downloadImage(ctx, abs)
 			if err != nil {
 				logImageFailure(ctx, abs, err)
+				if retryImageDownload(err) {
+					mu.Lock()
+					r.retryImages = true
+					mu.Unlock()
+				}
 				return
 			}
 			uri := "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data)

@@ -319,6 +319,8 @@ func (c *client) downloadImage(ctx context.Context, absURL string) ([]byte, stri
 	return body, mime, nil
 }
 
+var errImageRedirectLimit = errors.New("confluence image stopped after too many redirects")
+
 // imageHTTPClient reuses the connector's SSRF-safe transport and timeout but
 // pins redirects to the configured Confluence base, so a private-image fetch can
 // never be bounced to a third party or to another app on the same host. The
@@ -332,7 +334,7 @@ func (c *client) imageHTTPClient() *http.Client {
 		Timeout:   c.http.Timeout,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= maxImageRedirects {
-				return errors.New("confluence image stopped after too many redirects")
+				return errImageRedirectLimit
 			}
 			if !c.withinImageScope(req.URL) {
 				return errImageRedirectOffOrigin
