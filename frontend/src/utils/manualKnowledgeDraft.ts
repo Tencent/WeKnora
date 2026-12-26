@@ -25,13 +25,19 @@ export function deriveManualTitle(question: string, fallback: string): string {
   if (!condensed) return fallback
 
   const stripped = condensed.replace(TRAILING_PUNCTUATION_RE, '').trim() || condensed
-  if (stripped.length <= MANUAL_TITLE_MAX) return stripped
+  const characters = Array.from(stripped)
+  if (characters.length <= MANUAL_TITLE_MAX) return stripped
 
-  const head = stripped.slice(0, MANUAL_TITLE_MAX)
-  const boundary = TITLE_BOUNDARIES.reduce((best, char) => Math.max(best, head.lastIndexOf(char)), -1)
+  const head = characters.slice(0, MANUAL_TITLE_MAX)
   // Only honour a boundary that still leaves a meaningful title behind.
-  const cut = boundary >= MANUAL_TITLE_MIN ? head.slice(0, boundary) : head
-  return cut.replace(TRAILING_PUNCTUATION_RE, '').trim() || head.trim()
+  let end = head.length
+  for (let index = head.length - 1; index >= MANUAL_TITLE_MIN; index--) {
+    if (TITLE_BOUNDARIES.includes(head[index])) {
+      end = index
+      break
+    }
+  }
+  return head.slice(0, end).join('').replace(TRAILING_PUNCTUATION_RE, '').trim() || head.join('').trim()
 }
 
 /** A retrieved chunk reference, as persisted on an assistant message. */
