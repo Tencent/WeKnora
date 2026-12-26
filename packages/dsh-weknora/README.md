@@ -127,7 +127,7 @@ The shipped configuration layer also reads `WEKNORA_RESOURCE_URLS` (`public` or 
 
 | Field | Default | Notes |
 |---|---|---|
-| `baseUrl` | `http://localhost:8080/api/v1` | `/api/v1` is appended when missing |
+| `baseUrl` | `http://localhost:8080/api/v1` | Server origin or API root, without a query string or fragment; deployment subpaths are supported. `/api/v1` is appended when missing |
 | `apiKey` | unset | `X-API-Key`; unset means an unauthenticated deployment |
 | `tenantId` | unset | `X-Tenant-ID`, required for platform-scoped keys |
 | `knowledgeBaseIds` | `[]` | Default scope when a call names none; empty means every knowledge base the credential can see |
