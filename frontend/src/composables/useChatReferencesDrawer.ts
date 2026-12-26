@@ -9,6 +9,8 @@ import {
 export type ChatReferencesDrawerOpenOptions = {
   references: KnowledgeReferenceLike[]
   highlight?: ReferenceHighlightTarget | null
+  /** The user's question, for highlighting its keywords in the chunks. */
+  query?: string
   messageId?: string
   sourceKey?: string
 }
@@ -20,6 +22,8 @@ export type ChatReferencesDrawerContext = {
   visible: Ref<boolean>
   references: Ref<KnowledgeReferenceLike[]>
   highlight: Ref<ReferenceHighlightTarget | null>
+  /** The user's question, for highlighting its keywords in the chunks. */
+  query: Ref<string>
   messageId: Ref<string>
   sourceKey: Ref<string>
   /** The cited chunk shown inside its original document, or null for the list. */
@@ -42,6 +46,7 @@ export function provideChatReferencesDrawer(): ChatReferencesDrawerContext {
   const visible = ref(false)
   const references = ref<KnowledgeReferenceLike[]>([])
   const highlight = ref<ReferenceHighlightTarget | null>(null)
+  const query = ref('')
   const messageId = ref('')
   const sourceKey = ref('')
   const source = ref<ReferenceSourceTarget | null>(null)
@@ -63,6 +68,7 @@ export function provideChatReferencesDrawer(): ChatReferencesDrawerContext {
   const open = (options: ChatReferencesDrawerOpenOptions) => {
     references.value = Array.isArray(options.references) ? options.references : []
     highlight.value = options.highlight ?? null
+    query.value = options.query || ''
     messageId.value = options.messageId || ''
     sourceKey.value = getFallbackSourceKey(options)
     source.value = sourceFor(options.highlight)
@@ -107,6 +113,7 @@ export function provideChatReferencesDrawer(): ChatReferencesDrawerContext {
     visible,
     references,
     highlight,
+    query,
     messageId,
     sourceKey,
     source,
