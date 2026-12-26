@@ -79,6 +79,10 @@ type AgentStreamResponse struct {
 	Done                bool                   `json:"done"`                 // Whether completed
 	KnowledgeReferences []*SearchResult        `json:"knowledge_references"` // Knowledge references
 	Data                map[string]interface{} `json:"data,omitempty"`       // Additional event data
+
+	// The agent_query event identifies the persisted conversation and assistant message.
+	SessionID          string `json:"session_id,omitempty"`
+	AssistantMessageID string `json:"assistant_message_id,omitempty"`
 }
 
 // AgentEventCallback is called for each streaming event
