@@ -21,9 +21,6 @@ import (
 // filter client-side. Tunable via --page-size in 1..1000.
 const sessionsPageSize = 200
 
-// sessionsMaxPageSize bounds the --page-size flag, matching the session/doc list cap.
-const sessionsMaxPageSize = 1000
-
 // sessionsSearchFields enumerates the fields surfaced for `--format json` discovery
 // on `search sessions`. Mirrors sdk.Session json tags.
 var sessionsSearchFields = []string{
@@ -77,6 +74,9 @@ to stop after one page.`,
 			if opts.Limit < 1 || opts.Limit > 1000 {
 				return cmdutil.NewError(cmdutil.CodeInputInvalidArgument, "--limit must be between 1 and 1000")
 			}
+			if err := validateSearchPageSize(opts.PageSize); err != nil {
+				return err
+			}
 			fopts, err := cmdutil.CheckFormatFlag(c)
 			if err != nil {
 				return err
@@ -104,9 +104,8 @@ to stop after one page.`,
 }
 
 func runSessionsSearch(ctx context.Context, opts *SessionsSearchOptions, fopts *cmdutil.FormatOptions, svc SessionsSearchService) error {
-	if opts.PageSize < 1 || opts.PageSize > sessionsMaxPageSize {
-		return cmdutil.NewError(cmdutil.CodeInputInvalidArgument,
-			fmt.Sprintf("--page-size must be in 1..%d, got %d", sessionsMaxPageSize, opts.PageSize))
+	if err := validateSearchPageSize(opts.PageSize); err != nil {
+		return err
 	}
 	needle := strings.ToLower(opts.Query)
 	var matches []sdk.Session
