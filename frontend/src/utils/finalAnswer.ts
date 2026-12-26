@@ -20,7 +20,7 @@ const ANSWER_TAG_RE =
   /^\s*<(answer|final_answer|final-answer)\b[^>]*>([\s\S]*?)<\/\1>\s*$/i;
 
 const FENCED_ANSWER_RE =
-  /^\s*```(?:final_answer|answer)\s*\n?([\s\S]*?)\n?```\s*$/i;
+  /^\s*```(?:final_answer|answer)[ \t]*\r?\n([\s\S]*?)\n?```\s*$/i;
 
 const ANSWER_PREFIX_RE =
   /^\s*(?:final\s*answer|最终答案|答案|答)\s*[:：]\s*/i;
