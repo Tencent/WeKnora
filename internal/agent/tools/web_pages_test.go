@@ -34,6 +34,9 @@ func (s *memoryWebPages) Save(_ context.Context, content string) (string, error)
 func (s *memoryWebPages) Read(_ context.Context, path string) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.fail {
+		return nil, fmt.Errorf("storage unavailable")
+	}
 	content, ok := s.pages[path]
 	if !ok {
 		return nil, fmt.Errorf("unavailable page")
