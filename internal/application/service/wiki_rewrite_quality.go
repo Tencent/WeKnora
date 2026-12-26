@@ -2,6 +2,8 @@ package service
 
 import (
 	"fmt"
+	"os"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -27,6 +29,19 @@ func trimWikiContinuationOverlap(previous, next string) string {
 		start = offset + i
 	}
 	return next
+}
+
+// wikiRepeatedProsePercent returns the configured duplicate prose
+// threshold as a percentage. Unset or invalid values preserve the
+// historical 5% limit; an explicit zero disables only this check.
+func wikiRepeatedProsePercent() int {
+	value, err := strconv.Atoi(strings.TrimSpace(os.Getenv(
+		"WEKNORA_WIKI_REWRITE_REPEATED_PROSE_PERCENT",
+	)))
+	if err != nil || value < 0 || value > 100 {
+		return 5
+	}
+	return value
 }
 
 // validateWikiRewrite rejects pathological output before it can become the
@@ -94,8 +109,12 @@ func validateWikiRewrite(content string, data map[string]string) error {
 	if repeatedShort >= 200 && repeatedShort*5 >= total {
 		return fmt.Errorf("wiki rewrite quality: looping short lines")
 	}
-	if repeated >= 200 && repeated*20 >= total {
-		return fmt.Errorf("wiki rewrite quality: repeated prose (%d of %d characters)", repeated, total)
+	percent := wikiRepeatedProsePercent()
+	if percent > 0 && repeated >= 200 && repeated*100 >= total*percent {
+		return fmt.Errorf(
+			"wiki rewrite quality: repeated prose (%d of %d characters, %.1f%%, limit %d%%)",
+			repeated, total, float64(repeated)*100/float64(total), percent,
+		)
 	}
 	if repeatedSentences >= 200 && repeatedSentences*10 >= total {
 		return fmt.Errorf("wiki rewrite quality: repeated sentences (%d of %d characters)", repeatedSentences, total)
