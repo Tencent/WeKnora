@@ -352,19 +352,19 @@ func TestEmbeddingWireFormatPerVendor(t *testing.T) {
 		},
 		{
 			name:     "assetfeed embeds documents with its asymmetric task and 64-item cap",
-			provider: "assetfeed", model: "assetfeed/assetfeed-embed-v1", base: "/api/v1/models",
+			provider: "assetfeed", model: "assetfeed/assetfeed-embed-v1.3", base: "/api/v1/models",
 			texts: texts(65), override: true, wantRequests: 2,
 			wantPath: "/api/v1/models/embeddings", wantAuth: [2]string{"Authorization", "Bearer k"},
-			wantBody: openAIBody("assetfeed/assetfeed-embed-v1", texts(64), map[string]any{
+			wantBody: openAIBody("assetfeed/assetfeed-embed-v1.3", texts(64), map[string]any{
 				"encoding_format": "float", "dimensions": float64(256), "input_type": "document",
 			}),
 		},
 		{
 			name:     "assetfeed embeds a search query with the query task",
-			provider: "assetfeed", model: "assetfeed/assetfeed-embed-v1", base: "/api/v1/models",
+			provider: "assetfeed", model: "assetfeed/assetfeed-embed-v1.3", base: "/api/v1/models",
 			texts: []string{"q"}, query: true, override: true,
 			wantPath: "/api/v1/models/embeddings", wantAuth: [2]string{"Authorization", "Bearer k"},
-			wantBody: openAIBody("assetfeed/assetfeed-embed-v1", []string{"q"}, map[string]any{
+			wantBody: openAIBody("assetfeed/assetfeed-embed-v1.3", []string{"q"}, map[string]any{
 				"encoding_format": "float", "dimensions": float64(256), "input_type": "query",
 			}),
 		},

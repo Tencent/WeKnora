@@ -1,5 +1,10 @@
 // Package providers registers AssetFeed's OpenAI-compatible embedding and
 // Cohere-compatible rerank endpoints.
+//
+// Contract checked against AssetFeed's official docs on 2026-12-25
+// (https://assetfeed.com/models/embeddings/api and
+// https://assetfeed.com/models/reranker/api). No live API call has been run
+// yet because free-plan accounts currently cannot create an API key.
 package providers
 
 import (

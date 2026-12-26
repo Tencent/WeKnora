@@ -3,10 +3,15 @@
   "providers": {
     "assetfeed": [
       {
-        "id": "assetfeed/assetfeed-embed-v1",
-        "name": "AssetFeed Embed v1",
+        "id": "assetfeed/assetfeed-embed-v1.3",
+        "name": "AssetFeed Embed v1.3",
+        "aliases": [
+          "assetfeed/assetfeed-embed-v1",
+          "assetfeed/assetfeed-embed-v1.1",
+          "assetfeed/assetfeed-embed-v1.2"
+        ],
         "type": "Embedding",
-        "dimension": 1024,
+        "dimension": 768,
         "context_window": 1024,
         "source": "https://assetfeed.com/models/embeddings/api"
       },
