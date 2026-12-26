@@ -27,12 +27,13 @@ func (f *fakeKBSearchSvc) ListKnowledgeBases(_ context.Context) ([]sdk.Knowledge
 func TestKBSearch_Substring(t *testing.T) {
 	out, _ := iostreams.SetForTest(t)
 	svc := &fakeKBSearchSvc{items: []sdk.KnowledgeBase{
-		{ID: "kb1", Name: "Marketing Q3", KnowledgeCount: 10},
+		{ID: "kb1", Name: "Marketing\tQ3", KnowledgeCount: 10},
 		{ID: "kb2", Name: "Engineering Docs", KnowledgeCount: 50},
 		{ID: "kb3", Name: "Marketing Q4 Plan", KnowledgeCount: 5},
 	}}
 	require.NoError(t, runKBSearch(context.Background(), &KBSearchOptions{Query: "marketing", Limit: 20}, &cmdutil.FormatOptions{Mode: cmdutil.FormatText}, svc))
 	got := out.String()
+	assert.Contains(t, got, "Marketing Q3")
 	assert.Contains(t, got, "kb1")
 	assert.Contains(t, got, "kb3")
 	assert.NotContains(t, got, "Engineering")
