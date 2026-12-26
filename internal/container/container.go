@@ -701,6 +701,19 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	}))
 	must(container.Invoke(startUserMachineGC))
 	logger.Debugf(ctx, "[Container] User machine GC registered")
+	must(container.Provide(func(
+		configs *service.TenantSandboxConfigService,
+		bindings sandbox.SessionSandboxBindingStore,
+		sessions interfaces.SessionRepository,
+		redisClient *redis.Client,
+	) *service.SandboxOrphanReaper {
+		var client redis.UniversalClient
+		if redisClient != nil {
+			client = redisClient
+		}
+		return service.NewSandboxOrphanReaper(configs, bindings, sessionExistenceCheckerFor(sessions), client)
+	}))
+	must(container.Invoke(startSandboxOrphanReaper))
 
 	// HTTP handlers layer
 	logger.Debugf(ctx, "[Container] Registering HTTP handlers...")
@@ -2423,6 +2436,43 @@ func startUserMachineGC(gc *sandboxalloc.UserMachineGC, cleaner interfaces.Resou
 	}()
 	cleaner.RegisterWithName("UserMachineGC", func() error {
 		close(stop)
+		return nil
+	})
+}
+
+// startSandboxOrphanReaper deletes remote session sandboxes nothing owns any
+// more. It is opt-in via service.SandboxOrphanReaperEnvVar because it deletes
+// provider resources. Every replica runs the timer; the Redis lock inside
+// RunOnce lets one of them sweep. Shutdown cancels a sweep in progress.
+func startSandboxOrphanReaper(reaper *service.SandboxOrphanReaper, cleaner interfaces.ResourceCleaner) {
+	if !service.SandboxOrphanReaperEnabled() {
+		return
+	}
+	if reaper == nil || cleaner == nil {
+		logger.Warnf(context.Background(), "[Container] sandbox orphan reaper unavailable")
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		// The first sweep waits a few minutes so a rolling restart does not
+		// sweep while its sessions are still re-resolving their sandboxes.
+		timer := time.NewTimer(5 * time.Minute)
+		defer timer.Stop()
+		for {
+			select {
+			case <-timer.C:
+				if _, err := reaper.RunOnce(ctx); err != nil {
+					logger.Warnf(ctx, "[SandboxOrphanReaper] sweep failed: %v", err)
+				}
+				timer.Reset(service.SandboxOrphanReaperInterval)
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	logger.Infof(ctx, "[Container] sandbox orphan reaper enabled")
+	cleaner.RegisterWithName("SandboxOrphanReaper", func() error {
+		cancel()
 		return nil
 	})
 }
