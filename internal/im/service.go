@@ -58,8 +58,11 @@ const (
 	maxIMAttachmentLines = 500
 	// maxIMAttachmentContentBytes bounds parsed text persisted in the IM message and injected into QA.
 	maxIMAttachmentContentBytes = 32 << 10 // 32 KiB
-	// imAttachmentReadTimeout bounds downloading and parsing before the QA request runs.
+	// imAttachmentReadTimeout bounds downloading, parsing and OCR for one media part.
 	imAttachmentReadTimeout = time.Minute
+	// maxIMAttachmentTotalTimeout bounds the combined attachment pipeline for
+	// composite messages so sequential per-part timeouts cannot grow without limit.
+	maxIMAttachmentTotalTimeout = 5 * time.Minute
 	// streamFlushInterval is how often buffered stream content is flushed to the IM platform.
 	// This prevents API rate-limiting while keeping perceived latency low.
 	streamFlushInterval = 300 * time.Millisecond
@@ -624,59 +627,147 @@ type imDownloadedAttachment struct {
 	content  []byte
 }
 
-// prepareIMAttachments downloads an IM attachment and exposes its parsed text
-// (and, for images, a bounded data URI) to the QA pipeline. This is separate
-// from the optional background knowledge-base save.
-func (s *Service) prepareIMAttachments(ctx context.Context, msg *IncomingMessage, adapter Adapter) (types.MessageAttachments, []string, *imDownloadedAttachment, error) {
-	if msg.MessageType != MessageTypeFile && msg.MessageType != MessageTypeImage {
-		return nil, nil, nil, nil
+// incomingMediaParts returns the media elements of a message that need
+// downloading. Composite messages (e.g. WeCom mixed text+image) carry every
+// part in Media; ordinary single-part messages expose one part through the
+// top-level file fields.
+func incomingMediaParts(msg *IncomingMessage) []IncomingMediaPart {
+	if len(msg.Media) > 0 {
+		return msg.Media
 	}
-	if msg.FileSize > maxIMAttachmentBytes {
-		return nil, nil, nil, fmt.Errorf("attachment exceeds the %d MiB limit", maxIMAttachmentBytes>>20)
+	if msg.MessageType != MessageTypeFile && msg.MessageType != MessageTypeImage {
+		return nil
+	}
+	return []IncomingMediaPart{{
+		MessageType: msg.MessageType,
+		FileKey:     msg.FileKey,
+		FileName:    msg.FileName,
+		FileSize:    msg.FileSize,
+		Extra:       msg.Extra,
+	}}
+}
+
+// prepareIMAttachments downloads the message's attachments and exposes their
+// parsed text (and, for images, bounded data URIs) to the QA pipeline. This is
+// separate from the optional background knowledge-base save.
+func (s *Service) prepareIMAttachments(ctx context.Context, msg *IncomingMessage, adapter Adapter) (types.MessageAttachments, []string, []*imDownloadedAttachment, error) {
+	return s.prepareIMAttachmentsWithTimeout(ctx, msg, adapter, imAttachmentReadTimeout)
+}
+
+// prepareIMAttachmentsWithTimeout is prepareIMAttachments with an explicit
+// per-part timeout so tests can exercise timeout handling quickly.
+func (s *Service) prepareIMAttachmentsWithTimeout(ctx context.Context, msg *IncomingMessage, adapter Adapter, partReadTimeout time.Duration) (types.MessageAttachments, []string, []*imDownloadedAttachment, error) {
+	parts := incomingMediaParts(msg)
+	if len(parts) == 0 {
+		return nil, nil, nil, nil
 	}
 	downloader, ok := adapter.(FileDownloader)
 	if !ok {
 		return nil, nil, nil, fmt.Errorf("platform %s does not support attachment download", msg.Platform)
 	}
-	attachmentCtx, cancel := context.WithTimeout(ctx, imAttachmentReadTimeout)
+	// The pipeline is bounded overall, while each media part gets its own read
+	// timeout so a slow or hanging part cannot starve the parts after it.
+	overallTimeout := time.Duration(len(parts)) * partReadTimeout
+	if overallTimeout > maxIMAttachmentTotalTimeout {
+		overallTimeout = maxIMAttachmentTotalTimeout
+	}
+	overallCtx, cancel := context.WithTimeout(ctx, overallTimeout)
 	defer cancel()
-	reader, fileName, err := downloader.DownloadFile(attachmentCtx, msg)
+
+	var attachments types.MessageAttachments
+	var imageURLs []string
+	var downloaded []*imDownloadedAttachment
+	var firstErr error
+	for i := range parts {
+		partCtx, partCancel := context.WithTimeout(overallCtx, partReadTimeout)
+		attachment, urls, dl, err := s.downloadIMAttachmentPart(partCtx, msg, parts[i], downloader)
+		partCancel()
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			logger.Warnf(ctx, "[IM] Skipping unreadable media part %d/%d: %v", i+1, len(parts), err)
+			continue
+		}
+		attachments = append(attachments, attachment)
+		imageURLs = append(imageURLs, urls...)
+		if dl != nil {
+			downloaded = append(downloaded, dl)
+		}
+	}
+	// Composite text-bearing messages remain usable when every media part
+	// fails. Ordinary single attachments keep their hard-error behavior even
+	// with a user caption, and bare media messages still surface the first
+	// failure instead of sending an empty attachment prompt to QA.
+	hasUserText := len(msg.Media) > 0 && strings.TrimSpace(msg.Content) != "" && !msg.contentSynthesized
+	if len(attachments) == 0 && firstErr != nil && !hasUserText {
+		return nil, nil, nil, firstErr
+	}
+	return attachments, imageURLs, downloaded, nil
+}
+
+// downloadIMAttachmentPart downloads and parses one media part of a message.
+// It builds a per-part view of the message so downloader implementations keep
+// receiving the credentials they expect (URL/media id in FileKey, per-part AES
+// key in Extra).
+func (s *Service) downloadIMAttachmentPart(ctx context.Context, msg *IncomingMessage, part IncomingMediaPart, downloader FileDownloader) (types.MessageAttachment, []string, *imDownloadedAttachment, error) {
+	if part.FileSize > maxIMAttachmentBytes {
+		return types.MessageAttachment{}, nil, nil, fmt.Errorf("attachment exceeds the %d MiB limit", maxIMAttachmentBytes>>20)
+	}
+	partMsg := *msg
+	partMsg.MessageType = part.MessageType
+	partMsg.FileKey = part.FileKey
+	partMsg.FileName = part.FileName
+	partMsg.FileSize = part.FileSize
+	if len(part.Extra) > 0 {
+		// Keep platform-specific message fields (e.g. req_id) and overlay the
+		// part's own credentials (e.g. a per-image WeCom aes_key).
+		merged := make(map[string]string, len(msg.Extra)+len(part.Extra))
+		for k, v := range msg.Extra {
+			merged[k] = v
+		}
+		for k, v := range part.Extra {
+			merged[k] = v
+		}
+		partMsg.Extra = merged
+	}
+	reader, fileName, err := downloader.DownloadFile(ctx, &partMsg)
 	if err != nil {
-		return nil, nil, nil, err
+		return types.MessageAttachment{}, nil, nil, err
 	}
 	defer reader.Close()
 	content, err := io.ReadAll(io.LimitReader(reader, maxIMAttachmentBytes+1))
 	if err != nil {
-		return nil, nil, nil, err
+		return types.MessageAttachment{}, nil, nil, err
 	}
 	if len(content) > maxIMAttachmentBytes {
-		return nil, nil, nil, fmt.Errorf("attachment exceeds the %d MiB limit", maxIMAttachmentBytes>>20)
+		return types.MessageAttachment{}, nil, nil, fmt.Errorf("attachment exceeds the %d MiB limit", maxIMAttachmentBytes>>20)
 	}
 	if fileName == "" {
-		fileName = msg.FileName
+		fileName = part.FileName
 	}
-	if msg.MessageType == MessageTypeImage && filepath.Ext(fileName) == "" {
+	if part.MessageType == MessageTypeImage && filepath.Ext(fileName) == "" {
 		fileName += ".png"
 	}
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(fileName), "."))
 	if ext == "" {
-		return nil, nil, nil, fmt.Errorf("attachment has no file extension")
+		return types.MessageAttachment{}, nil, nil, fmt.Errorf("attachment has no file extension")
 	}
 	attachment := types.MessageAttachment{FileName: fileName, FileType: "." + ext, FileSize: int64(len(content))}
 	request := &types.ReadRequest{FileContent: content, FileName: fileName, FileType: ext}
 	var result *types.ReadResult
-	isImage := msg.MessageType == MessageTypeImage || docparser.IsImageFormat(ext)
+	isImage := part.MessageType == MessageTypeImage || docparser.IsImageFormat(ext)
 	if isImage && s.documentReader != nil {
-		result, err = s.documentReader.Read(attachmentCtx, request)
+		result, err = s.documentReader.Read(ctx, request)
 		if err != nil {
 			logger.Warnf(ctx, "[IM] image OCR/document parsing failed, continuing with vision input: %v", err)
 			result, err = nil, nil
 		}
 	}
 	if result == nil && docparser.IsSimpleFormat(attachment.FileType) {
-		result, err = (&docparser.SimpleFormatReader{}).Read(attachmentCtx, request)
+		result, err = (&docparser.SimpleFormatReader{}).Read(ctx, request)
 	} else if result == nil && !isImage && s.documentReader != nil {
-		result, err = s.documentReader.Read(attachmentCtx, request)
+		result, err = s.documentReader.Read(ctx, request)
 	}
 	if err != nil {
 		logger.Warnf(ctx, "[IM] attachment parsing failed, continuing with attachment metadata: %v", err)
@@ -688,13 +779,13 @@ func (s *Service) prepareIMAttachments(ctx context.Context, msg *IncomingMessage
 	if isImage && len(content) <= maxIMVisionAttachmentBytes {
 		mediaType := http.DetectContentType(content)
 		if !strings.HasPrefix(mediaType, "image/") {
-			return nil, nil, nil, fmt.Errorf("invalid image content type: %s", mediaType)
+			return types.MessageAttachment{}, nil, nil, fmt.Errorf("invalid image content type: %s", mediaType)
 		}
 		imageURLs = []string{"data:" + mediaType + ";base64," + base64.StdEncoding.EncodeToString(content)}
 	} else if isImage {
 		logger.Warnf(ctx, "[IM] image is too large for direct vision input: size=%d limit=%d", len(content), maxIMVisionAttachmentBytes)
 	}
-	return types.MessageAttachments{attachment}, imageURLs, &imDownloadedAttachment{fileName: fileName, content: content}, nil
+	return attachment, imageURLs, &imDownloadedAttachment{fileName: fileName, content: content}, nil
 }
 
 func applyIMAttachmentTruncation(content string, attachment *types.MessageAttachment) {
@@ -1772,6 +1863,9 @@ func (s *Service) HandleMessage(ctx context.Context, msg *IncomingMessage, chann
 	// the reply to this message.  With no configured knowledge base, simply skip
 	// the save rather than rejecting the message.
 	if msg.MessageType == MessageTypeFile || msg.MessageType == MessageTypeImage {
+		if strings.TrimSpace(msg.Content) == "" {
+			msg.contentSynthesized = true
+		}
 		msg.Content = fileMessageQAContent(msg)
 	}
 
@@ -1986,10 +2080,12 @@ func (s *Service) executeQARequest(req *qaRequest) {
 		}
 		return
 	}
-	if req.channel.KnowledgeBaseID != "" && downloaded != nil {
-		go s.processDownloadedFileToKnowledgeBase(
-			context.WithoutCancel(ctx), req.channel, downloaded,
-		)
+	if req.channel.KnowledgeBaseID != "" {
+		for _, file := range downloaded {
+			go s.processDownloadedFileToKnowledgeBase(
+				context.WithoutCancel(ctx), req.channel, file,
+			)
+		}
 	}
 
 	// Determine output mode from channel config.
