@@ -147,18 +147,21 @@ if err != nil {
 
 ### Example: Managing Models
 
+Replace the model name, endpoint and API key with your service configuration. Chat models use `KnowledgeQA`; HTTP model services use the `remote` source.
+
 ```go
 // Create model
 modelRequest := &client.CreateModelRequest{
-    Name:        "Test Model",
-    Type:        client.ModelTypeChat,
-    Source:      client.ModelSourceInternal,
+    Name:        "your-chat-model-name",
+    DisplayName: "Chat model",
+    Type:        client.ModelTypeKnowledgeQA,
+    Source:      client.ModelSourceRemote,
     Description: "This is a test model",
     Parameters: client.ModelParameters{
-        "temperature": 0.7,
-        "top_p":       0.9,
+        "provider": "generic",
+        "base_url": "https://your-model-service.example/v1",
+        "api_key":  "your-provider-api-key",
     },
-    IsDefault: true,
 }
 model, err := apiClient.CreateModel(context.Background(), modelRequest)
 if err != nil {
