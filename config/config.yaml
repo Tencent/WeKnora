@@ -46,6 +46,9 @@ knowledge_base:
   chunk_overlap: 50
   split_markers: ["\n\n", "\n", "。"]
   document_process_timeout: 2h
+  # Optional: extend document:process for specific knowledge base IDs.
+  # document_process_timeout_by_kb:
+  #   "36dc89ad-070b-46a9-bae4-e7298bbee293": 6h
   image_processing:
     enable_multimodal: true
 

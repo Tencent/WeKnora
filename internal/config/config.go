@@ -250,6 +250,8 @@ type KnowledgeBaseConfig struct {
 	KeepSeparator          bool                   `yaml:"keep_separator"   json:"keep_separator"`
 	ImageProcessing        *ImageProcessingConfig `yaml:"image_processing" json:"image_processing"`
 	DocumentProcessTimeout time.Duration          `yaml:"document_process_timeout"  json:"document_process_timeout"`
+	// DocumentProcessTimeoutByKB extends the task budget for selected knowledge base IDs.
+	DocumentProcessTimeoutByKB map[string]time.Duration `yaml:"document_process_timeout_by_kb" json:"-"`
 	// DocReaderCallTimeout caps a single DocReader RPC. Without this the
 	// gRPC call inherits the asynq task context (whole DocumentProcessTimeout,
 	// default 2h+), so a hung docreader would block a worker for hours and
@@ -269,6 +271,16 @@ func DocumentProcessTimeout(cfg *Config) time.Duration {
 		return cfg.KnowledgeBase.DocumentProcessTimeout
 	}
 	return DefaultDocumentProcessTimeout
+}
+
+// DocumentProcessTimeoutForKB only extends the global budget. Empty or
+// unknown IDs, including older payloads without an ID, keep the global value.
+func DocumentProcessTimeoutForKB(cfg *Config, kbID string) time.Duration {
+	base := DocumentProcessTimeout(cfg)
+	if cfg == nil || cfg.KnowledgeBase == nil || kbID == "" {
+		return base
+	}
+	return max(base, cfg.KnowledgeBase.DocumentProcessTimeoutByKB[kbID])
 }
 
 // ImageProcessingConfig 图像处理配置

@@ -1750,6 +1750,7 @@ func (s *knowledgeService) enqueueMovedKnowledge(
 			payloadBytes,
 			documentProcessTaskOptions(
 				s.config,
+				taskPayload.KnowledgeBaseID,
 				asynq.MaxRetry(3),
 				asynq.TaskID(taskID),
 				asynq.Retention(7*24*time.Hour),
