@@ -1,7 +1,10 @@
 package handler
 
 import (
+	"bufio"
+	"encoding/json"
 	stderrors "errors"
+	"io"
 	"net/http"
 	"strconv"
 	"time"
@@ -473,13 +476,42 @@ type markNotificationsReadRequest struct {
 // @Security     Bearer
 // @Router       /notifications/read [post]
 func (h *AutomationHandler) MarkNotificationsRead(c *gin.Context) {
-	var req markNotificationsReadRequest
-	_ = c.ShouldBindJSON(&req)
-	if err := h.notifications.MarkRead(c.Request.Context(), req.IDs); err != nil {
+	ids, err := decodeNotificationsReadIDs(c.Request.Body)
+	if err != nil {
+		_ = c.Error(errors.NewBadRequestError("Invalid request parameters: " + err.Error()))
+		return
+	}
+	if err := h.notifications.MarkRead(c.Request.Context(), ids); err != nil {
 		h.fail(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true})
+}
+
+func decodeNotificationsReadIDs(body io.Reader) ([]string, error) {
+	if body == nil {
+		return nil, nil
+	}
+	reader := bufio.NewReader(body)
+	if _, err := reader.Peek(1); err != nil {
+		if stderrors.Is(err, io.EOF) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	decoder := json.NewDecoder(reader)
+	decoder.DisallowUnknownFields()
+	var req *markNotificationsReadRequest
+	if err := decoder.Decode(&req); err != nil {
+		return nil, err
+	}
+	if req == nil {
+		return nil, stderrors.New("expected a JSON object")
+	}
+	if err := decoder.Decode(new(json.RawMessage)); !stderrors.Is(err, io.EOF) {
+		return nil, stderrors.New("unexpected data after notifications request")
+	}
+	return req.IDs, nil
 }
 
 // ClearReadNotifications removes read notification history without changing work.

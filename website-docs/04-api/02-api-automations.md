@@ -71,4 +71,6 @@
 | `POST /api/v1/notifications/read` | 标记已读，请求 `{"ids":["..."]}` |
 | `DELETE /api/v1/notifications/read` | 清理已读通知 |
 
+省略请求体、传入 `{}` 或传入 `{"ids":[]}` 会将本人的通知全部标为已读。请求体格式不正确时返回 HTTP 400，不修改通知。
+
 实现参考：`internal/router/routes_automation.go`、`internal/handler/automation.go`、`internal/types/automation.go`。使用方式见[自动化](../03-features/27-automations.md)。
