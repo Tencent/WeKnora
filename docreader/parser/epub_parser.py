@@ -267,12 +267,14 @@ class EPUBParser(BaseParser):
             html_content = epub.EpubItem.get_content(html_item)
             soup = BeautifulSoup(html_content, "lxml")
             title_tag = soup.find(["h1", "h2"])
-            if title_tag and any(
-                text.strip() and not text.find_parent("head")
-                for text in title_tag.find_all_previous(string=True)
+            if title_tag and (
+                (image_aliases and title_tag.find(["img", "image"]))
+                or any(
+                    text.strip() and not text.find_parent("head")
+                    for text in title_tag.find_all_previous(string=True)
+                )
             ):
-                # Text comes before the first heading. Lifting the heading to
-                # the top would put that text under it, so keep the order.
+                # Keep an illustrated title as markup and preserve any preceding text.
                 title_tag.name = "h2"
                 return self._html_to_markdown(
                     str(soup.body),
@@ -332,7 +334,11 @@ class EPUBParser(BaseParser):
                 self._rewrite_image_sources(soup, image_aliases, base_path)
             # A literal pipe in a cell must not become a GFM column delimiter.
             MHTMLParser._escape_table_cell_pipes(soup)
-            markdown_text = md(str(soup), heading_style="ATX")
+            markdown_text = md(
+                str(soup),
+                heading_style="ATX",
+                keep_inline_images_in=["h2"] if image_aliases else [],
+            )
             # Keep the blank lines and indentation that delimit Markdown blocks
             # (paragraphs, quotes, lists, tables, fenced code) and only collapse
             # runs of blank lines, as the MHTML and static HTML parsers do.
