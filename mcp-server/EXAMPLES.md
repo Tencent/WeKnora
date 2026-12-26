@@ -262,6 +262,20 @@ echo "WEKNORA_API_KEY=your_api_key_here" >> .env
 }
 ```
 
+默认只返回文本块。读取其他表示时，显式指定 `chunk_type`；分页参数保持不变：
+
+```json
+{
+  "tool": "list_chunks",
+  "arguments": {
+    "knowledge_id": "know_789012",
+    "chunk_type": "summary",
+    "page": 1,
+    "page_size": 50
+  }
+}
+```
+
 #### 删除知识块
 ```json
 {
