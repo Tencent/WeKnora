@@ -888,6 +888,7 @@ export default {
       "validateTokenFailed": "Ошибка проверки токена"
     },
     "fileSizeExceeded": "Размер файла не может превышать {size}МБ!",
+    "payloadTooLarge": "Размер загружаемых файлов или запроса превышает лимит {size} МБ",
     "invalidCredentials": "Неверное имя пользователя или пароль",
     "model": {
       "createFailed": "Не удалось создать модель",
@@ -934,7 +935,7 @@ export default {
       "label": "Загрузить файл",
       "tooltip": "Загрузить документы и вложения",
       "tooMany": "Максимум 5 вложений",
-      "tooLarge": "Размер вложения превышает 20 МБ"
+      "tooLarge": "Размер вложения превышает {size} МБ"
     }
   },
   "integrations": {

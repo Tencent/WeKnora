@@ -430,6 +430,7 @@ export default {
     tokenRefreshFailed: 'Token refresh failed',
     pleaseRelogin: 'Please log in again',
     fileSizeExceeded: 'File size cannot exceed {size}MB!',
+    payloadTooLarge: 'Uploaded files or request payload exceed the {size}MB limit',
     unsupportedFileType: 'Unsupported file type!',
     invalidFileType: 'Invalid file type!',
     invalidImageLink: 'Invalid image link',

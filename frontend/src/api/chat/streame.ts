@@ -31,6 +31,23 @@ import {
   refreshAccessTokenShared,
   runStreamWithAuthRetry,
 } from '@/utils/authRefresh';
+import {
+  CHAT_REQUEST_BODY_MAX_MB,
+  exceedsChatRequestBodyLimit,
+} from '@/utils/uploadLimit';
+
+export class StreamPayloadTooLargeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StreamPayloadTooLargeError';
+  }
+}
+
+export function isStreamPayloadTooLargeError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  if (err instanceof StreamPayloadTooLargeError) return true;
+  return (err as { name?: string }).name === 'StreamPayloadTooLargeError';
+}
 
 /** The WeKnora page the user has open; agent-chat only. */
 export interface PageContextPayload {
@@ -272,6 +289,13 @@ export function useStream() {
       }
       postBody.channel = embedToken ? "embed" : "web";
 
+      const serializedBody = params.method === 'POST' ? JSON.stringify(postBody) : null;
+      if (serializedBody !== null && exceedsChatRequestBodyLimit(serializedBody)) {
+        error.value = i18n.global.t('error.payloadTooLarge', { size: CHAT_REQUEST_BODY_MAX_MB });
+        stopStream();
+        return;
+      }
+
       lastStreamRequest.value = {
         requestId: requestID,
         url,
@@ -315,7 +339,7 @@ export function useStream() {
         },
         body:
           streamMethod == "POST"
-            ? JSON.stringify(postBody)
+            ? serializedBody
             : null,
         signal: connection.signal,
         openWhenHidden: true,
@@ -323,6 +347,11 @@ export function useStream() {
         onopen: async (res) => {
           // 401 is recoverable (refresh + replay); everything else is not.
           if (res.status === 401) throw new StreamAuthError(res.status);
+          if (res.status === 413) {
+            throw new StreamPayloadTooLargeError(
+              i18n.global.t('error.payloadTooLarge', { size: CHAT_REQUEST_BODY_MAX_MB }),
+            );
+          }
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           // A reopened turn already knows its persisted message ID. Arm
           // recovery before the first replay event can be interrupted.
@@ -360,7 +389,7 @@ export function useStream() {
         },
 
         onerror: (err) => {
-          if (isStreamAuthError(err)) throw err;
+          if (isStreamAuthError(err) || isStreamPayloadTooLargeError(err)) throw err;
           throw new Error(`${i18n.global.t('error.streamFailed')}: ${err}`);
         },
 
@@ -397,7 +426,7 @@ export function useStream() {
           });
           break;
         } catch (err) {
-          if (!canReconnect() || isStreamAuthError(err) || reconnectAttempts >= 8) throw err;
+          if (!canReconnect() || isStreamAuthError(err) || isStreamPayloadTooLargeError(err) || reconnectAttempts >= 8) throw err;
           reconnectAttempts++;
           // The server may still be restarting. A stop/new turn invalidates
           // this retry before it can attach or change visible state.

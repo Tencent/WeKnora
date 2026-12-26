@@ -119,6 +119,11 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { embedToast } from '@/utils/embedToast'
 import { isEmbedImageFile } from '@/utils/embedFile'
+import {
+  CHAT_INLINE_ATTACHMENT_MAX_COUNT,
+  getChatInlineAttachmentMaxFileSizeMB,
+  validateEmbedChatAttachments,
+} from '@/utils/uploadLimit'
 
 const props = defineProps<{
   isReplying: boolean
@@ -220,15 +225,25 @@ const onPaste = (event: ClipboardEvent) => {
 }
 
 const addAttachmentFiles = (files: File[]) => {
-  const maxSize = 20 * 1024 * 1024
+  const maxSizeMB = getChatInlineAttachmentMaxFileSizeMB()
+  const maxSize = maxSizeMB * 1024 * 1024
   for (const file of files) {
     if (isEmbedImageFile(file)) continue
-    if (uploadedAttachments.value.length >= 5) {
+    if (uploadedAttachments.value.length >= CHAT_INLINE_ATTACHMENT_MAX_COUNT) {
       embedToast(t('input.fileUpload.tooMany'))
       break
     }
     if (file.size > maxSize) {
-      embedToast(t('input.fileUpload.tooLarge'))
+      embedToast(t('input.fileUpload.tooLarge', { size: maxSizeMB }))
+      continue
+    }
+    const validation = validateEmbedChatAttachments({
+      query: query.value,
+      imageFiles: uploadedImages.value.map((img) => img.file),
+      attachmentFiles: [...uploadedAttachments.value.map((att) => att.file), file],
+    })
+    if (!validation.ok) {
+      embedToast(t('error.payloadTooLarge', { size: validation.limitMB }))
       continue
     }
     uploadedAttachments.value.push({ file })
