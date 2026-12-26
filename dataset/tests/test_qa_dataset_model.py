@@ -14,6 +14,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
+import numpy as np
 import pandas as pd
 
 
@@ -82,6 +83,22 @@ class QADatasetModelTests(unittest.TestCase):
                 "--output_dir", str(self.output_dir), *extra]
         with patch.object(sys, "argv", argv):
             self.module.main()
+
+    def test_sample_adds_only_passages_outside_the_selected_qrels(self):
+        state = np.random.get_state()
+        self.addCleanup(np.random.set_state, state)
+        qrels = pd.DataFrame({"qid": "q1", "pid": range(10)})
+        for available in (0, 1, 2, 5):
+            with self.subTest(available=available):
+                np.random.seed(42)
+                corpus = pd.DataFrame({"id": range(10 + available), "text": "passage"})
+                queries, passages, labels = self.module.sample_data(
+                    self.queries, corpus, qrels, nq=1
+                )
+                self.assertEqual(queries["id"].tolist(), ["q1"])
+                pd.testing.assert_frame_equal(labels, qrels)
+                self.assertTrue(set(qrels["pid"]).issubset(passages["id"]))
+                self.assertEqual(passages["id"].nunique(), 10 + min(2, available))
 
     def test_direct_answer_default_is_unchanged(self):
         system = self.module.QAAnsweringSystem(self.queries, self.corpus, self.qrels)
