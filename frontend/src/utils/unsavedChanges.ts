@@ -8,9 +8,15 @@ const checks = new Set<UnsavedCheck>()
 
 /** Registers a check for unsaved changes; returns the unregister function. */
 export function registerUnsavedChanges(check: UnsavedCheck): () => void {
+  if (checks.size === 0 && typeof window !== 'undefined') {
+    window.addEventListener('beforeunload', guardBrowserUnload)
+  }
   checks.add(check)
   return () => {
     checks.delete(check)
+    if (checks.size === 0 && typeof window !== 'undefined') {
+      window.removeEventListener('beforeunload', guardBrowserUnload)
+    }
   }
 }
 
@@ -24,4 +30,10 @@ export function hasUnsavedChanges(): boolean {
     }
   }
   return false
+}
+
+function guardBrowserUnload(event: BeforeUnloadEvent): void {
+  if (!hasUnsavedChanges()) return
+  event.preventDefault()
+  event.returnValue = ''
 }
