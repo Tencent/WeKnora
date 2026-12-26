@@ -32,7 +32,7 @@ func splitOversizeUnits(units []splitUnit, limit int) []splitUnit {
 	}
 	var out []splitUnit
 	for _, u := range units {
-		if runeLen(u.text) <= limit {
+		if u.runeLen <= limit {
 			out = append(out, u)
 			continue
 		}
@@ -40,9 +40,10 @@ func splitOversizeUnits(units []splitUnit, limit int) []splitUnit {
 		for offset := 0; offset < len(runes); {
 			end := runeSplitEnd(runes, offset, limit)
 			out = append(out, splitUnit{
-				text:  string(runes[offset:end]),
-				start: u.start + offset,
-				end:   u.start + end,
+				text:    string(runes[offset:end]),
+				runeLen: end - offset,
+				start:   u.start + offset,
+				end:     u.start + end,
 			})
 			offset = end
 		}
