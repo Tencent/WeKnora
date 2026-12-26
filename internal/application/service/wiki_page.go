@@ -156,6 +156,7 @@ func (s *wikiPageService) prepareWikiPageForCreate(ctx context.Context, page *ty
 	page.LastEditSource = types.WikiEditSourceFromContext(ctx)
 	page.LastEditorID, _ = types.UserIDFromContext(ctx)
 	stripWikiPageInlineChunkCitations(page)
+	normalizeWikiPageRelativeLinks(page)
 
 	// Parse outbound links from content
 	page.OutLinks = s.parseOutLinks(page.Content)
@@ -203,6 +204,7 @@ func (s *wikiPageService) UpdatePage(ctx context.Context, page *types.WikiPage) 
 		return nil, fmt.Errorf("update wiki page from stale snapshot: %w", repository.ErrWikiPageConflict)
 	}
 	stripWikiPageInlineChunkCitations(page)
+	normalizeWikiPageRelativeLinks(page)
 
 	// ── Truncation choke point ────────────────
 	//
@@ -394,7 +396,7 @@ func (s *wikiPageService) UpdateAutoLinkedContent(ctx context.Context, page *typ
 
 	oldOutLinks := existing.OutLinks
 
-	existing.Content = stripWikiInlineChunkCitations(page.Content)
+	existing.Content = normalizeWikiRelativeLinks(stripWikiInlineChunkCitations(page.Content))
 	existing.OutLinks = s.parseOutLinks(existing.Content)
 	existing.UpdatedAt = time.Now()
 
