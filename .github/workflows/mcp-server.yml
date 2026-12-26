@@ -57,6 +57,10 @@ jobs:
         # Manual diagnostics live in check_imports.py (not matched by test_*.py).
         run: uv run --python ${{ matrix.python-version }} python -m unittest discover -s . -p "test_*.py" -v
 
+      - name: Run pytest functions in tests/
+        # unittest discovery skips the function-based tests in this directory.
+        run: uv run --python ${{ matrix.python-version }} --extra test python -m pytest tests/
+
   build:
     name: Build sdist + wheel
     needs: test
