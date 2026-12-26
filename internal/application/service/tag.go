@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -141,6 +142,9 @@ func (s *knowledgeTagService) CreateTag(
 	if kbID == "" || name == "" {
 		return nil, werrors.NewBadRequestError("知识库ID和标签名称不能为空")
 	}
+	if n, tooLong := types.RunesOverLimit(name, types.MaxTagNameRunes); tooLong {
+		return nil, werrors.NewValidationError(fmt.Sprintf("标签名称长度为 %d 个字符，最多 %d 个", n, types.MaxTagNameRunes))
+	}
 	kb, err := s.kbService.GetKnowledgeBaseByID(ctx, kbID)
 	if err != nil {
 		return nil, err
@@ -193,6 +197,16 @@ func (s *knowledgeTagService) UpdateTag(
 	if id == "" {
 		return nil, werrors.NewBadRequestError("标签ID不能为空")
 	}
+	var newName string
+	if name != nil {
+		newName = strings.TrimSpace(*name)
+		if newName == "" {
+			return nil, werrors.NewBadRequestError("标签名称不能为空")
+		}
+		if n, tooLong := types.RunesOverLimit(newName, types.MaxTagNameRunes); tooLong {
+			return nil, werrors.NewValidationError(fmt.Sprintf("标签名称长度为 %d 个字符，最多 %d 个", n, types.MaxTagNameRunes))
+		}
+	}
 	tenantID, ok := types.TenantIDFromContext(ctx)
 	if !ok || tenantID == 0 {
 		return nil, werrors.NewForbiddenError("无权修改标签")
@@ -207,10 +221,6 @@ func (s *knowledgeTagService) UpdateTag(
 	}
 
 	if name != nil {
-		newName := strings.TrimSpace(*name)
-		if newName == "" {
-			return nil, werrors.NewBadRequestError("标签名称不能为空")
-		}
 		tag.Name = newName
 	}
 	if color != nil {

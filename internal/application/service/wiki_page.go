@@ -1929,12 +1929,27 @@ func recursiveFolderCounts(all []*types.WikiFolder, direct map[string]int64) map
 func validateFolderName(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return "", errors.New("folder name is required")
+		return "", apperrors.NewValidationError("文件夹名称不能为空")
 	}
 	if strings.ContainsAny(name, "/｜|／") {
-		return "", fmt.Errorf("folder name %q must not contain a path separator", name)
+		return "", apperrors.NewValidationError(fmt.Sprintf("文件夹名称 %q 不能包含路径分隔符", name))
+	}
+	if n, tooLong := types.RunesOverLimit(name, types.MaxNameRunes); tooLong {
+		return "", apperrors.NewValidationError(fmt.Sprintf("文件夹名称长度为 %d 个字符，最多 %d 个", n, types.MaxNameRunes))
 	}
 	return name, nil
+}
+
+// validateWikiFolderPath rejects a materialized folder path the wiki_folders
+// .path column (varchar(1024)) cannot store. The path concatenates every
+// ancestor name, so it can overflow even when each name fits its own column;
+// without this guard the insert fails with SQLSTATE 22001 and reaches the
+// client as a 500 that leaks database internals.
+func validateWikiFolderPath(path string) error {
+	if n, tooLong := types.RunesOverLimit(path, types.MaxWikiFolderPathRunes); tooLong {
+		return apperrors.NewValidationError(fmt.Sprintf("文件夹路径长度为 %d 个字符，最多 %d 个", n, types.MaxWikiFolderPathRunes))
+	}
+	return nil
 }
 
 // CreateFolder creates a new empty folder under parentID.
@@ -1957,16 +1972,19 @@ func (s *wikiPageService) CreateFolder(
 		depth = parent.Depth + 1
 	}
 
+	path := name
+	if parentPath != "" {
+		path = parentPath + "/" + name
+	}
+	if err := validateWikiFolderPath(path); err != nil {
+		return nil, err
+	}
 	if _, err := s.repo.GetChildFolderByName(ctx, kbID, parentID, name); err == nil {
 		return nil, repository.ErrWikiFolderConflict
 	} else if !errors.Is(err, repository.ErrWikiFolderNotFound) {
 		return nil, err
 	}
 
-	path := name
-	if parentPath != "" {
-		path = parentPath + "/" + name
-	}
 	now := time.Now()
 	folder := &types.WikiFolder{
 		ID:              uuid.New().String(),
@@ -2003,9 +2021,16 @@ func (s *wikiPageService) FindOrCreateFolderPath(
 			if !errors.Is(err, repository.ErrWikiFolderNotFound) {
 				return "", nil, err
 			}
+			if n, tooLong := types.RunesOverLimit(name, types.MaxNameRunes); tooLong {
+				return "", nil, apperrors.NewValidationError(
+					fmt.Sprintf("文件夹名称长度为 %d 个字符，最多 %d 个", n, types.MaxNameRunes))
+			}
 			fp := name
 			if parentPath != "" {
 				fp = parentPath + "/" + name
+			}
+			if err := validateWikiFolderPath(fp); err != nil {
+				return "", nil, err
 			}
 			now := time.Now()
 			child = &types.WikiFolder{
@@ -2112,10 +2137,28 @@ func (s *wikiPageService) RenameOrMoveFolder(
 	if newPath == oldPath && targetParent == folder.ParentID {
 		return folder, nil // no-op
 	}
+	if err := validateWikiFolderPath(newPath); err != nil {
+		return nil, err
+	}
 
 	all, err := s.repo.ListAllFolders(ctx, kbID)
 	if err != nil {
 		return nil, err
+	}
+	// A rename/move rewrites every descendant path. Validate the widest
+	// resulting path before the first write: failing halfway would leave the
+	// subtree with a mix of old and new materialized paths.
+	widest := len([]rune(newPath))
+	for _, f := range all {
+		if strings.HasPrefix(f.Path, oldPath+"/") {
+			if n := len([]rune(newPath + f.Path[len(oldPath):])); n > widest {
+				widest = n
+			}
+		}
+	}
+	if widest > types.MaxWikiFolderPathRunes {
+		return nil, apperrors.NewValidationError(
+			fmt.Sprintf("文件夹路径长度为 %d 个字符，最多 %d 个", widest, types.MaxWikiFolderPathRunes))
 	}
 	now := time.Now()
 	affected := make([]string, 0)

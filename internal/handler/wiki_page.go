@@ -341,6 +341,11 @@ func (h *WikiPageHandler) MovePage(c *gin.Context) {
 
 // writeWikiFolderError maps folder/page service errors to HTTP status codes.
 func writeWikiFolderError(c *gin.Context, err error) {
+	var appErr *errors.AppError
+	if stderrors.As(err, &appErr) {
+		c.JSON(appErr.HTTPCode, gin.H{"error": appErr.Message})
+		return
+	}
 	switch {
 	case stderrors.Is(err, repository.ErrWikiFolderNotFound), stderrors.Is(err, repository.ErrWikiPageNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
