@@ -28,7 +28,7 @@ class EscapedCSVConverter(CsvConverter):
             if stream_info.charset
             else str(from_bytes(data).best())
         )
-        rows = list(csv.reader(io.StringIO(content)))
+        rows = list(csv.reader(io.StringIO(content, newline="")))
         if not rows:
             return DocumentConverterResult(markdown="")
         width = len(rows[0])
