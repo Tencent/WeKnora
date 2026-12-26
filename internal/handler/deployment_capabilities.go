@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"cmp"
 	"net/http"
 	"strings"
 
@@ -13,6 +14,7 @@ import (
 var DeploymentCapabilityKeys = []string{
 	"organizations",
 	"agents",
+	"chat",
 	"integrations.im",
 	"integrations.embed",
 	"integrations.api",
@@ -42,6 +44,7 @@ type DeploymentCapabilitiesData struct {
 
 // DeploymentFeatureAvailability mirrors injected backend handlers/services.
 type DeploymentFeatureAvailability struct {
+	KnowledgeOnly         bool
 	Organizations         bool
 	Agents                bool
 	IM                    bool
@@ -113,11 +116,12 @@ func BuildDeploymentCapabilities(
 		}
 	}
 
-	return DeploymentCapabilitiesData{
+	data := DeploymentCapabilitiesData{
 		Edition: edition,
 		Capabilities: map[string]DeploymentCapability{
 			"organizations":                    organizations,
 			"agents":                           supportedDeploymentCapability(available.Agents),
+			"chat":                             {Supported: true},
 			"integrations.im":                  supportedDeploymentCapability(available.IM),
 			"integrations.embed":               supportedDeploymentCapability(available.Embed),
 			"integrations.api":                 supportedDeploymentCapability(available.API),
@@ -133,6 +137,17 @@ func BuildDeploymentCapabilities(
 			"settings.sandbox.user_allocation": sandboxUserAllocation,
 		},
 	}
+	if available.KnowledgeOnly {
+		for _, key := range []string{
+			"chat", "agents", "integrations.im", "integrations.embed",
+			"settings.mcp", "settings.websearch", "settings.sandbox",
+			"settings.sandbox.docker", "settings.sandbox.host", "settings.sandbox.remote",
+			"settings.sandbox.user_allocation",
+		} {
+			data.Capabilities[key] = DeploymentCapability{Reason: "knowledge_only"}
+		}
+	}
+	return data
 }
 
 // BindDeploymentCapabilities stores the startup snapshot used by GetDeploymentCapabilities.
@@ -170,7 +185,7 @@ func overlayLiveDockerSandboxCapability(data DeploymentCapabilitiesData) Deploym
 	if sandboxCap.Supported && !docker.Supported {
 		docker.Reason = "docker_backend_disabled"
 	} else if !sandboxCap.Supported {
-		docker.Reason = "route_not_registered"
+		docker.Reason = cmp.Or(sandboxCap.Reason, "route_not_registered")
 	}
 	caps["settings.sandbox.docker"] = docker
 	data.Capabilities = caps

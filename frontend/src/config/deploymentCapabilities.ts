@@ -1,6 +1,7 @@
 export const DEPLOYMENT_CAPABILITY_KEYS = [
   'organizations',
   'agents',
+  'chat',
   'integrations.im',
   'integrations.embed',
   'integrations.api',
@@ -60,6 +61,11 @@ export function isDeploymentCapabilitySupported(
 }
 
 export const SETTINGS_SECTION_CAPABILITY: Partial<Record<string, DeploymentCapabilityKey>> = {
+  chathistory: 'chat',
+  memory: 'chat',
+  mymemory: 'chat',
+  assistant: 'chat',
+  browserconnection: 'chat',
   websearch: 'settings.websearch',
   vectorstore: 'settings.vectorstore',
   storage: 'settings.storage',

@@ -38,6 +38,18 @@ flowchart LR
     OV --> VC["ValidateConfig"] --> CFG["最终 *config.Config"]
 ```
 
+## 纯知识库模式
+
+外部 Agent 可以托管自己的对话和工具调用，通过 WeKnora 的 REST API 或工作空间 MCP 端点访问知识库。标准版和 Lite 均可在启动时设置 `WEKNORA_KNOWLEDGE_ONLY=true`。Docker Compose 部署在 `.env` 中设置后重新创建 app 容器，直接运行的服务重启进程后生效。
+
+- 使用 `POST /api/v1/knowledge-search` 做无会话检索，也可以继续使用知识库的混合检索、文档上传、切片、Wiki、模型配置和权限管理。
+- 外部 MCP 客户端可列出和读取知识库、检索、浏览 Wiki，或按端点已有授权写入文档。`ask` 需要内置会话，开启此模式后从工具目录移除。
+- 内置聊天、Agent、Skills、沙箱、浏览器和渠道入口关闭。进程暂停 IM 长连接、定时自动化、协作与挂起对话的恢复。解析、向量化及 Wiki 构建继续使用已配置的模型。
+
+<Screenshot src="/screenshots/knowledge-only.png" caption="纯知识库模式保留知识库、共享空间与全局检索入口。" />
+
+恢复完整工作台时将配置设为 `false` 并重启。切换模式保留已有的会话、Agent 和 MCP 端点配置。
+
 ## config/config.yaml 逐段解读
 
 ### server（`ServerConfig`）
