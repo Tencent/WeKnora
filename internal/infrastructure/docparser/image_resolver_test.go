@@ -159,7 +159,7 @@ func TestResolveAndStoreFiltersCompactMetafilesByDimensions(t *testing.T) {
 			if !tc.keep {
 				require.Empty(t, images)
 				require.Empty(t, storage.saved)
-				require.Equal(t, result.MarkdownContent, markdown)
+				require.Empty(t, markdown)
 				return
 			}
 			require.Len(t, images, 1)
@@ -171,6 +171,30 @@ func TestResolveAndStoreFiltersCompactMetafilesByDimensions(t *testing.T) {
 			require.True(t, isIconImage(diagram[:len(diagram)-6]))
 		})
 	}
+}
+
+func TestResolveAndStoreRemovesFilteredIconReferences(t *testing.T) {
+	icon := createTestPNG(32, 20)
+	photo := createTestPNG(400, 300)
+	result := &types.ReadResult{
+		MarkdownContent: "Before\n\n![](imgs/icon_md.png)\n\n" +
+			`<div style="text-align: center;"><img src="imgs/icon_html.png" alt="Image" width="5%" /></div>` + "\n\n" +
+			`<div style="text-align: center;"><img src="imgs/photo.png" alt="Image" width="40%" /></div>` + "\n\nAfter",
+		ImageRefs: []types.ImageRef{
+			{Filename: "icon_md.png", OriginalRef: "imgs/icon_md.png", MimeType: "image/png", ImageData: icon},
+			{Filename: "icon_html.png", OriginalRef: "imgs/icon_html.png", MimeType: "image/png", ImageData: icon},
+			{Filename: "photo.png", OriginalRef: "imgs/photo.png", MimeType: "image/png", ImageData: photo},
+		},
+	}
+	storage := &captureSaveBytes{}
+	markdown, images, err := NewImageResolver().ResolveAndStore(t.Context(), result, storage, 1)
+	require.NoError(t, err)
+	require.Len(t, images, 1)
+	require.Equal(t, [][]byte{photo}, storage.saved)
+	require.Contains(t, markdown, images[0].ServingURL)
+	require.Contains(t, markdown, "Before")
+	require.Contains(t, markdown, "After")
+	require.NotContains(t, markdown, "imgs/")
 }
 
 func TestResolveDataURIImages(t *testing.T) {

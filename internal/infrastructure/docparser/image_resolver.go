@@ -216,6 +216,15 @@ func (r *ImageResolver) ResolveAndStore(
 			continue
 		}
 
+		if isFilteredIconRef(refMap, refPath) {
+			rewrites = append(rewrites, inlineRewrite{
+				start: match.ImageStart,
+				end:   match.TargetEnd + 1,
+				value: "",
+			})
+			continue
+		}
+
 		// Find inline image bytes from the result
 		stored, ok := r.saveReferencedImage(ctx, fileSvc, tenantID, refPath, refMap, savedRefs)
 		if !ok {
@@ -263,6 +272,14 @@ func appendStoredImage(images []StoredImage, stored StoredImage) []StoredImage {
 		}
 	}
 	return append(images, stored)
+}
+
+// isFilteredIconRef reports whether refPath names an extracted image that the
+// icon filter drops. Its reference is removed from the markdown rather than
+// left pointing at a file that is never stored.
+func isFilteredIconRef(refMap map[string]types.ImageRef, refPath string) bool {
+	ref, ok := refMap[refPath]
+	return ok && !ref.IsOriginal && len(ref.ImageData) > 0 && isIconImage(ref.ImageData)
 }
 
 func (r *ImageResolver) saveReferencedImage(
@@ -651,6 +668,15 @@ func (r *ImageResolver) ResolveRelativeHTMLImages(
 		src := strings.TrimSpace(markdown[m[4]:m[5]])
 		if src == "" || strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://") ||
 			isProviderScheme(src) || strings.HasPrefix(strings.ToLower(src), "data:image/") {
+			continue
+		}
+
+		if isFilteredIconRef(refMap, src) {
+			rewrites = append(rewrites, inlineRewrite{
+				start: m[0],
+				end:   m[1],
+				value: "",
+			})
 			continue
 		}
 
