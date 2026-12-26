@@ -824,6 +824,8 @@ export default {
       synthesisModelLabel: '합성 모델',
       synthesisModelPlaceholder: 'Wiki 생성에 사용할 LLM 모델을 선택하세요',
       synthesisModelTip: '설정하지 않으면 요약 모델로 대체됩니다',
+      semanticSearchLabel: 'Wiki 의미 검색',
+      semanticSearchTip: '지식 베이스의 벡터 인덱스로 관련 페이지를 찾습니다. 벡터 인덱스와 임베딩 모델이 필요합니다.',
       autoGenerateLabel: 'Wiki 페이지 자동 생성',
       autoGenerateTip: '사용하지 않아도 Wiki 페이지를 탐색하고 수동으로 편집할 수 있지만, 문서 처리 중 LLM으로 페이지를 생성하거나 업데이트하지 않습니다',
       extractionGranularityLabel: '추출 세분화 수준',

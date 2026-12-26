@@ -995,6 +995,11 @@ func (kb *KnowledgeBase) IsWikiAutoGenerateEnabled() bool {
 	return kb.IsWikiEnabled() && kb.WikiConfig.IsAutoGenerateEnabled()
 }
 
+// IsWikiSemanticSearchEnabled reports whether Wiki tools should request vector candidates.
+func (kb *KnowledgeBase) IsWikiSemanticSearchEnabled() bool {
+	return kb.IsWikiEnabled() && kb.WikiConfig != nil && kb.WikiConfig.SemanticSearch
+}
+
 // IsVectorEnabled checks if vector (semantic) search is enabled.
 func (kb *KnowledgeBase) IsVectorEnabled() bool {
 	return kb != nil && kb.IndexingStrategy.VectorEnabled
