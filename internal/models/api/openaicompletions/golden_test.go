@@ -689,7 +689,11 @@ func TestChat_NonStreamSSEEmptyResponse(t *testing.T) {
 	}{
 		{name: "empty body", body: ""},
 		{name: "comment and done", body: ": ping\n\ndata: [DONE]\n\n"},
-		{name: "finish without content", body: "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"},
+		{
+			name: "finish without content",
+			body: "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n" +
+				"data: [DONE]\n\n",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
