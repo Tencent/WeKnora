@@ -85,13 +85,17 @@ func (g *toolLoopGuard) observe(
 	round := sha256.New()
 	current := make([]toolObservation, 0, min(len(calls), recentToolCalls))
 	allRepeated, allFailed, allPolling := true, true, true
+	waits := 0
 	for i, call := range calls {
 		r := call.Result
-		// These waits make progress outside the reply. A rejected wait or
-		// a wait with no child must still be bounded like any other call.
+		// These waits make progress outside the reply. They are left out of the
+		// history and the round signature, and a batch that contains one is not
+		// stopped: its other calls are still judged, but ending the turn would
+		// cut the wait short. A rejected wait or a wait with no child must
+		// still be bounded like any other call.
 		if r != nil && (r.WaitPending || (waitingForChild && call.Name == "wait_agent" && r.Success)) {
-			*g = toolLoopGuard{}
-			return false, ""
+			waits++
+			continue
 		}
 		args := messages[0].ToolCalls[i].Function.Arguments
 		obs := observeToolCall(call.Name, args, messages[i+1].Content, r)
@@ -103,6 +107,12 @@ func (g *toolLoopGuard) observe(
 		}
 		round.Write(obs.call[:])
 		round.Write(obs.result[:])
+	}
+	if waits == len(calls) {
+		// Nothing in this batch can be judged. Start over, as a lone wait
+		// always did.
+		*g = toolLoopGuard{}
+		return false, ""
 	}
 	g.recent = append(g.recent, current...)
 	if len(g.recent) > recentToolCalls {
@@ -129,7 +139,7 @@ func (g *toolLoopGuard) observe(
 		warn = g.repeated >= pendingPollNoticeAt
 		exhausted = g.repeated >= maxPendingPollRounds
 	}
-	if exhausted {
+	if exhausted && waits == 0 {
 		if allFailed {
 			return false, types.ToolLoopRepeatedFailures
 		}
