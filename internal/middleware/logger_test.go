@@ -84,6 +84,48 @@ func TestSanitizeBody(t *testing.T) {
 			want: `{"authorization_url":"***","authorization_attempt":"***"}`,
 		},
 		{
+			name: "datasource connector credentials (WeCom Drive)",
+			in:   `{"type":"wecom_drive","credentials":{"bot_id":"1111112","bot_secret":"dummy-secret"}}`,
+			want: `{"type":"wecom_drive","credentials":{"bot_id":"1111112","bot_secret":"***"}}`,
+		},
+		{
+			name: "datasource connector credentials (Seafile / Nextcloud)",
+			in: `{"credentials":{"base_url":"http://127.0.0.1:9","api_token":"SF-TOKEN-LITERAL-123",` +
+				`"app_password":"NC-APP-PW-LITERAL-123"}}`,
+			want: `{"credentials":{"base_url":"http://127.0.0.1:9","api_token":"***","app_password":"***"}}`,
+		},
+		{
+			name: "connector credentials in camelCase",
+			in:   `{"botSecret":"bs","appSecret":"as","apiToken":"at"}`,
+			want: `{"botSecret":"***","appSecret":"***","apiToken":"***"}`,
+		},
+		{
+			name: "RSS auth_headers (newline-separated header lines)",
+			in:   `{"credentials":{"auth_headers":"Authorization: Bearer abc\nX-Api-Key: xyz"}}`,
+			want: `{"credentials":{"auth_headers":"***"}}`,
+		},
+		{
+			name: "explicit list keys that have no credential suffix",
+			in:   `{"authorization":"Bearer x","private_key":"-----BEGIN","ticket":"t"}`,
+			want: `{"authorization":"***","private_key":"***","ticket":"***"}`,
+		},
+		{
+			// String values keep the key match under test: a number would never
+			// match the value pattern regardless of how the key is classified.
+			name: "plural token counters and non-secret secret/token compounds are untouched",
+			in: `{"max_tokens":"4096","total_tokens":"12","token_count":"3",` +
+				`"password_policy":"8+ chars","secret_name":"prod"}`,
+			want: `{"max_tokens":"4096","total_tokens":"12","token_count":"3",` +
+				`"password_policy":"8+ chars","secret_name":"prod"}`,
+		},
+		{
+			// GET /api/v1/models/:id reports credential state this way. The
+			// value is an object, not a string, so nothing is masked.
+			name: "credential status objects in a model response are untouched",
+			in:   `{"credentials":{"api_key":{"configured":false},"app_secret":{"configured":true}}}`,
+			want: `{"credentials":{"api_key":{"configured":false},"app_secret":{"configured":true}}}`,
+		},
+		{
 			name: "inline image data URI",
 			in:   `{"query":"see chart","image":"data:image/png;base64,` + strings.Repeat("A", 80) + `"}`,
 			want: `{"query":"see chart","image":"data:image/png;base64,[redacted 80 chars]"}`,
@@ -155,6 +197,57 @@ func TestReadRequestBodyKeepsShortBodyIntact(t *testing.T) {
 	}
 	if string(rest) != payload {
 		t.Fatalf("handler saw %q, want the untouched body %q", rest, payload)
+	}
+}
+
+// The datasource routes log their bodies, and each connector names its own
+// credential keys inside "credentials". The three bodies below are what the
+// access log used to copy through in plaintext (v0.9.3); the values are the
+// dummy literals from that reproduction.
+func TestReadRequestBodyRedactsConnectorCredentials(t *testing.T) {
+	cases := []struct {
+		name    string
+		payload string
+		leak    string
+	}{
+		{
+			name:    "WeCom Drive bot_secret",
+			payload: `{"type":"wecom_drive","credentials":{"bot_id":"1","bot_secret":"WECOM-SECRET-LITERAL-123"}}`,
+			leak:    "WECOM-SECRET-LITERAL-123",
+		},
+		{
+			name: "Seafile api_token",
+			payload: `{"type":"seafile","credentials":{"base_url":"http://127.0.0.1:9",` +
+				`"api_token":"SF-TOKEN-LITERAL-123"}}`,
+			leak: "SF-TOKEN-LITERAL-123",
+		},
+		{
+			name: "Nextcloud app_password",
+			payload: `{"type":"nextcloud","credentials":{"base_url":"http://127.0.0.1:9","username":"u",` +
+				`"app_password":"NC-APP-PW-LITERAL-123"}}`,
+			leak: "NC-APP-PW-LITERAL-123",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := newJSONContext(t, "/api/v1/datasource/validate-credentials", tc.payload)
+			got := readRequestBody(c)
+
+			if strings.Contains(got, tc.leak) {
+				t.Fatalf("access log body still carries the credential: %q", got)
+			}
+			if !strings.Contains(got, `"credentials":{`) || !strings.Contains(got, `"***"`) {
+				t.Fatalf("readRequestBody() = %q, want the structure kept with the value masked", got)
+			}
+			rest, err := io.ReadAll(c.Request.Body)
+			if err != nil {
+				t.Fatalf("handler read: %v", err)
+			}
+			if string(rest) != tc.payload {
+				t.Fatalf("handler saw %q, want the untouched body %q", rest, tc.payload)
+			}
+		})
 	}
 }
 
