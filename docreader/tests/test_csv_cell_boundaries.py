@@ -15,6 +15,17 @@ class CSVCellBoundaryTests(unittest.TestCase):
                     "| Pump | left\\|right |\n| Valve | line one<br />line two |",
                 )
 
+    def test_cr_records_preserve_quoted_line_breaks(self):
+        raw = b'Name,Notes\rPump,"left\rright"\rValve,ready\r'
+        for engine in ["", "builtin", "markitdown"]:
+            with self.subTest(engine=engine):
+                result = Parser().parse_file("records.csv", "csv", raw, engine)
+                self.assertEqual(
+                    result.content,
+                    "| Name | Notes |\n| --- | --- |\n"
+                    "| Pump | left<br />right |\n| Valve | ready |",
+                )
+
     def test_existing_row_width_policy_is_preserved(self):
         result = Parser().parse_file("ragged.csv", "csv", b"A,B\nx,y,z\nshort\n")
         self.assertEqual(
