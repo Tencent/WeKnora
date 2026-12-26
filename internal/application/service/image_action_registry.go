@@ -689,8 +689,19 @@ func runObservationCaptionAction(ctx context.Context, r *runContext) error {
 	// the description is kept only when this run wants a caption. The switch is
 	// the action's own and is not declared in Fields(), so its working default
 	// (on) is pinned at the read.
-	applyImageObservation(r.imageInfo, obs.Attrs, obs.Description, r.out,
-		r.BoolParamOr(keyObservationCaptionEnabled, true))
+	wantCaption := r.BoolParamOr(keyObservationCaptionEnabled, true)
+	if wantCaption && strings.TrimSpace(r.vlmCfg.DocumentContext) != "" {
+		// Keep document text out of the observation prompt so its answers, and
+		// therefore the OCR decision, stay independent of the knowledge base's
+		// documents. Ask for the cross-reference caption separately, from the
+		// same caption prompt the manual pipeline uses.
+		if captionRaw, capErr := r.predictCaption(ctx, buildVLMCaptionPrompt(ctx, r.vlmCfg), "image_caption"); capErr != nil {
+			logger.Warnf(ctx, "[ImageMultimodal] Cross-reference caption failed for %s: %v", r.payload.ImageURL, capErr)
+		} else if text := strings.TrimSpace(captionRaw); text != "" {
+			obs.Description = text
+		}
+	}
+	applyImageObservation(r.imageInfo, obs.Attrs, obs.Description, r.out, wantCaption)
 	// How much of what was asked came back. The list comes from the same
 	// function the prompt was built from, so "asked everything" and "answered
 	// everything" are comparable instead of guessed. Nothing is invented to fill

@@ -118,6 +118,60 @@ func ActionField(id ImageActionID, param string) (ImageFieldDef, bool) {
 	return ImageFieldDef{}, false
 }
 
+// Image-text cross-reference (图文互注) settings tune the caption prompt: the
+// document title and the surrounding text are reference material the caption
+// action grounds the figure in. They are therefore the caption action's own
+// tunables, namespaced like its thinking switch, so every pipeline that offers
+// the switch carries the same declaration and the same spelling.
+const (
+	// ImageContextEnabledParam is the bare name of the switch that turns on
+	// feeding the document title and the text around an image into the caption
+	// prompt.
+	ImageContextEnabledParam = "context_enabled"
+	// ImageContextCharsParam is the bare name of the surrounding-text window
+	// size, in runes.
+	ImageContextCharsParam = "context_chars"
+	// ImageContextDefaultChars is the window the feature shipped with: roughly
+	// 220 runes before the image and 100 after it.
+	ImageContextDefaultChars = "320"
+)
+
+var (
+	// ImageContextEnabledKey turns on feeding the document title and the text
+	// around an image into the caption prompt. It is the caption action's key,
+	// stored under the slot of the pipeline that declares it.
+	ImageContextEnabledKey = ActionParam(ImageActionCaption, ImageContextEnabledParam)
+	// ImageContextCharsKey is the size of the surrounding-text window, in runes.
+	ImageContextCharsKey = ActionParam(ImageActionCaption, ImageContextCharsParam)
+)
+
+// ImageContextEnabledField and ImageContextCharsField are the declarations the
+// caption action owns and every pipeline carries into its panel. They live next
+// to the keys so the control a panel renders and the value a run reads cannot
+// drift apart.
+var (
+	ImageContextEnabledField = ImageFieldDef{
+		Key:   ImageContextEnabledKey,
+		Type:  ImageFieldTypeBool,
+		Label: "Image-text cross-reference",
+		Description: "Feed the document title and the text around each image to the caption " +
+			"model, so a caption names the section, organization, year or figure it belongs " +
+			"to. Only affects captions; OCR is unchanged.",
+		Default: false,
+	}
+	ImageContextCharsField = ImageFieldDef{
+		Key:   ImageContextCharsKey,
+		Type:  ImageFieldTypeEnum,
+		Group: ImageFieldGroupAdvanced,
+		Label: "Surrounding text length",
+		Description: "How many characters of surrounding text to include, about two thirds " +
+			"before the image and one third after it. Used only when image-text " +
+			"cross-reference is on.",
+		Default: ImageContextDefaultChars,
+		Options: []string{"120", "320", "640", "1200"},
+	}
+)
+
 // ImageFieldDef is one tunable of an action as the settings panel sees it. Its
 // json tags are snake_case to match the rest of the image API, including the
 // enclosing ImagePipelineSpec.
@@ -220,6 +274,11 @@ var SharedImageActions = []ImageActionSpec{
 				// just faster and with less care, so this switch cannot be the one
 				// that leaves the pipeline with nothing to do.
 			},
+			// Image-text cross-reference tunes the caption prompt itself, so the
+			// caption action owns it: every pipeline that feeds document context
+			// into a caption carries the same declaration under its own slot.
+			ImageContextEnabledField,
+			ImageContextCharsField,
 		},
 	},
 	{
