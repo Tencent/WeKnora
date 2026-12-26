@@ -96,6 +96,52 @@ func TestRenameKnowledgeFolderPath(t *testing.T) {
 	assert.Error(t, err, "renaming the root itself is meaningless and must be rejected")
 }
 
+func TestRenameKnowledgeFolderPathLiteralBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		from      string
+		lookalike string
+	}{
+		{name: "case_distinct", from: "docs", lookalike: "Docs"},
+		{name: "literal_underscore", from: "my_docs", lookalike: "myXdocs"},
+		{name: "literal_percent", from: "100%", lookalike: "100X"},
+		{name: "unicode_prefix", from: "资料", lookalike: "資料"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := setupKnowledgeTestDB(t)
+			repo := NewKnowledgeRepository(db).(*knowledgeRepository)
+			ctx := context.Background()
+			const tenantID = uint64(1)
+			kbID := uuid.New().String()
+
+			parent := insertKnowledgeInFolder(t, db, tenantID, kbID, tc.from, "intro.md")
+			child := insertKnowledgeInFolder(t, db, tenantID, kbID, tc.from+"/Spec", "design.md")
+			deep := insertKnowledgeInFolder(t, db, tenantID, kbID, tc.from+"/Spec/v2", "draft.md")
+
+			// Match the source prefix literally, including case, and only at a folder boundary.
+			untouched := map[string]string{}
+			for _, path := range []string{"", tc.lookalike, tc.lookalike + "/spec", tc.from + "sets/spec"} {
+				id := insertKnowledgeInFolder(t, db, tenantID, kbID, path, "unrelated.md")
+				untouched[id] = path
+			}
+			otherKB := insertKnowledgeInFolder(t, db, tenantID, uuid.New().String(), tc.from+"/spec", "other-kb.md")
+			otherTenant := insertKnowledgeInFolder(t, db, tenantID+1, kbID, tc.from+"/spec", "other-tenant.md")
+			untouched[otherKB] = tc.from + "/spec"
+			untouched[otherTenant] = tc.from + "/spec"
+
+			affected, err := repo.RenameKnowledgeFolderPath(ctx, tenantID, kbID, tc.from, "archive")
+			require.NoError(t, err)
+			assert.Equal(t, int64(3), affected)
+			assert.Equal(t, "archive", folderPathOf(t, db, parent))
+			assert.Equal(t, "archive/Spec", folderPathOf(t, db, child))
+			assert.Equal(t, "archive/Spec/v2", folderPathOf(t, db, deep))
+			for id, path := range untouched {
+				assert.Equal(t, path, folderPathOf(t, db, id), "unrelated folder %q must not move", path)
+			}
+		})
+	}
+}
+
 func TestRenameKnowledgeFolderPathUnderscoreInPath(t *testing.T) {
 	db := setupKnowledgeTestDB(t)
 	repo := NewKnowledgeRepository(db).(*knowledgeRepository)
