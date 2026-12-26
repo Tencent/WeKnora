@@ -327,7 +327,11 @@ func (t *WriteSandboxFileTool) Execute(ctx context.Context, args json.RawMessage
 
 	// Held across the read and the write: an append that reads its base while
 	// a sibling call is mid-write appends to bytes that no longer exist.
-	defer lockSandboxFile(sessionID, clean)()
+	release, err := lockSandboxFile(ctx, sessionID, clean)
+	if err != nil {
+		return &types.ToolResult{Success: false, Error: err.Error()}, nil
+	}
+	defer release()
 
 	content := chunk
 	if mode == writeModeAppend {
