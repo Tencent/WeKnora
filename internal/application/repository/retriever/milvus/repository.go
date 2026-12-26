@@ -863,7 +863,7 @@ func (m *milvusRepository) KeywordsRetrieve(ctx context.Context,
 			analyzerName := detectAnalyzerName(params.Query)
 			ann := index.NewCustomAnnParam()
 			ann.WithExtraParam("metric_type", "BM25")
-			ann.WithExtraParam("analyzer_name", analyzerName)
+			searchOpt.WithSearchParam("analyzer_name", analyzerName)
 			ann.WithExtraParam("drop_ratio_search", 0)
 			searchOpt.WithAnnParam(&ann)
 			log.Debugf("[Milvus] BM25 analyzer: collection=%s, analyzer=%s", collectionName, analyzerName)
