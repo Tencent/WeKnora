@@ -3,6 +3,7 @@ package search
 import (
 	"context"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -129,6 +130,12 @@ func (o *ChunksOptions) validate() error {
 	}
 	if o.NoVector && o.NoKeyword {
 		return cmdutil.NewError(cmdutil.CodeInputInvalidArgument, "--no-vector and --no-keyword cannot both be set")
+	}
+	if math.IsNaN(o.VectorThreshold) || math.IsInf(o.VectorThreshold, 0) {
+		return cmdutil.NewError(cmdutil.CodeInputInvalidArgument, "--vector-threshold must be finite")
+	}
+	if math.IsNaN(o.KeywordThreshold) || math.IsInf(o.KeywordThreshold, 0) {
+		return cmdutil.NewError(cmdutil.CodeInputInvalidArgument, "--keyword-threshold must be finite")
 	}
 	return nil
 }
