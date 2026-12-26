@@ -222,8 +222,11 @@ type SummaryConfig struct {
 	Temperature         float64 `yaml:"temperature"           json:"temperature"`
 	Seed                int     `yaml:"seed"                  json:"seed"`
 	MaxCompletionTokens int     `yaml:"max_completion_tokens" json:"max_completion_tokens"`
-	NoMatchPrefix       string  `yaml:"no_match_prefix"       json:"no_match_prefix"`
-	Thinking            *bool   `yaml:"thinking"              json:"thinking"`
+	// DocumentSummaryMaxCompletionTokens bounds the document profile reply.
+	// Separate from MaxCompletionTokens, which is also the KB-QA answer limit.
+	DocumentSummaryMaxCompletionTokens int    `yaml:"document_summary_max_completion_tokens" json:"document_summary_max_completion_tokens"`
+	NoMatchPrefix                      string `yaml:"no_match_prefix"                      json:"no_match_prefix"`
+	Thinking                           *bool  `yaml:"thinking"              json:"thinking"`
 
 	// Prompt template ID fields — resolved to text by backfillConversationDefaults
 	PromptID          string `yaml:"prompt_id"           json:"prompt_id"`
