@@ -6309,6 +6309,7 @@
         "source": "https://docs.cohere.com/docs/models#rerank"
       }
     ],
+    "rapidmlx": [],
     "runcrate": [
       {
         "id": "deepseek-ai/DeepSeek-V4.1-Flash",
