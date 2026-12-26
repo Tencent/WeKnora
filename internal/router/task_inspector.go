@@ -62,6 +62,7 @@ type runtimeTaskPayloadProbe struct {
 	KnowledgeBaseID string   `json:"knowledge_base_id,omitempty"`
 	KBID            string   `json:"kb_id,omitempty"`
 	KnowledgeID     string   `json:"knowledge_id,omitempty"`
+	DocumentID      string   `json:"document_id,omitempty"`
 	TaskID          string   `json:"task_id,omitempty"`
 	SourceID        string   `json:"source_id,omitempty"`
 	TargetID        string   `json:"target_id,omitempty"`

@@ -229,6 +229,8 @@ func taskActivity(ctx context.Context, t *asynq.Task, id string) context.Context
 	}
 	if probe.KnowledgeID != "" {
 		a.DocumentID = probe.KnowledgeID
+	} else if probe.DocumentID != "" {
+		a.DocumentID = probe.DocumentID
 	}
 	if probe.DataSourceID != "" {
 		a.DataSourceID = probe.DataSourceID
@@ -250,6 +252,17 @@ func taskActivity(ctx context.Context, t *asynq.Task, id string) context.Context
 	case types.TypeMemoryExtract:
 		if a.Source != "shared" {
 			a.Source = "memory"
+		}
+	case types.TypeTemporaryDocumentProcess:
+		if a.Source == "" {
+			switch {
+			case a.Origin != nil && a.Origin.APIKeyID != 0:
+				a.Source = "api"
+			case a.Origin != nil && (a.Origin.SessionID != "" || a.Origin.Principal != ""):
+				a.Source = "chat"
+			default:
+				a.Source = "ingestion"
+			}
 		}
 	default:
 		if a.Source == "" {

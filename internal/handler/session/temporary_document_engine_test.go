@@ -23,12 +23,14 @@ func (engineTestSessions) GetOwnedSession(context.Context, string) (*types.Sessi
 
 type engineTestDocuments struct {
 	interfaces.TemporaryDocumentService
+	ctx     context.Context
 	options types.TemporaryDocumentCreateOptions
 }
 
 func (d *engineTestDocuments) Create(
-	_ context.Context, _ uint64, _, _, _ string, _ int64, _ io.Reader, options types.TemporaryDocumentCreateOptions,
+	ctx context.Context, _ uint64, _, _, _ string, _ int64, _ io.Reader, options types.TemporaryDocumentCreateOptions,
 ) (*types.TemporaryDocument, error) {
+	d.ctx = ctx
 	d.options = options
 	return &types.TemporaryDocument{ID: "doc-1"}, nil
 }
@@ -72,4 +74,40 @@ func TestUploadTemporaryDocumentIgnoresCallerEngineForSharedAgents(t *testing.T)
 	h.customAgentService = &resolveOwnAgentStub{agent: &types.CustomAgent{ID: "own-agent", TenantID: 7}}
 	uploadWithEngine(t, h, "own-agent")
 	require.Equal(t, "mineru_cloud", own.options.ParserEngine, "the caller's own workspace keeps its choice")
+}
+
+func TestUploadTemporaryDocumentPropagatesSessionAndAgentContext(t *testing.T) {
+	docs := &engineTestDocuments{}
+	h := &Handler{
+		sessionService:     engineTestSessions{},
+		temporaryDocuments: docs,
+		customAgentService: &resolveOwnAgentStub{agent: &types.CustomAgent{ID: "own-agent", TenantID: 7}},
+	}
+
+	body := &bytes.Buffer{}
+	form := multipart.NewWriter(body)
+	part, err := form.CreateFormFile("file", "note.txt")
+	require.NoError(t, err)
+	_, _ = part.Write([]byte("hello"))
+	require.NoError(t, form.WriteField("agent_id", "own-agent"))
+	require.NoError(t, form.Close())
+
+	c, ctx := newResolveAgentTestContext(7)
+	ctx = types.WithModelActivity(ctx, types.ModelActivity{Source: "embed", ChannelID: "ch-1"})
+	c.Params = gin.Params{{Key: "session_id", Value: "session-1"}}
+	req := httptest.NewRequest(http.MethodPost, "/", body).WithContext(ctx)
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	c.Request = req
+	h.UploadTemporaryDocument(c)
+	require.Empty(t, c.Errors)
+	require.NotNil(t, docs.ctx)
+
+	sessionID, ok := types.SessionIDFromContext(docs.ctx)
+	require.True(t, ok, "session ID must be propagated to TemporaryDocumentService.Create")
+	require.Equal(t, "session-1", sessionID)
+
+	activity := types.ModelActivityFromContext(docs.ctx)
+	require.Equal(t, "own-agent", activity.AgentID)
+	require.Equal(t, "embed", activity.Source, "existing channel source must be preserved")
+	require.Equal(t, "ch-1", activity.ChannelID)
 }

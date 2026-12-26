@@ -17,6 +17,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/handler"
 	"github.com/Tencent/WeKnora/internal/middleware"
 	"github.com/Tencent/WeKnora/internal/modelgov"
+	"github.com/Tencent/WeKnora/internal/models/asr"
 	"github.com/Tencent/WeKnora/internal/models/vlm"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -313,4 +314,178 @@ func TestModelGovernanceUploadAndSharedWorker(t *testing.T) {
 		}
 	}
 	t.Fatal("expected the shared FAQ import to remain anonymous")
+}
+
+type documentSpeech struct{ asr.ASR }
+
+func (documentSpeech) Transcribe(context.Context, []byte, string) (*asr.TranscriptionResult, error) {
+	return &asr.TranscriptionResult{Text: "语音文本", Duration: 1.5}, nil
+}
+
+func TestModelGovernanceTemporaryDocumentAttributionAndBudgets(t *testing.T) {
+	api := newGovernanceAPI(t)
+	svc := modelgov.New(api.db, repository.NewModelRepository(api.db))
+	visionModel := svc.Vision(41, &types.Model{ID: "vlm-41"}, documentVision{})
+	speechModel := svc.Speech(41, &types.Model{ID: "asr-41"}, documentSpeech{})
+	sharedVision := svc.Vision(42, &types.Model{ID: "vlm-42"}, documentVision{})
+
+	_, err := svc.Save(t.Context(), modelgov.Policy{TenantID: 41, Budgets: []modelgov.Budget{
+		{Scope: "source", Target: "chat", Period: "day", Metric: "calls", Limit: 2, Block: true, WarnPercent: 80},
+		{Scope: "agent", Target: "agent-chat", Period: "day", Metric: "calls", Limit: 1, Block: true, WarnPercent: 80},
+		{Scope: "api_key", Target: "73", Period: "day", Metric: "calls", Limit: 1, Block: true, WarnPercent: 80},
+		{Scope: "agent", Target: "agent-lite", Period: "day", Metric: "calls", Limit: 1, Block: true, WarnPercent: 80},
+	}})
+	require.NoError(t, err)
+	_, err = svc.Save(t.Context(), modelgov.Policy{TenantID: 42, Budgets: []modelgov.Budget{
+		{Scope: "source", Target: "shared", Period: "day", Metric: "calls", Limit: 1, Block: true, WarnPercent: 80},
+	}})
+	require.NoError(t, err)
+
+	// 1. Same-tenant web/chat attachment: sets DocumentID and source=chat, enforces agent/principal/source budgets.
+	chatPayload := []byte(`{
+		"tenant_id": 41,
+		"document_id": "doc-chat",
+		"model_activity": {
+			"agent_id": "agent-chat",
+			"origin": {"tenant_id": 41, "principal": "web_user:用户甲", "session_id": "sess-chat"}
+		}
+	}`)
+	chatTask := asynq.NewTask(types.TypeTemporaryDocumentProcess, chatPayload)
+	asynqVLM := backgroundTaskMiddleware()(asynq.HandlerFunc(func(job context.Context, _ *asynq.Task) error {
+		job = context.WithValue(job, types.TenantIDContextKey, uint64(41))
+		_, callErr := visionModel.Predict(job, nil, "ocr")
+		return callErr
+	}))
+	require.NoError(t, asynqVLM.ProcessTask(t.Context(), chatTask))
+	require.ErrorIs(t, asynqVLM.ProcessTask(t.Context(), chatTask), modelgov.ErrBudget)
+
+	// 2. Same-tenant API-key attachment (ASR): sets DocumentID and source=api, enforces api_key calls budget.
+	apiPayload := []byte(`{
+		"tenant_id": 41,
+		"document_id": "doc-api",
+		"model_activity": {
+			"agent_id": "agent-api",
+			"origin": {"tenant_id": 41, "api_key_id": 73, "session_id": "sess-api"}
+		}
+	}`)
+	apiTask := asynq.NewTask(types.TypeTemporaryDocumentProcess, apiPayload)
+	asynqASR := backgroundTaskMiddleware()(asynq.HandlerFunc(func(job context.Context, _ *asynq.Task) error {
+		job = context.WithValue(job, types.TenantIDContextKey, uint64(41))
+		_, callErr := speechModel.Transcribe(job, []byte("audio"), "voice.mp3")
+		return callErr
+	}))
+	require.NoError(t, asynqASR.ProcessTask(t.Context(), apiTask))
+	require.ErrorIs(t, asynqASR.ProcessTask(t.Context(), apiTask), modelgov.ErrBudget)
+
+	// 3. Explicit channel source preserved; legacy payload without model_activity stays source=ingestion.
+	embedCtx := taskActivity(t.Context(), asynq.NewTask(types.TypeTemporaryDocumentProcess, []byte(`{
+		"tenant_id": 41,
+		"document_id": "doc-embed",
+		"model_activity": {
+			"source": "embed",
+			"channel_id": "ch-9",
+			"agent_id": "agent-embed",
+			"origin": {"tenant_id": 41, "principal": "embed:visitor", "session_id": "sess-embed"}
+		}
+	}`)), "job-embed")
+	embedAct := types.ModelActivityFromContext(embedCtx)
+	require.Equal(t, "embed", embedAct.Source)
+	require.Equal(t, "ch-9", embedAct.ChannelID)
+	require.Equal(t, "doc-embed", embedAct.DocumentID)
+
+	legacyCtx := taskActivity(t.Context(), asynq.NewTask(types.TypeTemporaryDocumentProcess, []byte(`{
+		"tenant_id": 41,
+		"document_id": "doc-legacy"
+	}`)), "job-legacy")
+	legacyAct := types.ModelActivityFromContext(legacyCtx)
+	require.Equal(t, "ingestion", legacyAct.Source)
+	require.Equal(t, "doc-legacy", legacyAct.DocumentID)
+
+	// 4. Cross-tenant shared agent running on resource tenant 42: billed to 42 as source=shared with no borrower PII.
+	sharedPayload := []byte(`{
+		"tenant_id": 41,
+		"document_id": "doc-shared",
+		"model_activity": {"source": "shared"}
+	}`)
+	sharedTask := asynq.NewTask(types.TypeTemporaryDocumentProcess, sharedPayload)
+	asynqShared := backgroundTaskMiddleware()(asynq.HandlerFunc(func(job context.Context, _ *asynq.Task) error {
+		job = context.WithValue(job, types.TenantIDContextKey, uint64(42))
+		_, callErr := sharedVision.Predict(job, nil, "ocr")
+		return callErr
+	}))
+	require.NoError(t, asynqShared.ProcessTask(t.Context(), sharedTask))
+	require.ErrorIs(t, asynqShared.ProcessTask(t.Context(), sharedTask), modelgov.ErrBudget)
+
+	// 5. Lite mode (SyncTaskExecutor): verifies identical attribution and budget enforcement without Redis/Asynq.
+	executor := NewSyncTaskExecutor()
+	results := make(chan error, 2)
+	executor.RegisterHandler(types.TypeTemporaryDocumentProcess, func(job context.Context, _ *asynq.Task) error {
+		job = context.WithValue(job, types.TenantIDContextKey, uint64(41))
+		_, callErr := visionModel.Predict(job, nil, "ocr")
+		results <- callErr
+		return nil
+	})
+	litePayload := []byte(`{
+		"tenant_id": 41,
+		"document_id": "doc-lite",
+		"model_activity": {
+			"agent_id": "agent-lite",
+			"origin": {"tenant_id": 41, "principal": "web_user:用户甲", "session_id": "sess-lite"}
+		}
+	}`)
+	_, err = executor.Enqueue(asynq.NewTask(types.TypeTemporaryDocumentProcess, litePayload))
+	require.NoError(t, err)
+	require.NoError(t, <-results)
+	_, err = executor.Enqueue(asynq.NewTask(types.TypeTemporaryDocumentProcess, litePayload))
+	require.NoError(t, err)
+	require.ErrorIs(t, <-results, modelgov.ErrBudget)
+
+	// 6. source=chat budget (Limit: 2) is now exhausted across doc-chat + doc-lite, blocking a different agent.
+	chat2Payload := []byte(`{
+		"tenant_id": 41,
+		"document_id": "doc-chat-2",
+		"model_activity": {
+			"agent_id": "agent-other",
+			"origin": {"tenant_id": 41, "principal": "web_user:用户乙", "session_id": "sess-chat-2"}
+		}
+	}`)
+	require.ErrorIs(
+		t,
+		asynqVLM.ProcessTask(t.Context(), asynq.NewTask(types.TypeTemporaryDocumentProcess, chat2Payload)),
+		modelgov.ErrBudget,
+	)
+
+	// Verify persisted SQLite modelgov usage events on both tenants.
+	report41, err := svc.Usage(t.Context(), 41, modelgov.Filter{})
+	require.NoError(t, err)
+	byDoc := map[string]modelgov.Event{}
+	for _, e := range report41.Recent {
+		if e.Status == "success" {
+			byDoc[e.DocumentID] = e
+		}
+	}
+	require.Equal(t, "chat", byDoc["doc-chat"].Source)
+	require.Equal(t, "web_user:用户甲", byDoc["doc-chat"].Principal)
+	require.Equal(t, "agent-chat", byDoc["doc-chat"].AgentID)
+	require.Equal(t, "sess-chat", byDoc["doc-chat"].SessionID)
+
+	require.Equal(t, "api", byDoc["doc-api"].Source)
+	require.Equal(t, "73", byDoc["doc-api"].APIKeyID)
+	require.Equal(t, "agent-api", byDoc["doc-api"].AgentID)
+	require.Equal(t, "sess-api", byDoc["doc-api"].SessionID)
+
+	require.Equal(t, "chat", byDoc["doc-lite"].Source)
+	require.Equal(t, "web_user:用户甲", byDoc["doc-lite"].Principal)
+	require.Equal(t, "agent-lite", byDoc["doc-lite"].AgentID)
+	require.Equal(t, "sess-lite", byDoc["doc-lite"].SessionID)
+
+	report42, err := svc.Usage(t.Context(), 42, modelgov.Filter{})
+	require.NoError(t, err)
+	require.Len(t, report42.Recent, 2)
+	for _, e := range report42.Recent {
+		require.Equal(t, "shared", e.Source)
+		require.Empty(t, e.Principal)
+		require.Empty(t, e.APIKeyID)
+		require.Empty(t, e.SessionID)
+	}
 }

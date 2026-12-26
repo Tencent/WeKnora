@@ -160,6 +160,7 @@ func NumberAttachmentImages(content string, images []TemporaryDocumentImage) str
 }
 
 type TemporaryDocumentTaskPayload struct {
+	TracingContext
 	TenantID   uint64 `json:"tenant_id"`
 	DocumentID string `json:"document_id"`
 }

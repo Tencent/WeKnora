@@ -229,3 +229,73 @@ func TestGinMiddlewareIgnoresOversizedMetadataHeader(t *testing.T) {
 		t.Fatal("no span exported despite oversized header (request must still be traced)")
 	}
 }
+
+func TestShouldTraceTemporaryDocumentUploadOnly(t *testing.T) {
+	_, exp := newTestManager(t)
+
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(GinMiddleware())
+
+	var uploadTraced bool
+	r.POST("/api/v1/sessions/:session_id/attachments", func(c *gin.Context) {
+		if _, ok := TraceFromContext(c.Request.Context()); ok {
+			uploadTraced = true
+		}
+		c.Status(http.StatusAccepted)
+	})
+	nonTracedHit := 0
+	nonTracedHandler := func(c *gin.Context) {
+		if _, ok := TraceFromContext(c.Request.Context()); ok {
+			nonTracedHit++
+		}
+		c.Status(http.StatusOK)
+	}
+	r.GET("/api/v1/sessions/:id/attachments", nonTracedHandler)
+	r.GET("/api/v1/sessions/:id/attachments/:attachment_id", nonTracedHandler)
+	r.GET("/api/v1/sessions/:id/attachments/:attachment_id/preview", nonTracedHandler)
+	r.DELETE("/api/v1/sessions/:id/attachments/:attachment_id", nonTracedHandler)
+	r.PUT("/api/v1/sessions/:session_id/attachments", nonTracedHandler)
+
+	// Upload POST must be traced and inherit the session ID.
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/sessions/sess-upload/attachments", nil))
+	if w.Code != http.StatusAccepted {
+		t.Fatalf("upload status = %d, want 202", w.Code)
+	}
+	if !uploadTraced {
+		t.Fatal("POST /api/v1/sessions/:session_id/attachments was not traced")
+	}
+	spans := exp.GetSpans()
+	uploadSpanCount := len(spans)
+	if uploadSpanCount == 0 {
+		t.Fatal("expected exported span for attachment upload")
+	}
+	if got := spanAttr(spans[uploadSpanCount-1].Attributes, attrSessionID); got != "sess-upload" {
+		t.Fatalf("upload span session.id = %q, want %q", got, "sess-upload")
+	}
+
+	// Non-upload attachment routes must stay untraced.
+	for _, tc := range []struct {
+		method string
+		target string
+	}{
+		{http.MethodGet, "/api/v1/sessions/sess-upload/attachments"},
+		{http.MethodGet, "/api/v1/sessions/sess-upload/attachments/doc-1"},
+		{http.MethodGet, "/api/v1/sessions/sess-upload/attachments/doc-1/preview"},
+		{http.MethodDelete, "/api/v1/sessions/sess-upload/attachments/doc-1"},
+		{http.MethodPut, "/api/v1/sessions/sess-upload/attachments"},
+	} {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.target, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s %s status = %d, want 200", tc.method, tc.target, rec.Code)
+		}
+	}
+	if nonTracedHit != 0 {
+		t.Fatalf("non-upload attachment endpoints should not be traced, traced count = %d", nonTracedHit)
+	}
+	if got := len(exp.GetSpans()); got != uploadSpanCount {
+		t.Fatalf("exported spans grew from %d to %d after non-upload attachment requests", uploadSpanCount, got)
+	}
+}
