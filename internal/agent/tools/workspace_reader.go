@@ -293,10 +293,11 @@ func grepFilePage(
 	var body strings.Builder
 	used, matches, next := 0, 0, 0
 	for i := start - 1; i < len(lines); i++ {
-		if !matchesAll(matchers, lines[i]) {
+		line := strings.TrimSuffix(lines[i], "\r")
+		if !matchesAll(matchers, line) {
 			continue
 		}
-		line := readFileMatchSnippet(lines[i], matchers)
+		line = readFileMatchSnippet(line, matchers)
 		entry := fmt.Sprintf("%d: %s\n", i+1, line)
 		cost := utf8.RuneCountInString(entry)
 		if matches >= maxMatches || used+cost > budget || int64(body.Len()+len(entry)) > maxBytes {
