@@ -14,14 +14,18 @@ import (
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
 
-// EngineBuildTimeout bounds a single on-demand engine construction. It is
-// exported because callers that budget a sequence of resolutions need to size
-// their own ceiling above one build; leaving the two coupled only by a comment
-// invites them to drift apart.
+// EngineBuildTimeout bounds a DB-backed store build and the wait for an
+// env engine lookup. Callers resolving several engines can use this value
+// to set a deadline that allows time for each lookup.
 //
 // Not every engine constructor observes the context it is handed, so this
 // bounds the ones that dial eagerly rather than every possible backend.
 const EngineBuildTimeout = 10 * time.Second
+
+// The shared OpenSearch recovery can outlive an individual lookup. Allow
+// both sequential cluster probes their 30s response-header timeout without
+// extending the startup, caller, or DB-backed store deadlines.
+const envEngineBuildTimeout = time.Minute
 
 // rebuildCooldown throttles rebuild attempts for a store whose engine just
 // failed to build. Without it a backend that stays down costs a full build
@@ -37,6 +41,7 @@ const rebuildCooldown = 30 * time.Second
 // Implements both interfaces.RetrieveEngineRegistry and interfaces.StoreRegistry.
 type RetrieveEngineRegistry struct {
 	byEngineType map[types.RetrieverEngineType]interfaces.RetrieveEngineService
+	envRetries   map[types.RetrieverEngineType]*envEngineRetry
 	byStoreID    map[string]interfaces.RetrieveEngineService
 	mu           sync.RWMutex
 
@@ -132,7 +137,7 @@ func NewRetrieveEngineRegistry(
 	}
 }
 
-// --- interfaces.RetrieveEngineRegistry methods (unchanged behavior) ---
+// --- interfaces.RetrieveEngineRegistry methods ---
 
 // Register registers a retrieval engine service by engine type.
 // Returns an error if the engine type is already registered.
@@ -145,23 +150,177 @@ func (r *RetrieveEngineRegistry) Register(repo interfaces.RetrieveEngineService)
 	}
 
 	r.byEngineType[repo.EngineType()] = repo
+	delete(r.envRetries, repo.EngineType())
 	return nil
 }
 
-// GetRetrieveEngineService retrieves a retrieval engine service by type.
-// Only searches the byEngineType map (env stores).
+// Each hook owns its backoff. Replacing or clearing it invalidates any build
+// already in progress without affecting the cooldown of a DB-backed store.
+type envEngineRetry struct {
+	build     func(context.Context) (interfaces.RetrieveEngineService, error)
+	retryable func(error) bool
+	nextTry   time.Time
+	step      int
+}
+
+// RetryEnvEngineOnLookup enables recovery on the next lookup after startup
+// failed. Passing a nil build clears the hook. A nil retryable function allows
+// retrying all build errors.
+func (r *RetrieveEngineRegistry) RetryEnvEngineOnLookup(
+	kind types.RetrieverEngineType,
+	retryable func(error) bool,
+	build func(context.Context) (interfaces.RetrieveEngineService, error),
+) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if build == nil || r.byEngineType[kind] != nil {
+		delete(r.envRetries, kind)
+		return
+	}
+	if r.envRetries == nil {
+		r.envRetries = make(map[types.RetrieverEngineType]*envEngineRetry)
+	}
+	r.envRetries[kind] = &envEngineRetry{build: build, retryable: retryable}
+}
+
+// GetRetrieveEngineService retrieves an env-configured engine by type.
 func (r *RetrieveEngineRegistry) GetRetrieveEngineService(repoType types.RetrieverEngineType) (
 	interfaces.RetrieveEngineService, error,
 ) {
+	return r.getRetrieveEngineService(context.Background(), repoType)
+}
+
+// lookupEnvEngine returns either a registered service or a retry that is due.
+func (r *RetrieveEngineRegistry) lookupEnvEngine(kind types.RetrieverEngineType) (
+	interfaces.RetrieveEngineService, *envEngineRetry, error,
+) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
+	if svc := r.byEngineType[kind]; svc != nil {
+		return svc, nil, nil
+	}
+	retry := r.envRetries[kind]
+	if retry == nil {
+		return nil, nil, fmt.Errorf("repository of type %s not found", kind)
+	}
+	if time.Now().Before(retry.nextTry) {
+		return nil, nil, ErrVectorStoreUnavailable
+	}
+	return nil, retry, nil
+}
 
-	repo, exists := r.byEngineType[repoType]
-	if !exists {
-		return nil, fmt.Errorf("repository of type %s not found", repoType)
+func (r *RetrieveEngineRegistry) getRetrieveEngineService(
+	ctx context.Context, kind types.RetrieverEngineType,
+) (interfaces.RetrieveEngineService, error) {
+	if svc, _, err := r.lookupEnvEngine(kind); svc != nil || err != nil {
+		return svc, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 
-	return repo, nil
+	// DB flights use "<tenantID>:<storeID>". A previous flight may have
+	// published a service or entered backoff since the lookup above.
+	results := r.doChanJoin("env:"+string(kind), func() (any, error) {
+		svc, retry, err := r.lookupEnvEngine(kind)
+		if retry == nil {
+			return svc, err
+		}
+		buildCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), envEngineBuildTimeout)
+		defer cancel()
+		built, again, buildErr := retry.attempt(buildCtx, kind)
+		return r.finishEnvBuild(buildCtx, kind, retry, built, buildErr, again)
+	})
+
+	// Some client constructors perform DNS lookups without a context. Bound
+	// the wait separately, keeping caller cancellation distinct from an outage.
+	waitCtx, cancel := context.WithTimeout(ctx, EngineBuildTimeout)
+	defer cancel()
+	select {
+	case <-waitCtx.Done():
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		return nil, ErrVectorStoreUnavailable
+	case result := <-results:
+		if r.flightObserver != nil {
+			r.flightObserver(result.Shared)
+		}
+		if result.Err != nil {
+			return nil, result.Err
+		}
+		svc, ok := result.Val.(interfaces.RetrieveEngineService)
+		if !ok || svc == nil {
+			return nil, ErrVectorStoreUnavailable
+		}
+		return svc, nil
+	}
+}
+
+// The singleflight goroutine runs outside HTTP panic recovery. Keep all
+// third-party code, including EngineType, outside the registry lock.
+func (retry *envEngineRetry) attempt(ctx context.Context, kind types.RetrieverEngineType) (
+	svc interfaces.RetrieveEngineService, again bool, err error,
+) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			logger.GetLogger(ctx).Errorf("[retriever.registry] recovering %s panicked: %v\n%s",
+				kind, recovered, debug.Stack())
+			svc, again, err = nil, true, ErrVectorStoreUnavailable
+		}
+	}()
+	svc, err = retry.build(ctx)
+	if err != nil {
+		return nil, retry.retryable == nil || retry.retryable(err), err
+	}
+	if svc == nil || svc.EngineType() != kind {
+		return nil, true, fmt.Errorf("invalid engine for %s", kind)
+	}
+	return svc, false, nil
+}
+
+func (r *RetrieveEngineRegistry) finishEnvBuild(
+	ctx context.Context, kind types.RetrieverEngineType, retry *envEngineRetry,
+	built interfaces.RetrieveEngineService, buildErr error, again bool,
+) (interfaces.RetrieveEngineService, error) {
+	r.mu.Lock()
+	if existing := r.byEngineType[kind]; existing != nil {
+		r.mu.Unlock()
+		return existing, nil
+	}
+	if r.envRetries[kind] != retry {
+		r.mu.Unlock()
+		return nil, ErrVectorStoreUnavailable
+	}
+
+	// The first lookup after startup can retry immediately. Keep the first
+	// few waits short for services starting together, then cap the probe rate.
+	var delay time.Duration
+	if again {
+		delays := [...]time.Duration{2 * time.Second, 5 * time.Second, 10 * time.Second, rebuildCooldown}
+		delay = delays[retry.step]
+		retry.step = min(retry.step+1, len(delays)-1)
+		retry.nextTry = time.Now().Add(delay)
+	} else {
+		delete(r.envRetries, kind)
+		if buildErr == nil {
+			r.byEngineType[kind] = built
+		}
+	}
+	r.mu.Unlock()
+
+	log := logger.GetLogger(ctx)
+	if buildErr == nil {
+		log.Infof("[retriever.registry] recovered default %s engine", kind)
+		return built, nil
+	}
+	if again {
+		log.Warnf("[retriever.registry] recovering default %s failed, retry in %s: %v", kind, delay, buildErr)
+	} else {
+		log.Errorf("[retriever.registry] stopped recovery for default %s: %v", kind, buildErr)
+	}
+	return nil, ErrVectorStoreUnavailable
 }
 
 // GetAllRetrieveEngineServices retrieves all registered retrieval engine services.
