@@ -187,6 +187,10 @@
                       <div v-if="authStore.hasRole('contributor')" class="popup-menu-item" @click="handleCopy(agent)">
                         <t-icon class="menu-icon" name="file-copy" /><span>{{ $t('common.copy') }}</span>
                       </div>
+                      <div v-if="authStore.hasRole('admin')" class="popup-menu-item" @click="handleUseAccess(agent)">
+                        <t-icon class="menu-icon" name="lock-on" />
+                        <span>{{ $t('agentUseAccess.action') }}</span>
+                      </div>
                       <div v-if="authStore.hasRole('admin')" class="popup-menu-item"
                         @click="handleToggleDisabled(agent)">
                         <t-icon class="menu-icon" name="poweroff" />
@@ -365,6 +369,10 @@
                       <div v-if="authStore.hasRole('contributor')" class="popup-menu-item" @click="handleCopy(agent)">
                         <t-icon class="menu-icon" name="file-copy" />
                         <span>{{ $t('common.copy') }}</span>
+                      </div>
+                      <div v-if="authStore.hasRole('admin')" class="popup-menu-item" @click="handleUseAccess(agent)">
+                        <t-icon class="menu-icon" name="lock-on" />
+                        <span>{{ $t('agentUseAccess.action') }}</span>
                       </div>
                       <div v-if="authStore.hasRole('admin')" class="popup-menu-item"
                         @click="handleToggleDisabled(agent)">
@@ -729,6 +737,10 @@
       :readOnly="editorMode === 'edit' && editingAgent != null && !canManageAgent(editingAgent as AgentWithUI)"
       @update:visible="editorVisible = $event" @success="handleEditorSuccess" />
 
+    <!-- 智能体使用权限（管理员维护） -->
+    <AgentUseAccessDialog v-if="useAccessVisible" v-model:visible="useAccessVisible" :agent="useAccessAgent"
+      @saved="handleUseAccessSaved" />
+
     <TenantModelsGuide :when="showAgentTenantModelsGuide" variant="agent" />
     <ContextualGuide tour="agentList" :when="showAgentListContextualGuide" />
   </div>
@@ -737,7 +749,7 @@
 <script setup lang="ts">
 import { useAssistantDataChange } from '@/utils/assistantDataChange'
 import { agentUsesMcp } from '../../utils/agentMcp'
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { MessagePlugin, Icon as TIcon } from 'tdesign-vue-next'
 import EmptyState from '@/components/EmptyState.vue'
@@ -1037,6 +1049,17 @@ const sharedAgentMcpScopeText = computed(() => {
   if (c.mcp_selection_mode === 'selected' && c.mcp_services?.length) return t('agent.shareScope.mcpSelected', { count: c.mcp_services.length })
   return t('agent.shareScope.mcpNone')
 })
+const AgentUseAccessDialog = defineAsyncComponent(() => import('./AgentUseAccessDialog.vue'))
+const useAccessVisible = ref(false)
+const useAccessAgent = ref<AgentWithUI | null>(null)
+const handleUseAccess = (agent: AgentWithUI) => {
+  openMoreAgentId.value = null
+  useAccessAgent.value = agent
+  useAccessVisible.value = true
+}
+const handleUseAccessSaved = () => {
+  useAccessAgent.value = null
+}
 const editorVisible = ref(false)
 const editorMode = ref<'create' | 'edit'>('create')
 const editingAgent = ref<CustomAgent | null>(null)

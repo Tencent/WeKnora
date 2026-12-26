@@ -2041,5 +2041,45 @@ export default {
       mcpEnabled: '啟用 MCP 服務',
       multiTurn: '多輪對話'
     }
+  },
+  agentUseAccess: {
+    action: '使用權限',
+    title: '智慧體使用權限',
+    description: '控制誰可以使用這個智慧體。修改不會改變編輯權或分享設定；空間擁有者與管理員始終可以使用。',
+    builtinTag: '內建',
+    loading: '載入中…',
+    retry: '重試',
+    modeLabel: '使用範圍',
+    mode: {
+      workspace: '全空間可用',
+      workspaceDesc: '空間內所有成員都可以使用這個智慧體（預設）。',
+      restricted: '僅指定成員 / 角色',
+      restrictedDesc: '只有名單內的成員或角色可以使用；空間擁有者與管理員始終可用。'
+    },
+    users: {
+      label: '指定成員',
+      searchPlaceholder: '搜尋姓名或信箱',
+      selected: '已選 {count} 人',
+      empty: '暫無可選成員',
+      noMatch: '找不到符合的成員',
+      loadFailed: '成員清單載入失敗',
+      loadMore: '載入更多'
+    },
+    roles: {
+      label: '指定角色（依空間角色匹配）',
+      hint: '勾選後，該空間角色下的成員均可使用；空間擁有者與管理員始終可用。',
+      viewer: '訪客（Viewer）',
+      contributor: '成員（Contributor）'
+    },
+    emptyAllowlistHint: '未勾選任何成員或角色時，僅空間擁有者與管理員可以使用此智慧體。',
+    adminNote: '空間擁有者與管理員始終可以使用，不受此名單限制。',
+    save: '儲存',
+    saved: '使用權限已更新',
+    errors: {
+      forbidden: '需要空間擁有者或管理員權限',
+      notFound: '智慧體不存在或已被刪除',
+      invalid: '使用權限設定無效，請檢查後重試',
+      unknown: '儲存失敗，請稍後重試'
+    }
   }
 }

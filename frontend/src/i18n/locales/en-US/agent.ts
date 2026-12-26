@@ -2041,5 +2041,45 @@ export default {
       imageLabel: 'Images',
       image: 'Image Files (.jpg/.jpeg/.png)'
     }
+  },
+  agentUseAccess: {
+    action: 'Access',
+    title: 'Agent access',
+    description: 'Control who can use this agent. Editing and sharing permissions are unchanged; workspace Owners and Admins can always use it.',
+    builtinTag: 'Built-in',
+    loading: 'Loading…',
+    retry: 'Retry',
+    modeLabel: 'Who can use this agent',
+    mode: {
+      workspace: 'Everyone in the workspace',
+      workspaceDesc: 'All workspace members can use this agent (default).',
+      restricted: 'Selected members / roles only',
+      restrictedDesc: 'Only allowlisted members or roles can use it; workspace Owners and Admins can always use it.'
+    },
+    users: {
+      label: 'Members',
+      searchPlaceholder: 'Search name or email',
+      selected: '{count} selected',
+      empty: 'No members available',
+      noMatch: 'No matching members',
+      loadFailed: 'Failed to load members',
+      loadMore: 'Load more'
+    },
+    roles: {
+      label: 'Roles (matched by workspace role)',
+      hint: 'Members with a selected workspace role can use the agent; workspace Owners and Admins can always use it.',
+      viewer: 'Viewer',
+      contributor: 'Contributor'
+    },
+    emptyAllowlistHint: 'With no members or roles selected, only workspace Owners and Admins can use this agent.',
+    adminNote: 'Workspace Owners and Admins can always use this agent, regardless of this list.',
+    save: 'Save',
+    saved: 'Agent access updated',
+    errors: {
+      forbidden: 'Workspace Owner or Admin permission is required',
+      notFound: 'The agent does not exist or has been deleted',
+      invalid: 'Invalid access settings. Check the selections and try again',
+      unknown: 'Save failed. Please try again later'
+    }
   }
 }
