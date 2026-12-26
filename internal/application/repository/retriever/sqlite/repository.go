@@ -278,6 +278,10 @@ func (r *sqliteRepository) Support() []types.RetrieverType {
 	return []types.RetrieverType{types.KeywordsRetrieverType, types.VectorRetrieverType}
 }
 
+// SupportsVectorlessIndex reports that BatchSave writes the keyword index
+// row for a chunk even when no vector is supplied (dimension 0, no vec0 row).
+func (r *sqliteRepository) SupportsVectorlessIndex() bool { return true }
+
 func (r *sqliteRepository) Save(ctx context.Context, indexInfo *types.IndexInfo, params map[string]any) error {
 	return r.BatchSave(ctx, []*types.IndexInfo{indexInfo}, params)
 }
