@@ -595,6 +595,7 @@ export default {
     clearRecent: 'クリア',
     retrieval: '検索設定',
     untitledSession: '無題の会話',
+    showMore: '残り{count}件を表示',
     errors: {
       knowledge: 'ナレッジベースの検索に失敗しました。再試行してください。',
       messages: '会話内容の検索に失敗しました。再試行してください。'

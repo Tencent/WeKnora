@@ -75,6 +75,7 @@ export default {
     clearRecent: '清除',
     retrieval: '检索参数',
     untitledSession: '未命名对话',
+    showMore: '展开其余 {count} 条',
     errors: {
       knowledge: '知识库搜索失败，请重试。',
       messages: '对话内容搜索失败，请重试。'
