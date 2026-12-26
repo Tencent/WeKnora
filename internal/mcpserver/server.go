@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	agenttools "github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/ratelimit"
@@ -173,6 +174,9 @@ func (s *Server) guardTool(next server.ToolHandlerFunc) server.ToolHandlerFunc {
 			return mcp.NewToolResultError("rate limit exceeded for this endpoint, retry shortly"), nil
 		}
 		s.touchLastUsed(ctx, ep.ID)
+		if s.cfg != nil && s.cfg.MCPMaxToolOutputChars > 0 {
+			ctx = agenttools.WithOutputBudget(ctx, s.cfg.MCPMaxToolOutputChars)
+		}
 		result, err := next(ctx, req)
 		if err != nil {
 			return result, err
