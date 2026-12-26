@@ -8,7 +8,33 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+	"github.com/stretchr/testify/require"
 )
+
+func TestFormatOptions_JQNumberResults(t *testing.T) {
+	for _, mode := range []FormatMode{FormatJSON, FormatNDJSON} {
+		for _, tc := range []struct{ expr, want string }{
+			{"nan", "null\n"},
+			{"1e300 * 1e300", "1.7976931348623157e+308\n"},
+			{"infinite", "1.7976931348623157e+308\n"},
+			{"-infinite", "-1.7976931348623157e+308\n"},
+			{
+				`{values: [nan, infinite, -infinite]}`,
+				"{\"values\":[null,1.7976931348623157e+308,-1.7976931348623157e+308]}\n",
+			},
+			{"9007199254740993 + 1", "9007199254740994\n"},
+			{"1 / 2", "0.5\n"},
+			{`"plain text"`, "plain text\n"},
+		} {
+			t.Run(string(mode)+"/"+tc.expr, func(t *testing.T) {
+				var buf bytes.Buffer
+				opts := FormatOptions{Mode: mode, JQ: tc.expr}
+				require.NoError(t, opts.Emit(&buf, nil, nil))
+				require.Equal(t, tc.want, buf.String())
+			})
+		}
+	}
+}
 
 func TestCheckFormatFlags(t *testing.T) {
 	cases := []struct {
