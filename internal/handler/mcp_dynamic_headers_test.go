@@ -231,3 +231,19 @@ func TestStaleEditorCannotOverwriteDynamicHeaders(t *testing.T) {
 	code, _ = sendMCP(t, r, http.MethodPut, path, `{"expected_updated_at":"yesterday"}`)
 	require.Equal(t, http.StatusBadRequest, code)
 }
+
+func TestUpdateMCPServiceOAuthResource(t *testing.T) {
+	r := newDynamicHeaderRouter(t)
+	code, created := sendMCP(t, r, http.MethodPost, "/mcp-services", `{"name":"oauth","enabled":true,"transport_type":"http-streamable","url":"https://mcp.example.com/mcp","auth_config":{"auth_type":"oauth","resource":"https://mcp.example.com/one"}}`)
+	require.Contains(t, []int{200, 201}, code)
+	require.Equal(t, "https://mcp.example.com/one", created.AuthConfig.Resource)
+	for _, tc := range []struct{ body, want string }{
+		{`{"auth_config":{"resource":"https://mcp.example.com/two"}}`, "https://mcp.example.com/two"},
+		{`{"auth_config":{"auth_type":"oauth"}}`, "https://mcp.example.com/two"},
+		{`{"auth_config":{"resource":""}}`, ""},
+	} {
+		code, updated := sendMCP(t, r, http.MethodPut, "/mcp-services/"+created.ID, tc.body)
+		require.Equal(t, http.StatusOK, code)
+		require.Equal(t, tc.want, updated.AuthConfig.Resource)
+	}
+}

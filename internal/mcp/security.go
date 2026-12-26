@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -25,6 +26,14 @@ func ValidateServiceOutboundURLs(service *types.MCPService) error {
 		}
 	}
 	if service.AuthConfig != nil {
+		// This identifier is sent to the browser, never fetched. Reject secrets
+		// in userinfo or query strings, and fragments forbidden by RFC 8707.
+		if resource := service.AuthConfig.Resource; resource != "" {
+			u, err := url.Parse(resource)
+			if err != nil || !u.IsAbs() || u.User != nil || strings.ContainsAny(resource, "?#") || ((u.Scheme == "http" || u.Scheme == "https") && u.Hostname() == "") {
+				return fmt.Errorf("MCP OAuth resource must be an absolute URI without credentials, query or fragment")
+			}
+		}
 		metadataURL := strings.TrimSpace(service.AuthConfig.AuthServerMetadataURL)
 		if metadataURL != "" {
 			if err := secutils.ValidateURLForSSRF(metadataURL); err != nil {

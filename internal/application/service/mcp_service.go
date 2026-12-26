@@ -194,10 +194,12 @@ func (s *mcpServiceService) UpdateMCPService(
 
 	preAuthType := types.MCPAuthNone
 	preAPIKeyHeader := ""
+	preResource := ""
 	preClientID := ""
 	if existing.AuthConfig != nil {
 		preAuthType = existing.AuthConfig.AuthType
 		preAPIKeyHeader = existing.AuthConfig.APIKeyHeader
+		preResource = existing.AuthConfig.Resource
 		preClientID = existing.AuthConfig.ClientID
 	}
 
@@ -235,6 +237,9 @@ func (s *mcpServiceService) UpdateMCPService(
 		}
 		if service.AuthConfig.AuthServerMetadataURL != "" {
 			existing.AuthConfig.AuthServerMetadataURL = service.AuthConfig.AuthServerMetadataURL
+		}
+		if updateFields["resource"] {
+			existing.AuthConfig.Resource = service.AuthConfig.Resource
 		}
 		// Empty means dynamic client registration, so only an explicitly
 		// sent client_id may clear it.
@@ -318,7 +323,7 @@ func (s *mcpServiceService) UpdateMCPService(
 	if existing.AuthConfig != nil &&
 		(existing.AuthConfig.AuthType != preAuthType ||
 			existing.AuthConfig.APIKeyHeader != preAPIKeyHeader ||
-			existing.AuthConfig.ClientID != preClientID) {
+			existing.AuthConfig.Resource != preResource || existing.AuthConfig.ClientID != preClientID) {
 		configChanged = true
 	}
 	name := secutils.SanitizeForLog(existing.Name)

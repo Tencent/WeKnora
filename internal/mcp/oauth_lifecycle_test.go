@@ -187,6 +187,7 @@ func TestOAuthRuntimeDeletesPermanentlyInvalidRefreshToken(t *testing.T) {
 		body        map[string]any
 		resetClient bool
 	}{
+		{"invalid target", 400, map[string]any{"error": "invalid_target"}, false},
 		{"invalid grant", 400, map[string]any{"error": "invalid_grant"}, false},
 		{"invalid client", 401, map[string]any{"error": "invalid_client"}, true},
 		{"unstructured 400", 400, map[string]any{"message": "previous status 401"}, false},
@@ -367,4 +368,50 @@ func TestOAuthRuntimeDoesNotExpireNonRefreshableTokenEarly(t *testing.T) {
 	row, err := repo.GetTokenForPrincipal(context.Background(), 7, principal, "svc-1")
 	require.NoError(t, err)
 	require.NotNil(t, row)
+}
+
+func TestConfiguredResourceOnExpiryAndTransport401(t *testing.T) {
+	for _, forced := range []bool{false, true} {
+		for _, resource := range []string{"", "https://resource.example/mcp"} {
+			t.Run(map[bool]string{true: "401", false: "expiry"}[forced]+"/"+resource, func(t *testing.T) {
+				_, repo, _, closeServer := newOAuthLifecycleFixture(t, http.StatusOK, nil)
+				defer closeServer()
+				principal := types.Principal{Type: types.PrincipalWebUser, ID: "user-1"}
+				if forced {
+					repo.tokens[fakeOAuthKey(7, principal, "svc-1")].ExpiresAt = time.Now().Add(time.Hour)
+				}
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					if r.URL.Path == "/metadata" {
+						_ = json.NewEncoder(w).Encode(map[string]any{"issuer": "http://" + r.Host, "token_endpoint": "http://" + r.Host + "/token", "authorization_endpoint": "http://" + r.Host + "/authorize", "response_types_supported": []string{"code"}})
+						return
+					}
+					if r.ParseForm() != nil || r.PostForm.Get("resource") != resource || r.PostForm.Has("resource") != (resource != "") || r.PostForm.Get("grant_type") != "refresh_token" {
+						t.Error("unexpected refresh parameters")
+						w.WriteHeader(400)
+						return
+					}
+					_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "new-access", "token_type": "Bearer", "expires_in": 3600})
+				}))
+				defer server.Close()
+				svc := &types.MCPService{ID: "svc-1", AuthConfig: &types.MCPAuthConfig{AuthType: types.MCPAuthOAuth, Resource: resource, AuthServerMetadataURL: server.URL + "/metadata"}}
+				cfg, ok, err := buildOAuthConfig(&ClientConfig{OAuthRepo: repo, Service: svc, Principal: principal, TenantID: 7}, server.Client())
+				require.NoError(t, err)
+				require.True(t, ok)
+				runtime := newOAuthRuntime(repo, 7, principal, svc.ID, server.URL, cfg)
+				handler := transport.NewOAuthHandler(cfg)
+				handler.SetBaseURL(server.URL)
+				calls := 0
+				_, err = oauthCall(t.Context(), &mcpGoClient{oauth: runtime}, func() (string, error) {
+					calls++
+					if forced && calls == 1 {
+						return "", &transport.OAuthAuthorizationRequiredError{Handler: handler}
+					}
+					return "ok", nil
+				})
+				require.NoError(t, err)
+				require.Equal(t, "new-access", repo.tokens[fakeOAuthKey(7, principal, "svc-1")].AccessToken)
+			})
+		}
+	}
 }

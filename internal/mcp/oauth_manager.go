@@ -66,7 +66,7 @@ func (m *OAuthManager) newHandler(
 		TokenStore:            newDBTokenStore(m.repo, tenantID, principal, service.ID),
 		PKCEEnabled:           true,
 		AuthServerMetadataURL: service.AuthConfig.AuthServerMetadataURL,
-		HTTPClient:            newOAuthHTTPClient(),
+		HTTPClient:            oauthResourceClient(newOAuthHTTPClient(), service.AuthConfig.Resource),
 	}
 	if clientID, clientSecret, ok := preRegisteredClient(service); ok {
 		cfg.ClientID, cfg.ClientSecret = clientID, clientSecret
@@ -188,6 +188,20 @@ func (m *OAuthManager) StartAuthorization(
 	authURL, err := h.GetAuthorizationURL(ctx, state, challenge)
 	if err != nil {
 		return "", "", fmt.Errorf("failed to build authorization URL: %w", err)
+	}
+
+	// Preserve SDK discovery. Only opt in with an explicit resource identifier.
+	if resource := service.AuthConfig.Resource; resource != "" {
+		parsedAuthURL, err := url.Parse(authURL)
+		if err != nil {
+			return "", "", fmt.Errorf("invalid authorization URL: %w", err)
+		}
+		query := parsedAuthURL.Query()
+		if !query.Has("resource") {
+			query.Set("resource", resource)
+			parsedAuthURL.RawQuery = query.Encode()
+			authURL = parsedAuthURL.String()
+		}
 	}
 
 	if err := m.states.Put(ctx, state, OAuthState{

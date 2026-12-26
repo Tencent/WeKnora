@@ -379,7 +379,7 @@ func buildOAuthConfig(config *ClientConfig, httpClient *http.Client) (transport.
 		TokenStore:            newManagedTokenStore(config.OAuthRepo, config.TenantID, principal, svc.ID),
 		PKCEEnabled:           true,
 		AuthServerMetadataURL: svc.AuthConfig.AuthServerMetadataURL,
-		HTTPClient:            httpClient,
+		HTTPClient:            oauthResourceClient(httpClient, svc.AuthConfig.Resource),
 	}
 	if clientID, clientSecret, ok := preRegisteredClient(svc); ok {
 		oauthCfg.ClientID, oauthCfg.ClientSecret = clientID, clientSecret
