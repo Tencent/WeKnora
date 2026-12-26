@@ -57,9 +57,11 @@ func (s *mcpServiceService) CreateMCPService(ctx context.Context, service *types
 		service.AdvancedConfig = types.GetDefaultAdvancedConfig()
 	}
 
-	// Set timestamps
+	// updated_at is written the way updates write it, in UTC at the database's
+	// microsecond precision, so the value in the response reads back unchanged
+	// and can be sent as the version of a later update.
 	service.CreatedAt = time.Now()
-	service.UpdatedAt = time.Now()
+	service.UpdatedAt = time.Now().UTC().Truncate(time.Microsecond)
 
 	if err := s.mcpServiceRepo.Create(ctx, service); err != nil {
 		logger.GetLogger(ctx).Errorf("Failed to create MCP service: %v", err)
@@ -143,6 +145,11 @@ func (s *mcpServiceService) UpdateMCPService(
 	// Builtin MCP services cannot be updated
 	if existing.IsBuiltin {
 		return fmt.Errorf("builtin MCP services cannot be updated")
+	}
+	// The repository rejects the write if the row changes after this read, so
+	// matching here ties the whole update to the version the caller edited.
+	if !service.UpdatedAt.IsZero() && !service.UpdatedAt.Equal(existing.UpdatedAt) {
+		return types.ErrMCPServiceChanged
 	}
 
 	// Determine the final transport type after merge

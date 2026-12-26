@@ -865,33 +865,39 @@ func (s *TenantSandboxConfigService) QueryTemplates(
 			}
 			return catalog.EnsureStandardTemplate(ctx)
 		})
+		standard, _ := ensured.(*sandbox.RemoteTemplate)
+		if ensureErr == nil && standard == nil {
+			ensureErr = fmt.Errorf("sandbox: provider %q returned no standard template", effective.Type)
+		}
 		if ensureErr != nil {
-			return nil, ensureErr
-		}
-		standard, ok := ensured.(*sandbox.RemoteTemplate)
-		if !ok || standard == nil {
-			return nil, fmt.Errorf("sandbox: provider %q returned no standard template", effective.Type)
-		}
-		result.Templates = deduplicateSandboxTemplates(append(result.Templates, *standard))
-		if sandbox.IsTemplateReady(standard.Status) {
-			result.Provisioned = true
-			if in.ReplaceStandard {
-				persistErr := s.persistSpawnTemplateID(ctx, tenantID, merged, standard.ID, oldStandardIDs)
-				if persistErr != nil {
-					logger.Warnf(ctx, "[sandbox] persist rebuilt template id: %v; keeping previous templates",
-						persistErr)
+			if in.ReplaceStandard || !hasUsableTemplate(result.Templates) {
+				return nil, ensureErr
+			}
+			// Provider errors can contain credentials or signed request URLs.
+			logger.Warnf(ctx, "[sandbox] %s standard template creation failed (%T); keeping %d fetched templates",
+				effective.Type, ensureErr, len(result.Templates))
+		} else {
+			result.Templates = deduplicateSandboxTemplates(append(result.Templates, *standard))
+			if sandbox.IsTemplateReady(standard.Status) {
+				result.Provisioned = true
+				if in.ReplaceStandard {
+					persistErr := s.persistSpawnTemplateID(ctx, tenantID, merged, standard.ID, oldStandardIDs)
+					if persistErr != nil {
+						logger.Warnf(ctx, "[sandbox] persist rebuilt template id: %v; keeping previous templates",
+							persistErr)
+					} else {
+						result.StandardTemplateID = standard.ID
+						result.Templates = hideSupersededStandardTemplates(result.Templates, standard.ID)
+						s.deleteSupersededStandardTemplates(ctx, catalog, standard.ID)
+					}
 				} else {
 					result.StandardTemplateID = standard.ID
-					result.Templates = hideSupersededStandardTemplates(result.Templates, standard.ID)
-					s.deleteSupersededStandardTemplates(ctx, catalog, standard.ID)
 				}
-			} else {
-				result.StandardTemplateID = standard.ID
-			}
-		} else if !sandbox.IsTemplateBuildFailed(standard.Status) {
-			result.Provisioned = true
-			if result.StandardTemplateID == "" {
-				result.StandardTemplateID = standard.ID
+			} else if !sandbox.IsTemplateBuildFailed(standard.Status) {
+				result.Provisioned = true
+				if result.StandardTemplateID == "" {
+					result.StandardTemplateID = standard.ID
+				}
 			}
 		}
 	}
@@ -923,7 +929,7 @@ func (s *TenantSandboxConfigService) QueryTemplates(
 				if in.ReplaceDesktop {
 					return nil, ensureErr
 				}
-				logger.Warnf(ctx, "[sandbox] ensure desktop template: %v", ensureErr)
+				logger.Warnf(ctx, "[sandbox] %s desktop template creation failed (%T)", effective.Type, ensureErr)
 			} else {
 				desktop, ok := ensured.(*sandbox.RemoteTemplate)
 				if !ok || desktop == nil {
@@ -1155,6 +1161,21 @@ func setSpawnTemplateID(cfg *types.TenantSandboxConfig, id string) {
 			cfg.E2B.TemplateID = id
 		}
 	}
+}
+
+func hasUsableTemplate(items []sandbox.RemoteTemplate) bool {
+	for i := range items {
+		// Match the editor: a template must be selectable or still building.
+		// Legacy catalogs can omit status, but a selection always needs an ID.
+		if strings.TrimSpace(items[i].ID) == "" {
+			continue
+		}
+		status := strings.TrimSpace(items[i].Status)
+		if status == "" || templateStatusRank(status) >= 2 {
+			return true
+		}
+	}
+	return false
 }
 
 // pickStandardTemplate returns the WeKnora template the UI should preselect, or

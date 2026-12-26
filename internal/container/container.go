@@ -2121,8 +2121,15 @@ func initNeo4jClient() (neo4j.Driver, error) {
 	return nil, fmt.Errorf("failed to connect to Neo4j after %d attempts: %w", maxRetries, err)
 }
 
+// INSTALL cannot be interrupted by a Go deadline, so only startup's wait is bounded.
+const duckDBExtensionSetupWait = 30 * time.Second
+
 func NewDuckDB() (*sql.DB, error) {
-	sqlDB, err := sql.Open("duckdb", ":memory:")
+	return openDuckDB(":memory:", duckDBExtensionSetupWait)
+}
+
+func openDuckDB(dsn string, setupWait time.Duration) (*sql.DB, error) {
+	sqlDB, err := sql.Open("duckdb", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open duckdb: %w", err)
 	}
@@ -2132,8 +2139,8 @@ func NewDuckDB() (*sql.DB, error) {
 	//   - excel:   used for read_xlsx() which gives proper type inference per sheet
 	//
 	// INSTALL hits extensions.duckdb.org (public internet). In locked-down
-	// runtimes with no egress, set DUCKDB_SKIP_EXTENSION_LOAD=1 to avoid a
-	// startup hang; xlsx/xls ingest may fail later without these extensions.
+	// runtimes with no egress, set DUCKDB_SKIP_EXTENSION_LOAD=1 to skip the
+	// attempt; xlsx/xls ingest may fail later without these extensions.
 	if strings.EqualFold(os.Getenv("DUCKDB_SKIP_EXTENSION_LOAD"), "true") ||
 		os.Getenv("DUCKDB_SKIP_EXTENSION_LOAD") == "1" {
 		logger.Infof(context.Background(),
@@ -2141,13 +2148,24 @@ func NewDuckDB() (*sql.DB, error) {
 				"(DUCKDB_SKIP_EXTENSION_LOAD is set; xlsx ingest may fail without them)")
 	} else {
 		bgCtx := context.Background()
-		for _, ext := range []string{"spatial", "excel"} {
-			if _, err := sqlDB.ExecContext(bgCtx, fmt.Sprintf("INSTALL %s;", ext)); err != nil {
-				logger.Warnf(bgCtx, "[DuckDB] Failed to install %s extension: %v", ext, err)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			for _, ext := range []string{"excel", "spatial"} {
+				if _, err := sqlDB.ExecContext(bgCtx, fmt.Sprintf("INSTALL %s;", ext)); err != nil {
+					logger.Warnf(bgCtx, "[DuckDB] Failed to install %s extension: %v", ext, err)
+				}
+				if _, err := sqlDB.ExecContext(bgCtx, fmt.Sprintf("LOAD %s;", ext)); err != nil {
+					logger.Warnf(bgCtx, "[DuckDB] Failed to load %s extension: %v", ext, err)
+				}
 			}
-			if _, err := sqlDB.ExecContext(bgCtx, fmt.Sprintf("LOAD %s;", ext)); err != nil {
-				logger.Warnf(bgCtx, "[DuckDB] Failed to load %s extension: %v", ext, err)
-			}
+		}()
+		select {
+		case <-done:
+		case <-time.After(setupWait):
+			logger.Warnf(bgCtx,
+				"[DuckDB] spatial/excel setup still running after %s; continuing startup, "+
+					"xlsx/xls analysis may fail until it finishes", setupWait)
 		}
 	}
 

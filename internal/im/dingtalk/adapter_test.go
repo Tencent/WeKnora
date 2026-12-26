@@ -1,13 +1,19 @@
 package dingtalk
 
 import (
+	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/open-dingtalk/dingtalk-stream-sdk-go/chatbot"
 
 	"github.com/Tencent/WeKnora/internal/im"
+	secutils "github.com/Tencent/WeKnora/internal/utils"
 )
 
 // Compile-time check: the adapter must implement FileDownloader so the IM
@@ -484,5 +490,83 @@ func TestStreamToIncoming_AudioUsesRecognition(t *testing.T) {
 	}
 	if got.Content != "语音转写结果" {
 		t.Errorf("Content = %q, want recognition text", got.Content)
+	}
+}
+
+func TestFinalizeStream_ReturnsCardUpdateError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, `{"code":"boom"}`, http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+	orig := apiBaseURL
+	apiBaseURL = srv.URL
+	defer func() { apiBaseURL = orig }()
+
+	a := &Adapter{clientID: "cid", clientSecret: "sec", token: "tok", tokenExpAt: time.Now().Add(time.Hour)}
+	streamsMu.Lock()
+	dStreams["d1"] = &streamState{outTrackID: "track"}
+	streamsMu.Unlock()
+	defer func() {
+		streamsMu.Lock()
+		delete(dStreams, "d1")
+		streamsMu.Unlock()
+	}()
+
+	if err := a.FinalizeStream(context.Background(), &im.IncomingMessage{}, "d1", "final"); err == nil {
+		t.Fatal("FinalizeStream returned nil although the final card update failed; " +
+			"caller cannot fall back to a plain reply")
+	}
+}
+
+func TestFinalizeStream_AnswerIsNotSentTwice(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		failures int32
+		wantErr  bool
+	}{
+		{"retry succeeds", 1, false},
+		{"retry fails", 2, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("SSRF_WHITELIST", "127.0.0.1")
+			secutils.ResetSSRFWhitelistForTest()
+			t.Cleanup(secutils.ResetSSRFWhitelistForTest)
+			var calls atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if calls.Add(1) <= tc.failures {
+					http.Error(w, `{"code":"boom"}`, http.StatusInternalServerError)
+					return
+				}
+				_, _ = w.Write([]byte(`{}`))
+			}))
+			defer srv.Close()
+			orig := apiBaseURL
+			apiBaseURL = srv.URL
+			defer func() { apiBaseURL = orig }()
+
+			a := &Adapter{clientID: "cid", clientSecret: "sec", token: "tok", tokenExpAt: time.Now().Add(time.Hour)}
+			streamsMu.Lock()
+			dStreams["r1"] = &streamState{outTrackID: "track"}
+			streamsMu.Unlock()
+
+			err := a.FinalizeStream(context.Background(), &im.IncomingMessage{}, "r1", "final")
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("FinalizeStream error = %v, wantErr %v", err, tc.wantErr)
+			}
+			if got := calls.Load(); got != 2 {
+				t.Fatalf("edit calls = %d, want 2", got)
+			}
+			if err := a.EndStream(context.Background(), &im.IncomingMessage{}, "r1"); err != nil {
+				t.Fatalf("EndStream: %v", err)
+			}
+			want := int32(2)
+			if !tc.wantErr {
+				want = 3
+			}
+			if got := calls.Load(); got != want {
+				t.Fatalf("edit calls after EndStream = %d, want %d", got, want)
+			}
+		})
 	}
 }

@@ -158,6 +158,10 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 		logger.Errorf(ctx, "Invalid filename: %s", fileName)
 		return nil, werrors.NewValidationError("文件名包含非法字符")
 	}
+	if n, tooLong := types.NameTooLong(safeFilename); tooLong {
+		return nil, werrors.NewValidationError(fmt.Sprintf(
+			"文件名长度为 %d 个字符，最多 %d 个", n, types.MaxNameRunes))
+	}
 
 	// The folder path is rendered as sidebar tree labels, so it goes through the
 	// same input validation as the file name before it is stored.
@@ -362,6 +366,9 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 		)
 	}
 
+	if n, tooLong := types.NameTooLong(title); tooLong {
+		return nil, werrors.NewValidationError(fmt.Sprintf("标题长度为 %d 个字符，最多 %d 个", n, types.MaxNameRunes))
+	}
 	url := rawURL
 
 	// Get knowledge base configuration
@@ -622,6 +629,12 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 	if displayName == "" {
 		displayName = fileURL
 	}
+	if n, tooLong := types.NameTooLong(displayName); tooLong {
+		return nil, werrors.NewValidationError(fmt.Sprintf("文件名长度为 %d 个字符，最多 %d 个", n, types.MaxNameRunes))
+	}
+	if n, tooLong := types.NameTooLong(title); tooLong {
+		return nil, werrors.NewValidationError(fmt.Sprintf("标题长度为 %d 个字符，最多 %d 个", n, types.MaxNameRunes))
+	}
 
 	// Check for duplicate (by URL hash)
 	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
@@ -818,7 +831,10 @@ func (s *knowledgeService) CreateKnowledgeFromManual(ctx context.Context,
 		title = fmt.Sprintf("Knowledge-%s", now.Format("20060102-150405"))
 	}
 
-	fileName := ensureManualFileName(title)
+	fileName, err := validatedManualFileName(title)
+	if err != nil {
+		return nil, err
+	}
 	meta := types.NewManualKnowledgeMetadata(cleanContent, status, 1)
 
 	knowledge := &types.Knowledge{
@@ -1099,7 +1115,11 @@ func (s *knowledgeService) UpdateManualKnowledge(ctx context.Context,
 	} else if existing.Title == "" {
 		existing.Title = fmt.Sprintf("手工知识-%s", time.Now().Format("20060102-150405"))
 	}
-	existing.FileName = ensureManualFileName(existing.Title)
+	fileName, err := validatedManualFileName(existing.Title)
+	if err != nil {
+		return nil, err
+	}
+	existing.FileName = fileName
 	existing.FileType = types.KnowledgeTypeManual
 	existing.Type = types.KnowledgeTypeManual
 	existing.Source = types.KnowledgeTypeManual
@@ -1248,6 +1268,14 @@ func usesSourceIdentityDuplicateCheck(channel string) bool {
 	default:
 		return false
 	}
+}
+
+func validatedManualFileName(title string) (string, error) {
+	fileName := ensureManualFileName(title)
+	if n, tooLong := types.NameTooLong(fileName); tooLong {
+		return "", werrors.NewValidationError(fmt.Sprintf("文件名长度为 %d 个字符，最多 %d 个", n, types.MaxNameRunes))
+	}
+	return fileName, nil
 }
 
 func ensureManualFileName(title string) string {

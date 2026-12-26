@@ -131,41 +131,21 @@ func TestRegistryAuditsUnchangedJSONFormattingAsUnchanged(t *testing.T) {
 	require.Equal(t, ArgumentResolutionUnchanged, calls[0].ArgumentResolution)
 }
 
-func TestRegistryDecodesKnownHandlesEmbeddedInBuiltInSQL(t *testing.T) {
+func TestRegistryDoesNotAuthorizeRetiredDatabaseQuery(t *testing.T) {
+	const name = "database_query"
+	require.False(t, HasToolPolicy(name))
 	registry := NewRegistry(true)
 	registry.RegisterDocument("doc-real")
-	registry.RegisterKnowledgeBase("kb-real")
-	calls := []types.LLMToolCall{{
-		Function: types.FunctionCall{
-			Name:      "database_query",
-			Arguments: `{"sql":"SELECT * FROM knowledges WHERE id = 'doc://1' AND knowledge_base_id = 'kb://1'"}`,
-		},
-	}}
+	calls := []types.LLMToolCall{{Function: types.FunctionCall{
+		Name: name, Arguments: `{"sql":"doc://1"}`,
+	}}}
 	registry.DecodeToolCalls(calls)
-	require.JSONEq(t,
-		`{"sql":"SELECT * FROM knowledges WHERE id = 'doc-real' AND knowledge_base_id = 'kb-real'"}`,
-		calls[0].Function.Arguments,
-	)
-	require.Equal(t, ArgumentResolutionResolved, calls[0].ArgumentResolution)
-}
-
-func TestRegistryDecodesSQLHandlesWithoutTouchingAliasesAndRejectsUnknownOnes(t *testing.T) {
-	registry := NewRegistry(true)
-	registry.RegisterDocument("doc-real")
-
-	calls := []types.LLMToolCall{{
-		Function: types.FunctionCall{
-			Name:      "database_query",
-			Arguments: `{"sql":"SELECT d1.id FROM documents d1 WHERE d1.id = 'doc://1' AND d1.parent_id = 'doc://99'"}`,
-		},
-	}}
-	registry.DecodeToolCalls(calls)
-	require.JSONEq(t,
-		`{"sql":"SELECT d1.id FROM documents d1 WHERE d1.id = 'doc-real' AND d1.parent_id = 'doc://99'"}`,
-		calls[0].Function.Arguments,
-	)
-	require.Equal(t, []string{"doc://99"}, calls[0].UnresolvedHandles)
-	require.Equal(t, ArgumentResolutionPartiallyResolved, calls[0].ArgumentResolution)
+	require.JSONEq(t, `{"sql":"weknora://doc/doc-real"}`, calls[0].Function.Arguments)
+	registry.ModelToolResultForTool(name, &types.ToolResult{
+		Success: true,
+		Data:    map[string]any{"display_type": name, "rows": []map[string]any{{"knowledge_id": "old-doc"}}},
+	})
+	require.Equal(t, "doc://2", registry.RegisterDocument("new-doc"), "old results must not register sources")
 }
 
 func TestRegistryReplaysStructuredAndPrivateHandlesWithoutAliasDrift(t *testing.T) {
@@ -181,8 +161,8 @@ func TestRegistryReplaysStructuredAndPrivateHandlesWithoutAliasDrift(t *testing.
 		{
 			Role: "assistant",
 			ToolCalls: []chat.ToolCall{{Function: chat.FunctionCall{
-				Name:      "database_query",
-				Arguments: `{"sql":"SELECT * FROM knowledges WHERE id = 'doc-real' AND knowledge_base_id = 'kb-real'"}`,
+				Name:      "query_table",
+				Arguments: `{"knowledge_id":"doc-real","query":{"fields":["name"]}}`,
 			}}},
 		},
 		{
@@ -201,7 +181,7 @@ func TestRegistryReplaysStructuredAndPrivateHandlesWithoutAliasDrift(t *testing.
 
 	first := registry.EncodeMessages(messages)
 	require.JSONEq(t,
-		`{"sql":"SELECT * FROM knowledges WHERE id = 'doc://1' AND knowledge_base_id = 'kb://1'"}`,
+		`{"knowledge_id":"doc://1","query":{"fields":["name"]}}`,
 		first[0].ToolCalls[0].Function.Arguments,
 	)
 	require.JSONEq(t,
@@ -349,29 +329,6 @@ func TestModelToolResultForTool_failedSkillScriptKeepsStdout(t *testing.T) {
 	require.Contains(t, got, "Error: Script exited with code 1")
 }
 
-func TestRegistryCompactsDatabaseQueryIDColumnsForBuiltInFollowUps(t *testing.T) {
-	registry := NewRegistry(true)
-	modelOutput := registry.ModelToolResultForTool("database_query", &types.ToolResult{
-		Success: true,
-		Output:  "knowledge_id | knowledge_base_id\ndoc-real | kb-real",
-		Data: map[string]interface{}{
-			"display_type": "database_query",
-			"rows": []map[string]interface{}{{
-				"knowledge_id":      "doc-real",
-				"knowledge_base_id": "kb-real",
-			}},
-		},
-	})
-	require.Contains(t, modelOutput, "doc://1 | kb://1")
-
-	calls := []types.LLMToolCall{{Function: types.FunctionCall{
-		Name:      "wiki_read_source_doc",
-		Arguments: `{"knowledge_id":"doc://1"}`,
-	}}}
-	registry.DecodeToolCalls(calls)
-	require.JSONEq(t, `{"knowledge_id":"doc-real"}`, calls[0].Function.Arguments)
-}
-
 func TestRegistryDecodesCanonicalArgumentsForEveryBuiltInReferenceTool(t *testing.T) {
 	registry := NewRegistry(true)
 	registry.RegisterDocument("doc-real")
@@ -405,16 +362,12 @@ func TestRegistryDecodesCanonicalArgumentsForEveryBuiltInReferenceTool(t *testin
 			`{"knowledge_base_ids":["kb-real"],"query":"topic"}`,
 		},
 		{
-			"data analysis SQL", "data_analysis",
-			`{"knowledge_id":"doc://1","sql":"SELECT COUNT(*) FROM dataset WHERE label = 'doc://1'"}`,
-			`{"knowledge_id":"doc-real","sql":"SELECT COUNT(*) FROM dataset WHERE label = 'weknora://doc/doc-real'"}`,
+			"structured table query", "query_table",
+			`{"knowledge_id":"doc://1","query":{"where":[{"field":"label","op":"eq","value":"doc://1"}]}}`,
+			`{"knowledge_id":"doc-real","query":{"where":[` +
+				`{"field":"label","op":"eq","value":"weknora://doc/doc-real"}]}}`,
 		},
 		{"data schema", "data_schema", `{"knowledge_id":"doc://1"}`, `{"knowledge_id":"doc-real"}`},
-		{
-			"database SQL", "database_query",
-			`{"sql":"SELECT * FROM chunks WHERE knowledge_base_id='kb://1'"}`,
-			`{"sql":"SELECT * FROM chunks WHERE knowledge_base_id='kb-real'"}`,
-		},
 		{
 			"web fetch", "web_fetch",
 			`{"items":[{"url":"url://1"}]}`,

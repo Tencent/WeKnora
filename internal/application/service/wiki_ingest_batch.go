@@ -1743,10 +1743,13 @@ func (s *wikiIngestService) mapOneDocument(
 		knowledgeID, len(chunks), rawRuneCount, len(segments))
 
 	docTitle := knowledgeID
+	// Derive a missing title from the same enabled sources as citations,
+	// including standalone OCR but excluding OCR of disabled parents.
+	citationChunks := wikiCitationChunks(chunks)
 	if kn, err := s.knowledgeSvc.GetKnowledgeByIDOnly(ctx, knowledgeID); err == nil && kn != nil && kn.Title != "" {
 		docTitle = kn.Title
 	} else {
-		for _, ch := range chunks {
+		for _, ch := range citationChunks {
 			if ch.Content != "" {
 				lines := strings.SplitN(ch.Content, "\n", 2)
 				if len(lines) > 0 && len(lines[0]) > 0 && len(lines[0]) < 200 {
@@ -1900,7 +1903,7 @@ func (s *wikiIngestService) mapOneDocument(
 		}
 		candidatesXML := renderCandidateSlugsXML(extractedEntities, extractedConcepts)
 		citations, newSlugs, batchCount = s.classifyChunkCitations(
-			ctx, chatModel, candidatesXML, wikiCitationChunks(chunks), lang, batchCtx,
+			ctx, chatModel, candidatesXML, citationChunks, lang, batchCtx,
 		)
 		if err := ctx.Err(); err != nil {
 			cleanup, stop := wikiIngestCleanupContext(ctx)

@@ -63,7 +63,7 @@ service DocReader {
 
 #### 认证与 TLS（auth.py） {#_1-2-认证与-tls-auth-py}
 
-`docreader/auth.py` 提供两层安全机制，均通过环境变量开启：
+DocReader 默认要求令牌或双向 TLS。主 Compose 的 `docreader-auth-init` 会初始化共享令牌，应用和 DocReader 从同一个卷读取。使用自定义地址、开发编排或单独部署时，请显式配置双方的令牌或双向 TLS。
 
 **Token 认证（`AuthInterceptor`）**：设置 `GRPC_AUTH_TOKEN` 后启用。客户端需在 metadata 里携带 `authorization: Bearer <token>`（或裸 token）。校验用 `hmac.compare_digest` 防时序攻击；token 短于 16 字节会打警告。两个健康检查方法（`/grpc.health.v1.Health/Check`、`/Watch`）在鉴权前放行，保证探活不受影响。鉴权失败时通过 `_make_abort_handler` 构造与原 RPC kind（unary/stream）匹配的 abort handler，返回 `UNAUTHENTICATED` 而不是让框架抛 `INTERNAL`。
 
@@ -117,8 +117,8 @@ sequenceDiagram
 
 | 引擎 | 文件类型 | 说明 |
 | --- | --- | --- |
-| `builtin` | `docx`(Docx2Parser)、`doc`(DocParser)、`pdf`(PDFParser)、`md`/`markdown`(MarkdownParser)、`xlsx`/`xls`(ExcelParser)、`pptx`/`ppt`(MarkitdownParser)、`epub`(EPUBParser)、`html`/`htm`(HTMLParser)、`mhtml`(MHTMLParser)、`xmind`(XMindParser)、`jpg`/`jpeg`/`png`/`gif`/`bmp`/`tiff`/`webp`(ImageParser) | 内置解析引擎；PPT/PPTX 复用 MarkItDown 解析器 |
-| `markitdown` | `md`、`markdown`、`pdf`、`docx`、`doc`、`pptx`、`ppt`、`xlsx`、`xls`、`csv`（全部 MarkitdownParser） | 微软 MarkItDown 库 |
+| `builtin` | `docx`(Docx2Parser)、`doc`/`wps`(DocParser)、`pdf`(PDFParser)、`md`/`markdown`(MarkdownParser)、`xlsx`/`xls`/`et`(ExcelParser)、`pptx`/`ppt`/`dps`(MarkitdownParser)、`epub`(EPUBParser)、`html`/`htm`(HTMLParser)、`mhtml`(MHTMLParser)、`xmind`(XMindParser)、`jpg`/`jpeg`/`png`/`gif`/`bmp`/`tiff`/`webp`(ImageParser) | 内置解析引擎；PPT/PPTX 复用 MarkItDown 解析器 |
+| `markitdown` | `md`、`markdown`、`pdf`、`docx`、`doc`、`pptx`、`ppt`、`xlsx`、`xls`、`csv`、`wps`、`et`、`dps`（全部 MarkitdownParser） | 微软 MarkItDown 库 |
 | `opendataloader` | `pdf`(OpenDataLoaderParser) | OpenDataLoader PDF 版面分析，需 Java 11+；`check_available` 探测 java、Python 包及 hybrid 服务健康 |
 
 调度规则（`get_parser_class`）：请求指定的引擎若不支持该文件类型，**自动回退 `builtin` 引擎**；builtin 也没有则抛 `ValueError("Unsupported file type")`。
@@ -450,7 +450,7 @@ Python 依赖（`pyproject.toml` + `uv.lock` 锁定）：`grpcio`、`pypdfium2`�
 - **大文件**：`MAX_FILE_SIZE_MB` 需 Go 客户端与 docreader **两端同步调整**；扫描件页图大小受 `DOCREADER_PDF_RENDER_MAX_EDGE`/`_DPI`/`_JPEG_QUALITY` 三个旋钮控制。
 - **JVM/浏览器类负载隔离**：OpenDataLoader 每次解析拉起 JVM、WebParser 每次拉起 WebKit，均为重进程；`DOCREADER_ODL_MAX_WORKERS`、`DOCREADER_MARKITDOWN_MAX_WORKERS` 默认 1 是保守值，资源充足可放宽或设 ≤0 关闭限流。ODL hybrid 服务（`Dockerfile.odl-hybrid`）应独立部署并配置 `DOCREADER_ODL_HYBRID_URL`。
 - **超时保护**：Go 侧的 `WEKNORA_DOCREADER_CALL_TIMEOUT`（配置文件 `docreader_call_timeout`，默认 30 分钟）限制单次 docreader 调用，防止挂死的 docreader 长时间占用入库 worker；大文件解析需要更久时，同步调大文档处理超时（见 [Go 侧解析超时](#go-侧解析超时)）。
-- **安全基线**：生产环境开启 `GRPC_AUTH_TOKEN`（≥16 字节）+ `GRPC_TLS_ENABLED`；不设置时服务会以明文 + 无鉴权模式启动并打印 WARNING。
+- **服务认证。** 默认未配置令牌或双向 TLS 时，DocReader 会拒绝启动。令牌认证跨网络使用时还应开启 TLS。仅在隔离的本地开发环境中才可临时设置 `DOCREADER_ALLOW_UNAUTHENTICATED=true`。
 
 ---
 

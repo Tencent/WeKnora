@@ -83,28 +83,14 @@ func TestAppendUnique(t *testing.T) {
 
 func TestReconstructContent(t *testing.T) {
 	chunks := []*types.Chunk{
-		{ChunkIndex: 2, ChunkType: types.ChunkTypeText, Content: "Third paragraph."},
-		{ChunkIndex: 0, ChunkType: types.ChunkTypeText, Content: "First paragraph."},
-		{ChunkIndex: 1, ChunkType: types.ChunkTypeText, Content: "Second paragraph."},
-		{ChunkIndex: 3, ChunkType: types.ChunkTypeImageOCR, Content: "OCR text should be excluded."},
+		{ChunkIndex: 2, ChunkType: types.ChunkTypeText, IsEnabled: true, Content: "Third paragraph."},
+		{ChunkIndex: 0, ChunkType: types.ChunkTypeText, IsEnabled: true, Content: "First paragraph."},
+		{ChunkIndex: 1, ChunkType: types.ChunkTypeText, IsEnabled: true, Content: "Second paragraph."},
+		{ChunkIndex: 3, ChunkType: types.ChunkTypeImageOCR, IsEnabled: true, Content: "OCR text should be excluded."},
+		{ChunkIndex: 4, ChunkType: types.ChunkTypeText, IsEnabled: false, Content: "Disabled text."},
 	}
 
-	content := reconstructContent(chunks)
-
-	// Should be sorted by ChunkIndex and exclude non-text chunks
-	if content == "" {
-		t.Fatal("reconstructContent should not be empty")
-	}
-
-	// Verify order: first, second, third
-	if len(content) == 0 {
-		t.Fatal("empty content")
-	}
-
-	// The first characters should be "First"
-	if content[:5] != "First" {
-		t.Errorf("Expected content to start with 'First', got: %s", content[:20])
-	}
+	require.Equal(t, "First paragraph.\nSecond paragraph.\nThird paragraph.", reconstructContent(chunks))
 }
 
 func TestReconstructContentEmpty(t *testing.T) {

@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"reflect"
 	"slices"
 	"sort"
@@ -189,19 +188,24 @@ func (t *MCPTool) toolHeaderResolver(sessionID string) mcp.ToolHeaderResolver {
 	if t.lookup == nil && len(mcpDynamicMappings(svc)) == 0 {
 		return nil
 	}
-	return func(ctx context.Context) (http.Header, error) {
+	return func(ctx context.Context) (mcp.ToolHeaders, error) {
 		headers, err := t.mcpManager.DynamicHeaders(ctx, svc, sessionID)
-		if err != nil || t.lookup == nil {
-			return headers, err
+		if err != nil {
+			return mcp.ToolHeaders{}, err
+		}
+		resolved := mcp.ToolHeaders{Header: headers, Secrets: mcp.SessionSecretHeaders(svc, headers)}
+		if t.lookup == nil {
+			return resolved, nil
 		}
 		current, err := t.lookup(ctx, svc.TenantID, svc.ID)
 		if err != nil || current == nil || !current.Enabled || current.ID != svc.ID ||
 			current.TenantID != svc.TenantID ||
 			!slices.Equal(mcpDynamicMappings(current), mcpDynamicMappings(svc)) ||
 			types.MCPConfigFingerprint(current) != types.MCPConfigFingerprint(svc) {
-			return nil, fmt.Errorf("MCP service or header configuration changed or is unavailable; rediscover the tool")
+			return mcp.ToolHeaders{}, fmt.Errorf(
+				"MCP service or header configuration changed or is unavailable; rediscover the tool")
 		}
-		return headers, nil
+		return resolved, nil
 	}
 }
 

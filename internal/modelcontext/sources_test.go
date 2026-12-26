@@ -587,7 +587,7 @@ func TestModelOutputCompactsLabeledWikiReferences(t *testing.T) {
 		{Function: types.FunctionCall{Name: "wiki_read_source_doc", Arguments: `{"knowledge_id":"doc://1"}`}},
 		{Function: types.FunctionCall{Name: "wiki_search", Arguments: `{"knowledge_base_id":"kb://1"}`}},
 	}
-	registry.DecodeToolCallsWithPolicy(toolCalls, sourceArgumentAllowed, sourceBareTextAllowed)
+	registry.DecodeToolCallsWithPolicy(toolCalls, sourceArgumentAllowed)
 	require.JSONEq(t, `{"knowledge_id":"doc-real-id"}`, toolCalls[0].Function.Arguments)
 	require.JSONEq(t, `{"knowledge_base_id":"kb-real-id"}`, toolCalls[1].Function.Arguments)
 }

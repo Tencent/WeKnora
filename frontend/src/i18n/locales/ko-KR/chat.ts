@@ -209,7 +209,9 @@ export default {
     questionMinimapAttachmentPlaceholder: '(첨부)',
     referenceChunkCount: '{count}개 청크',
     fallbackHint: '지식 베이스에서 관련 내용을 찾지 못했습니다. 위는 모델의 직접 응답입니다.',
-    truncatedHint: '모델의 응답당 출력 한도에서 답변이 잘렸습니다. 위 내용은 잘리기 전까지 생성된 부분입니다.',
+    truncatedHint: '모델의 출력 또는 컨텍스트 한도에 도달했습니다. 입력을 줄이거나 질문을 나누어 보세요.',
+    truncatedLabel: '답변 미완료',
+    truncatedSummary: '길이 제한으로 답변이 중단되었습니다',
     branchFromHere: '여기서 새 대화 시작',
     branchFromReply: '이 답변에서 분기하기',
     rewind: {
