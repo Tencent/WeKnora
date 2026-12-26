@@ -340,3 +340,48 @@ func TestPreviewChunking_LineEndingsMatchUpload(t *testing.T) {
 		})
 	}
 }
+
+func TestPreviewChunking_OversizedCodeBlockKeepsHeadingTier(t *testing.T) {
+	codeEntry := "  \"configuration_key\": \"configuration_value_for_service\",\n"
+	codeBlock := "```json\n{\n" + strings.Repeat(codeEntry, 24) + "  \"final\": true\n}\n```"
+	para := strings.Repeat(
+		"Service architecture documentation covering bootstrap initialization, "+
+			"request routing, and health checks. ",
+		3,
+	)
+	doc := "# Architecture Guide\n\n" +
+		"## Section 1 Overview\n" + para + "\n\n" +
+		"## Section 2 Networking\n" + para + "\n\n" +
+		"## Section 3 Configuration Payload\nReference JSON config:\n\n" + codeBlock + "\n\n" +
+		"## Section 4 Observability\n" + para + "\n\n" +
+		"## Section 5 Rollback Policy\n" + para + "\n"
+
+	body := PreviewChunkingRequest{
+		Text: doc,
+		ChunkingConfig: PreviewChunkingPayload{
+			ChunkSize:    512,
+			ChunkOverlap: 80,
+			Separators:   []string{"\n\n", "\n", "。"},
+			Strategy:     chunker.StrategyAuto,
+		},
+	}
+	w, parsed := postPreview(t, body)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status: got %d want 200; body=%s", w.Code, w.Body.String())
+	}
+	data := parsed["data"].(map[string]any)
+	if gotTier, _ := data["selected_tier"].(string); gotTier != string(chunker.TierHeading) {
+		t.Fatalf("selected_tier: got %q want %q (rejected=%v)", gotTier, chunker.TierHeading, data["rejected"])
+	}
+	chunks := data["chunks"].([]any)
+	if len(chunks) == 0 {
+		t.Fatal("expected non-empty chunks")
+	}
+	for i, raw := range chunks {
+		c := raw.(map[string]any)
+		hdr, _ := c["context_header"].(string)
+		if hdr == "" {
+			t.Errorf("chunk %d missing context_header: %v", i, c["content"])
+		}
+	}
+}
