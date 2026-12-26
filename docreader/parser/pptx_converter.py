@@ -27,7 +27,7 @@ class EscapedPptxConverter(PptxConverter):
         # Recover the original values by point index so gaps stay aligned.
         unsupported = "\n\n[unsupported chart]\n\n"
         try:
-            if len(chart.plots) != 1:
+            if not chart.plots:
                 return unsupported
             categories = chart.plots[0].categories
             if not categories or not chart.series:
@@ -35,8 +35,11 @@ class EscapedPptxConverter(PptxConverter):
             header = ["Category"]
             columns = []
             for series in chart.series:
+                val_nodes = series._element.xpath("./c:val")
+                if not val_nodes:
+                    return unsupported
                 header.append(_escape_cell(series.name))
-                points = series._element.xpath("./c:val//c:pt")
+                points = val_nodes[0].xpath(".//c:pt")
                 columns.append(
                     {
                         int(pt.get("idx")): _escape_cell(pt.findtext(qn("c:v"), ""))
