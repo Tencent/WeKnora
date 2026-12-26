@@ -5,6 +5,7 @@ import {
   findInText,
   findNormalized,
   locatorPages,
+  mergeSourceLocators,
   normalizeForMatch,
   parseSourceLocators,
   selectLocatorsForSentence,
@@ -61,6 +62,28 @@ test('parseSourceLocators and locatorPages', () => {
   assert.equal(locs.length, 3)
   assert.deepEqual(locatorPages(locs), [3, 1])
   assert.deepEqual(parseSourceLocators('nope'), [])
+})
+
+test('mergeSourceLocators preserves order, dedupes structurally, and ignores empty groups', () => {
+  const a = { type: 'pdf', page: 1, bbox: [0.1, 0.2, 0.5, 0.3], quote: 'alpha', source_hash: 'h1' }
+  const aDupReordered = { quote: 'alpha', source_hash: 'h1', partial: false, bbox: [0.1, 0.2, 0.5, 0.3], page: 1, type: 'pdf' }
+  const bSamePageDiffBox = { type: 'pdf', page: 1, bbox: [0.1, 0.4, 0.5, 0.5], quote: 'alpha', source_hash: 'h1' }
+  const cSamePageDiffQuote = { type: 'pdf', page: 1, bbox: [0.1, 0.2, 0.5, 0.3], quote: 'beta', source_hash: 'h1' }
+  const dSamePageDiffHash = { type: 'pdf', page: 1, bbox: [0.1, 0.2, 0.5, 0.3], quote: 'alpha', source_hash: 'h2' }
+  const eBlock = { type: 'docx', block: 2, start: 0, end: 10 }
+  const fBlock = { type: 'docx', block: 2, start: 10, end: 20 }
+
+  assert.deepEqual(
+    mergeSourceLocators(
+      null,
+      [a, bSamePageDiffBox],
+      undefined,
+      [aDupReordered, cSamePageDiffQuote, dSamePageDiffHash],
+      [],
+      [eBlock, fBlock],
+    ),
+    [a, bSamePageDiffBox, cSamePageDiffQuote, dSamePageDiffHash, eBlock, fBlock],
+  )
 })
 
 test('textFragmentUrl builds a scroll-to-text link', () => {
