@@ -841,12 +841,6 @@ const { scope: spaceSelection, creator: creatorFilter, query: keyword } = useLis
 
 // Per-user favorites + recents (localStorage-backed). See useResourcePins.
 const pins = useResourcePins()
-const agentFavoritesCount = computed(
-  () => pins.favorites.value.filter((e) => e.type === 'agent').length
-)
-const agentRecentsCount = computed(
-  () => pins.recents.value.filter((e) => e.type === 'agent').length
-)
 const agents = ref<AgentWithUI[]>([])
 const sharedAgents = computed<SharedAgentInfo[]>(() => orgStore.sharedAgents || [])
 const allAgentsCount = computed(() => agents.value.length + sharedAgents.value.length)
@@ -939,6 +933,14 @@ const recentsAgentList = computed<DisplayAgent[]>(() => {
     })
     .filter((x): x is DisplayAgent => x !== null)
 })
+
+// Tab counts are the lengths of the resolved lists above, not the raw pin
+// entries: a pin whose agent was deleted (or whose share was revoked) stays
+// in storage until its next mutation, and counting it directly inflated the
+// count above a shorter list — same root cause as the knowledge-base page
+// (Tencent/WeKnora#5278).
+const agentFavoritesCount = computed(() => favoritesAgentList.value.length)
+const agentRecentsCount = computed(() => recentsAgentList.value.length)
 
 const unsearchedFilteredAgents = computed<DisplayAgent[]>(() => {
   if (spaceSelection.value === 'favorites') return sortDisplayAgents(favoritesAgentList.value)
