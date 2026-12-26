@@ -727,6 +727,8 @@ class ExcelParserTest(unittest.TestCase):
                 ["A", "#DIV/0!"],
                 ["B", None],
                 [None, "#N/A"],
+                ["#N/A", "#DIV/0!"],
+                [0, "#N/A"],
                 [None, None],
                 ["C", 20],
             ]
@@ -740,11 +742,16 @@ class ExcelParserTest(unittest.TestCase):
 
         self.assertEqual(
             [chunk.content.strip() for chunk in document.chunks],
-            ["Item: A,Cost: #DIV/0!", "Item: B", "Cost: #N/A", "Item: C,Cost: 20"],
+            [
+                "Item: A,Cost: #DIV/0!",
+                "Item: B",
+                "Item: 0,Cost: #N/A",
+                "Item: C,Cost: 20",
+            ],
         )
         self.assertEqual(
             [block["locator"]["row_start"] for block in document.source_blocks],
-            [2, 3, 4, 6],
+            [2, 3, 6, 8],
         )
 
     def test_a_header_cell_that_says_na_keeps_its_label(self):

@@ -190,10 +190,17 @@ def _read_sheet_dataframe(
     )
     # pandas converts native Excel errors to NaN even with keep_default_na=False.
     # Blanks are already "", so sheets without missing values need no second pass.
+    # Skip rows whose only non-empty cells are native errors (e.g. lookup
+    # formulas filled down past the data) so they do not become noisy chunks.
     if excel_file.engine == "openpyxl" and df.isna().any(axis=None):
         sheet = excel_file.book[sheet_name]
         rows = sheet.iter_rows(max_row=len(df), max_col=len(df.columns))
         for r, row in enumerate(rows):
+            if not any(
+                pd.notna(v) and v != "" and not _is_image_function(v)
+                for v in df.iloc[r]
+            ):
+                continue
             for c, cell in enumerate(row):
                 if cell.data_type == "e" and pd.isna(df.iat[r, c]):
                     df.iat[r, c] = cell.value
