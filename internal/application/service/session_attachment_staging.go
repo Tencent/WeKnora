@@ -209,17 +209,37 @@ func (s *agentService) stageSessionAttachments(
 		if text, ok := parsed[strings.TrimSpace(attachment.URL)]; ok {
 			parsedPath = remotePath + parsedSidecarSuffix
 			desired[parsedPath] = struct{}{}
-			if entry, present := existing[parsedPath]; !reuseExisting || !present || entry.Size != int64(len(text)) {
-				if writeErr := store.WriteSessionInputFile(ctx, sessionID, parsedPath, []byte(text)); writeErr != nil {
-					return nil, fmt.Errorf("stage parsed text of %q: %w", attachment.FileName, writeErr)
-				}
-			}
-			inputs = append(inputs, stagedInput{
+			sidecar := stagedInput{
 				remotePath: parsedPath,
 				name:       attachment.FileName + parsedSidecarSuffix,
 				content:    []byte(text),
 				size:       int64(len(text)),
-			})
+			}
+			entry, present := existing[parsedPath]
+			if !reuseExisting || !present || entry.Size != sidecar.size {
+				// The sidecar is the same container filesystem op as the
+				// attachment body above, so a killed op gets the same one-retry
+				// treatment (issue #3910). Recording the input before the write
+				// lets a retry that landed in a fresh container re-establish it
+				// together with everything staged before it.
+				inputs = append(inputs, sidecar)
+				rebound, writeErr := writeSessionInputWithRetry(
+					ctx, store, sessionID, parsedPath, sidecar.content,
+				)
+				if writeErr != nil {
+					return nil, fmt.Errorf("stage parsed text of %q: %w", attachment.FileName, writeErr)
+				}
+				if rebound {
+					reuseExisting = false
+					if restoreErr := s.reestablishStagedInputs(
+						ctx, store, sessionID, layout.InputDir, inputs, maxBytes,
+					); restoreErr != nil {
+						return nil, restoreErr
+					}
+				}
+			} else {
+				inputs = append(inputs, sidecar)
+			}
 		}
 
 		staged = append(staged, stagedSessionAttachment{
