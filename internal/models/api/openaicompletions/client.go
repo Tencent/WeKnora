@@ -158,6 +158,9 @@ func (c *Client) collectStream(
 	if result.ReasoningContent == "" {
 		result.ReasoningContent = inlineReasoning
 	}
+	if result.Content == "" && result.ReasoningContent == "" && len(result.ToolCalls) == 0 {
+		return nil, fmt.Errorf("no response from API")
+	}
 	return result, nil
 }
 

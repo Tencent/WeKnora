@@ -681,6 +681,33 @@ func TestChat_SSEHeaderWithJSONBody(t *testing.T) {
 	assert.Equal(t, "plain", resp.Content)
 }
 
+func TestChat_NonStreamSSEEmptyResponse(t *testing.T) {
+	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{name: "empty body", body: ""},
+		{name: "comment and done", body: ": ping\n\ndata: [DONE]\n\n"},
+		{name: "finish without content", body: "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer server.Close()
+
+			c := New(Config{
+				Endpoint: api.Endpoint{BaseURL: server.URL, Model: "m"}, Settings: api.DefaultOpenAICompletions(),
+			})
+			resp, err := c.Chat(context.Background(), []api.Message{{Role: "user", Content: "hi"}}, nil)
+			assert.Nil(t, resp)
+			require.EqualError(t, err, "no response from API")
+		})
+	}
+}
+
 func TestSplitThinkTags(t *testing.T) {
 	answer, reasoning := splitThinkTags("<think>a</think>b")
 	assert.Equal(t, "b", answer)
