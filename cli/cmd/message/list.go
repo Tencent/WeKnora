@@ -52,9 +52,9 @@ func NewCmdList(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 			fopts.ResolveDefault(iostreams.IO.IsStdoutTTY())
-			// Validate static input before building the client so a bad --limit
-			// returns input.invalid_argument (exit 5), not an auth error (exit 3).
-			if err := validateListOpts(opts); err != nil {
+			// Validate flags before building the client so an invalid limit or
+			// cursor returns input.invalid_argument even without a profile.
+			if _, err := validateListOpts(opts); err != nil {
 				return err
 			}
 			cli, err := f.Client()
@@ -81,24 +81,19 @@ func NewCmdList(f *cmdutil.Factory) *cobra.Command {
 	return cmd
 }
 
-// validateListOpts checks --limit. Called from RunE before the client is built
-// (so a bad value surfaces as exit 5, not an auth error) and at runList's top
-// for direct callers; idempotent.
-func validateListOpts(opts *ListOptions) error {
+// validateListOpts checks the limit and parses the optional time cursor.
+func validateListOpts(opts *ListOptions) (*time.Time, error) {
 	if opts.Limit < 1 || opts.Limit > maxMessagesPerPage {
-		return &cmdutil.Error{
+		return nil, &cmdutil.Error{
 			Code:    cmdutil.CodeInputInvalidArgument,
 			Message: fmt.Sprintf("--limit must be in 1..200, got %d", opts.Limit),
 		}
 	}
-	return nil
+	return cmdutil.ParseTimeFlag("--before", opts.Before)
 }
 
 func runList(ctx context.Context, opts *ListOptions, fopts *cmdutil.FormatOptions, svc ListService) error {
-	if err := validateListOpts(opts); err != nil {
-		return err
-	}
-	before, err := cmdutil.ParseTimeFlag("--before", opts.Before)
+	before, err := validateListOpts(opts)
 	if err != nil {
 		return err
 	}
