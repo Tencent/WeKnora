@@ -43,7 +43,9 @@ type EvaluationResult struct {
 // EvaluationRequest represents an evaluation request
 // Parameters used to start a new evaluation task
 type EvaluationRequest struct {
-	DatasetID        string `json:"dataset_id"`   // Dataset ID to evaluate
+	KnowledgeBaseID string `json:"knowledge_base_id"` // The knowledge base supplies its embedding model.
+	DatasetID       string `json:"dataset_id"`        // Dataset ID to evaluate
+	// Deprecated: current servers select the embedding model from KnowledgeBaseID.
 	EmbeddingModelID string `json:"embedding_id"` // Embedding model ID
 	ChatModelID      string `json:"chat_id"`      // Chat model ID
 	RerankModelID    string `json:"rerank_id"`    // Reranking model ID
