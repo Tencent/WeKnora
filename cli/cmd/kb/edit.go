@@ -24,25 +24,16 @@ var kbEditFields = []string{
 }
 
 type EditOptions struct {
-	// Name/Description are *string so we can distinguish "unset" from "set to
-	// empty". An unset field is omitted from the SDK request - only fields the
-	// user passed are sent. Server PUT semantics are "replace everything in the
-	// request"; if we always sent both, an `--name` invocation would silently
-	// clear the description.
+	// Nil fields are omitted; a non-nil Description can clear the value.
 	Name        *string
 	Description *string
 	Yes         bool // sourced from global -y/--yes persistent flag
 	DryRun      bool
 }
 
-// EditService is the narrow SDK surface this command depends on. GetKnowledgeBase
-// is needed for the fetch-then-update flow: the server's UpdateKnowledgeBase
-// endpoint requires Name on the PUT body (UpdateKnowledgeBaseRequest.Name is
-// `string`, not `*string`, and the server validates `required`), so passing
-// only --description without fetching the current Name would 400.
+// EditService applies only the supplied fields.
 type EditService interface {
-	GetKnowledgeBase(ctx context.Context, id string) (*sdk.KnowledgeBase, error)
-	UpdateKnowledgeBase(ctx context.Context, id string, req *sdk.UpdateKnowledgeBaseRequest) (*sdk.KnowledgeBase, error)
+	PatchKnowledgeBase(ctx context.Context, id string, req *sdk.PatchKnowledgeBaseRequest) (*sdk.KnowledgeBase, error)
 }
 
 // NewCmdEdit builds `weknora kb update <id>`. At least one of --name /
@@ -127,7 +118,6 @@ to the user first.`,
 		},
 		Warnings: []string{
 			"Requires explicit user approval (exit 10 / input.confirmation_required); never auto-add -y.",
-			"kb update overwrites fields; SDK uses fetch-then-update to avoid clobbering, but malformed input can still corrupt config.",
 		},
 	})
 	return cmd
@@ -142,25 +132,9 @@ func runEdit(ctx context.Context, opts *EditOptions, fopts *cmdutil.FormatOption
 		}
 	}
 
-	// Fetch current state so we can fill in fields the user didn't touch.
-	// TOCTOU note: another writer could change Name/Description between
-	// our Get and Put; matches the same race window kb pin / unpin have.
-	current, err := svc.GetKnowledgeBase(ctx, id)
-	if err != nil {
-		return cmdutil.WrapHTTP(err, "fetch knowledge base %s", id)
-	}
-	req := &sdk.UpdateKnowledgeBaseRequest{
-		Name:        current.Name,
-		Description: current.Description,
-	}
-	if opts.Name != nil {
-		req.Name = *opts.Name
-	}
-	if opts.Description != nil {
-		req.Description = *opts.Description
-	}
-
-	updated, err := svc.UpdateKnowledgeBase(ctx, id, req)
+	updated, err := svc.PatchKnowledgeBase(ctx, id, &sdk.PatchKnowledgeBaseRequest{
+		Name: opts.Name, Description: opts.Description,
+	})
 	if err != nil {
 		return cmdutil.WrapHTTP(err, "update knowledge base %s", id)
 	}
