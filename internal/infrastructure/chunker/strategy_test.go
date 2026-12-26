@@ -1,9 +1,58 @@
 package chunker
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"unicode"
 )
+
+func TestSplit_UnicodeSourceCoverage(t *testing.T) {
+	inputs := []struct {
+		name string
+		text string
+	}{
+		{"CJK paragraphs", strings.Repeat("使用说明：先保存文档，再重新打开确认内容。\n\n", 40)},
+		{"emoji and combining marks", strings.Repeat("Status: \U0001F44D\U0001F3FD cafe\u0301 family "+
+			"\U0001F468\u200D\U0001F469\u200D\U0001F467.\n", 40)},
+		{"Windows line endings", strings.Repeat("First line\r\n第二行\r\n\r\n", 40)},
+		{"Markdown sections", "# Guide\n" + strings.Repeat("Read the guide before saving.\n", 30) +
+			"\n## Example\n```go\nfunc main() { println(\"hello\") }\n```\n" + strings.Repeat("示例之后的说明。\n", 30)},
+	}
+	for _, strategy := range []string{StrategyAuto, StrategyLegacy} {
+		for _, overlap := range []int{0, 32} {
+			for _, input := range inputs {
+				t.Run(fmt.Sprintf("%s/overlap-%d/%s", strategy, overlap, input.name), func(t *testing.T) {
+					source := []rune(input.text)
+					chunks := Split(input.text, SplitterConfig{
+						ChunkSize: 128, ChunkOverlap: overlap, Strategy: strategy,
+						Separators: []string{"\n\n", "\n", "。", ". "},
+					})
+					if len(chunks) < 2 {
+						t.Fatal("fixture must exercise multiple chunks")
+					}
+					covered := make([]bool, len(source))
+					for i, c := range chunks {
+						if c.Start < 0 || c.Start > c.End || c.End > len(source) {
+							t.Fatalf("chunk %d has invalid rune offsets [%d,%d)", i, c.Start, c.End)
+						}
+						if string(source[c.Start:c.End]) != c.Content {
+							t.Fatalf("chunk %d content differs from its source span", i)
+						}
+						for pos := c.Start; pos < c.End; pos++ {
+							covered[pos] = true
+						}
+					}
+					for pos, r := range source {
+						if !covered[pos] && !unicode.IsSpace(r) {
+							t.Fatalf("source rune %d (%q) was dropped", pos, r)
+						}
+					}
+				})
+			}
+		}
+	}
+}
 
 func TestSplit_EmptyText(t *testing.T) {
 	if got := Split("", DefaultConfig()); got != nil {
