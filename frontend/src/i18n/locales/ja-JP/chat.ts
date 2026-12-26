@@ -98,6 +98,7 @@ export default {
     installExtension: 'BrowserSkill をインストール',
     storeInstall: 'Chrome ウェブストア',
     edgeStoreInstall: 'Edge アドオン',
+    checkExtension: '拡張機能の更新を確認',
     extensionMinVersion: 'BrowserSkill v{version} 以降が必要です。Chrome と Edge に対応しています。',
     extensionOutdated: '拡張機能 v{current} は古いバージョンです。v{version} 以降に更新してください。',
     manualInstall: '手動インストール（代替手段）',
@@ -431,7 +432,9 @@ export default {
     questionMinimapAttachmentPlaceholder: '（添付ファイル）',
     referenceChunkCount: '{count}件のチャンク',
     fallbackHint: 'ナレッジベースから関連する内容が見つかりませんでした。上記はモデルの直接回答です。',
-    truncatedHint: 'モデルの1回あたりの出力上限で回答が途中で打ち切られました。上記は打ち切り前に生成された内容です。',
+    truncatedHint: 'モデルの出力またはコンテキストの上限に達しました。入力を短くするか、質問を分けてみてください。',
+    truncatedLabel: '回答が途中で終了しました',
+    truncatedSummary: '長さの上限に達し、回答が途中で終了しました',
     branchFromHere: 'ここから新しい会話を開始',
     branchFromReply: 'この回答から分岐する',
     rewind: {

@@ -807,7 +807,9 @@ export default {
     "summaryLabel": "總結",
     "thinking": "思考中...",
     "thinkingAlt": "正在思考",
-    "truncatedHint": "回答在模型單次輸出上限處被截斷，以上為截斷前已生成的內容",
+    "truncatedHint": "模型的單次輸出或上下文長度已達上限。可嘗試精簡輸入或分段提問。",
+    "truncatedLabel": "回答未完成",
+    "truncatedSummary": "回答未完成，已達長度上限",
     "unknownLink": "未知連結",
     "webFetchContentRange": "字符範圍 {start}–{end}，共 {total} 字符",
     "webFetchErrorCode": "錯誤碼",
@@ -957,6 +959,7 @@ export default {
     "channelWeb": "網頁端",
     "channelWechat": "微信",
     "channelWecom": "企業微信",
+    "channelWecomDrive": "企業微信微盤",
     "urlSource": "來源網址"
   },
   "knowledgeEditor": {
@@ -966,6 +969,7 @@ export default {
       "filterEntity": "實體",
       "filterSummary": "摘要",
       "filterSynthesis": "綜合",
+      "sources": "來源文件",
       "version": "v{ver}",
       "viewInGraph": "在圖譜中查看"
     }
@@ -985,6 +989,7 @@ export default {
     "browserAction": "瀏覽器操作",
     "capabilitiesTitle": "智慧代理可以",
     "captureScreenshot": "截取網頁畫面",
+    "checkExtension": "檢查並更新擴充功能",
     "clickPage": "點擊元素",
     "closeTab": "關閉分頁",
     "commandBusy": "上一條瀏覽器操作尚未結束，請等待完成後繼續。",

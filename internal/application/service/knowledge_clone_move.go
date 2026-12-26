@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -471,7 +472,9 @@ func (s *knowledgeService) CloneChunk(ctx context.Context, src, dst *types.Knowl
 	if err != nil {
 		return err
 	}
-	embeddingModel, err := s.modelService.GetEmbeddingModel(ctx, dst.EmbeddingModelID)
+	embeddingModel, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, dst.EmbeddingModelID, dst.TenantID,
+	)
 	if err != nil {
 		return err
 	}
@@ -814,7 +817,9 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 	}
 
 	// Get embedding model
-	embeddingModel, err := s.modelService.GetEmbeddingModel(ctx, dstKB.EmbeddingModelID)
+	embeddingModel, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, dstKB.EmbeddingModelID, dstKB.TenantID,
+	)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to get embedding model: %v", err)
 		handleError(progress, err, "Failed to get embedding model")
@@ -968,7 +973,7 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 
 		// Index in vector store using existing method
 		// This will index standard question + similar questions based on FAQConfig
-		if err := s.indexFAQChunks(ctx, dstKB, dstKnowledge, newChunks, embeddingModel, false, false); err != nil {
+		if err := s.indexFAQChunks(ctx, dstKB, dstKnowledge, newChunks, embeddingModel, faqIndexClone); err != nil {
 			logger.Errorf(ctx, "Failed to index FAQ chunks: %v", err)
 			handleError(progress, err, "Failed to index FAQ entries")
 			return err
@@ -1557,7 +1562,9 @@ func (s *knowledgeService) moveKnowledgeReuseVectors(
 		if err != nil {
 			return err
 		}
-		model, err := s.modelService.GetEmbeddingModel(ctx, knowledge.EmbeddingModelID)
+		model, err := getEmbeddingModelForTenant(
+			ctx, s.modelService, knowledge.EmbeddingModelID, knowledge.TenantID,
+		)
 		if err != nil {
 			return err
 		}
@@ -1645,10 +1652,16 @@ func (s *knowledgeService) moveKnowledgeReparse(
 		return fmt.Errorf("move state unavailable")
 	}
 	state.Phase = "reparse_pending"
-	if err := setTransferState(knowledge, *state); err != nil {
-		return err
+	setAttempt := func(attempt int) error {
+		state.ParseAttempt = attempt
+		return setTransferState(knowledge, *state)
 	}
-	if err := s.repo.UpdateKnowledgeForTransfer(ctx, &before, knowledge); err != nil {
+	if store, ok := s.repo.(repository.KnowledgeIndexStore); ok {
+		err = store.CheckpointMovedParse(ctx, &before, knowledge, newParseRoot(knowledge.ID, ""), setAttempt)
+	} else if err = setAttempt(0); err == nil {
+		err = s.repo.UpdateKnowledgeForTransfer(ctx, &before, knowledge)
+	}
+	if err != nil {
 		return err
 	}
 	if err := s.cleanupMovedSourceWiki(ctx, knowledge, sourceKB, targetKB); err != nil {
@@ -1674,6 +1687,11 @@ func (s *knowledgeService) enqueueMovedKnowledge(
 		}
 	}
 	tenantID := knowledge.TenantID
+	state, err := transferState(knowledge)
+	if err != nil || state == nil {
+		return errors.New("move state unavailable")
+	}
+	ctx = withAttempt(ctx, state.ParseAttempt)
 	taskID := "move-reparse:" + access.TransferTaskID(ctx) + ":" + knowledge.ID
 	// 3. Enqueue document processing task with target KB's configuration
 	if knowledge.IsManual() {
@@ -1708,6 +1726,7 @@ func (s *knowledgeService) enqueueMovedKnowledge(
 
 		lang := types.LanguageFromContextOrDefault(ctx)
 		taskPayload := types.DocumentProcessPayload{
+			Attempt:                  state.ParseAttempt,
 			TenantID:                 tenantID,
 			KnowledgeID:              knowledge.ID,
 			KnowledgeBaseID:          targetKB.ID,

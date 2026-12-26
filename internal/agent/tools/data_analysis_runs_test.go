@@ -31,22 +31,22 @@ func TestDataAnalysisOverlappingRunsOfSameDocument(t *testing.T) {
 					content = string(data)
 				}
 				knowledge := &types.Knowledge{ID: "shared-doc", FileType: format, FilePath: "shared." + format}
-				knowledgeService := &mapKnowledgeService{docs: map[string]*types.Knowledge{knowledge.ID: knowledge}}
+
 				files := &csvFileService{files: map[string]string{knowledge.FilePath: content}}
-				first := NewDataAnalysisTool(nil, knowledgeService, nil, files, db, sessionIDs[0])
-				second := NewDataAnalysisTool(nil, knowledgeService, nil, files, db, sessionIDs[1])
+				first := testTableTool(knowledge, files, db, sessionIDs[0])
+				second := testTableTool(knowledge, files, db, sessionIDs[1])
 				t.Cleanup(func() {
 					first.Cleanup(ctx)
 					second.Cleanup(ctx)
 				})
-				args, err := json.Marshal(DataAnalysisInput{
+				args, err := json.Marshal(QueryTableInput{
 					KnowledgeID: knowledge.ID,
-					SQL:         "SELECT COUNT(*) AS total FROM dataset",
+					Query:       &TableQuery{Aggregates: []TableAggregate{{Fn: "count", As: "total"}}},
 				})
 				if err != nil {
 					t.Fatal(err)
 				}
-				checkQuery := func(label string, tool *DataAnalysisTool) {
+				checkQuery := func(label string, tool *QueryTableTool) {
 					t.Helper()
 					result, err := tool.Execute(ctx, args)
 					if err != nil || result == nil || !result.Success {

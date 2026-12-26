@@ -807,7 +807,9 @@ export default {
     "summaryLabel": "Сводка",
     "thinking": "Думаю...",
     "thinkingAlt": "Обдумывание...",
-    "truncatedHint": "Ответ обрезан на лимите вывода модели за один ответ. Выше — то, что было создано до обрыва.",
+    "truncatedHint": "Достигнут лимит длины ответа или контекста модели. Попробуйте сократить запрос или разбить вопрос на части.",
+    "truncatedLabel": "Ответ не завершён",
+    "truncatedSummary": "Ответ прерван из-за ограничения длины",
     "unknownLink": "Неизвестная ссылка",
     "webFetchContentRange": "Символы {start}–{end} из {total}",
     "webFetchErrorCode": "Error code",
@@ -957,6 +959,7 @@ export default {
     "channelWeb": "Веб",
     "channelWechat": "WeChat",
     "channelWecom": "WeCom",
+    "channelWecomDrive": "WeCom Диск",
     "urlSource": "Исходный URL"
   },
   "knowledgeEditor": {
@@ -966,6 +969,7 @@ export default {
       "filterEntity": "Сущности",
       "filterSummary": "Резюме",
       "filterSynthesis": "Синтез",
+      "sources": "Исходные документы",
       "version": "v{ver}",
       "viewInGraph": "Открыть в графе"
     }
@@ -985,6 +989,7 @@ export default {
     "browserAction": "Действие браузера",
     "capabilitiesTitle": "Агент может",
     "captureScreenshot": "Сделать снимок страницы",
+    "checkExtension": "Проверить обновления расширения",
     "clickPage": "Нажать на элемент",
     "closeTab": "Закрыть вкладку",
     "commandBusy": "Предыдущая команда ещё выполняется. Дождитесь завершения.",

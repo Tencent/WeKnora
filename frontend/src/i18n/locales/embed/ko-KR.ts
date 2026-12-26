@@ -807,7 +807,9 @@ export default {
     "summaryLabel": "요약",
     "thinking": "생각 중...",
     "thinkingAlt": "생각 중",
-    "truncatedHint": "모델의 응답당 출력 한도에서 답변이 잘렸습니다. 위 내용은 잘리기 전까지 생성된 부분입니다.",
+    "truncatedHint": "모델의 출력 또는 컨텍스트 한도에 도달했습니다. 입력을 줄이거나 질문을 나누어 보세요.",
+    "truncatedLabel": "답변 미완료",
+    "truncatedSummary": "길이 제한으로 답변이 중단되었습니다",
     "unknownLink": "알 수 없는 링크",
     "webFetchContentRange": "문자 {start}–{end} / 전체 {total}",
     "webFetchErrorCode": "Error code",
@@ -957,6 +959,7 @@ export default {
     "channelWeb": "웹",
     "channelWechat": "WeChat",
     "channelWecom": "WeCom",
+    "channelWecomDrive": "WeCom 드라이브",
     "urlSource": "원본 URL"
   },
   "knowledgeEditor": {
@@ -966,6 +969,7 @@ export default {
       "filterEntity": "엔티티",
       "filterSummary": "요약",
       "filterSynthesis": "종합",
+      "sources": "원본 문서",
       "version": "v{ver}",
       "viewInGraph": "그래프에서 보기"
     }
@@ -985,6 +989,7 @@ export default {
     "browserAction": "브라우저 작업",
     "capabilitiesTitle": "에이전트가 할 수 있는 작업",
     "captureScreenshot": "스크린샷 캡처",
+    "checkExtension": "확장 프로그램 업데이트 확인",
     "clickPage": "요소 클릭",
     "closeTab": "탭 닫기",
     "commandBusy": "이전 작업이 실행 중입니다. 완료될 때까지 기다려 주세요.",

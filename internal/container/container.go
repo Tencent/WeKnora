@@ -72,6 +72,7 @@ import (
 	notionConnector "github.com/Tencent/WeKnora/internal/datasource/connector/notion"
 	rssConnector "github.com/Tencent/WeKnora/internal/datasource/connector/rss"
 	seafileConnector "github.com/Tencent/WeKnora/internal/datasource/connector/seafile"
+	wecomdriveConnector "github.com/Tencent/WeKnora/internal/datasource/connector/wecomdrive"
 	yuqueConnector "github.com/Tencent/WeKnora/internal/datasource/connector/yuque"
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/handler"
@@ -91,6 +92,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/mcp"
 	"github.com/Tencent/WeKnora/internal/mcpserver"
+	"github.com/Tencent/WeKnora/internal/modelgov"
 	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
 	"github.com/Tencent/WeKnora/internal/models/limiter" // register built-in vendors
@@ -195,6 +197,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewAgentPromptRepository))
 	must(container.Provide(repository.NewAgentGrantRepository))
 	must(container.Provide(repository.NewCredentialVaultRepository))
+	must(container.Provide(repository.NewSessionSecretRepository))
 	must(container.Provide(repository.NewAgentRunSuspensionRepository))
 	must(container.Provide(repository.NewMCPOAuthRepository))
 	must(container.Provide(repository.NewTenantSandboxConfigRepository))
@@ -271,6 +274,11 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewTenantInvitationService))
 	must(container.Provide(service.NewAuditLogService))
 	must(container.Provide(service.NewAuditLogRetentionRunner))
+	must(container.Provide(service.NewSessionSecretService))
+	must(container.Provide(service.NewSessionSecretRetentionRunner))
+	must(container.Invoke(func(m *mcp.MCPManager, secrets *service.SessionSecretService) {
+		m.SetSessionSecretSource(secrets)
+	}))
 	must(container.Provide(service.NewKnowledgeBaseService))
 	must(container.Provide(service.NewGraphSearchService))
 	must(container.Provide(service.NewOrganizationService))
@@ -283,6 +291,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewChunkService))
 	must(container.Provide(service.NewKnowledgeTagService))
 	must(container.Provide(embedding.NewBatchEmbedder))
+	must(container.Provide(modelgov.New))
 	must(container.Provide(service.NewModelService))
 	must(container.Provide(service.NewDatasetService))
 	must(container.Provide(service.NewEvaluationService))
@@ -572,6 +581,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	logger.Debugf(ctx, "[Container] Data source sync framework registered")
 	must(container.Invoke(startAuditLogRetention))
 	logger.Debugf(ctx, "[Container] Audit log retention runner registered")
+	must(container.Invoke(startSessionSecretRetention))
 	must(container.Provide(service.NewHousekeepingService))
 	must(container.Invoke(startHousekeepingService))
 	logger.Debugf(ctx, "[Container] Knowledge housekeeping runner registered")
@@ -708,6 +718,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(handler.NewMessageHandler))
 	must(container.Provide(handler.NewMessageSuggestionHandler))
 	must(container.Provide(handler.NewModelHandler))
+	must(container.Provide(handler.NewModelGovernanceHandler))
 	must(container.Provide(handler.NewSandboxConfigHandler))
 	must(container.Provide(func(
 		s *service.TenantSkillService, streams interfaces.StreamManager,
@@ -735,6 +746,9 @@ func BuildContainer(container *dig.Container) *dig.Container {
 			WithGrants(grants).WithSecureForms(secureForms)
 	}))
 	must(container.Provide(handler.NewCredentialVaultHandler))
+	must(container.Invoke(func(sessions *session.Handler, secrets *service.SessionSecretService) {
+		sessions.SetSessionSecrets(secrets)
+	}))
 	must(container.Invoke(func(agents interfaces.AgentService, handles *credential.HandleStore) {
 		if handles == nil {
 			return
@@ -2107,8 +2121,15 @@ func initNeo4jClient() (neo4j.Driver, error) {
 	return nil, fmt.Errorf("failed to connect to Neo4j after %d attempts: %w", maxRetries, err)
 }
 
+// INSTALL cannot be interrupted by a Go deadline, so only startup's wait is bounded.
+const duckDBExtensionSetupWait = 30 * time.Second
+
 func NewDuckDB() (*sql.DB, error) {
-	sqlDB, err := sql.Open("duckdb", ":memory:")
+	return openDuckDB(":memory:", duckDBExtensionSetupWait)
+}
+
+func openDuckDB(dsn string, setupWait time.Duration) (*sql.DB, error) {
+	sqlDB, err := sql.Open("duckdb", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open duckdb: %w", err)
 	}
@@ -2118,8 +2139,8 @@ func NewDuckDB() (*sql.DB, error) {
 	//   - excel:   used for read_xlsx() which gives proper type inference per sheet
 	//
 	// INSTALL hits extensions.duckdb.org (public internet). In locked-down
-	// runtimes with no egress, set DUCKDB_SKIP_EXTENSION_LOAD=1 to avoid a
-	// startup hang; xlsx/xls ingest may fail later without these extensions.
+	// runtimes with no egress, set DUCKDB_SKIP_EXTENSION_LOAD=1 to skip the
+	// attempt; xlsx/xls ingest may fail later without these extensions.
 	if strings.EqualFold(os.Getenv("DUCKDB_SKIP_EXTENSION_LOAD"), "true") ||
 		os.Getenv("DUCKDB_SKIP_EXTENSION_LOAD") == "1" {
 		logger.Infof(context.Background(),
@@ -2127,13 +2148,24 @@ func NewDuckDB() (*sql.DB, error) {
 				"(DUCKDB_SKIP_EXTENSION_LOAD is set; xlsx ingest may fail without them)")
 	} else {
 		bgCtx := context.Background()
-		for _, ext := range []string{"spatial", "excel"} {
-			if _, err := sqlDB.ExecContext(bgCtx, fmt.Sprintf("INSTALL %s;", ext)); err != nil {
-				logger.Warnf(bgCtx, "[DuckDB] Failed to install %s extension: %v", ext, err)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			for _, ext := range []string{"excel", "spatial"} {
+				if _, err := sqlDB.ExecContext(bgCtx, fmt.Sprintf("INSTALL %s;", ext)); err != nil {
+					logger.Warnf(bgCtx, "[DuckDB] Failed to install %s extension: %v", ext, err)
+				}
+				if _, err := sqlDB.ExecContext(bgCtx, fmt.Sprintf("LOAD %s;", ext)); err != nil {
+					logger.Warnf(bgCtx, "[DuckDB] Failed to load %s extension: %v", ext, err)
+				}
 			}
-			if _, err := sqlDB.ExecContext(bgCtx, fmt.Sprintf("LOAD %s;", ext)); err != nil {
-				logger.Warnf(bgCtx, "[DuckDB] Failed to load %s extension: %v", ext, err)
-			}
+		}()
+		select {
+		case <-done:
+		case <-time.After(setupWait):
+			logger.Warnf(bgCtx,
+				"[DuckDB] spatial/excel setup still running after %s; continuing startup, "+
+					"xlsx/xls analysis may fail until it finishes", setupWait)
 		}
 	}
 
@@ -2229,6 +2261,9 @@ func initConnectorRegistry() (*datasource.ConnectorRegistry, error) {
 	}
 	if err := registry.Register(dingtalkConnector.NewConnector()); err != nil {
 		errs = errors.Join(errs, fmt.Errorf("register dingtalk connector: %w", err))
+	}
+	if err := registry.Register(wecomdriveConnector.NewConnector()); err != nil {
+		errs = errors.Join(errs, fmt.Errorf("register wecom drive connector: %w", err))
 	}
 	if err := registry.Register(imaConnector.NewConnector()); err != nil {
 		errs = errors.Join(errs, fmt.Errorf("register ima connector: %w", err))
@@ -2413,6 +2448,18 @@ func startTemporaryDocumentCleanup(svc interfaces.TemporaryDocumentService, clea
 	}()
 	cleaner.RegisterWithName("TemporaryDocumentCleanup", func() error {
 		close(stop)
+		return nil
+	})
+}
+
+// startSessionSecretRetention starts the hourly sweep of expired and orphaned
+// session secrets and stops it on shutdown.
+func startSessionSecretRetention(
+	runner *service.SessionSecretRetentionRunner, cleaner interfaces.ResourceCleaner,
+) {
+	runner.Start()
+	cleaner.RegisterWithName("SessionSecretRetentionRunner", func() error {
+		runner.StopWithin(cleanupStepTimeout)
 		return nil
 	})
 }

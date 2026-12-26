@@ -295,3 +295,27 @@ func TestCreate_AttachKBFlagExists(t *testing.T) {
 	old := cmd.Flags().Lookup("kb")
 	assert.Nil(t, old, "old --kb flag must not exist on 'agent create' (renamed to --attach-kb)")
 }
+
+func TestCreate_OmittedTemperatureDefaults(t *testing.T) {
+	for name, tc := range map[string]struct {
+		file string
+		want float64
+	}{
+		"no config file":       {"", 0.7},
+		"file without the key": {`{"agent_mode":"smart-reasoning"}`, 0.7},
+		"file with explicit 0": {`{"temperature":0}`, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _ = iostreams.SetForTest(t)
+			svc := &fakeCreateSvc{createResp: &sdk.Agent{ID: "ag_new"}}
+			opts := &CreateOptions{Name: "Test", Model: "model-x"}
+			if tc.file != "" {
+				opts.ConfigFileBody, opts.ConfigFileKind = bytes.NewBufferString(tc.file), "json"
+			}
+			fopts := &cmdutil.FormatOptions{Mode: cmdutil.FormatJSON}
+			require.NoError(t, runCreate(context.Background(), opts, fopts, svc))
+			require.NotNil(t, svc.createReq.Config)
+			assert.Equal(t, tc.want, svc.createReq.Config.Temperature)
+		})
+	}
+}

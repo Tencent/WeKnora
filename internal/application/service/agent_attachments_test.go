@@ -164,11 +164,11 @@ func TestSentAttachmentRemainsReadableAfterExpiryAndFork(t *testing.T) {
 	document.SessionID = parent.ID
 	document.ExpiresAt = time.Now().Add(-time.Hour)
 	document.ImageRefs = types.JSON(`[{"url":"/files/retained-chart.png"}]`)
-	require.NoError(t, db.Create(document).Error)
+	repo := repository.NewTemporaryDocumentRepository(db)
+	require.NoError(t, repo.Create(context.Background(), document))
 	unused := sessionDocument("unused", ".pdf", types.TemporaryDocumentStatusReady, 50000, "unused body")
 	unused.SessionID, unused.ExpiresAt = parent.ID, document.ExpiresAt
-	require.NoError(t, db.Create(unused).Error)
-	repo := repository.NewTemporaryDocumentRepository(db)
+	require.NoError(t, repo.Create(context.Background(), unused))
 	messages := repository.NewMessageRepository(db)
 	svc := &temporaryDocumentService{repo: repo, fileService: &stagingFileService{}, sessionAttachments: messages}
 	manifest, err := svc.DescribeForAgent(context.Background(), 7, parent.ID, []string{document.ID})

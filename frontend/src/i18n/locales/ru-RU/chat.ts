@@ -98,6 +98,7 @@ export default {
     installExtension: 'Установите BrowserSkill',
     storeInstall: 'Интернет-магазин Chrome',
     edgeStoreInstall: 'Надстройки Edge',
+    checkExtension: 'Проверить обновления расширения',
     extensionMinVersion: 'Требуется BrowserSkill v{version} или новее. Поддерживаются Chrome и Edge.',
     extensionOutdated: 'Версия расширения v{current} устарела. Обновите до v{version} или новее.',
     manualInstall: 'Установить вручную (альтернатива)',
@@ -208,7 +209,9 @@ export default {
     questionMinimapAttachmentPlaceholder: '(Вложение)',
     referenceChunkCount: '{count} фрагмент(ов)',
     fallbackHint: 'В базе знаний не найдено релевантного содержимого. Выше представлен прямой ответ модели.',
-    truncatedHint: 'Ответ обрезан на лимите вывода модели за один ответ. Выше — то, что было создано до обрыва.',
+    truncatedHint: 'Достигнут лимит длины ответа или контекста модели. Попробуйте сократить запрос или разбить вопрос на части.',
+    truncatedLabel: 'Ответ не завершён',
+    truncatedSummary: 'Ответ прерван из-за ограничения длины',
     branchFromHere: 'Начать новый разговор отсюда',
     branchFromReply: 'Создать ветку от этого ответа',
     rewind: {

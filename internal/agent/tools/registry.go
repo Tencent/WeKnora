@@ -69,6 +69,10 @@ func (r *ToolRegistry) RegisterDeferredTool(tool types.Tool) {
 
 func (r *ToolRegistry) registerTool(tool types.Tool, deferred bool) {
 	name := tool.Name()
+	// A stale call must not resolve to an integration reusing a retired name.
+	if retiredWithoutSuccessor(name) {
+		return
+	}
 	if _, exists := r.tools[name]; exists {
 		logger.Warnf(context.Background(),
 			"[ToolRegistry] Duplicate tool registration rejected: %s (first-wins policy)", name)
@@ -182,10 +186,6 @@ func (r *ToolRegistry) ExecuteTool(
 	if err := ctx.Err(); err != nil {
 		return &types.ToolResult{Success: false, Error: err.Error()}, err
 	}
-	common.PipelineInfo(ctx, "AgentTool", "execute_start", map[string]interface{}{
-		"tool": name,
-		"args": args,
-	})
 	tool, err := r.GetTool(name)
 	if err != nil {
 		if msg := RetiredToolReplacement(name); msg != "" {
@@ -205,6 +205,10 @@ func (r *ToolRegistry) ExecuteTool(
 		}, err
 	}
 
+	common.PipelineInfo(ctx, "AgentTool", "execute_start", map[string]interface{}{
+		"tool": name,
+		"args": args,
+	})
 	if direct, ok := tool.(*MCPRegisteredTool); ok {
 		// Authorization precedes schema validation: even parameter-error details
 		// must not expose another engine principal's registered tool definition.

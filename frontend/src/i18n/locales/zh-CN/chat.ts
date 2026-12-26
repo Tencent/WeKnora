@@ -98,6 +98,7 @@ export default {
     installExtension: '安装 BrowserSkill 扩展',
     storeInstall: 'Chrome 应用商店',
     edgeStoreInstall: 'Edge 加载项',
+    checkExtension: '检查并更新扩展',
     extensionMinVersion: '需要 BrowserSkill v{version} 及以上版本，支持 Chrome 和 Edge。',
     extensionOutdated: '当前扩展版本 v{current} 过低，请升级到 v{version} 及以上。',
     manualInstall: '手动安装（备用）',
@@ -208,7 +209,9 @@ export default {
     questionMinimapAttachmentPlaceholder: '（附件）',
     referenceChunkCount: '{count}个片段',
     fallbackHint: '未从知识库中检索到相关内容，以上为模型直接回答',
-    truncatedHint: '回答在模型单次输出上限处被截断，以上为截断前已生成的内容',
+    truncatedHint: '模型的单次输出或上下文长度已达上限。可尝试精简输入或分段提问。',
+    truncatedLabel: '回答未完成',
+    truncatedSummary: '回答未完成，已达长度上限',
     branchFromHere: '从这里分叉出新会话',
     branchFromReply: '从这条回答继续分叉',
     rewind: {

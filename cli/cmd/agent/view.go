@@ -21,7 +21,7 @@ const promptPreviewWidth = 80
 
 // agentViewFields enumerates the top-level Agent keys surfaced in `--help`
 // as a hint for `--jq` projection. Nested AgentConfig fields are reachable
-// via `--jq '.config.system_prompt'` or by selecting `config` whole and
+// via `--jq '.data.config.system_prompt'` or by selecting `.data.config` whole and
 // post-processing.
 var agentViewFields = []string{
 	"id", "name", "description", "avatar",
@@ -47,8 +47,8 @@ fields are omitted; sections with no set fields are suppressed entirely.
 Pass --format json for the bare SDK Agent object (config nested, not flattened).
 Use --jq to project specific fields or reach into nested config.`,
 		Example: `  weknora agent view ag_abc
-  weknora agent view ag_abc --format json --jq '{id, name, config}'   # top-level projection
-  weknora agent view ag_abc --format json --jq '.config.system_prompt'`,
+  weknora agent view ag_abc --format json --jq '.data | {id, name, config}'   # project fields from .data
+  weknora agent view ag_abc --format json --jq '.data.config.system_prompt'`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			fopts, err := cmdutil.CheckFormatFlag(c)
