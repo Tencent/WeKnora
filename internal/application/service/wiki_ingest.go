@@ -3440,6 +3440,17 @@ func (s *wikiIngestService) filterLiveUpdates(
 	return filtered, nil
 }
 
+// Use the same enabled parents for text, image enrichment and fallback titles.
+func isEnabledWikiTextChunk(c *types.Chunk) bool {
+	return c != nil && c.IsEnabled && (c.ChunkType == types.ChunkTypeText || c.ChunkType == "")
+}
+
+// Toggling a chunk or reverting it also advances the revision. If the parser
+// body is available and unchanged, its original overlap is still trustworthy.
+func wikiChunkBodyEdited(c *types.Chunk) bool {
+	return c.ContentRevision > 0 && (c.SourceContent == "" || c.Content != c.SourceContent)
+}
+
 // reconstructContent rebuilds document text from chunks.
 //
 // This only concatenates text-type chunks — image OCR / caption information is
@@ -3450,14 +3461,37 @@ func (s *wikiIngestService) filterLiveUpdates(
 // chunks and embedded alongside Markdown image links.
 func reconstructContent(chunks []*types.Chunk) string {
 	var textChunks []*types.Chunk
+	hasEditedChunk := false
 	for _, c := range chunks {
-		if c.ChunkType == types.ChunkTypeText || c.ChunkType == "" {
+		if isEnabledWikiTextChunk(c) && c.Content != "" {
 			textChunks = append(textChunks, c)
+			hasEditedChunk = hasEditedChunk || wikiChunkBodyEdited(c)
 		}
 	}
+	if !hasEditedChunk {
+		return searchutil.MergeTextChunks(textChunks, "\n")
+	}
 
-	// 重叠去重与排序统一交给公共逻辑（按文本匹配，兼容补写表头 / HTML 实体）。
-	return searchutil.MergeTextChunks(textChunks, "\n")
+	// Parser offsets describe the original text. Treat an edited chunk as a
+	// boundary so overlap matching cannot trim its current text or use it to
+	// trim a neighbor. Unedited runs still use the normal overlap handling.
+	ordered := sortChunksForSummary(textChunks)
+	var parts []string
+	start := 0
+	for i, chunk := range ordered {
+		if !wikiChunkBodyEdited(chunk) {
+			continue
+		}
+		if start < i {
+			parts = append(parts, searchutil.MergeTextChunks(ordered[start:i], "\n"))
+		}
+		parts = append(parts, chunk.Content)
+		start = i + 1
+	}
+	if start < len(ordered) {
+		parts = append(parts, searchutil.MergeTextChunks(ordered[start:], "\n"))
+	}
+	return strings.Join(parts, "\n")
 }
 
 // reconstructEnrichedContent rebuilds document text and inlines image_info
@@ -3476,10 +3510,8 @@ func reconstructEnrichedContent(
 
 	var textChunkIDs []string
 	for _, c := range chunks {
-		if c.ChunkType == types.ChunkTypeText || c.ChunkType == "" {
-			if c.ID != "" {
-				textChunkIDs = append(textChunkIDs, c.ID)
-			}
+		if isEnabledWikiTextChunk(c) && c.ID != "" {
+			textChunkIDs = append(textChunkIDs, c.ID)
 		}
 	}
 	if len(textChunkIDs) == 0 || chunkRepo == nil {
@@ -3533,10 +3565,7 @@ func wikiCitationChunks(chunks []*types.Chunk) []*types.Chunk {
 	}
 	out := make([]*types.Chunk, 0, len(chunks)+len(orphans))
 	for _, c := range chunks {
-		if c == nil || !c.IsEnabled {
-			continue
-		}
-		if c.ChunkType != types.ChunkTypeText && c.ChunkType != "" {
+		if !isEnabledWikiTextChunk(c) {
 			continue
 		}
 		ocrs := ocrByParent[c.ID]
