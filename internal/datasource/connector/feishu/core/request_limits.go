@@ -72,6 +72,12 @@ func feishuRequestAPI(method, path string) (string, bool) {
 		strings.HasPrefix(path, "/open-apis/wiki/v2/spaces/") && strings.HasSuffix(path, "/nodes") {
 		return "wiki-node-list", true
 	}
+	// get_node is called once per user-pasted document link (link entry) and by
+	// deletion confirmation; pace it with the same shared budget as the node
+	// listing instead of only reacting to a 429.
+	if method == http.MethodGet && path == "/open-apis/wiki/v2/spaces/get_node" {
+		return "wiki-get-node", true
+	}
 	// Normalize the connector's remaining API paths without retaining document
 	// tokens, sheet ranges or query parameters. Methods have independent quotas.
 	parts := strings.Split(path, "/")

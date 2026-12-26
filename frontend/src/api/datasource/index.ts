@@ -104,6 +104,13 @@ export function listDataSources(kbId: string) {
   return get(`/api/v1/datasource?kb_id=${encodeURIComponent(kbId)}`)
 }
 
+// Lists saved credential sources of one connector type across the workspace.
+// Returns metadata only (never secrets); the backend copies credentials when
+// createDataSource receives `credentials_source_id`.
+export function listReusableCredentialSources(type: string) {
+  return get(`/api/v1/datasource/credential-sources?type=${encodeURIComponent(type)}`)
+}
+
 export function getDataSource(id: string) {
   return get(`/api/v1/datasource/${id}`)
 }
@@ -113,7 +120,21 @@ function validationRequestConfig(type?: string) {
   return type === 'wecom_drive' ? { timeout: 120000 } : undefined
 }
 
-export function createDataSource(data: Partial<DataSource>) {
+export interface ReusableCredentialSource {
+  id: string
+  name: string
+  type: string
+  knowledge_base_id?: string
+  knowledge_base_name?: string
+  updated_at?: string
+}
+
+export type CreateDataSourcePayload = Partial<DataSource> & {
+  /** Reuse credentials already stored on another source of the same type. */
+  credentials_source_id?: string
+}
+
+export function createDataSource(data: CreateDataSourcePayload) {
   return post('/api/v1/datasource', data, validationRequestConfig(data.type))
 }
 
@@ -156,6 +177,20 @@ export function listResourcePage(id: string, parentId: string, cursor?: string, 
 // loaded picker. Used when editing a data source to restore an existing selection.
 export function resolveResourceAncestors(id: string, resourceIds: string[]) {
   return post(`/api/v1/datasource/${id}/resource-ancestors`, { resource_ids: resourceIds }, { timeout: 120000 })
+}
+
+export interface ResolvedResourceItem {
+  ref: string
+  resource?: Resource
+  error?: { code: string; message: string }
+}
+
+// resolveDataSourceResources resolves user-supplied document links or tokens
+// into selectable resources. Supported by connectors with link-based entry
+// (Feishu/Lark wiki nodes the app was granted as a document collaborator).
+// At most 20 refs per request; callers chunk larger pastes.
+export function resolveDataSourceResources(id: string, refs: string[]) {
+  return post(`/api/v1/datasource/${id}/resolve-resources`, { refs }, { timeout: 120000 })
 }
 
 export function triggerSync(id: string) {

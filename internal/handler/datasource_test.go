@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/datasource"
@@ -17,8 +18,26 @@ import (
 
 type stubDataSourceService struct {
 	interfaces.DataSourceService
-	getSyncLogs   func(ctx context.Context, dsID string, limit int, offset int) ([]*types.SyncLog, error)
-	getDataSource func(ctx context.Context, id string) (*types.DataSource, error)
+	getSyncLogs      func(ctx context.Context, dsID string, limit int, offset int) ([]*types.SyncLog, error)
+	getDataSource    func(ctx context.Context, id string) (*types.DataSource, error)
+	createDataSource func(ctx context.Context, ds *types.DataSource) (*types.DataSource, error)
+	listReusable     func(ctx context.Context, tenantID uint64, connectorType string) ([]*types.DataSource, error)
+}
+
+func (s *stubDataSourceService) CreateDataSource(ctx context.Context, ds *types.DataSource) (*types.DataSource, error) {
+	if s.createDataSource != nil {
+		return s.createDataSource(ctx, ds)
+	}
+	return ds, nil
+}
+
+func (s *stubDataSourceService) ListReusableCredentialSources(
+	ctx context.Context, tenantID uint64, connectorType string,
+) ([]*types.DataSource, error) {
+	if s.listReusable != nil {
+		return s.listReusable(ctx, tenantID, connectorType)
+	}
+	return nil, nil
 }
 
 func (s *stubDataSourceService) GetSyncLogs(ctx context.Context, dsID string, limit int, offset int) ([]*types.SyncLog, error) {
@@ -58,6 +77,20 @@ func newDataSourceTestRouter(h *DataSourceHandler) *gin.Engine {
 		c.Next()
 	})
 	r.GET("/datasource/:id/logs", h.GetSyncLogs)
+	return r
+}
+
+func newDataSourceCreateTestRouter(h *DataSourceHandler) *gin.Engine {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		if tenantID, ok := c.Request.Context().Value(types.TenantIDContextKey).(uint64); ok {
+			c.Set(types.TenantIDContextKey.String(), tenantID)
+		}
+		c.Next()
+	})
+	r.POST("/datasource", h.CreateDataSource)
+	r.GET("/datasource/credential-sources", h.ListCredentialSources)
 	return r
 }
 
@@ -333,4 +366,126 @@ func TestDataSourceResourcePages(t *testing.T) {
 		}
 	}
 	require.Equal(t, 4, calls)
+}
+
+func TestDataSource_CreateReusesSavedCredentialsServerSide(t *testing.T) {
+	const savedCreds = `{"type":"feishu","credentials":{"app_id":"cli_saved","app_secret":"saved-secret"},"resource_ids":["space:node"],"settings":{"parse_mode":"blocks"}}`
+	source := &types.DataSource{
+		ID:              "source-saved",
+		TenantID:        1,
+		KnowledgeBaseID: "kb1",
+		Type:            "feishu",
+		Config:          types.JSON(savedCreds),
+	}
+	var created *types.DataSource
+	dsSvc := &stubDataSourceService{
+		getDataSource: func(_ context.Context, id string) (*types.DataSource, error) {
+			if id == source.ID {
+				return source, nil
+			}
+			return nil, nil
+		},
+		createDataSource: func(_ context.Context, ds *types.DataSource) (*types.DataSource, error) {
+			created = ds
+			return ds, nil
+		},
+	}
+	kbSvc := &stubKBServiceForDS{
+		getByID: func(_ context.Context, id string) (*types.KnowledgeBase, error) {
+			return &types.KnowledgeBase{ID: id, TenantID: 1}, nil
+		},
+	}
+	h := NewDataSourceHandler(dsSvc, kbSvc)
+	r := newDataSourceCreateTestRouter(h)
+
+	body := `{"name":"New Feishu","type":"feishu","knowledge_base_id":"kb1","status":"paused","credentials_source_id":"source-saved","config":{"type":"feishu","credentials":{},"resource_ids":[],"settings":{"parse_mode":"blocks"}}}`
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/datasource", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, withDSCtx(req, 1))
+
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	require.NotNil(t, created)
+	cfg, err := created.ParseConfig()
+	require.NoError(t, err)
+	require.Equal(t, "cli_saved", cfg.Credentials["app_id"])
+	require.Equal(t, "saved-secret", cfg.Credentials["app_secret"])
+	require.Equal(t, []string{}, cfg.ResourceIDs)
+	// The saved secret is copied server-side and must never be echoed back.
+	require.NotContains(t, w.Body.String(), "saved-secret")
+	require.NotContains(t, w.Body.String(), "cli_saved")
+}
+
+func TestDataSource_CreateRejectsCredentialsSourceMismatch(t *testing.T) {
+	source := &types.DataSource{
+		ID:              "source-saved",
+		TenantID:        1,
+		KnowledgeBaseID: "kb1",
+		Type:            "notion",
+		Config:          types.JSON(`{"type":"notion","credentials":{"api_key":"ntn_saved"}}`),
+	}
+	createCalled := false
+	dsSvc := &stubDataSourceService{
+		getDataSource: func(_ context.Context, _ string) (*types.DataSource, error) { return source, nil },
+		createDataSource: func(_ context.Context, ds *types.DataSource) (*types.DataSource, error) {
+			createCalled = true
+			return ds, nil
+		},
+	}
+	kbSvc := &stubKBServiceForDS{
+		getByID: func(_ context.Context, id string) (*types.KnowledgeBase, error) {
+			return &types.KnowledgeBase{ID: id, TenantID: 1}, nil
+		},
+	}
+	h := NewDataSourceHandler(dsSvc, kbSvc)
+	r := newDataSourceCreateTestRouter(h)
+
+	body := `{"name":"New Feishu","type":"feishu","knowledge_base_id":"kb1","status":"paused","credentials_source_id":"source-saved"}`
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/datasource", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, withDSCtx(req, 1))
+
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	require.False(t, createCalled)
+}
+
+func TestDataSource_ListCredentialSourcesFiltersConfiguredSources(t *testing.T) {
+	dsSvc := &stubDataSourceService{
+		listReusable: func(_ context.Context, tenantID uint64, connectorType string) ([]*types.DataSource, error) {
+			require.Equal(t, uint64(1), tenantID)
+			require.Equal(t, "feishu", connectorType)
+			return []*types.DataSource{
+				{
+					ID: "configured", TenantID: 1, KnowledgeBaseID: "kb1", Name: "飞书 A", Type: "feishu",
+					Config: types.JSON(`{"type":"feishu","credentials":{"app_id":"cli_a","app_secret":"secret-a"}}`),
+				},
+				{
+					ID: "empty", TenantID: 1, KnowledgeBaseID: "kb1", Name: "无凭据", Type: "feishu",
+					Config: types.JSON(`{"type":"feishu","credentials":{}}`),
+				},
+			}, nil
+		},
+	}
+	kbSvc := &stubKBServiceForDS{
+		getByID: func(_ context.Context, id string) (*types.KnowledgeBase, error) {
+			return &types.KnowledgeBase{ID: id, TenantID: 1, Name: "PSCM产品迭代需求"}, nil
+		},
+	}
+	h := NewDataSourceHandler(dsSvc, kbSvc)
+	r := newDataSourceCreateTestRouter(h)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/datasource/credential-sources?type=feishu", nil)
+	r.ServeHTTP(w, withDSCtx(req, 1))
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var items []map[string]interface{}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &items))
+	require.Len(t, items, 1)
+	require.Equal(t, "configured", items[0]["id"])
+	require.Equal(t, "飞书 A", items[0]["name"])
+	require.Equal(t, "PSCM产品迭代需求", items[0]["knowledge_base_name"])
+	require.NotContains(t, w.Body.String(), "secret-a")
+	require.NotContains(t, w.Body.String(), "cli_a")
 }

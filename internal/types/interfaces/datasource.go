@@ -18,6 +18,10 @@ type DataSourceService interface {
 	// ListDataSources lists all data sources for a knowledge base
 	ListDataSources(ctx context.Context, kbID string) ([]*types.DataSource, error)
 
+	// ListReusableCredentialSources lists data sources of one connector type
+	// across the workspace so creation can reuse their saved credentials.
+	ListReusableCredentialSources(ctx context.Context, tenantID uint64, connectorType string) ([]*types.DataSource, error)
+
 	// UpdateDataSource updates an existing data source
 	UpdateDataSource(ctx context.Context, ds *types.DataSource) (*types.DataSource, error)
 
@@ -67,6 +71,12 @@ type DataSourceService interface {
 	// when editing a data source.
 	ResolveResourceAncestors(ctx context.Context, dsID string, resourceIDs []string) ([]string, error)
 
+	// ResolveResources resolves user-supplied document references (links or
+	// raw tokens) into selectable resources for connectors that support
+	// link-based entry. Returns datasource.ErrResourceResolutionUnsupported
+	// when the connector does not.
+	ResolveResources(ctx context.Context, dsID string, refs []string) ([]types.ResolvedResource, error)
+
 	// ManualSync triggers an immediate sync for a data source
 	ManualSync(ctx context.Context, dsID string) (*types.SyncLog, error)
 
@@ -96,6 +106,9 @@ type DataSourceRepository interface {
 
 	// FindByKnowledgeBase lists all data sources for a knowledge base
 	FindByKnowledgeBase(ctx context.Context, kbID string) ([]*types.DataSource, error)
+
+	// FindByTenantAndType lists all data sources of a connector type in a workspace.
+	FindByTenantAndType(ctx context.Context, tenantID uint64, connectorType string) ([]*types.DataSource, error)
 
 	// Update updates an existing data source
 	Update(ctx context.Context, ds *types.DataSource) error

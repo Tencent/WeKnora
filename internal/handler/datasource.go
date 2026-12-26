@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/handler/dto"
@@ -110,15 +112,56 @@ func (h *DataSourceHandler) CreateDataSource(c *gin.Context) {
 		return
 	}
 
-	var req types.DataSource
-	if err := c.ShouldBindJSON(&req); err != nil {
+	var payload struct {
+		types.DataSource
+		// CredentialsSourceID lets creation reuse credentials already stored
+		// on another data source of the same connector type in the same
+		// knowledge base. The secret never leaves the server: it is copied
+		// into the new row's encrypted config after ownership is verified.
+		CredentialsSourceID string `json:"credentials_source_id"`
+	}
+	if err := c.ShouldBindJSON(&payload); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request"})
 		return
 	}
 
+	req := payload.DataSource
 	if _, status, msg := h.getOwnedKnowledgeBase(ctx, tenantID, req.KnowledgeBaseID); status != http.StatusOK {
 		c.JSON(status, gin.H{"error": msg})
 		return
+	}
+
+	if sourceID := strings.TrimSpace(payload.CredentialsSourceID); sourceID != "" {
+		source, status, msg := h.getOwnedDataSource(ctx, tenantID, sourceID)
+		if status != http.StatusOK {
+			c.JSON(status, gin.H{"error": msg})
+			return
+		}
+		if source.Type != req.Type {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "credentials source type mismatch"})
+			return
+		}
+		sourceCfg, err := source.ParseConfig()
+		if err != nil || sourceCfg == nil || !sourceCfg.HasConfiguredCredentials(source.Type) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "credentials source has no configured credentials"})
+			return
+		}
+		cfg, err := req.ParseConfig()
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid data source config"})
+			return
+		}
+		if cfg == nil {
+			cfg = &types.DataSourceConfig{}
+		}
+		cfg.Type = req.Type
+		cfg.Credentials = sourceCfg.Credentials
+		blob, err := cfg.ToJSON()
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid data source config"})
+			return
+		}
+		req.Config = blob
 	}
 
 	// Enforce tenant isolation
@@ -199,6 +242,68 @@ func (h *DataSourceHandler) ListDataSources(c *gin.Context) {
 		dataSources = make([]*types.DataSource, 0)
 	}
 	c.JSON(http.StatusOK, dto.NewDataSourceResponses(dataSources))
+}
+
+type reusableCredentialSourceResponse struct {
+	ID                string    `json:"id"`
+	Name              string    `json:"name"`
+	Type              string    `json:"type"`
+	KnowledgeBaseID   string    `json:"knowledge_base_id"`
+	KnowledgeBaseName string    `json:"knowledge_base_name,omitempty"`
+	UpdatedAt         time.Time `json:"updated_at"`
+}
+
+// ListCredentialSources godoc
+// @Summary List saved credential sources for a connector type
+// @Description Lists existing data sources of one connector type in the workspace
+// @Description that have saved credentials, so a new data source can reuse them.
+// @Tags DataSource
+// @Produce json
+// @Param type query string true "Connector type"
+// @Success 200 {array} handler.reusableCredentialSourceResponse
+// @Failure 400 {object} map[string]string
+// @Router /datasource/credential-sources [get]
+func (h *DataSourceHandler) ListCredentialSources(c *gin.Context) {
+	ctx := c.Request.Context()
+	tenantID := h.getTenantID(c)
+	if tenantID == 0 {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	connectorType := strings.TrimSpace(c.Query("type"))
+	if connectorType == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "type is required"})
+		return
+	}
+	sources, err := h.service.ListReusableCredentialSources(ctx, tenantID, connectorType)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list credential sources"})
+		return
+	}
+	items := make([]reusableCredentialSourceResponse, 0, len(sources))
+	for _, source := range sources {
+		if source == nil || source.TenantID != tenantID || source.Type != connectorType {
+			continue
+		}
+		cfg, err := source.ParseConfig()
+		if err != nil || cfg == nil || !cfg.HasConfiguredCredentials(source.Type) {
+			continue
+		}
+		kbName := ""
+		if kb, err := h.kbService.GetKnowledgeBaseByID(ctx, source.KnowledgeBaseID); err == nil &&
+			kb != nil && kb.TenantID == tenantID {
+			kbName = kb.Name
+		}
+		items = append(items, reusableCredentialSourceResponse{
+			ID:                source.ID,
+			Name:              source.Name,
+			Type:              source.Type,
+			KnowledgeBaseID:   source.KnowledgeBaseID,
+			KnowledgeBaseName: kbName,
+			UpdatedAt:         source.UpdatedAt,
+		})
+	}
+	c.JSON(http.StatusOK, items)
 }
 
 // UpdateDataSource godoc
@@ -470,6 +575,80 @@ func (h *DataSourceHandler) ResolveResourceAncestors(c *gin.Context) {
 // resolveAncestorsRequest is the body for ResolveResourceAncestors.
 type resolveAncestorsRequest struct {
 	ResourceIDs []string `json:"resource_ids"`
+}
+
+// maxResolveResourceRefs caps one resolve-resources request. get_node is paced
+// on the shared Feishu request budget (~80/min by default), so a much larger
+// batch would exceed the 120s client timeout; the frontend chunks larger
+// pastes past this limit.
+const maxResolveResourceRefs = 20
+
+// resolveResourcesRequest is the body for ResolveResources.
+type resolveResourcesRequest struct {
+	Refs []string `json:"refs"`
+}
+
+// resolveResourcesResponse is the response of ResolveResources. Each item
+// carries either a resolved resource or the error for that reference.
+type resolveResourcesResponse struct {
+	Items []types.ResolvedResource `json:"items"`
+}
+
+// ResolveResources godoc
+// @Summary Resolve document links into selectable resources
+// @Description Resolves user-supplied document URLs or tokens into selectable resources. Supported only by connectors that implement link-based entry (Feishu/Lark).
+// @Tags DataSource
+// @Accept json
+// @Produce json
+// @Param id path string true "Data source ID"
+// @Param request body resolveResourcesRequest true "Document references to resolve"
+// @Success 200 {object} resolveResourcesResponse
+// @Failure 400 {object} map[string]string
+// @Failure 404 {object} map[string]string
+// @Router /datasource/{id}/resolve-resources [post]
+func (h *DataSourceHandler) ResolveResources(c *gin.Context) {
+	ctx := c.Request.Context()
+	tenantID := h.getTenantID(c)
+	if tenantID == 0 {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	id := c.Param("id")
+	if _, status, msg := h.getOwnedDataSource(ctx, tenantID, id); status != http.StatusOK {
+		c.JSON(status, gin.H{"error": msg})
+		return
+	}
+
+	var req resolveResourcesRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if len(req.Refs) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "refs is required"})
+		return
+	}
+	if len(req.Refs) > maxResolveResourceRefs {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "too many refs in one request; send at most 20 at a time",
+		})
+		return
+	}
+
+	items, err := h.service.ResolveResources(ctx, id, req.Refs)
+	if err != nil {
+		if errors.Is(err, datasource.ErrResourceResolutionUnsupported) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "this connector does not support resolving document links"})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": "could not resolve document links; check the saved data source connection"})
+		return
+	}
+	if items == nil {
+		items = make([]types.ResolvedResource, 0)
+	}
+	c.JSON(http.StatusOK, resolveResourcesResponse{Items: items})
 }
 
 // ManualSync godoc

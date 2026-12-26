@@ -46,6 +46,10 @@ func (r *fakeDataSourceRepo) FindByKnowledgeBase(_ context.Context, kbID string)
 	return nil, nil
 }
 
+func (r *fakeDataSourceRepo) FindByTenantAndType(_ context.Context, _ uint64, _ string) ([]*types.DataSource, error) {
+	return nil, nil
+}
+
 func (r *fakeDataSourceRepo) Update(_ context.Context, ds *types.DataSource) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

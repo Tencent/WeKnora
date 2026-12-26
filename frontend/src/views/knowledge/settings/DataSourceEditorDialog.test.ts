@@ -35,6 +35,9 @@ async function fixture({
   detailDataSource = null,
   updateFails = false,
   syncGate,
+  resolveResources,
+  existingDataSources = [],
+  credentialSources = [],
 }: {
   configured?: boolean
   create?: boolean
@@ -47,9 +50,14 @@ async function fixture({
   detailDataSource?: any
   updateFails?: boolean
   syncGate?: Promise<void>
+  resolveResources?: (id: string, refs: string[]) => any[]
+  existingDataSources?: any[]
+  credentialSources?: any[]
 } = {}) {
   const calls: Array<{ method: string; args: any[] }> = []
+  const credentialSourceCalls: string[] = []
   const warnings: string[] = []
+  const dialogs: any[] = []
   let storedToken = configured ? 'expired-token' : ''
   const api = {
     async validateCredentials(type: string, credentials: Record<string, string>) {
@@ -60,6 +68,7 @@ async function fixture({
     async validateConnection(id: string, type: string) {
       calls.push({ method: 'validateConnection', args: [id, type] })
       if (type === 'wecom_drive') throw { $httpStatus: 429, message: 'Too many requests' }
+      if (id === 'source-feishu-saved') return
       if (storedToken !== 'rotated-token') throw new Error('gitlab API /user: status 401')
     },
     async updateDataSource(id: string, data: any) {
@@ -92,6 +101,22 @@ async function fixture({
       if (loadPage) return loadPage(parentId, cursor, signal)
       return { resources: resources.filter(r => r.parent_id === parentId) }
     },
+    async listReusableCredentialSources(type: string) {
+      credentialSourceCalls.push(type)
+      return credentialSources.filter((source: any) => source.type === type)
+    },
+    async resolveDataSourceResources(id: string, refs: string[]) {
+      calls.push({ method: 'resolveDataSourceResources', args: [id, [...refs]] })
+      if (resolveResources) return { items: resolveResources(id, refs) }
+      return {
+        items: refs.map((ref, i) => ({
+          ref,
+          resource: {
+            external_id: `space9:node${i}`, name: `文档${i}`, type: 'wiki_node',
+            description: '', url: `https://feishu.cn/wiki/node${i}`, has_children: i === 0,
+          },
+        })),
+      }    },
     async resolveResourceAncestors(id: string, ids: string[]) {
       calls.push({ method: 'resolveResourceAncestors', args: [id, ids] })
       const byId = new Map(resources.map((r: any) => [r.external_id, r]))
@@ -116,6 +141,7 @@ async function fixture({
   }
   const props = reactive({
     visible: false, kbId: 'kb-one',
+    existingDataSources,
     onRefresh: () => calls.push({ method: 'refresh', args: [] }),
     dataSource: create ? null : dataSource || {
       id: 'source-one', name: 'GitLab', type,
@@ -131,7 +157,15 @@ async function fixture({
     require(name: string) {
       if (name === 'vue') return require('vue')
       if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
-      if (name === 'tdesign-vue-next') return { MessagePlugin: { warning(msg: string) { warnings.push(msg) }, success() {}, error() {} } }
+      if (name === 'tdesign-vue-next') return {
+        MessagePlugin: { warning(msg: string) { warnings.push(msg) }, success() {}, error() {} },
+        DialogPlugin: {
+          confirm(options: any) {
+            dialogs.push(options)
+            return { destroy() {} }
+          },
+        },
+      }
       if (name === '@/api/datasource') return api
       return { default: {} }
     },
@@ -155,7 +189,7 @@ async function fixture({
     vm.form.config.credentials = { base_url: 'https://gitlab.example.com', access_token: token }
     await nextTick()
   }
-  return { vm, calls, warnings, replace, storedToken: () => storedToken, close: () => app.unmount() }
+  return { vm, props, calls, credentialSourceCalls, warnings, dialogs, replace, storedToken: () => storedToken, close: () => app.unmount() }
 }
 
 test('rotated GitLab credentials are tested without updating the saved data source', async () => {
@@ -1221,5 +1255,239 @@ test('unavailable Feishu selection refreshes deleted item title when list snapsh
       { external_id: deletedId, label: '文档 A.md' },
     ])
     assert.ok(f.calls.some(c => c.method === 'getDataSource' && c.args[0] === 'ds-feishu-stale'))
+  } finally { f.close() }
+})
+
+test('pasting Feishu document links resolves them into selected root resources', async () => {
+  const f = await fixture({ type: 'feishu', resources: [] })
+  try {
+    f.vm.resolveLinkInput = 'https://acme.feishu.cn/wiki/nodeA\n\nhttps://acme.feishu.cn/docx/nodeB'
+    await f.vm.resolveDocumentLinks()
+    assert.deepEqual(
+      f.calls.find(c => c.method === 'resolveDataSourceResources')?.args,
+      ['source-one', ['https://acme.feishu.cn/wiki/nodeA', 'https://acme.feishu.cn/docx/nodeB']],
+    )
+    assert.deepEqual(
+      [...f.vm.resources].map((r: any) => r.external_id),
+      ['space9:node0', 'space9:node1'],
+    )
+    assert.deepEqual([...f.vm.selectedResourceIds], ['space9:node0', 'space9:node1'])
+    assert.equal(f.vm.resolveLinkInput, '')
+    assert.deepEqual([...f.vm.linkResolveErrors], [])
+  } finally { f.close() }
+})
+
+test('a refused document link reports its reason and leaves other links selected', async () => {
+  const f = await fixture({
+    type: 'feishu',
+    resources: [],
+    resolveResources: (_id, refs) => refs.map((ref, i) => (
+      i === 1
+        ? { ref, error: { code: 'feishu_node_forbidden', message: 'no permission' } }
+        : {
+          ref,
+          resource: {
+            external_id: `space9:node${i}`, name: '文档', type: 'wiki_node',
+            description: '', url: '', has_children: false,
+          },
+        }
+    )),
+  })
+  try {
+    const input = 'https://acme.feishu.cn/wiki/ok https://acme.feishu.cn/wiki/secret'
+    f.vm.resolveLinkInput = input
+    await f.vm.resolveDocumentLinks()
+    assert.deepEqual([...f.vm.selectedResourceIds], ['space9:node0'])
+    assert.deepEqual(JSON.parse(JSON.stringify(f.vm.linkResolveErrors)), [{
+      ref: 'https://acme.feishu.cn/wiki/secret',
+      message: 'datasource.resolveLinks.err_feishu_node_forbidden',
+    }])
+    // Failed input stays in the box so the user can fix or remove it.
+    assert.equal(f.vm.resolveLinkInput, input)
+  } finally { f.close() }
+})
+
+// Opens a new Feishu data source on the picker step (no wiki spaces listed).
+async function feishuFixture(resources: any[] = []) {
+  const f = await fixture({ create: true, type: 'feishu', resources, settings: { parse_mode: 'blocks' } })
+  f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'feishu'))
+  f.vm.form.config.credentials = { app_id: 'cli_test', app_secret: 'secret-for-tests' }
+  f.vm.testResult = 'success'
+  await f.vm.nextStep()
+  await flush()
+  return f
+}
+
+test('Feishu wiki does not list spaces before an access mode is chosen', async () => {
+  const f = await feishuFixture()
+  try {
+    assert.equal(f.vm.step, 2)
+    assert.equal(f.vm.wikiAccessMode, '')
+    assert.equal(f.calls.some(call => call.method === 'listResources'), false)
+    await f.vm.nextStep()
+    assert.equal(f.vm.step, 2)
+    assert.deepEqual(f.warnings, ['datasource.wikiAccessMode.required'])
+  } finally { f.close() }
+})
+
+test('Feishu wiki lists spaces only after space mode is chosen', async () => {
+  const f = await feishuFixture([{ external_id: 'space-1', name: '研发知识库', type: 'wiki_space', has_children: true }])
+  try {
+    f.vm.setWikiAccessMode('link')
+    await flush()
+    assert.equal(f.calls.some(call => call.method === 'listResources'), false)
+    f.vm.setWikiAccessMode('space')
+    await flush()
+    await flush()
+    assert.equal(f.vm.wikiAccessMode, 'space')
+    assert.ok(f.calls.some(call => call.method === 'listResources'))
+    assert.deepEqual([...f.vm.resources].map((r: any) => r.external_id), ['space-1'])
+  } finally { f.close() }
+})
+
+test('Feishu wiki requires a selected node before the strategy step', async () => {
+  const f = await feishuFixture()
+  try {
+    assert.equal(f.vm.step, 2)
+    f.vm.setWikiAccessMode('link')
+    await f.vm.nextStep()
+    assert.equal(f.vm.step, 2)
+    assert.deepEqual(f.warnings, ['datasource.resolveLinks.selectionRequired'])
+  } finally { f.close() }
+})
+
+test('Feishu wiki resolves a pasted link when pressing next without clicking resolve', async () => {
+  const f = await feishuFixture()
+  try {
+    f.vm.setWikiAccessMode('link')
+    f.vm.resolveLinkInput = 'https://acme.feishu.cn/wiki/nodeA'
+    await f.vm.nextStep()
+    assert.equal(f.vm.step, 3)
+    assert.ok(f.calls.some(call => call.method === 'resolveDataSourceResources'))
+    assert.deepEqual([...f.vm.selectedResourceIds], ['space9:node0'])
+  } finally { f.close() }
+})
+
+test('creating a Feishu source preselects an existing saved credential source and reuses it', async () => {
+  const sources = [
+    {
+      id: 'source-feishu-older', name: '旧飞书', type: 'feishu',
+      credentials: { credentials: { configured: true } },
+      updated_at: '2026-12-10T00:00:00Z',
+    },
+    {
+      id: 'source-feishu-saved', name: '常用飞书应用', type: 'feishu',
+      credentials: { credentials: { configured: true } },
+      updated_at: '2026-12-18T00:00:00Z',
+    },
+    {
+      id: 'source-notion', name: 'Notion', type: 'notion',
+      credentials: { credentials: { configured: true } },
+      updated_at: '2026-12-19T00:00:00Z',
+    },
+  ]
+  const f = await fixture({ create: true, type: 'feishu', resources: [], existingDataSources: sources })
+  try {
+    f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'feishu'))
+    assert.deepEqual(
+      [...f.vm.reusableCredentialSources].map((ds: any) => ds.id),
+      ['source-feishu-saved', 'source-feishu-older'],
+    )
+    assert.equal(f.vm.reusedCredentialSourceId, 'source-feishu-saved')
+    assert.equal(f.vm.usingReusedCredentials, true)
+
+    // No manual App ID / Secret required: validation uses the saved source.
+    await f.vm.nextStep()
+    assert.equal(f.vm.step, 2)
+    assert.ok(f.calls.some(call =>
+      call.method === 'validateConnection' && call.args[0] === 'source-feishu-saved'))
+    assert.equal(f.calls.some(call => call.method === 'validateCredentials'), false)
+    assert.deepEqual(f.warnings, [])
+
+    // The draft creation asks the server to copy credentials from the saved source.
+    await f.vm.ensureTempDataSource()
+    const payload = f.calls.find(call => call.method === 'createDataSource')?.args[0]
+    assert.equal(payload.credentials_source_id, 'source-feishu-saved')
+    assert.deepEqual(payload.config.credentials, {})
+
+    // Switching back to manual input restores credential entry.
+    f.vm.reusedCredentialSourceId = ''
+    assert.equal(f.vm.usingReusedCredentials, false)
+  } finally { f.close() }
+})
+
+test('manual credential entry is required when no reusable source exists', async () => {
+  const f = await fixture({ create: true, type: 'feishu', resources: [] })
+  try {
+    f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'feishu'))
+    assert.equal(f.vm.reusableCredentialSources.length, 0)
+    assert.equal(f.vm.usingReusedCredentials, false)
+    await f.vm.nextStep()
+    assert.equal(f.vm.step, 1)
+    assert.deepEqual(f.warnings, ['datasource.field.appId datasource.isRequired'])
+  } finally { f.close() }
+})
+
+test('closing the editor with entered links asks before discarding them', async () => {
+  const f = await fixture({ create: true, type: 'feishu', resources: [] })
+  try {
+    f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'feishu'))
+    f.vm.visible = true
+    f.vm.resolveLinkInput = 'https://acme.feishu.cn/wiki/nodeA'
+    f.vm.handleClose()
+    assert.equal(f.dialogs.length, 1)
+    assert.equal(f.vm.visible, true)
+    f.dialogs[0].onClose()
+    assert.equal(f.vm.visible, true)
+
+    f.vm.handleClose()
+    assert.equal(f.dialogs.length, 2)
+    f.dialogs[1].onConfirm()
+    assert.equal(f.vm.visible, false)
+  } finally { f.close() }
+})
+
+test('closing an untouched create dialog does not ask for confirmation', async () => {
+  const f = await fixture({ create: true, type: 'feishu', resources: [] })
+  try {
+    f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'feishu'))
+    f.vm.handleClose()
+    assert.equal(f.dialogs.length, 0)
+    assert.equal(f.vm.visible, false)
+  } finally { f.close() }
+})
+
+test('the datasource drawer cannot be dismissed by clicking the mask or pressing Esc', () => {
+  const source = readFileSync(filename, 'utf8')
+  assert.match(source, /:close-on-overlay-click="false"/)
+  assert.match(source, /:close-on-esc-keydown="false"/)
+})
+
+test('credential reuse includes saved sources from other knowledge bases', async () => {
+  const f = await fixture({
+    create: true,
+    type: 'feishu',
+    resources: [],
+    credentialSources: [
+      {
+        id: 'source-other-kb', name: '飞书', type: 'feishu',
+        knowledge_base_id: 'kb-two', knowledge_base_name: 'PSCM产品迭代需求',
+        updated_at: '2026-12-22T06:00:00Z',
+      },
+      {
+        id: 'source-notion', name: 'Notion', type: 'notion',
+        knowledge_base_id: 'kb-two', knowledge_base_name: 'PSCM产品迭代需求',
+        updated_at: '2026-12-22T07:00:00Z',
+      },
+    ],
+  })
+  try {
+    f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'feishu'))
+    await flush()
+    await flush()
+    assert.deepEqual(f.credentialSourceCalls, ['feishu'])
+    assert.equal(f.vm.reusedCredentialSourceId, 'source-other-kb')
+    assert.equal(f.vm.usingReusedCredentials, true)
+    assert.equal(f.vm.credentialSourceLabel(f.vm.selectedReusableCredential), '飞书 · PSCM产品迭代需求')
   } finally { f.close() }
 })

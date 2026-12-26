@@ -658,6 +658,12 @@ export default {
     connectionFailed: '連結失敗',
     isRequired: '為必填項',
     credentialsLabel: '憑證',
+    credentialReuse: {
+      label: '憑證來源',
+      manual: '手動輸入新憑證',
+      reuseHint: '將重用「{name}」已儲存的憑證，無需重複輸入 App ID / App Secret',
+      manualHint: '儲存資料來源後會自動記住該憑證，下次建立同類型資料來源可直接選擇'
+    },
     gitlab: {
       baseUrl: 'GitLab 地址',
       accessToken: '個人存取權杖',
@@ -715,7 +721,17 @@ export default {
     untitled: '無標題',
     resourceLoadFailed: '載入資源清單失敗',
     noResources: '未找到可同步的知識庫空間',
+    noResources_feishu: '未找到可同步的知識空間',
+    noResources_lark: '未找到可同步的知識空間',
     noResourcesDesc: '應用需要透過群聊獲得知識庫存取權限才能拉取內容',
+    noResourcesDesc_feishu: '目前應用還不是任何知識空間的成員。可將應用加入知識空間，或切換到上方「連結方式」，把應用加為文件協作者後貼上節點連結。',
+    noResourcesDesc_lark: '目前應用還不是任何知識空間的成員。可將應用加入知識空間，或切換到上方「連結方式」，把應用加為文件協作者後貼上節點連結。',
+    guideStep1_feishu: '在飛書打開目標知識空間，點擊「設定」→「成員設定」→「新增成員」，選擇你的應用並設為「可閱讀」',
+    guideStep1_lark: '在飛書打開目標知識空間，點擊「設定」→「成員設定」→「新增成員」，選擇你的應用並設為「可閱讀」',
+    guideStep2_feishu: '也可以將包含該應用的群組新增為知識空間成員',
+    guideStep2_lark: '也可以將包含該應用的群組新增為知識空間成員',
+    guideStep3_feishu: '完成後回到這裡點擊「重新載入」；不想把應用加入空間時，可改為選擇上方「連結方式」',
+    guideStep3_lark: '完成後回到這裡點擊「重新載入」；不想把應用加入空間時，可改為選擇上方「連結方式」',
     noResourcesDesc_notion: '應用需要獲得 Notion 頁面的存取權限才能拉取內容',
     retryLoadResources: '重新載入',
     guideStep1: '在飛書中建立一個群聊，在群設定「群機器人」中新增你的應用',
@@ -958,6 +974,36 @@ export default {
       loadForbiddenHint: '應用無權存取該資料夾。請在飛書雲盤中將該資料夾分享給應用所在的群後再試。',
       loadAuthHint: '應用憑證無效或缺少雲盤權限，請檢查 App ID / App Secret 及 drive:drive:readonly 等權限。',
       loadNotFoundHint: 'folder_token 不存在或已刪除，請確認從飛書雲盤資料夾 URL 複製的 token 正確。'
+    },
+    wikiAccessMode: {
+      label: '選擇接入方式',
+      required: '請先選擇接入方式（連結方式或空間方式）',
+      linkTitle: '連結方式',
+      linkDesc: '貼上知識庫節點連結即可同步，無需把應用加入知識空間',
+      spaceTitle: '空間方式',
+      spaceDesc: '應用已加入知識空間時，直接瀏覽空間並勾選節點',
+      resourceHintLink: '貼上已授權給應用的節點連結，解析後勾選要同步的節點',
+      resourceHintSpace: '選擇應用已加入的知識空間，並勾選要同步的節點',
+      spaceSelectionRequired: '請至少勾選一個知識庫節點'
+    },
+
+    resolveLinks: {
+      label: '文件連結',
+      placeholder: '貼上已授權給應用的文件連結，每行一條，例如 https://xxx.feishu.cn/wiki/...',
+      add: '解析並新增',
+      hint: '無需把應用加入知識庫：在飛書文件「… → 更多 → 新增文件應用」中把應用加為協作者後，貼上該文件連結即可同步它和它的子文件',
+      emptyHint: '解析成功後會自動勾選對應節點；支援 /wiki/ 開頭的知識庫節點連結或節點 Token',
+      failed: '解析文件連結失敗，請檢查應用憑證與網路後重試',
+      selectionRequired: '請先在上方貼上文件連結並點擊「解析並新增」，或勾選至少一個知識庫節點',
+      err_feishu_link_invalid: '無法識別的連結，請貼上飛書文件連結（/wiki/ 開頭）或文件 Token',
+      err_feishu_node_not_found: '文件不存在或已刪除',
+      err_feishu_node_forbidden: '應用未被授權存取該文件；請在飛書文件「… → 更多 → 新增文件應用」中新增本應用',
+      err_feishu_doc_not_in_wiki: '該文件不在知識庫中，本期暫不支援同步獨立雲文件',
+      err_feishu_rate_limited: '飛書介面繁忙，請稍後重試',
+      err_feishu_timeout: '飛書介面逾時，請稍後重試',
+      err_feishu_server_unavailable: '飛書服務暫時無法使用，請稍後重試',
+      err_feishu_auth_or_permission: '應用憑證無效或缺少權限，請檢查 App ID / App Secret 及應用權限',
+      err_feishu_resolve_failed: '解析失敗，請稍後重試'
     },
     syncError: {
       dingtalk_document_failed: '無法讀取釘釘文件，請檢查存取權限後重試同步。',

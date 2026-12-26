@@ -50,6 +50,9 @@ const (
 	// feishuErrCodeWikiNotFound is Feishu Wiki's "not found" error code
 	// (e.g. "not found: node has been deleted", "node not found").
 	feishuErrCodeWikiNotFound = 131005
+	// feishuErrCodePermissionDenied is Feishu Wiki's "permission denied" code
+	// (e.g. "node permission denied" when the app was not granted the node).
+	feishuErrCodePermissionDenied = 131006
 	// feishuErrCodeDriveNotFound is Feishu Drive's "not found" error code.
 	feishuErrCodeDriveNotFound = 1061003
 )
@@ -529,7 +532,26 @@ func (c *Client) ListWikiNodes(ctx context.Context, spaceID string, parentNodeTo
 
 // GetWikiNode returns metadata for a single wiki node.
 func (c *Client) GetWikiNode(ctx context.Context, spaceID string, nodeToken string) (WikiNode, error) {
-	path := fmt.Sprintf("/open-apis/wiki/v2/spaces/get_node?token=%s", url.QueryEscape(nodeToken))
+	node, err := c.GetWikiNodeByToken(ctx, nodeToken, "")
+	if err != nil {
+		return WikiNode{}, err
+	}
+	if node.SpaceID == "" {
+		node.SpaceID = spaceID
+	}
+	return node, nil
+}
+
+// GetWikiNodeByToken resolves a node from its token without knowing the space
+// first. token may be a wiki node token (objType == "") or a cloud document
+// token paired with that document's obj_type. Per Feishu's docs this only
+// needs node read permission, so it works for a node the app was added to as
+// a document collaborator without being a member of the node's space.
+func (c *Client) GetWikiNodeByToken(ctx context.Context, token, objType string) (WikiNode, error) {
+	path := "/open-apis/wiki/v2/spaces/get_node?token=" + url.QueryEscape(token)
+	if objType != "" {
+		path += "&obj_type=" + url.QueryEscape(objType)
+	}
 
 	var resp WikiNodeInfoResponse
 	if err := c.DoRequest(ctx, http.MethodGet, path, nil, &resp); err != nil {
@@ -545,11 +567,7 @@ func (c *Client) GetWikiNode(ctx context.Context, spaceID string, nodeToken stri
 		return WikiNode{}, fmt.Errorf("get wiki node error: code=%d msg=%s", resp.Code, resp.Msg)
 	}
 
-	node := resp.Data.Node
-	if node.SpaceID == "" {
-		node.SpaceID = spaceID
-	}
-	return node, nil
+	return resp.Data.Node, nil
 }
 
 // listAllWikiNodesRecursive lists a space in provider depth-first order.

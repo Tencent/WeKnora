@@ -149,6 +149,17 @@ func (s *DataSourceService) ListDataSources(ctx context.Context, kbID string) ([
 	return dataSources, nil
 }
 
+// ListReusableCredentialSources lists data sources of one connector type
+// across the workspace so creation can reuse their saved credentials.
+func (s *DataSourceService) ListReusableCredentialSources(
+	ctx context.Context, tenantID uint64, connectorType string,
+) ([]*types.DataSource, error) {
+	if tenantID == 0 || connectorType == "" {
+		return []*types.DataSource{}, nil
+	}
+	return s.dsRepo.FindByTenantAndType(ctx, tenantID, connectorType)
+}
+
 // UpdateDataSource updates an existing data source
 func (s *DataSourceService) UpdateDataSource(ctx context.Context, ds *types.DataSource) (*types.DataSource, error) {
 	return s.updateDataSource(ctx, ds, nil, nil)
@@ -539,6 +550,42 @@ func (s *DataSourceService) ResolveResourceAncestors(
 	}
 
 	return ancestors, nil
+}
+
+// ResolveResources resolves user-supplied document references (links or raw
+// tokens) into selectable resources. Only connectors implementing
+// datasource.ResourceResolver can do this; others return
+// datasource.ErrResourceResolutionUnsupported.
+func (s *DataSourceService) ResolveResources(
+	ctx context.Context, dsID string, refs []string,
+) ([]types.ResolvedResource, error) {
+	ds, err := s.GetDataSource(ctx, dsID)
+	if err != nil {
+		return nil, err
+	}
+
+	connector, err := s.connectorRegistry.Get(ds.Type)
+	if err != nil {
+		return nil, err
+	}
+
+	resolver, ok := connector.(datasource.ResourceResolver)
+	if !ok {
+		return nil, datasource.ErrResourceResolutionUnsupported
+	}
+
+	config, err := ds.ParseConfig()
+	if err != nil {
+		return nil, datasource.ErrInvalidConfig
+	}
+
+	items, err := resolver.ResolveResources(ctx, config, refs)
+	if err != nil {
+		logger.Errorf(ctx, "failed to resolve resources: %v", err)
+		return nil, err
+	}
+
+	return items, nil
 }
 
 // ManualSync triggers an immediate sync for a data source
