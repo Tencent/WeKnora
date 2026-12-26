@@ -124,4 +124,5 @@ func TestReadFileInstalledSkillSelectsShellAndDisabledSkillsStayHidden(t *testin
 	result, err = NewReadFileTool(nil).Execute(context.Background(), json.RawMessage(`{"path":"skill://pdf-tools/SKILL.md"}`))
 	require.NoError(t, err)
 	require.False(t, result.Success)
+	require.Equal(t, "skills are not enabled for the current agent's reader; continue with the tools available to this agent", result.Error)
 }
