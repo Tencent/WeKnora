@@ -75,7 +75,10 @@ test('DataSourceSyncLogs surfaces deleted_items with titles and external IDs acr
     exports,
     require(name: string) {
       if (name === 'vue') return require('vue')
-      if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
+      if (name === 'vue-i18n') return { useI18n: () => ({
+        t: (key: string, params?: Record<string, string>) =>
+          key === 'datasource.syncError.dingtalk_document_too_large' ? `${params?.code} MiB` : key,
+      }) }
       if (name === '@/api/datasource') return { async getSyncLogs() { return { data: logs } } }
       return { default: {} }
     },
@@ -124,6 +127,12 @@ test('DataSourceSyncLogs surfaces deleted_items with titles and external IDs acr
     }
     assert.equal(vm.deletedItems(manyDeletedLog).length, 50)
     assert.equal(vm.deletedItemsCount(manyDeletedLog), 65)
+
+    const oversized = { title: '文档 A', code: 'dingtalk_document_too_large' }
+    assert.equal(vm.formatSyncError(oversized), '文档 A — 64 MiB')
+    assert.equal(vm.formatSyncError({
+      ...oversized, params: { code: '16.5', limit_bytes: '17301504' },
+    }), '文档 A — 16.5 MiB')
 
     // Coded ingest errors format with path-qualified title and fallback message when key is absent.
     assert.equal(

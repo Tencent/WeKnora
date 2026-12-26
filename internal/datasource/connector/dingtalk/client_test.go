@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Tencent/WeKnora/internal/datasource"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -160,6 +162,95 @@ func TestClientRefreshesUnauthorizedTokenAndRetriesRateLimit(t *testing.T) {
 			"requests token=%d workspace=%d nodes=%d waits=%d",
 			tokenRequests, workspaceRequests, nodeRequests, waits,
 		)
+	}
+}
+
+func TestListNodesClassifiesDingTalkRateLimits(t *testing.T) {
+	const qpsBody = `{"code":"Forbidden.AccessDenied.QpsLimitForApi"}`
+	for _, tc := range []struct {
+		name       string
+		status     int
+		body       string
+		retryAfter string
+		recovers   bool
+		cancel     bool
+		wantCalls  int
+		wantErr    error
+		minWait    time.Duration
+		maxWait    time.Duration
+	}{
+		{
+			name: "quota clears", status: http.StatusForbidden, body: qpsBody,
+			retryAfter: "2", recovers: true, wantCalls: 2, minWait: 2 * time.Second, maxWait: 2 * time.Second,
+		},
+		{
+			name: "quota persists without hint", status: http.StatusForbidden, body: qpsBody,
+			wantCalls: maxAttempts, wantErr: datasource.ErrRateLimited,
+			minWait: time.Second, maxWait: 2250 * time.Millisecond,
+		},
+		{
+			name: "429 caps large retry hint", status: http.StatusTooManyRequests, body: `{"code":"TooManyRequests"}`,
+			retryAfter: "18446744073709551615", wantCalls: maxAttempts, wantErr: datasource.ErrRateLimited,
+			minWait: 30 * time.Second, maxWait: 30 * time.Second,
+		},
+		{
+			name: "access denied", status: http.StatusForbidden, body: `{"code":"Forbidden.AccessDenied"}`,
+			wantCalls: 1, wantErr: datasource.ErrInvalidCredentials,
+		},
+		{
+			name: "canceled during cooldown", status: http.StatusForbidden, body: qpsBody,
+			cancel: true, wantCalls: 1, wantErr: context.Canceled,
+			minWait: time.Second, maxWait: 1250 * time.Millisecond,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			calls, waits := 0, 0
+			client := &client{
+				baseURL: apiBaseURL, token: "cached", tokenExpiry: time.Now().Add(time.Hour),
+				http: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+					calls++
+					if r.URL.Path != "/v2.0/wiki/nodes" || r.Header.Get("x-acs-dingtalk-access-token") != "cached" {
+						t.Fatalf("unexpected retry request: %s %s", r.Method, r.URL.Path)
+					}
+					status, body := tc.status, tc.body
+					if tc.recovers && calls > 1 {
+						status, body = http.StatusOK, `{"nodes":[{"nodeId":"doc"}]}`
+					}
+					return &http.Response{
+						StatusCode: status, Header: http.Header{"Retry-After": {tc.retryAfter}},
+						Body: io.NopCloser(strings.NewReader(body)),
+					}, nil
+				})},
+				sleep: func(ctx context.Context, delay time.Duration) error {
+					waits++
+					if delay < tc.minWait || delay > tc.maxWait {
+						t.Errorf("retry delay %s outside %s..%s", delay, tc.minWait, tc.maxWait)
+					}
+					if tc.cancel {
+						cancel()
+						return sleepContext(ctx, delay)
+					}
+					return nil
+				},
+			}
+			nodes, err := client.listNodes(ctx, "root")
+			if !errors.Is(err, tc.wantErr) ||
+				(tc.wantErr == datasource.ErrRateLimited && errors.Is(err, datasource.ErrInvalidCredentials)) {
+				t.Fatalf("listNodes() error = %v, want %v", err, tc.wantErr)
+			}
+			if tc.recovers && (len(nodes) != 1 || nodes[0].ID != "doc") {
+				t.Fatalf("listNodes() recovered nodes = %#v", nodes)
+			}
+			wantWaits := tc.wantCalls - 1
+			if tc.cancel {
+				wantWaits++
+			}
+			if calls != tc.wantCalls || waits != wantWaits {
+				t.Fatalf("calls=%d waits=%d, want %d and %d", calls, waits, tc.wantCalls, wantWaits)
+			}
+		})
 	}
 }
 
@@ -446,7 +537,7 @@ func TestClientBoundsDocumentDownloads(t *testing.T) {
 					"resourceUrls":["http://` + r.Host + `/oss/object"]}}`))
 			default:
 				objectFetches++
-				w.Header().Set("Content-Length", strconv.Itoa(4096))
+				w.Header().Set("Content-Length", strconv.Itoa(18<<20))
 				w.WriteHeader(http.StatusOK)
 			}
 		}))
@@ -455,12 +546,13 @@ func TestClientBoundsDocumentDownloads(t *testing.T) {
 		c := testClient(server)
 		c.token = "cached"
 		c.tokenExpiry = time.Now().Add(time.Hour)
-		c.downloadLimit = 1024
+		c.downloadLimit = (16 << 20) + (1 << 19)
 		data, err := c.downloadDocument(context.Background(), "doc")
 		if err == nil || !errors.Is(err, errDocumentTooLarge) ||
-			!strings.Contains(err.Error(), "1024 bytes") {
+			!strings.Contains(err.Error(), "17301504 bytes") {
 			t.Fatalf("downloadDocument() = %q, %v; want a size refusal", data, err)
 		}
+		assertDownloadLimitMetadata(t, err, "17301504", "16.5")
 		if downloadQueries != 1 || objectFetches != 1 {
 			t.Fatalf("over-sized download retried: signature queries = %d, object fetches = %d",
 				downloadQueries, objectFetches)
@@ -495,11 +587,12 @@ func TestClientBoundsDocumentDownloads(t *testing.T) {
 		c.token = "cached"
 		c.tokenExpiry = time.Now().Add(time.Hour)
 		c.downloadLimit = 1024
-		if _, err := c.downloadDocument(context.Background(), "doc"); err == nil ||
-			!errors.Is(err, errDocumentTooLarge) ||
+		_, err := c.downloadDocument(context.Background(), "doc")
+		if err == nil || !errors.Is(err, errDocumentTooLarge) ||
 			!strings.Contains(err.Error(), "1024 bytes") {
 			t.Fatalf("downloadDocument() error = %v, want a size refusal", err)
 		}
+		assertDownloadLimitMetadata(t, err, "1024", "0.0009765625")
 		// A body with no Content-Length is only measurable while it is read, so
 		// before the sentinel existed every attempt paid for a fresh signature
 		// and another over-sized read before failing. The size is a property of
@@ -510,6 +603,16 @@ func TestClientBoundsDocumentDownloads(t *testing.T) {
 				downloadQueries, objectFetches)
 		}
 	})
+}
+
+func assertDownloadLimitMetadata(t *testing.T, err error, bytes, mib string) {
+	t.Helper()
+	item := failedDocument("resource", "workspace", node{ID: "doc"}, err)
+	if item.Metadata["error_reason_limit_bytes"] != bytes ||
+		item.Metadata["error_reason_code_value"] != mib ||
+		!strings.Contains(item.Metadata["error_reason"], mib+" MiB") {
+		t.Fatalf("failure metadata = %#v, want limit %s bytes (%s MiB)", item.Metadata, bytes, mib)
+	}
 }
 
 // A read failure that is not a size refusal stays retryable: the transfer is
@@ -634,5 +737,45 @@ func TestDocumentBlocksReadsMultiplePagesAndAcceptsEmptyDocument(t *testing.T) {
 	blocks, err = c.documentBlocks(context.Background(), "empty")
 	if err != nil || len(blocks) != 0 {
 		t.Fatalf("empty document: %#v, %v", blocks, err)
+	}
+}
+
+func TestValidateUsesSharedRateLimitError(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+		want   error
+		calls  int
+	}{
+		{
+			"quota", http.StatusForbidden, `{"code":"Forbidden.AccessDenied.QpsLimitForApi"}`,
+			datasource.ErrRateLimited, maxAttempts,
+		},
+		{"http_429", http.StatusTooManyRequests, `{"code":"TooManyRequests"}`, datasource.ErrRateLimited, maxAttempts},
+		{"denied", http.StatusForbidden, `{"code":"Forbidden.AccessDenied"}`, datasource.ErrInvalidCredentials, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/v1.0/oauth2/accessToken":
+					_, _ = io.WriteString(w, `{"accessToken":"fixture","expireIn":3600}`)
+				case "/v2.0/wiki/workspaces":
+					calls++
+					w.Header().Set("Retry-After", "0")
+					w.WriteHeader(tc.status)
+					_, _ = io.WriteString(w, tc.body)
+				default:
+					t.Errorf("unexpected endpoint: %s", r.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer server.Close()
+			err := testConnector(testClient(server)).Validate(t.Context(), testConfig("space"))
+			if !errors.Is(err, tc.want) || calls != tc.calls {
+				t.Fatalf("Validate() error=%v calls=%d, want %v and %d", err, calls, tc.want, tc.calls)
+			}
+		})
 	}
 }

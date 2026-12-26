@@ -1127,6 +1127,12 @@ func fetchFailureSyncError(item *types.FetchedItem, rawMsg string) types.SyncIte
 		if v := item.Metadata["error_reason_code_value"]; v != "" {
 			e.Params = map[string]string{"code": v}
 		}
+		if v := item.Metadata["error_reason_limit_bytes"]; v != "" {
+			if e.Params == nil {
+				e.Params = make(map[string]string)
+			}
+			e.Params["limit_bytes"] = v
+		}
 		e.Message = item.Metadata["error_reason"] // fallback if the client lacks the key
 	} else {
 		e.Message = rawMsg
@@ -1139,7 +1145,7 @@ func fetchFailureSyncError(item *types.FetchedItem, rawMsg string) types.SyncIte
 // streaming handler so item classification (deleted / empty / ingest outcome)
 // stays identical across both fetch paths. Unexpected ingestion errors are
 // returned so callers do not acknowledge a cursor beyond an unaccepted item.
-// The boolean marks oversized downloads that should not disable scheduled syncs.
+// The boolean marks fetch failures that should not disable scheduled syncs.
 func (s *DataSourceService) applyFetchedItem(
 	ctx context.Context, ds *types.DataSource, item *types.FetchedItem,
 	tagIDs []string, result *types.SyncResult,
@@ -1233,7 +1239,8 @@ func (s *DataSourceService) applyFetchedItem(
 			result.Failed++
 			recordSyncError(result, fetchFailureSyncError(item, errMsg))
 			code := item.Metadata["error_reason_code"]
-			return code == "dingtalk_document_too_large" || code == "wecom_drive_file_too_large", nil
+			return code == "dingtalk_document_too_large" || code == "wecom_drive_file_too_large" ||
+				code == "dingtalk_rate_limited", nil
 		} else {
 			logger.Infof(ctx, "skipping item %q (external_id=%s): no content or URL", item.Title, item.ExternalID)
 			result.Skipped++
@@ -1826,10 +1833,10 @@ func allFetchedItemsFailedError(result *types.SyncResult, nonBlockingFailures in
 		result.Deleted != 0 || result.Skipped != 0 {
 		return nil
 	}
-	// An oversized or unsupported file will not recover by replaying the same
-	// task. Keep the failure visible as a partial run. Oversized downloads retain
-	// their connector revision until the source file is replaced. Other failures
-	// still follows the existing failure/retry path, even beyond the sample cap.
+	// Keep non-blocking failures visible without replaying the whole task.
+	// DingTalk throttling has already exhausted request retries and needs the
+	// next scheduled run to recover. Other errors still follow the failure path,
+	// even beyond the sample cap.
 	if nonBlockingFailures == result.Failed {
 		return nil
 	}
