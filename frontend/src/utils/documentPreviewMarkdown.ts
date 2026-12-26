@@ -1,3 +1,4 @@
+import { preprocessMathDelimiters } from './mathDelimiters'
 import { Marked, Renderer } from 'marked'
 import markedKatex from 'marked-katex-extension'
 
@@ -53,12 +54,6 @@ previewMarked.use(markedKatex({ throwOnError: false, nonStandard: true }))
 previewMarked.use(literalSingleTildeExtension)
 const mermaidPreviewRenderer = createPreviewMarkdownRenderer(true)
 
-function preprocessMathDelimiters(rawText: string): string {
-  if (!rawText || typeof rawText !== 'string') return ''
-  return rawText
-    .replace(/\\\[([\s\S]*?)\\\]/g, '$$$$$1$$$$')
-    .replace(/\\\(([\s\S]*?)\\\)/g, '$$$1$$')
-}
 
 export interface DocumentPreviewMarkdownOptions {
   /**
