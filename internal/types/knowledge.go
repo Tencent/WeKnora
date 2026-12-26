@@ -39,7 +39,8 @@ const (
 	ChannelRSS              = "rss"               // RSS / Atom feed
 	ChannelIMA              = "ima"               // Tencent IMA (ima.qq.com)
 	ChannelSeafile          = "seafile"           // Seafile
-	ChannelNextcloud        = "nextcloud"         // Nextcloud
+	ChannelSharePoint       = "sharepoint"
+	ChannelNextcloud        = "nextcloud" // Nextcloud
 )
 
 // Knowledge parse status constants

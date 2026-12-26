@@ -1,6 +1,7 @@
 package types
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log"
@@ -44,6 +45,7 @@ const (
 	ConnectorTypeGitLab      = "gitlab"
 	ConnectorTypeIMA         = "ima"
 	ConnectorTypeSeafile     = "seafile"
+	ConnectorTypeSharePoint  = "sharepoint"
 	ConnectorTypeNextcloud   = "nextcloud"
 
 	// Sync modes
@@ -223,6 +225,14 @@ func (s *SyncLog) BeforeCreate(tx *gorm.DB) error {
 // included in API responses — handlers serialize via dto.NewDataSourceResponse
 // which strips the Credentials map by construction.
 type DataSourceConfig struct {
+	// Runtime values supplied by the worker, never accepted from config JSON.
+	SyncRunID        string `json:"-"`
+	ConflictStrategy string `json:"-"`
+	// Server-issued identity of a SharePoint deletion opt-in. Stored across
+	// worker runs but never taken from the editor or returned in its DTO.
+	SharePointDeletionEpoch string `json:"sharepoint_deletion_epoch,omitempty" swaggerignore:"true"`
+	// SaveRefreshToken is supplied by the sync service for rotating delegated tokens.
+	SaveRefreshToken func(context.Context, string, string) error `json:"-"`
 	// Common fields applicable to most connectors
 	Type string `json:"type"`
 
@@ -251,6 +261,13 @@ func (d DataSourceConfig) HasConfiguredCredentials(connectorType string) bool {
 		return false
 	}
 	switch connectorType {
+	case ConnectorTypeSharePoint:
+		if d.Credentials["auth_mode"] == "delegated" {
+			token, _ := d.Credentials["refresh_token"].(string)
+			return token != ""
+		}
+		secret, _ := d.Credentials["client_secret"].(string)
+		return secret != ""
 	case ConnectorTypeRSS:
 		raw, ok := d.Credentials["auth_headers"]
 		if !ok {
@@ -276,6 +293,17 @@ func (d *DataSourceConfig) StripNonSecretCredentials(connectorType string) {
 			d.Credentials = nil
 		}
 	}
+}
+
+// ResourcePreview reports a bounded, metadata-only sample.
+type ResourcePreview struct {
+	Scanned     int      `json:"scanned"`
+	Matched     int      `json:"matched"`
+	Filtered    int      `json:"filtered"`
+	Unsupported int      `json:"unsupported"`
+	Invalid     int      `json:"invalid"`
+	Truncated   bool     `json:"truncated"`
+	Samples     []string `json:"samples"`
 }
 
 // Resource represents a syncable resource (document, folder, space) from external system
@@ -555,6 +583,9 @@ func (d *DataSourceConfig) ToJSON() (JSON, error) {
 		return nil, nil
 	}
 	out := *d
+	if d.Type == ConnectorTypeSharePoint {
+		return marshalSharePointConfig(out)
+	}
 	if key := utils.GetAESKey(); key != nil && len(out.Credentials) > 0 {
 		encCreds := make(map[string]interface{}, len(out.Credentials))
 		for k, v := range out.Credentials {
@@ -636,6 +667,9 @@ func (d *DataSource) ParseConfig() (*DataSourceConfig, error) {
 			k,
 		)
 		config.Credentials[k] = ""
+	}
+	if d.Type == ConnectorTypeSharePoint {
+		stripSharePointDisplayFields(config.Settings)
 	}
 	return &config, nil
 }

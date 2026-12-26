@@ -45,6 +45,9 @@ type DataSourceService interface {
 	// Idempotent on already-empty credentials.
 	ClearDataSourceCredentials(ctx context.Context, id string) error
 
+	// PreviewResources samples a candidate selection without importing files.
+	PreviewResources(ctx context.Context, id string, ids []string, settings map[string]any) (*types.ResourcePreview, error)
+
 	// ValidateConnection tests the connection to an external data source
 	ValidateConnection(ctx context.Context, dsID string) error
 
@@ -94,6 +97,9 @@ type DataSourceRepository interface {
 	// FindByID retrieves a data source by ID
 	FindByID(ctx context.Context, id string) (*types.DataSource, error)
 
+	// FindSyncConfig reads only the fields needed to detect stale imports.
+	FindSyncConfig(ctx context.Context, id string) (*types.DataSource, error)
+
 	// FindByKnowledgeBase lists all data sources for a knowledge base
 	FindByKnowledgeBase(ctx context.Context, kbID string) ([]*types.DataSource, error)
 
@@ -121,6 +127,9 @@ type DataSourceRepository interface {
 type SyncLogRepository interface {
 	// Create inserts a new sync log entry
 	Create(ctx context.Context, log *types.SyncLog) error
+
+	// TryStartSync atomically creates a running log or returns ErrSyncRunning.
+	TryStartSync(ctx context.Context, log *types.SyncLog) error
 
 	// FindByID retrieves a sync log by ID
 	FindByID(ctx context.Context, id string) (*types.SyncLog, error)

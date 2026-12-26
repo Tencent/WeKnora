@@ -1,9 +1,16 @@
 <script setup lang="ts">
-import { ref, computed, watch, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import {
   createDataSource,
+  getConnectorTypes,
+  beginSharePointAuthorization,
+  finishSharePointAuthorization,
+  previewSharePoint,
+  getSharePointExtensions,
+  type SharePointExtensionGroup,
+  type SharePointPreview,
   getDataSource,
   updateDataSource,
   triggerSync,
@@ -21,14 +28,22 @@ import {
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import DataSourceTypeIcon from './DataSourceTypeIcon.vue'
 import { getDatasourceIconUrl } from './datasourceIcons'
+import { SHAREPOINT_OAUTH_CANCELLED, waitForSharePointCode } from './sharePointOAuth'
+import { getApiBaseUrl } from '@/utils/api-base'
 
 const props = defineProps<{
   kbId: string
   dataSource: DataSource | null
+  /** Create-mode prefill, used by "change site" to open a fresh SharePoint source. */
+  prefill?: { type: string; siteUrl?: string } | null
 }>()
 
 const visible = defineModel<boolean>('visible', { default: false })
-const emit = defineEmits<{ saved: []; refresh: [] }>()
+const emit = defineEmits<{
+  saved: []
+  refresh: []
+  'create-new': [payload: { type: string; siteUrl?: string }]
+}>()
 const { t } = useI18n()
 
 const isEdit = computed(() => !!props.dataSource)
@@ -85,24 +100,43 @@ function cancelPendingRemoveCredentials() {
 }
 
 async function confirmRemoveCredentials() {
-  if (!props.dataSource?.id) return
+  const id = props.dataSource?.id
   removingCredentials.value = true
   try {
-    await deleteDataSourceCredentials(props.dataSource.id)
+    if (id) {
+      await deleteDataSourceCredentials(id)
+      form.value.config.credentials = {}
+      if (['wecom_drive', 'sharepoint'].includes(form.value.type)) emit('refresh')
+      if (form.value.type === 'sharepoint') {
+        keepPaused = true
+        resetSharePointResources()
+      }
+    } else if (tempDsId.value) {
+      // Create flow: the authorized draft row only exists to hold the OAuth
+      // credentials before the source is saved, so clearing them means
+      // discarding the draft and returning to the un-authorized state.
+      resetSharePointResources()
+      await discardDraft(draftId)
+      testResult.value = ''
+      testErrorMsg.value = ''
+    } else {
+      return
+    }
     credentialsConfigured.value = false
     replaceCredentialsMode.value = false
     pendingRemoveCredentials.value = false
-    form.value.config.credentials = {}
-    if (form.value.type === 'wecom_drive') emit('refresh')
     MessagePlugin.success(t('credential.removedToast'))
   } catch (e: any) {
-    MessagePlugin.error(e?.message || t('credential.removeFailed'))
+    showFormError(e?.message || t('credential.removeFailed'))
   } finally {
     removingCredentials.value = false
   }
 }
 
 function cancelReplaceCredentials() {
+  if (form.value.type === 'sharepoint') {
+    resetSharePointResources(props.dataSource?.config?.resource_ids)
+  }
   if (form.value.type === 'wecom_drive') {
     resetWecomPicker(wecomBeforeReplace)
   }
@@ -162,6 +196,7 @@ function removeRssAuthHeader(idx: number) {
 }
 
 function needsConnectionTest(): boolean {
+  if (form.value.type === 'sharepoint' && sharePointAuthMode.value === 'delegated') return !credentialsConfigured.value
   return !(isEdit.value && credentialsConfigured.value && !replaceCredentialsMode.value)
 }
 
@@ -217,6 +252,201 @@ const form = ref({
   sync_deletions: true,
 })
 
+type SharePointExtensionMode = 'include_extensions' | 'exclude_extensions'
+type SharePointExtensionScope = 'include' | 'exclude'
+
+// Keep the selected field as the only source of truth for draft, preview and save.
+// Older configurations can contain both lists. Never silently broaden their scope.
+const sharePointExtensionMode = computed<SharePointExtensionMode | ''>(() => {
+  const settings = form.value.config.settings
+  if (settings.include_extensions && settings.exclude_extensions) return ''
+  return 'exclude_extensions' in settings ? 'exclude_extensions' : 'include_extensions'
+})
+
+
+// --- SharePoint extension filter ---
+// Two plain selects: one picks the rule, one picks the formats from the grouped
+// list the backend exposes. The stored config stays the comma-separated string
+// the connector understands. The built-in list mirrors
+// internal/utils/import_filetypes.go so an older backend still renders options.
+const SHAREPOINT_EXTENSION_FALLBACK_GROUPS: SharePointExtensionGroup[] = [
+  { key: 'document', extensions: ['pdf', 'docx', 'doc', 'docm', 'wps', 'odt', 'rtf', 'epub', 'xmind', 'md', 'markdown', 'txt', 'html', 'htm', 'mhtml'] },
+  { key: 'spreadsheet', extensions: ['xlsx', 'xls', 'xlsm', 'et', 'ods', 'csv', 'json'] },
+  { key: 'presentation', extensions: ['pptx', 'ppt', 'pptm', 'dps', 'odp'] },
+  { key: 'image', extensions: ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'tiff', 'webp'] },
+  { key: 'audio', extensions: ['mp3', 'wav', 'm4a', 'flac', 'ogg'] },
+]
+const sharePointExtensionGroups = ref<SharePointExtensionGroup[]>(SHAREPOINT_EXTENSION_FALLBACK_GROUPS)
+const sharePointExtensionPattern = /^[a-z0-9]{1,32}$/
+const sharePointExtensionLimit = 100
+let sharePointExtensionSource = false
+
+async function loadSharePointExtensions() {
+  if (sharePointExtensionSource) return
+  sharePointExtensionSource = true
+  try {
+    const groups = await getSharePointExtensions()
+    if (!Array.isArray(groups)) return
+    const parsed = groups
+      .filter((group: any) => group && typeof group.key === 'string' && Array.isArray(group.extensions))
+      .map((group: any) => ({
+        key: group.key,
+        extensions: group.extensions
+          .map((ext: any) => String(ext ?? '').trim().toLowerCase())
+          .filter((ext: string) => sharePointExtensionPattern.test(ext)),
+      }))
+      .filter((group: SharePointExtensionGroup) => group.extensions.length > 0)
+    if (parsed.length > 0) sharePointExtensionGroups.value = parsed
+  } catch {
+    // Keep the built-in list.
+  }
+}
+
+watch(() => form.value.type, (type) => {
+  if (type === 'sharepoint') void loadSharePointExtensions()
+}, { immediate: true })
+
+function sharePointExtensionToken(raw: string): string {
+  return String(raw ?? '').trim().toLowerCase().replace(/^\./, '').trim()
+}
+
+// Options and stored values share the ".pdf" form, so a value saved by an
+// earlier version renders exactly like a picked one.
+const sharePointExtensionValues = computed<string[]>({
+  get: () => {
+    const mode = sharePointExtensionMode.value
+    if (!mode) return []
+    const raw = form.value.config.settings[mode]
+    const values = Array.isArray(raw) ? raw : [raw]
+    const seen = new Set<string>()
+    const out: string[] = []
+    for (const value of values as Array<string | number>) {
+      for (const part of String(value ?? '').split(/[,，;\s]+/)) {
+        const ext = sharePointExtensionToken(part)
+        if (!ext || seen.has(ext) || !sharePointExtensionPattern.test(ext)) continue
+        seen.add(ext)
+        out.push(`.${ext}`)
+      }
+    }
+    return out
+  },
+  set: (values) => {
+    const mode = sharePointExtensionMode.value
+    if (!mode) return
+    const seen = new Set<string>()
+    const kept: string[] = []
+    for (const value of values ?? []) {
+      const ext = sharePointExtensionToken(value)
+      if (!ext || seen.has(ext) || !sharePointExtensionPattern.test(ext)) continue
+      if (kept.length >= sharePointExtensionLimit) break
+      seen.add(ext)
+      kept.push(`.${ext}`)
+    }
+    form.value.config.settings[mode] = kept.join(', ')
+  },
+})
+
+// Values saved by an earlier version may no longer be offered by the picker.
+const sharePointUnsupportedExtensions = computed(() => {
+  const supported = new Set(sharePointExtensionGroups.value.flatMap(group => group.extensions))
+  return sharePointExtensionValues.value.filter(value => !supported.has(sharePointExtensionToken(value)))
+})
+
+// The select drives which single list is edited, so rule and list stay one pair.
+// An empty list means no filter; both keys set is a legacy config needing a pick.
+const sharePointExtensionScope = computed<SharePointExtensionScope | 'legacy'>({
+  get: () => {
+    if (!sharePointExtensionMode.value) return 'legacy'
+    return sharePointExtensionMode.value === 'exclude_extensions' ? 'exclude' : 'include'
+  },
+  set: (scope) => {
+    if (scope === 'legacy') return
+    const settings = form.value.config.settings
+    const current = sharePointExtensionMode.value
+    const target = scope === 'exclude' ? 'exclude_extensions' : 'include_extensions'
+    // Legacy configs (both keys set) keep the value of the key the user picked.
+    const carried = current ? (settings[current] ?? '') : (settings[target] ?? '')
+    delete settings.include_extensions
+    delete settings.exclude_extensions
+    settings[target] = carried
+  },
+})
+
+const sharePointExtensionPlaceholder = computed(() => (
+  sharePointExtensionScope.value === 'exclude'
+    ? t('datasource.sharepoint.extensionsPlaceholderExclude')
+    : t('datasource.sharepoint.extensionsPlaceholderInclude')
+))
+
+// Tags collapse only once the field is actually full: measure each tag and
+// keep as many as fit next to the "+N" chip and the typing area.
+const sharePointExtensionRowRef = ref<HTMLElement | null>(null)
+const sharePointExtensionMeasureRef = ref<HTMLElement | null>(null)
+const sharePointExtensionVisibleCount = ref(3)
+const sharePointExtensionTagGap = 4
+const sharePointExtensionMoreWidth = 38
+const sharePointExtensionTypingRoom = 26
+
+function measureSharePointExtensionCapacity() {
+  const values = sharePointExtensionValues.value
+  if (values.length === 0) {
+    sharePointExtensionVisibleCount.value = 1
+    return
+  }
+  const field = sharePointExtensionRowRef.value?.querySelector('.sharepoint-extension-formats') as HTMLElement | null
+  const measure = sharePointExtensionMeasureRef.value
+  if (!field || !measure) return
+  // The prefix shrinks to its content once tags collapse, so the room left for
+  // tags comes from the input box itself: width minus padding and the arrow.
+  const input = field.querySelector('.t-input') as HTMLElement | null
+  if (!input) return
+  const style = getComputedStyle(input)
+  const suffix = input.querySelector('.t-input__suffix') as HTMLElement | null
+  const available = input.clientWidth
+    - parseFloat(style.paddingLeft || '0')
+    - parseFloat(style.paddingRight || '0')
+    - (suffix ? suffix.getBoundingClientRect().width : 0)
+  const tags = Array.from(measure.children) as HTMLElement[]
+  if (tags.length !== values.length) return
+  const widths = tags.map(el => el.getBoundingClientRect().width)
+  if (available <= 0 || widths.some(width => width <= 0)) return
+  let used = 0
+  let fit = 0
+  for (let i = 0; i < widths.length; i++) {
+    const next = used + widths[i] + sharePointExtensionTagGap
+    const remaining = widths.length - i - 1
+    const reserve = remaining > 0
+      ? sharePointExtensionMoreWidth + sharePointExtensionTypingRoom
+      : 0
+    if (next + reserve > available) break
+    used = next
+    fit = i + 1
+  }
+  sharePointExtensionVisibleCount.value = Math.min(values.length, Math.max(1, fit))
+}
+
+watch(
+  [sharePointExtensionValues, () => sharePointExtensionRowRef.value],
+  () => { void nextTick(measureSharePointExtensionCapacity) },
+  { immediate: true },
+)
+
+let sharePointExtensionObserver: ResizeObserver | undefined
+
+watch(sharePointExtensionRowRef, (el, previous) => {
+  if (!sharePointExtensionObserver && typeof ResizeObserver !== 'undefined') {
+    sharePointExtensionObserver = new ResizeObserver(() => measureSharePointExtensionCapacity())
+  }
+  if (previous) sharePointExtensionObserver?.unobserve(previous)
+  if (el) sharePointExtensionObserver?.observe(el)
+  if (el) void nextTick(measureSharePointExtensionCapacity)
+}, { immediate: true })
+
+onBeforeUnmount(() => {
+  sharePointExtensionObserver?.disconnect()
+  sharePointExtensionObserver = undefined
+})
+
 // Yuque folder layout. The key lives in the raw settings bag, and a data source
 // created before this control existed carries no folder_mode at all — the
 // getter therefore reports the connector's own default (flat) rather than
@@ -256,6 +486,13 @@ const dingtalkIncludeUploadedFiles = computed({
 const resources = ref<Resource[]>([])
 const loadingResources = ref(false)
 const selectedResourceIds = ref<string[]>([])
+const canSyncSharePointDeletions = computed(() =>
+  form.value.sync_mode === 'incremental' && selectedResourceIds.value.length > 0 &&
+  selectedResourceIds.value.every(id => id && !id.includes(':')),
+)
+watch([() => form.value.type, canSyncSharePointDeletions], ([type, allowed]) => {
+  if (type === 'sharepoint' && !allowed) form.value.sync_deletions = false
+})
 const expandedResourceIds = ref(new Set<string>())
 // Lazy loading: parents whose children have already been fetched, and parents
 // currently being fetched. Used to load hierarchical sources (e.g. Feishu wiki)
@@ -327,6 +564,7 @@ function dingtalkWithin(sel: string, ancestorId: string): boolean {
 
 function isSelectionWithin(type: string, sel: string, ancestorId: string): boolean {
   if (isSeafileConnector(type)) return seafileWithin(sel, ancestorId)
+  if (type === 'sharepoint') return sel === ancestorId || sel.startsWith(ancestorId + ':')
   if (type === 'nextcloud') return ancestorId === '/' || sel === ancestorId || sel.startsWith(ancestorId + '/')
   if (isFeishuFamilyConnector(type)) return !ancestorId.includes(':') && sel.startsWith(`${ancestorId}:`)
   if (type === 'confluence') return !ancestorId.includes(':') && sel.startsWith(`page:${ancestorId}:`)
@@ -397,6 +635,7 @@ async function loadDriveRoot() {
   }
   driveRootLoaded.value = false
   loadingResources.value = true
+  formError.value = ''
   try {
     // The Drive root lists through the very same single draft as the generic
     // picker, obtained through the same guard: an answer without an id is a
@@ -442,7 +681,7 @@ async function loadDriveRoot() {
       }
     }
   } catch (e: any) {
-    MessagePlugin.error(classifyDriveLoadError(e))
+    showFormError(classifyDriveLoadError(e))
   } finally {
     // A skipped load returns from the try block, so the spinner is cleared here
     // rather than after the block.
@@ -543,9 +782,13 @@ function toggleExpand(id: string) {
 // no-op when the connector already delivered the whole tree in one call (e.g.
 // Notion) or when this node's children have already been fetched.
 async function ensureChildrenLoaded(id: string): Promise<boolean> {
-  if (!tempDsId.value) return false
+  const source = resourceSourceId.value
+  if (!source) return false
+  const session = drawerSession
+  const stale = () => session !== drawerSession || source !== resourceSourceId.value
   if (loadedChildrenIds.value.has(id)) return true
   if (loadingChildrenIds.value.has(id)) return false
+  formError.value = ''
   if (treeFullyLoaded.value) {
     loadedChildrenIds.value = new Set(loadedChildrenIds.value).add(id)
     return true
@@ -553,7 +796,8 @@ async function ensureChildrenLoaded(id: string): Promise<boolean> {
 
   loadingChildrenIds.value = new Set(loadingChildrenIds.value).add(id)
   try {
-    const res = await listResources(tempDsId.value, id)
+    const res = await listResources(source, id)
+    if (stale()) return false
     const children: Resource[] = res?.data || res || []
     if (children.length > 0) {
       const existing = new Set(resources.value.map(r => r.external_id))
@@ -576,16 +820,19 @@ async function ensureChildrenLoaded(id: string): Promise<boolean> {
     loadedChildrenIds.value = new Set(loadedChildrenIds.value).add(id)
     return true
   } catch (e: any) {
-    MessagePlugin.error(e?.message || e?.error || t('datasource.resourceLoadFailed'))
+    if (stale()) return false
+    showFormError(e?.message || e?.error || t('datasource.resourceLoadFailed'))
     // Collapse again so the user can retry the expand.
     const next = new Set(expandedResourceIds.value)
     next.delete(id)
     expandedResourceIds.value = next
     return false
   } finally {
-    const s = new Set(loadingChildrenIds.value)
-    s.delete(id)
-    loadingChildrenIds.value = s
+    if (!stale()) {
+      const s = new Set(loadingChildrenIds.value)
+      s.delete(id)
+      loadingChildrenIds.value = s
+    }
   }
 }
 
@@ -616,13 +863,35 @@ const visibleTree = computed(() => {
 const testing = ref(false)
 const testResult = ref<'success' | 'error' | ''>('')
 const testErrorMsg = ref('')
+// Inline error shown in the red detail block at the bottom of the drawer body;
+// replaces error toasts so every failure is readable and stays on screen.
+const formError = ref('')
+const inlineErrorText = computed(() =>
+  formError.value || (testResult.value === 'error' ? (testErrorMsg.value || t('datasource.connectionFailed')) : ''))
+const errorBlock = ref<HTMLElement | null>(null)
+function scrollToError() {
+  const el = errorBlock.value
+  if (el && typeof el.scrollIntoView === 'function') {
+    el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }
+}
+function showFormError(message: string) {
+  formError.value = message || t('datasource.connectionFailed')
+  void nextTick(scrollToError)
+}
+watch([testResult, testErrorMsg], () => {
+  if (testResult.value === 'error') void nextTick(scrollToError)
+})
+watch(() => step.value, () => { formError.value = '' })
 
 // Collapsible prereq in Step 1
 const prereqExpanded = ref(false)
 
 
 // Temp data source for resource listing
-const tempDsId = ref('')
+// Only IDs created by this drawer belong to its cleanup lifecycle.
+const draftId = ref('')
+const tempDsId = computed(() => props.dataSource?.id || draftId.value)
 
 // A replacement must be searchable before save without changing the live bot.
 // Keep its paused preview separate from the ID used for the final update.
@@ -636,7 +905,29 @@ const wecomListedIds = new Set<string>()
 let wecomRequest: AbortController | undefined
 const wecomNames = ref<Record<string, { name: string; path?: string }>>({})
 let wecomBeforeReplace: { ids: string[]; names: typeof wecomNames.value } | undefined
-const savingWecom = computed(() => form.value.type === 'wecom_drive' && submitting.value)
+const savingDraft = computed(() => ['wecom_drive', 'sharepoint'].includes(form.value.type) && submitting.value)
+const sharePointPreviewId = ref('')
+const usingSharePointPreview = computed(() =>
+  form.value.type === 'sharepoint' && isEdit.value && !delegatedSharePoint.value && replaceCredentialsMode.value)
+const resourceSourceId = computed(() => usingSharePointPreview.value ? sharePointPreviewId.value : tempDsId.value)
+let sharePointTreeSource = ''
+
+function resetSharePointResources(ids: string[] = []) {
+  invalidateDrawerSession()
+  void discardDraft(sharePointPreviewId)
+  resources.value = []
+  selectedResourceIds.value = [...ids]
+  form.value.config.resource_ids = [...ids]
+  unavailableResourceIds.value = []
+  expandedResourceIds.value = new Set()
+  loadedChildrenIds.value = new Set()
+  loadingChildrenIds.value = new Set()
+  treeFullyLoaded.value = false
+  loadingResources.value = false
+  sharePointPreview.value = null
+  previewRequest++
+  formError.value = ''
+}
 
 function dataSourceError(error: { $httpStatus?: number; message?: string; error?: string }, fallback = '') {
   if (form.value.type === 'wecom_drive' && error?.$httpStatus === 429) {
@@ -645,7 +936,7 @@ function dataSourceError(error: { $httpStatus?: number; message?: string; error?
   return error?.message || error?.error || fallback
 }
 
-function discardDraft(draft: typeof tempDsId) {
+function discardDraft(draft: typeof draftId) {
   const id = draft.value
   draft.value = ''
   if (id) return deleteDataSource(id).catch(() => { /* best-effort cleanup */ })
@@ -660,7 +951,7 @@ function cancelWecomRequest() {
 
 function resetWecomPicker(saved?: typeof wecomBeforeReplace) {
   invalidateDrawerSession()
-  discardDraft(isEdit.value ? wecomPreviewId : tempDsId)
+  discardDraft(isEdit.value ? wecomPreviewId : draftId)
   loadingResources.value = false
   resources.value = []
   wecomKeyword.value = ''
@@ -761,6 +1052,37 @@ interface ConnectorDef {
   }[]
 }
 
+const sharePointEnabled = ref(false)
+const delegatedAvailable = ref(false)
+const sharePointAuthMode = ref<'application' | 'delegated'>('application')
+// Delegated access scope (single choice, mapped server-side to a fixed Graph scope).
+// Empty means no explicit mode is recorded: the request omits scope_mode and
+// the backend uses its default scope.
+const sharePointScopeMode = ref<'' | 'files' | 'files_all' | 'sites_all' | 'sites_selected'>('sites_all')
+const sharePointScopeHintKey = computed(() => {
+  switch (sharePointScopeMode.value) {
+    case 'sites_all': return 'datasource.sharepoint.scopeHintSitesAll'
+    case 'sites_selected': return 'datasource.sharepoint.scopeHintSitesSelected'
+    default: return 'datasource.sharepoint.scopeHintFiles'
+  }
+})
+const sharePointSiteHint = computed(() => sharePointScopeMode.value === 'files'
+  ? t('datasource.sharepoint.oneDriveSiteHint')
+  : t('datasource.sharepoint.siteHint'))
+const authorizingSharePoint = ref(false)
+const delegatedSharePoint = computed(() => form.value.type === 'sharepoint' && sharePointAuthMode.value === 'delegated')
+// Site URL of a saved SharePoint source (read-only in edit mode).
+const savedSharePointSite = computed(() => {
+  // The backend mirrors non-secret SharePoint fields into config.settings.
+  const fromProps = (props.dataSource?.config?.settings as any)?.site_url
+  const fromForm = form.value.config?.credentials?.site_url
+  return String(fromProps || fromForm || '').trim()
+})
+function requestReplaceSite() {
+  emit('create-new', { type: 'sharepoint', siteUrl: savedSharePointSite.value })
+}
+// OAuth popup lifetime belongs to the current drawer session.
+let cancelSharePointPopup: (() => void) | undefined
 const connectorDefs = computed<ConnectorDef[]>(() => [
   {
     type: 'feishu',
@@ -948,6 +1270,19 @@ const connectorDefs = computed<ConnectorDef[]>(() => [
       { key: 'bot_secret', labelKey: 'datasource.wecomDrive.botSecret', placeholder: '', secret: true },
     ],
   },
+  ...(sharePointEnabled.value || form.value.type === 'sharepoint' ? [{
+    type: 'sharepoint', available: true,
+    docUrl: 'https://learn.microsoft.com/graph/permissions-selected-overview',
+    permissionDocUrl: '',
+    permissionPageUrl: 'https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/AppsListBlade',
+    requiredPermissions: ['Sites.Selected'],
+    fields: [
+      { key: 'site_url', labelKey: 'datasource.sharepoint.site', placeholder: 'https://contoso.sharepoint.com/sites/engineering', hintKey: 'datasource.sharepoint.siteHint' },
+      { key: 'tenant_id', labelKey: 'datasource.sharepoint.tenant', placeholder: '' },
+      { key: 'client_id', labelKey: 'datasource.sharepoint.app', placeholder: '' },
+      { key: 'client_secret', labelKey: 'datasource.sharepoint.secret', placeholder: '', secret: true },
+    ],
+  }] : []),
   {
     type: 'nextcloud', available: true,
     docUrl: 'https://docs.nextcloud.com/server/stable/user_manual/en/files/access_webdav.html',
@@ -990,12 +1325,16 @@ const displayedCredentialFields = computed(() => {
 // then be closed — or reopened with a different form.
 let drawerSession = 0
 let tempDsPromise: Promise<string> | null = null
-let keepWecomPaused = false
+let keepPaused = false
 
 function invalidateDrawerSession() {
+  sharePointTreeSource = ''
   cancelWecomRequest()
+  cancelSharePointPopup?.()
+  authorizingSharePoint.value = false
   drawerSession++
   testing.value = false
+  loadingResources.value = false
   // A create from the session that was just left is not something a session
   // starting now may join, so the shared slot is emptied on both edges.
   tempDsPromise = null
@@ -1003,23 +1342,57 @@ function invalidateDrawerSession() {
 
 function closeDrawerSession() {
   invalidateDrawerSession()
-  if (!isEdit.value && !savingWecom.value) discardDraft(tempDsId)
+  if (!savingDraft.value) discardDraft(draftId)
+  void discardDraft(sharePointPreviewId)
   discardDraft(wecomPreviewId)
 }
 
 onBeforeUnmount(() => {
-  if (form.value.type === 'wecom_drive') closeDrawerSession()
+  if (['wecom_drive', 'sharepoint'].includes(form.value.type)) closeDrawerSession()
 })
 
 watch(visible, (v) => {
   if (!v) return closeDrawerSession()
   invalidateDrawerSession()
+  sharePointEnabled.value = false
+  delegatedAvailable.value = false
+  sharePointAuthMode.value = props.dataSource?.config?.auth_mode === 'delegated' ? 'delegated' : 'application'
+  {
+    const mode = (props.dataSource?.config?.settings as any)?.scope_mode
+    if (isEdit.value) {
+      sharePointScopeMode.value = mode === 'files' || mode === 'files_all' || mode === 'sites_all' || mode === 'sites_selected' ? mode : ''
+    } else {
+      sharePointScopeMode.value = 'sites_all'
+    }
+  }
+  const session = drawerSession
+  if (!isEdit.value) {
+    const prefill = props.prefill
+    getConnectorTypes().then((response: any) => {
+      if (session !== drawerSession) return
+      const types = response?.data ?? response
+      const sharePoint = Array.isArray(types) && types.find(item => item.type === 'sharepoint')
+      sharePointEnabled.value = Boolean(sharePoint)
+      delegatedAvailable.value = sharePoint?.capabilities?.includes('delegated_oauth') ?? false
+      if (prefill?.type && step.value === 0 && !form.value.type) {
+        const def = connectorDefs.value.find(d => d.type === prefill.type)
+        if (def) {
+          selectType(def)
+          if (prefill.type === 'sharepoint') {
+            if (delegatedAvailable.value) sharePointAuthMode.value = 'delegated'
+            if (prefill.siteUrl) form.value.config.credentials.site_url = prefill.siteUrl
+          }
+        }
+      }
+    }).catch(() => { if (session === drawerSession) sharePointEnabled.value = false })
+  }
   // Replacing a bot may temporarily pause an active source while its scope is reset.
-  keepWecomPaused = props.dataSource?.type === 'wecom_drive' && props.dataSource.status === 'paused'
+  keepPaused = props.dataSource?.status === 'paused'
   step.value = isEdit.value ? 1 : 0
   testResult.value = ''
   testErrorMsg.value = ''
-  tempDsId.value = ''
+  formError.value = ''
+  draftId.value = ''
   prereqExpanded.value = false
   pendingRemoveCredentials.value = false
   resources.value = []
@@ -1061,6 +1434,15 @@ watch(visible, (v) => {
       conflict_strategy: props.dataSource.conflict_strategy,
       sync_deletions: props.dataSource.sync_deletions,
     }
+    if (form.value.type === 'sharepoint') {
+      const settings = form.value.config.settings as Record<string, any>
+      for (const field of ['include_extensions', 'exclude_extensions']) {
+        if (Array.isArray(settings[field])) settings[field] = settings[field].join(', ')
+        if (!settings[field]?.trim()) delete settings[field]
+      }
+      delete settings.site_url
+      delete settings.scope_mode
+    }
     selectedResourceIds.value = form.value.config?.resource_ids || []
     if (form.value.type === 'wecom_drive') {
       form.value.sync_deletions = false
@@ -1085,7 +1467,6 @@ watch(visible, (v) => {
         driveFolderToken.value = rids[0].split(':')[0]
       }
     }
-    tempDsId.value = props.dataSource.id
   } else {
     replaceCredentialsMode.value = false
     credentialsConfigured.value = false
@@ -1105,6 +1486,13 @@ watch(
   () => form.value.config.credentials,
   () => {
     if (needsConnectionTest()) {
+      if (form.value.type === 'sharepoint') {
+        formError.value = ''
+        if (!delegatedSharePoint.value && (draftId.value || sharePointPreviewId.value || tempDsPromise)) {
+          resetSharePointResources(isEdit.value ? props.dataSource?.config?.resource_ids : [])
+          void discardDraft(draftId)
+        }
+      }
       if (form.value.type === 'wecom_drive' && step.value === 1 && (!isEdit.value || replaceCredentialsMode.value)) {
         resetWecomPicker()
       }
@@ -1139,15 +1527,27 @@ watch(
 )
 
 function selectType(def: ConnectorDef) {
-  if (!def.available) return
-  if (def.type === 'wecom_drive' || form.value.type === 'wecom_drive') {
-    resetWecomPicker()
+  if (!def.available || authorizingSharePoint.value) return
+  if (delegatedSharePoint.value && !isEdit.value) {
+    void discardDraft(draftId)
+    credentialsConfigured.value = false
+    sharePointAuthMode.value = 'application'
+  }
+  if (['wecom_drive', 'sharepoint'].includes(def.type) || ['wecom_drive', 'sharepoint'].includes(form.value.type)) {
+    if (def.type === 'sharepoint' || form.value.type === 'sharepoint') {
+      void discardDraft(draftId)
+      resetSharePointResources()
+    }
+    if (def.type === 'wecom_drive' || form.value.type === 'wecom_drive') resetWecomPicker()
     driveFolderToken.value = ''
     driveFolderTokenError.value = ''
     driveRootLoaded.value = false
     form.value.config.settings = {}
     form.value.config.resource_ids = []
-    form.value.sync_deletions = def.type !== 'wecom_drive'
+    form.value.sync_deletions = !['wecom_drive', 'sharepoint'].includes(def.type)
+    if (def.type === 'sharepoint') {
+      sharePointScopeMode.value = 'sites_all'
+    }
   }
   form.value.type = def.type
   form.value.name = t(`datasource.connector.${def.type}`)
@@ -1194,12 +1594,13 @@ async function testConnection() {
   testing.value = true
   testResult.value = ''
   testErrorMsg.value = ''
+  formError.value = ''
   try {
     // The main update endpoint ignores credentials. Only use the saved
     // connection when keeping its credentials; test replacements directly
     // without persisting them until the user saves the data source.
     if (isEdit.value && tempDsId.value && !needsConnectionTest()) {
-      if (form.value.type !== 'wecom_drive') {
+      if (!['wecom_drive', 'sharepoint'].includes(form.value.type)) {
         await updateDataSource(tempDsId.value, {
           ...form.value,
           knowledge_base_id: props.kbId,
@@ -1222,7 +1623,7 @@ async function testConnection() {
     if (!current()) return false
     testResult.value = 'error'
     testErrorMsg.value = dataSourceError(e)
-    MessagePlugin.error(t('datasource.testFailed'))
+    showFormError(dataSourceError(e))
   } finally {
     if (ownSession === drawerSession) testing.value = false
   }
@@ -1261,17 +1662,15 @@ function canCreateTempDataSource(): boolean {
 // session nor be left behind as an orphan.
 async function ensureTempDataSource(persist = false): Promise<string> {
   const wecom = form.value.type === 'wecom_drive'
-  const draft = wecom && isEdit.value && replaceCredentialsMode.value ? wecomPreviewId : tempDsId
-  if (draft.value) {
-    // WeCom searches use only the bot credentials. A normal PUT cannot rotate them.
-    if (wecom) return draft.value
-    if (persist || !isEdit.value) {
-      await updateDataSource(tempDsId.value, {
-        ...form.value,
-        knowledge_base_id: props.kbId,
-      } as any)
+  const draft = usingSharePointPreview.value ? sharePointPreviewId
+    : wecom && isEdit.value && replaceCredentialsMode.value ? wecomPreviewId : draftId
+  const id = draft === draftId ? tempDsId.value : draft.value
+  if (id) {
+    // SharePoint and WeCom pickers use the stored credentials only.
+    if (!wecom && form.value.type !== 'sharepoint' && (persist || !isEdit.value)) {
+      await updateDataSource(id, { ...form.value, knowledge_base_id: props.kbId } as any)
     }
-    return tempDsId.value
+    return id
   }
   // A form that cannot produce a data source yet has nothing to list through,
   // so the create is skipped rather than sent: no request, no error, and — this
@@ -1295,7 +1694,9 @@ async function ensureTempDataSource(persist = false): Promise<string> {
     pending = (async () => {
       const res = await createDataSource({
         ...form.value,
-        ...(wecom && { config: { credentials: { ...form.value.config.credentials }, resource_ids: [], settings: {} } }),
+        ...((wecom || usingSharePointPreview.value) && {
+          config: { credentials: { ...form.value.config.credentials }, resource_ids: [], settings: {} },
+        }),
         knowledge_base_id: props.kbId,
         status: 'paused',
       } as any)
@@ -1334,6 +1735,7 @@ async function ensureTempDataSource(persist = false): Promise<string> {
 }
 
 async function loadResources() {
+  const session = drawerSession
   loadingResources.value = true
   unavailableResourceIds.value = []
   try {
@@ -1342,10 +1744,13 @@ async function loadResources() {
     // missing knowledge base): the tree simply does not load, and nothing is
     // reported — the request that would have produced that error is not sent.
     const dsId = await ensureTempDataSource()
-    if (!dsId) return
+    if (!dsId || session !== drawerSession) return
+    formError.value = ''
 
     const res = await listResources(dsId)
+    if (session !== drawerSession || dsId !== resourceSourceId.value) return
     resources.value = res?.data || res || []
+    if (form.value.type === 'sharepoint' && resources.value.length) sharePointTreeSource = dsId
     // Any parent that already arrived with children (connectors returning the
     // full tree, e.g. Notion) needs no further lazy fetch.
     const parentsWithChildren = new Set<string>()
@@ -1377,11 +1782,11 @@ async function loadResources() {
       }
     }
   } catch (e: any) {
-    MessagePlugin.error(e?.message || e?.error || t('datasource.resourceLoadFailed'))
+    if (session === drawerSession) showFormError(e?.message || e?.error || t('datasource.resourceLoadFailed'))
   } finally {
     // A skipped load returns from the try block, so the spinner is cleared here
     // rather than after the block.
-    loadingResources.value = false
+    if (session === drawerSession) loadingResources.value = false
   }
 }
 
@@ -1445,9 +1850,12 @@ async function syncUnavailableSelections() {
 // surface the current (possibly deeply nested) selection, then loads each level
 // so the saved selection becomes visible and correctly checked in the tree.
 async function revealExistingSelections(hiddenIds: string[]) {
-  if (!tempDsId.value || hiddenIds.length === 0) return
+  const source = resourceSourceId.value
+  if (!source || hiddenIds.length === 0) return
+  const session = drawerSession
   try {
-    const res = await resolveResourceAncestors(tempDsId.value, hiddenIds)
+    const res = await resolveResourceAncestors(source, hiddenIds)
+    if (session !== drawerSession || source !== resourceSourceId.value) return
     const ancestors: string[] = res?.data?.ancestors || res?.ancestors || []
     if (ancestors.length > 0) {
       const expanded = new Set(expandedResourceIds.value)
@@ -1458,9 +1866,10 @@ async function revealExistingSelections(hiddenIds: string[]) {
       const results = await Promise.all(ancestors.map(id => ensureChildrenLoaded(id)))
       if (results.some(ok => !ok)) return
     }
-    await syncUnavailableSelections()
+    if (session === drawerSession) await syncUnavailableSelections()
   } catch (e: any) {
-    MessagePlugin.error(e?.message || e?.error || t('datasource.resourceLoadFailed'))
+    if (session !== drawerSession) return
+    showFormError(e?.message || e?.error || t('datasource.resourceLoadFailed'))
   }
 }
 
@@ -1558,7 +1967,103 @@ function validateRssFeedUrls(): boolean {
   return true
 }
 
+function currentBasePath(): string {
+  try {
+    return (getApiBaseUrl() || '').replace(/\/+$/, '')
+  } catch {
+    return ''
+  }
+}
+
+function onSharePointAuthModeChange(mode: 'application' | 'delegated') {
+  formError.value = ''
+  // Switching mode must not carry the other mode's credential fields along:
+  // delegated mode only needs the site URL (the rest comes from the OAuth
+  // callback), and application mode starts clean instead of reusing email/secret
+  // typed for the other mode.
+  const siteUrl = String(form.value.config.credentials.site_url ?? '')
+  form.value.config.credentials = mode === 'delegated'
+    ? { site_url: siteUrl }
+    : { site_url: siteUrl, tenant_id: '', client_id: '', client_secret: '' }
+}
+
+async function authorizeSharePoint() {
+  if (authorizingSharePoint.value) return
+  const sourceID = isEdit.value ? props.dataSource?.id : (tempDsId.value || undefined)
+  const site = String(form.value.config.credentials.site_url ?? '').trim()
+  if (!sourceID && !site) {
+    MessagePlugin.warning(t('datasource.sharepoint.site'))
+    return
+  }
+  const popup = window.open('about:blank', '_blank', 'popup,width=600,height=730')
+  if (!popup) {
+    showFormError(t('datasource.sharepoint.oauthFailed'))
+    return
+  }
+  const session = drawerSession
+  formError.value = ''
+  authorizingSharePoint.value = true
+  const payload = {
+    knowledge_base_id: props.kbId,
+    data_source_id: sourceID,
+    site_url: site,
+    name: form.value.name,
+    // The backend derives the Entra redirect URI from this value, so sub-path
+    // deployments must include the app base path (e.g. /weknora).
+    origin: window.location.origin + currentBasePath(),
+    scope_mode: sharePointScopeMode.value,
+  }
+  const controller = new AbortController()
+  cancelSharePointPopup = () => {
+    controller.abort()
+    popup.close()
+  }
+  try {
+    const response: any = await beginSharePointAuthorization(payload)
+    const flow = response.data ?? response
+    if (session !== drawerSession) return
+    const code = await waitForSharePointCode(window, popup, flow, controller.signal)
+    if (session !== drawerSession) return
+    const saved: any = await finishSharePointAuthorization({ ...payload, state: flow.state, ticket: flow.ticket, code })
+    const source = saved.data ?? saved
+    if (session !== drawerSession) {
+      if (!sourceID && source.id) await deleteDataSource(source.id)
+      return
+    }
+    if (sourceID) {
+      resetSharePointResources(isEdit.value ? selectedResourceIds.value : [])
+    }
+    if (!isEdit.value) draftId.value = source.id
+    credentialsConfigured.value = true
+    replaceCredentialsMode.value = false
+    testResult.value = 'success'
+    if (sourceID) emit('refresh')
+  } catch (e: any) {
+    if (session === drawerSession && e?.message !== SHAREPOINT_OAUTH_CANCELLED) {
+      showFormError(dataSourceError(e, t('datasource.sharepoint.oauthFailed')))
+    }
+  } finally {
+    popup.close()
+    if (session === drawerSession) {
+      cancelSharePointPopup = undefined
+      authorizingSharePoint.value = false
+    }
+  }
+}
+
 function validateStep1Fields(): boolean {
+  if (authorizingSharePoint.value || removingCredentials.value && form.value.type === 'sharepoint') return false
+  if (form.value.type === 'sharepoint' && !sharePointExtensionMode.value) {
+    showFormError(t('datasource.sharepoint.chooseLegacyFilter', {
+      include: form.value.config.settings.include_extensions, exclude: form.value.config.settings.exclude_extensions,
+    }))
+    return false
+  }
+  if (delegatedSharePoint.value) {
+    if (tempDsId.value && credentialsConfigured.value) return true
+    MessagePlugin.warning(t('datasource.sharepoint.oauthConnect'))
+    return false
+  }
   syncRssAuthHeadersToCredentials()
   if (!validateRssFeedUrls()) return false
   if (isEdit.value && credentialsConfigured.value && !replaceCredentialsMode.value) {
@@ -1604,8 +2109,9 @@ async function nextStep() {
     MessagePlugin.warning(t('datasource.seafile.selectionRequired'))
     return
   }
-  if (step.value === 2 && form.value.type === 'nextcloud' && selectedResourceIds.value.length === 0) {
-    MessagePlugin.warning(t('datasource.nextcloud.selectionRequired'))
+  if (step.value === 2 && ['nextcloud', 'sharepoint'].includes(form.value.type) && selectedResourceIds.value.length === 0) {
+    MessagePlugin.warning(form.value.type === 'sharepoint'
+      ? t('datasource.sharepoint.selectionRequired') : t('datasource.nextcloud.selectionRequired'))
     return
   }
   if (step.value === 2 && form.value.type === 'wecom_drive' && selectedResourceIds.value.length === 0) {
@@ -1629,7 +2135,39 @@ async function nextStep() {
       void loadWecom()
       return
     }
-    loadResources()
+    // Filters affect preview and sync, not the lazy folder tree.
+    if (form.value.type === 'sharepoint' && (loadingResources.value ||
+        (sharePointTreeSource && sharePointTreeSource === resourceSourceId.value))) return
+    void loadResources()
+  }
+}
+
+const sharePointPreview = ref<SharePointPreview | null>(null)
+const previewLoading = ref(false)
+let previewRequest = 0
+watch([step, visible], () => {
+  previewRequest++
+  previewLoading.value = false
+  sharePointPreview.value = null
+})
+
+async function previewSelection() {
+  const request = ++previewRequest
+  previewLoading.value = true
+  sharePointPreview.value = null
+  formError.value = ''
+  try {
+    const result = await previewSharePoint(resourceSourceId.value, selectedResourceIds.value, form.value.config.settings)
+    if (request === previewRequest) {
+      formError.value = ''
+      sharePointPreview.value = result
+    }
+  } catch (e: any) {
+    if (request === previewRequest) {
+      showFormError(dataSourceError(e, t('datasource.sharepoint.previewError')))
+    }
+  } finally {
+    if (request === previewRequest) previewLoading.value = false
   }
 }
 
@@ -1662,7 +2200,7 @@ function buildConfigPayload(): Record<string, unknown> {
     }
   }
   return {
-    credentials: isEdit.value ? {} : { ...form.value.config.credentials },
+    credentials: isEdit.value || (form.value.type === 'sharepoint' && draftId.value) ? {} : { ...form.value.config.credentials },
     resource_ids: form.value.config.resource_ids,
     settings: form.value.config.settings,
   }
@@ -1672,7 +2210,7 @@ function buildConfigPayload(): Record<string, unknown> {
 // least one value, commit it to /credentials before the main PUT. Aborts
 // the whole submit on failure so we don't leave the row partially saved.
 async function commitCredentialsIfNeeded(dsId: string): Promise<boolean> {
-  if (!isEdit.value || !replaceCredentialsMode.value) return true
+  if (!isEdit.value || (!replaceCredentialsMode.value && credentialsConfigured.value)) return true
   syncRssAuthHeadersToCredentials()
   syncConfluencePublicFieldsToSettings()
   const filled = Object.entries(form.value.config.credentials).filter(
@@ -1687,15 +2225,22 @@ async function commitCredentialsIfNeeded(dsId: string): Promise<boolean> {
     rssAuthHeaders.value = []
     return true
   } catch (e: any) {
-    MessagePlugin.error(dataSourceError(e, t('credential.saveFailed')))
+    showFormError(dataSourceError(e, t('credential.saveFailed')))
     return false
   }
 }
 
 // --- Final submit ---
 async function handleSubmit() {
+  if (form.value.type === 'sharepoint' && !sharePointExtensionMode.value) {
+    step.value = 1
+    await nextTick()
+    validateStep1Fields()
+    return
+  }
   form.value.config.resource_ids = selectedResourceIds.value
   submitting.value = true
+  formError.value = ''
   try {
     let dataSourceId = tempDsId.value
 
@@ -1712,7 +2257,7 @@ async function handleSubmit() {
         ...form.value,
         config: buildConfigPayload(),
         knowledge_base_id: props.kbId,
-        status: keepWecomPaused ? 'paused' : 'active',
+        status: keepPaused ? 'paused' : 'active',
       } as any)
     } else {
       const res = await createDataSource({
@@ -1726,9 +2271,10 @@ async function handleSubmit() {
     }
 
     // The row has been saved. Closing during the first sync must not discard it.
-    tempDsId.value = ''
+    draftId.value = ''
     if (isEdit.value) {
       // The parent reloads the source list as soon as it receives "saved".
+      if (sharePointPreviewId.value) await discardDraft(sharePointPreviewId)
       if (wecomPreviewId.value) await discardDraft(wecomPreviewId)
       MessagePlugin.warning(t('datasource.updateSuccessSyncHint'))
     } else {
@@ -1749,13 +2295,13 @@ async function handleSubmit() {
       await discardDraft(wecomPreviewId)
       emit('refresh')
     }
-    MessagePlugin.error(dataSourceError(e, t('datasource.saveFailed')))
+    showFormError(dataSourceError(e, t('datasource.saveFailed')))
   }
   submitting.value = false
 }
 
 function handleClose() {
-  if (!savingWecom.value) visible.value = false
+  if (!savingDraft.value) visible.value = false
 }
 
 async function handleDrawerConfirm() {
@@ -1915,7 +2461,8 @@ const drawerConfirmText = computed(() => {
     :hide-footer="step === 0"
     :confirm-text="drawerConfirmText"
     :confirm-loading="submitting || (step === 1 && testing)"
-    :cancel-disabled="savingWecom"
+    :confirm-disabled="authorizingSharePoint || (form.type === 'sharepoint' && removingCredentials)"
+    :cancel-disabled="savingDraft"
     storage-key="setting-drawer:width:datasource-editor"
     width="640px"
     @confirm="handleDrawerConfirm"
@@ -1930,10 +2477,10 @@ const drawerConfirmText = computed(() => {
     </template>
 
     <template v-if="step === 1" #footer-left>
-      <t-button v-if="!isEdit" variant="outline" @click="step = 0">
+      <t-button v-if="!isEdit" variant="outline" :disabled="authorizingSharePoint" @click="step = 0">
         {{ t('datasource.back') }}
       </t-button>
-      <t-button variant="outline" :loading="testing" @click="testConnection">
+      <t-button v-if="!delegatedSharePoint" variant="outline" :loading="testing" @click="testConnection">
         <template #icon>
           <t-icon
             v-if="!testing && testResult === 'success'"
@@ -1949,20 +2496,16 @@ const drawerConfirmText = computed(() => {
         {{ testing ? t('model.editor.testing') : t('datasource.testConnection') }}
       </t-button>
       <span
-        v-if="testResult"
-        :class="['footer-test-message', testResult === 'success' ? 'success' : 'error']"
-        :title="testResult === 'error' ? testErrorMsg : t('datasource.connected')"
+        v-if="testResult === 'success'"
+        class="footer-test-message success"
+        :title="t('datasource.connected')"
       >
-        {{
-          testResult === 'success'
-            ? t('datasource.connected')
-            : (testErrorMsg || t('datasource.connectionFailed'))
-        }}
+        {{ t('datasource.connected') }}
       </span>
     </template>
 
     <template v-else-if="step === 2 || step === 3" #footer-left>
-      <t-button variant="outline" :disabled="savingWecom" @click="prevStep">
+      <t-button variant="outline" :disabled="savingDraft" @click="prevStep">
         {{ t('datasource.back') }}
       </t-button>
     </template>
@@ -2120,7 +2663,67 @@ const drawerConfirmText = computed(() => {
           <p v-if="replaceCredentialsMode" class="form-desc">{{ t('datasource.wecomDrive.replaceHint') }}</p>
         </div>
 
-        <div v-if="isEdit && credentialsConfigured && !replaceCredentialsMode" class="form-item">
+        <div v-if="form.type === 'sharepoint' && delegatedAvailable && !isEdit && !tempDsId" class="form-item">
+          <label class="form-label">{{ t('datasource.sharepoint.oauthMethod') }}</label>
+          <t-select v-model="sharePointAuthMode" :disabled="authorizingSharePoint" @change="(value: any) => onSharePointAuthModeChange(value)">
+            <t-option value="application" :label="t('datasource.sharepoint.oauthApp')" />
+            <t-option value="delegated" :label="t('datasource.sharepoint.oauthUser')" />
+          </t-select>
+        </div>
+        <div v-if="delegatedSharePoint" class="form-item sharepoint-delegated">
+          <template v-if="!isEdit && !tempDsId">
+            <div class="sharepoint-scope-field">
+              <label class="form-label">{{ t('datasource.sharepoint.scopeMode') }}</label>
+              <t-select v-model="sharePointScopeMode" :disabled="authorizingSharePoint">
+                <t-option value="files" :label="t('datasource.sharepoint.scopeFiles')" />
+                <t-option value="sites_all" :label="t('datasource.sharepoint.scopeSitesAll')" />
+                <t-option value="sites_selected" :label="t('datasource.sharepoint.scopeSitesSelected')" />
+              </t-select>
+              <p class="form-desc sharepoint-scope-hint">{{ t(sharePointScopeHintKey) }}</p>
+            </div>
+            <label class="form-label required">{{ t('datasource.sharepoint.site') }}</label>
+            <div class="sharepoint-auth-row">
+              <div class="sharepoint-auth-input">
+                <t-input v-model="form.config.credentials.site_url" :disabled="authorizingSharePoint" aria-describedby="sharepoint-site-hint" />
+              </div>
+              <t-button theme="primary" :loading="authorizingSharePoint" @click="authorizeSharePoint">
+                {{ t('datasource.sharepoint.oauthConnect') }}
+              </t-button>
+            </div>
+            <p id="sharepoint-site-hint" class="form-desc">{{ sharePointSiteHint }}</p>
+          </template>
+          <template v-else-if="isEdit">
+            <label class="form-label">{{ t('datasource.sharepoint.site') }}</label>
+            <t-input :value="savedSharePointSite" disabled />
+            <p class="form-desc">{{ t('datasource.sharepoint.siteImmutable') }}</p>
+          </template>
+          <p v-if="pendingRemoveCredentials" class="form-desc sharepoint-auth-status">{{ t('credential.confirmRemovePrompt') }}</p>
+          <p v-else-if="credentialsConfigured" class="form-desc sharepoint-auth-status is-connected">
+            <t-icon name="check-circle-filled" class="sharepoint-auth-status-icon" />
+            {{ t('credential.configured') }}
+          </p>
+          <p v-else-if="isEdit" class="form-desc sharepoint-auth-status">{{ t('datasource.sharepoint.oauthDisconnected') }}</p>
+          <div v-if="isEdit || tempDsId" class="sharepoint-auth-actions">
+            <template v-if="pendingRemoveCredentials">
+              <t-button variant="text" @click="cancelPendingRemoveCredentials">{{ t('common.cancel') }}</t-button>
+              <t-button variant="text" theme="danger" :loading="removingCredentials" @click="confirmRemoveCredentials">
+                {{ t('credential.confirmRemove') }}
+              </t-button>
+            </template>
+            <template v-else>
+              <t-button theme="primary" variant="text" :loading="authorizingSharePoint" @click="authorizeSharePoint">
+                {{ t(credentialsConfigured ? 'datasource.sharepoint.oauthReconnect' : 'datasource.sharepoint.oauthConnect') }}
+              </t-button>
+              <t-button v-if="credentialsConfigured" variant="text" theme="danger" :loading="removingCredentials" @click="requestRemoveCredentials">
+                {{ t('credential.remove') }}
+              </t-button>
+              <t-button v-if="isEdit" variant="text" @click="requestReplaceSite">
+                {{ t('datasource.sharepoint.changeSite') }}
+              </t-button>
+            </template>
+          </div>
+        </div>
+        <div v-else-if="isEdit && credentialsConfigured && !replaceCredentialsMode" class="form-item">
           <div
             class="credential-faux-input"
             :class="{ 'is-confirm-remove': pendingRemoveCredentials }"
@@ -2263,6 +2866,72 @@ const drawerConfirmText = computed(() => {
         </template>
       </section>
     </template>
+
+    <section v-if="step === 1 && form.type === 'sharepoint'" class="setting-drawer__section">
+      <h4 class="setting-drawer__section-title">{{ t('datasource.sharepoint.extensions') }}</h4>
+      <div
+        ref="sharePointExtensionRowRef"
+        class="sharepoint-extension-row"
+        :class="{ 'is-legacy': sharePointExtensionScope === 'legacy' }"
+      >
+        <t-select
+          v-model="sharePointExtensionScope"
+          class="sharepoint-extension-scope"
+          :aria-label="t('datasource.sharepoint.extensionRule')"
+          :title="t('datasource.sharepoint.extensionRule')"
+        >
+          <t-option value="include" :label="t('datasource.sharepoint.includeOnly')" />
+          <t-option value="exclude" :label="t('datasource.sharepoint.exclude')" />
+        </t-select>
+        <t-select
+          v-if="sharePointExtensionScope !== 'legacy'"
+          v-model="sharePointExtensionValues"
+          class="sharepoint-extension-formats"
+          multiple
+          filterable
+          clearable
+          :min-collapsed-num="sharePointExtensionVisibleCount"
+          :placeholder="sharePointExtensionPlaceholder"
+          :aria-label="t('datasource.sharepoint.extensionFormats')"
+          :title="t('datasource.sharepoint.extensionFormats')"
+        >
+          <t-option-group
+            v-for="group in sharePointExtensionGroups"
+            :key="group.key"
+            :label="t(`datasource.sharepoint.extensionGroup_${group.key}`, group.key)"
+          >
+            <t-option
+              v-for="ext in group.extensions"
+              :key="ext"
+              :value="`.${ext}`"
+              :label="`.${ext}`"
+            />
+          </t-option-group>
+        </t-select>
+      </div>
+      <div ref="sharePointExtensionMeasureRef" class="sharepoint-extension-measure" aria-hidden="true">
+        <t-tag
+          v-for="tag in sharePointExtensionValues"
+          :key="tag"
+          variant="dark"
+          theme="default"
+          closable
+          class="sharepoint-extension-measure__tag"
+        >
+          {{ tag }}
+        </t-tag>
+      </div>
+      <p v-if="sharePointExtensionScope === 'legacy'" class="form-desc" role="alert">
+        {{ t('datasource.sharepoint.chooseLegacyFilter', {
+          include: form.config.settings.include_extensions, exclude: form.config.settings.exclude_extensions,
+        }) }}
+      </p>
+      <p v-else-if="sharePointUnsupportedExtensions.length > 0" class="form-desc sharepoint-extension-warning">
+        {{ t('datasource.sharepoint.extensionUnsupported', {
+          extensions: sharePointUnsupportedExtensions.join(', '),
+        }) }}
+      </p>
+    </section>
 
     <section v-if="step === 1 && form.type === 'nextcloud'" class="setting-drawer__section">
       <div class="form-item">
@@ -2603,162 +3272,261 @@ const drawerConfirmText = computed(() => {
 
     <!-- Step 3: Sync strategy -->
     <template v-if="step === 3">
+      <section v-if="form.type === 'sharepoint' && resourceSourceId" class="setting-drawer__section">
+        <h4 class="setting-drawer__section-title">{{ t('datasource.sharepoint.previewTitle') }}</h4>
+        <div class="sync-row sync-row--single">
+          <div class="sync-row__control sync-row__control--span">
+            <p class="sync-preview-desc">{{ t('datasource.sharepoint.previewDesc') }}</p>
+            <t-button
+              variant="outline"
+              :loading="previewLoading"
+              class="sync-preview-button"
+              @click="previewSelection"
+            >
+              {{ previewLoading ? t('datasource.sharepoint.previewLoading') : t('datasource.sharepoint.preview') }}
+            </t-button>
+            <div v-if="sharePointPreview" class="ds-preview-result" aria-live="polite">
+              <p class="ds-preview-summary">
+                {{ t('datasource.sharepoint.count', { hit: sharePointPreview.matched, total: sharePointPreview.scanned }) }}
+              </p>
+              <p class="ds-preview-breakdown">
+                {{ t('datasource.sharepoint.breakdown', {
+                  filtered: sharePointPreview.filtered,
+                  unsupported: sharePointPreview.unsupported,
+                  invalid: sharePointPreview.invalid,
+                }) }}
+              </p>
+              <p v-if="sharePointPreview.truncated" class="ds-preview-warning">
+                <t-icon name="info-circle-filled" class="ds-preview-warning__icon" />
+                <span>{{ t('datasource.sharepoint.partial') }}</span>
+              </p>
+              <details v-if="sharePointPreview.samples?.length" class="ds-preview-samples">
+                <summary>
+                  {{ t('datasource.sharepoint.samples', { count: sharePointPreview.samples?.length || 0 }) }}
+                </summary>
+                <ul>
+                  <li v-for="(name, i) in sharePointPreview.samples || []" :key="i" :title="name">{{ name }}</li>
+                </ul>
+              </details>
+            </div>
+          </div>
+        </div>
+      </section>
       <section class="setting-drawer__section">
-        <h4 class="setting-drawer__section-title">{{ t('datasource.syncScheduleLabel') }}</h4>
-        <t-select v-model="form.sync_schedule">
-          <t-option v-for="p in schedulePresets" :key="p.value" :value="p.value" :label="p.label" />
-        </t-select>
+        <h4 class="setting-drawer__section-title">{{ t('datasource.scheduleSectionTitle') }}</h4>
+        <div class="sync-row">
+          <label class="sync-row__label form-label" for="datasource-sync-schedule">
+            {{ t('datasource.syncScheduleLabel') }}
+          </label>
+          <div class="sync-row__control">
+            <t-select
+              id="datasource-sync-schedule"
+              v-model="form.sync_schedule"
+              class="sync-control-select"
+            >
+              <t-option v-for="p in schedulePresets" :key="p.value" :value="p.value" :label="p.label" />
+            </t-select>
+          </div>
+        </div>
       </section>
 
       <section class="setting-drawer__section">
-        <h4 class="setting-drawer__section-title">{{ t('datasource.syncModeLabel') }}</h4>
-        <div class="form-item form-item--flat">
-          <div class="option-group" role="radiogroup" :aria-label="t('datasource.syncModeLabel')">
-            <button
-              type="button"
-              class="option-pill"
-              :class="{ 'is-active': form.sync_mode === 'incremental' }"
-              role="radio"
-              :aria-checked="form.sync_mode === 'incremental'"
-              @click="form.sync_mode = 'incremental'"
-            >
-              {{ t('datasource.syncMode.incremental') }}
-            </button>
-            <button
-              type="button"
-              class="option-pill"
-              :class="{ 'is-active': form.sync_mode === 'full' }"
-              role="radio"
-              :aria-checked="form.sync_mode === 'full'"
-              @click="form.sync_mode = 'full'"
-            >
-              {{ t('datasource.syncMode.full') }}
-            </button>
+        <h4 class="setting-drawer__section-title">{{ t('datasource.step.strategy') }}</h4>
+        <div class="sync-row">
+          <span id="datasource-sync-mode-label" class="sync-row__label form-label">
+            {{ t('datasource.syncModeLabel') }}
+          </span>
+          <div class="sync-row__control">
+            <div class="option-group" role="radiogroup" aria-labelledby="datasource-sync-mode-label">
+              <button
+                type="button"
+                class="option-pill"
+                :class="{ 'is-active': form.sync_mode === 'incremental' }"
+                role="radio"
+                :aria-checked="form.sync_mode === 'incremental'"
+                @click="form.sync_mode = 'incremental'"
+              >
+                {{ t('datasource.syncMode.incremental') }}
+              </button>
+              <button
+                type="button"
+                class="option-pill"
+                :class="{ 'is-active': form.sync_mode === 'full' }"
+                role="radio"
+                :aria-checked="form.sync_mode === 'full'"
+                @click="form.sync_mode = 'full'"
+              >
+                {{ t('datasource.syncMode.full') }}
+              </button>
+            </div>
+            <p class="form-desc">{{ t('datasource.syncModeHint') }}</p>
           </div>
         </div>
 
-        <div class="form-item form-item--flat">
-          <label class="form-label">{{ t('datasource.conflictLabel') }}</label>
-          <div class="option-group" role="radiogroup" :aria-label="t('datasource.conflictLabel')">
-            <button
-              type="button"
-              class="option-pill"
-              :class="{ 'is-active': form.conflict_strategy === 'overwrite' }"
-              role="radio"
-              :aria-checked="form.conflict_strategy === 'overwrite'"
-              @click="form.conflict_strategy = 'overwrite'"
-            >
-              {{ t('datasource.conflict.overwrite') }}
-            </button>
-            <button
-              type="button"
-              class="option-pill"
-              :class="{ 'is-active': form.conflict_strategy === 'skip' }"
-              role="radio"
-              :aria-checked="form.conflict_strategy === 'skip'"
-              @click="form.conflict_strategy = 'skip'"
-            >
-              {{ t('datasource.conflict.skip') }}
-            </button>
+        <div class="sync-row">
+          <span id="datasource-conflict-label" class="sync-row__label form-label">
+            {{ t('datasource.conflictLabel') }}
+          </span>
+          <div class="sync-row__control">
+            <div class="option-group" role="radiogroup" aria-labelledby="datasource-conflict-label">
+              <button
+                type="button"
+                class="option-pill"
+                :class="{ 'is-active': form.conflict_strategy === 'overwrite' }"
+                role="radio"
+                :aria-checked="form.conflict_strategy === 'overwrite'"
+                @click="form.conflict_strategy = 'overwrite'"
+              >
+                {{ t('datasource.conflict.overwrite') }}
+              </button>
+              <button
+                type="button"
+                class="option-pill"
+                :class="{ 'is-active': form.conflict_strategy === 'skip' }"
+                role="radio"
+                :aria-checked="form.conflict_strategy === 'skip'"
+                @click="form.conflict_strategy = 'skip'"
+              >
+                {{ t('datasource.conflict.skip') }}
+              </button>
+            </div>
+            <p class="form-desc">{{ t('datasource.conflictHint') }}</p>
           </div>
         </div>
 
-        <div v-if="isFeishuFamilyConnector(form.type)" class="form-item form-item--flat">
-          <label class="form-label">{{ t('datasource.parseModeLabel') }}</label>
-          <div class="option-group" role="radiogroup" :aria-label="t('datasource.parseModeLabel')">
-            <button
-              v-if="isEdit"
-              type="button"
-              class="option-pill"
-              :class="{ 'is-active': feishuParseMode === '' }"
-              role="radio"
-              :aria-checked="feishuParseMode === ''"
-              @click="feishuParseMode = ''"
-            >
-              {{ t('datasource.parseMode.inherit') }}
-            </button>
-            <button
-              type="button"
-              class="option-pill"
-              :class="{ 'is-active': feishuParseMode === 'blocks' }"
-              role="radio"
-              :aria-checked="feishuParseMode === 'blocks'"
-              @click="feishuParseMode = 'blocks'"
-            >
-              {{ t('datasource.parseMode.blocks') }}
-            </button>
-            <button
-              type="button"
-              class="option-pill"
-              :class="{ 'is-active': feishuParseMode === 'export' }"
-              role="radio"
-              :aria-checked="feishuParseMode === 'export'"
-              @click="feishuParseMode = 'export'"
-            >
-              {{ t('datasource.parseMode.export') }}
-            </button>
+        <div v-if="isFeishuFamilyConnector(form.type)" class="sync-row">
+          <span id="datasource-parse-mode-label" class="sync-row__label form-label">
+            {{ t('datasource.parseModeLabel') }}
+          </span>
+          <div class="sync-row__control">
+            <div class="option-group" role="radiogroup" aria-labelledby="datasource-parse-mode-label">
+              <button
+                v-if="isEdit"
+                type="button"
+                class="option-pill"
+                :class="{ 'is-active': feishuParseMode === '' }"
+                role="radio"
+                :aria-checked="feishuParseMode === ''"
+                @click="feishuParseMode = ''"
+              >
+                {{ t('datasource.parseMode.inherit') }}
+              </button>
+              <button
+                type="button"
+                class="option-pill"
+                :class="{ 'is-active': feishuParseMode === 'blocks' }"
+                role="radio"
+                :aria-checked="feishuParseMode === 'blocks'"
+                @click="feishuParseMode = 'blocks'"
+              >
+                {{ t('datasource.parseMode.blocks') }}
+              </button>
+              <button
+                type="button"
+                class="option-pill"
+                :class="{ 'is-active': feishuParseMode === 'export' }"
+                role="radio"
+                :aria-checked="feishuParseMode === 'export'"
+                @click="feishuParseMode = 'export'"
+              >
+                {{ t('datasource.parseMode.export') }}
+              </button>
+            </div>
+            <p class="form-desc">{{ t('datasource.parseModeHint') }}</p>
           </div>
-          <p class="form-desc">{{ t('datasource.parseModeHint') }}</p>
         </div>
 
-        <p v-if="form.type === 'wecom_drive'" class="form-desc">{{ t('datasource.wecomDrive.syncHint') }}</p>
-        <div v-else class="form-item form-item--flat">
-          <t-checkbox v-model="form.sync_deletions">{{ t('datasource.syncDeletions') }}</t-checkbox>
+        <div v-if="form.type === 'wecom_drive'" class="sync-row sync-row--single">
+          <div class="sync-row__control sync-row__control--span">
+            <p class="form-desc sync-row__note">{{ t('datasource.wecomDrive.syncHint') }}</p>
+          </div>
+        </div>
+        <div v-else-if="form.type === 'sharepoint'" class="sync-row sync-row--switch">
+          <span id="sharepoint-deletion-label" class="sync-row__label form-label">{{ t('datasource.sharepoint.syncDeletions') }}</span>
+          <div class="sync-row__control sync-row__control--switch">
+            <div class="sync-switch-line">
+              <t-switch
+                v-model="form.sync_deletions"
+                :disabled="!canSyncSharePointDeletions"
+                role="switch"
+                :aria-checked="form.sync_deletions"
+                :aria-disabled="!canSyncSharePointDeletions"
+                :tabindex="canSyncSharePointDeletions ? 0 : -1"
+                @keydown.space.prevent="canSyncSharePointDeletions && (form.sync_deletions = !form.sync_deletions)"
+                aria-labelledby="sharepoint-deletion-label"
+                aria-describedby="sharepoint-deletion-hint"
+              />
+            </div>
+            <p id="sharepoint-deletion-hint" class="form-desc" aria-live="polite">
+              {{ canSyncSharePointDeletions ? t('datasource.sharepoint.deletionHint') : t('datasource.sharepoint.deletionUnavailable') }}
+            </p>
+          </div>
+        </div>
+        <div v-else class="sync-row sync-row--single">
+          <div class="sync-row__control sync-row__control--span">
+            <t-checkbox v-model="form.sync_deletions">{{ t('datasource.syncDeletions') }}</t-checkbox>
+          </div>
         </div>
       </section>
 
       <!-- DingTalk only: which extra node types the connector may ingest. -->
       <section v-if="form.type === 'dingtalk'" class="setting-drawer__section">
         <h4 class="setting-drawer__section-title">{{ t('datasource.dingtalkIngestLabel') }}</h4>
-        <div class="form-item form-item--flat">
-          <t-checkbox v-model="dingtalkIncludeUploadedFiles">
-            {{ t('datasource.dingtalkIncludeUploadedFiles') }}
-          </t-checkbox>
+        <div class="sync-row sync-row--single">
+          <div class="sync-row__control sync-row__control--span">
+            <t-checkbox v-model="dingtalkIncludeUploadedFiles">
+              {{ t('datasource.dingtalkIncludeUploadedFiles') }}
+            </t-checkbox>
+            <p class="form-desc">{{ t('datasource.dingtalkIncludeUploadedFilesHint') }}</p>
+          </div>
         </div>
-        <p class="form-desc">{{ t('datasource.dingtalkIncludeUploadedFilesHint') }}</p>
       </section>
 
       <!-- Yuque only: how synced documents are laid out, and what may be admitted. -->
       <section v-if="form.type === 'yuque'" class="setting-drawer__section">
         <h4 class="setting-drawer__section-title">{{ t('datasource.yuqueFolderModeLabel') }}</h4>
-        <div class="form-item form-item--flat">
-          <div
-            class="option-group"
-            role="radiogroup"
-            :aria-label="t('datasource.yuqueFolderModeLabel')"
-          >
-            <button
-              type="button"
-              class="option-pill"
-              :class="{ 'is-active': yuqueFolderMode === 'toc' }"
-              role="radio"
-              :aria-checked="yuqueFolderMode === 'toc'"
-              @click="yuqueFolderMode = 'toc'"
+        <div class="sync-row sync-row--single">
+          <div class="sync-row__control sync-row__control--span">
+            <div
+              class="option-group"
+              role="radiogroup"
+              :aria-label="t('datasource.yuqueFolderModeLabel')"
             >
-              {{ t('datasource.yuqueFolderModeToc') }}
-            </button>
-            <button
-              type="button"
-              class="option-pill"
-              :class="{ 'is-active': yuqueFolderMode === 'none' }"
-              role="radio"
-              :aria-checked="yuqueFolderMode === 'none'"
-              @click="yuqueFolderMode = 'none'"
-            >
-              {{ t('datasource.yuqueFolderModeNone') }}
-            </button>
+              <button
+                type="button"
+                class="option-pill"
+                :class="{ 'is-active': yuqueFolderMode === 'toc' }"
+                role="radio"
+                :aria-checked="yuqueFolderMode === 'toc'"
+                @click="yuqueFolderMode = 'toc'"
+              >
+                {{ t('datasource.yuqueFolderModeToc') }}
+              </button>
+              <button
+                type="button"
+                class="option-pill"
+                :class="{ 'is-active': yuqueFolderMode === 'none' }"
+                role="radio"
+                :aria-checked="yuqueFolderMode === 'none'"
+                @click="yuqueFolderMode = 'none'"
+              >
+                {{ t('datasource.yuqueFolderModeNone') }}
+              </button>
+            </div>
+            <p class="form-desc">{{ t('datasource.yuqueFolderModeHint') }}</p>
+            <t-checkbox v-model="yuqueTOCOnly" :disabled="yuqueFolderMode !== 'toc'">
+              {{ t('datasource.yuqueTOCOnly') }}
+            </t-checkbox>
+            <p class="form-desc">{{ t('datasource.yuqueTOCOnlyHint') }}</p>
           </div>
         </div>
-        <p class="form-desc">{{ t('datasource.yuqueFolderModeHint') }}</p>
-
-        <div class="form-item form-item--flat">
-          <t-checkbox v-model="yuqueTOCOnly" :disabled="yuqueFolderMode !== 'toc'">
-            {{ t('datasource.yuqueTOCOnly') }}
-          </t-checkbox>
-        </div>
-        <p class="form-desc">{{ t('datasource.yuqueTOCOnlyHint') }}</p>
       </section>
     </template>
+
+    <div v-if="inlineErrorText" ref="errorBlock" class="ds-test-error" role="alert">
+      <t-icon name="error-circle-filled" class="ds-test-error__icon" />
+      <span class="ds-test-error__text">{{ inlineErrorText }}</span>
+    </div>
   </SettingDrawer>
 </template>
 
@@ -2994,6 +3762,8 @@ const drawerConfirmText = computed(() => {
 .ds-setup-step__desc {
   display: block;
   color: var(--td-text-color-secondary);
+  /* Connector guides may list several auth modes separated by \n. */
+  white-space: pre-line;
 }
 
 .ds-perm-tag {
@@ -3116,6 +3886,66 @@ const drawerConfirmText = computed(() => {
   margin-bottom: 0;
 }
 
+.sharepoint-delegated {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding-bottom: 4px;
+}
+
+.sharepoint-auth-status {
+  margin: 8px 0 0;
+}
+
+.sharepoint-auth-status.is-connected {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--td-success-color);
+}
+
+.sharepoint-auth-status-icon {
+  font-size: var(--app-text-md);
+}
+
+.sharepoint-auth-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sharepoint-scope-field {
+  margin-bottom: 12px;
+}
+
+.sharepoint-scope-hint {
+  margin: 6px 0 0;
+}
+
+.sharepoint-auth-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.sharepoint-auth-row :deep(.t-button) {
+  flex-shrink: 0;
+  height: 32px;
+  line-height: 1;
+}
+
+.sharepoint-auth-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.sharepoint-auth-actions :deep(.t-button) {
+  height: 32px;
+  line-height: 1;
+}
+
 .form-item--flat {
   margin-bottom: 0;
 }
@@ -3144,10 +3974,11 @@ const drawerConfirmText = computed(() => {
 }
 
 .form-desc {
+  overflow-wrap: anywhere;
   margin: 4px 0 0;
   font-size: var(--app-text-sm);
   line-height: 1.5;
-  color: var(--td-text-color-placeholder);
+  color: var(--td-text-color-secondary);
 }
 
 .status-icon {
@@ -3179,6 +4010,184 @@ const drawerConfirmText = computed(() => {
 
 .footer-test-message.error {
   color: var(--td-error-color);
+}
+
+/* Connection test failure detail: full message in a red-bordered block at the
+   bottom of the drawer body (the footer only carries the button + icon state). */
+.sync-row {
+  display: grid;
+  grid-template-columns: 152px minmax(0, 1fr);
+  column-gap: 16px;
+  align-items: start;
+}
+
+.sync-row + .sync-row {
+  margin-top: 16px;
+}
+
+.sync-row__label {
+  margin: 0;
+  padding-top: 6px;
+  font-size: var(--app-text-md);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--td-text-color-primary);
+}
+
+.sync-row__control {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.sync-row__control .form-desc {
+  margin: 0;
+  color: var(--td-text-color-secondary);
+}
+
+.sync-row__control--span {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+.sync-row__control--switch {
+  width: 100%;
+  gap: 4px;
+}
+
+.sync-row--single .sync-row__control {
+  grid-column: 1 / -1;
+}
+
+.sync-switch-line {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  min-height: 28px;
+}
+
+.sync-row__note {
+  margin: 0;
+}
+
+.sync-control-select {
+  width: 100%;
+  max-width: 320px;
+}
+
+.sync-preview-desc {
+  margin: 0;
+  font-size: var(--app-text-sm);
+  line-height: 1.5;
+  color: var(--td-text-color-secondary);
+}
+
+.sync-preview-button {
+  align-self: flex-start;
+}
+
+.ds-preview-result {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 4px;
+  padding: 12px;
+  border-radius: var(--app-radius-md);
+  background: var(--td-bg-color-secondarycontainer);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ds-preview-result p {
+  margin: 0;
+  font-size: var(--app-text-sm);
+  line-height: 1.5;
+}
+
+.ds-preview-summary {
+  font-weight: 600;
+  color: var(--td-text-color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-preview-breakdown {
+  color: var(--td-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-preview-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--td-text-color-secondary);
+}
+
+.ds-preview-warning__icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--td-warning-color);
+}
+
+.ds-preview-samples summary {
+  cursor: pointer;
+  font-size: var(--app-text-sm);
+  line-height: 1.5;
+  color: var(--td-brand-color);
+}
+
+.ds-preview-samples summary:focus-visible {
+  outline: 2px solid var(--td-brand-color);
+  outline-offset: 2px;
+  border-radius: var(--app-radius-sm);
+}
+
+.ds-preview-samples ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 200px;
+  overflow: auto;
+}
+
+.ds-preview-samples li {
+  font-size: var(--app-text-sm);
+  line-height: 1.5;
+  color: var(--td-text-color-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ds-test-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--td-error-color);
+  border-radius: var(--app-radius-xs);
+  background: rgba(217, 73, 73, 0.06);
+  color: var(--td-error-color);
+  font-size: var(--app-text-sm);
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.ds-test-error__icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  font-size: var(--app-text-md);
+}
+
+.ds-test-error__text {
+  flex: 1;
+  min-width: 0;
 }
 
 /* --- Step 2: resource picker (compact flat tree, matches KB selector) --- */
@@ -3698,6 +4707,50 @@ const drawerConfirmText = computed(() => {
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
 }
 
+.sharepoint-extension-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* TDesign selects default to 100% width; a fixed basis keeps the pair aligned. */
+.sharepoint-extension-scope {
+  flex: 0 0 132px;
+  width: 132px;
+  min-width: 0;
+}
+
+/* A legacy source has no format list yet: the rule select takes the row. */
+.sharepoint-extension-row.is-legacy .sharepoint-extension-scope {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+.sharepoint-extension-formats {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sharepoint-extension-measure {
+  position: absolute;
+  top: 0;
+  left: -9999px;
+  display: flex;
+  flex-wrap: nowrap;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.sharepoint-extension-measure__tag {
+  flex: none;
+  margin-right: 4px;
+}
+
+.sharepoint-extension-warning {
+  color: var(--td-warning-color);
+}
+
 .gitlab-project-list {
   display: grid;
   gap: 12px;
@@ -3717,6 +4770,25 @@ const drawerConfirmText = computed(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+@media (max-width: 720px) {
+  .sync-row {
+    grid-template-columns: 1fr;
+    row-gap: 6px;
+  }
+
+  .sync-row__label {
+    padding-top: 0;
+  }
+
+  .sync-control-select {
+    max-width: none;
+  }
+
+  .sync-row__control--switch .sync-switch-line {
+    justify-content: flex-start;
+  }
 }
 </style>
 
@@ -3776,4 +4848,5 @@ const drawerConfirmText = computed(() => {
     max-height: none;
   }
 }
+
 </style>

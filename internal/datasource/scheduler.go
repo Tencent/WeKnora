@@ -570,6 +570,9 @@ func (s *Scheduler) triggerSync(dataSourceID string, tenantID uint64) {
 		return
 	}
 
+	if ds.Type == types.ConnectorTypeSharePoint && !SharePointEnabled(ds.TenantID) {
+		return
+	}
 	// Layer 1: prevent overlap with a still-running sync
 	if running, _ := s.syncLogRepo.HasRunningSync(ctx, dataSourceID); running {
 		logger.Infof(ctx, "[Scheduler] skipping sync for ds=%s (previous sync still running)", dataSourceID)
@@ -582,7 +585,14 @@ func (s *Scheduler) triggerSync(dataSourceID string, tenantID uint64) {
 		Status:       types.SyncLogStatusRunning,
 		StartedAt:    time.Now().UTC(),
 	}
-	if err := s.syncLogRepo.Create(ctx, syncLog); err != nil {
+	start := s.syncLogRepo.Create
+	if ds.Type == types.ConnectorTypeSharePoint {
+		start = s.syncLogRepo.TryStartSync
+	}
+	if err := start(ctx, syncLog); err != nil {
+		if errors.Is(err, ErrSyncRunning) {
+			return
+		}
 		logger.Errorf(ctx, "[Scheduler] failed to create sync log for ds=%s: %v", dataSourceID, err)
 		return
 	}

@@ -1072,3 +1072,161 @@ func TestWecomDriveRateLimitKeepsScheduleAndCheckpoint(t *testing.T) {
 		})
 	}
 }
+
+func TestSharePointDataSourceDraftAndCredentials(t *testing.T) {
+	t.Setenv("SYSTEM_AES_KEY", strings.Repeat("k", 32))
+	ctx := context.Background()
+	denied := errors.New("must choose resources")
+	registry := datasource.NewConnectorRegistry()
+	require.NoError(t, registry.Register(draftTestConnector{
+		connectorType: types.ConnectorTypeSharePoint, contentError: denied,
+	}))
+	repo := &draftTestRepo{}
+	svc := &DataSourceService{
+		dsRepo: repo, connectorRegistry: registry,
+		kbService: &processSyncKBService{kb: &types.KnowledgeBase{TenantID: 1}},
+	}
+	draft := &types.DataSource{
+		ID: "draft", TenantID: 1, KnowledgeBaseID: "kb", Type: types.ConnectorTypeSharePoint,
+		Status: types.DataSourceStatusPaused, SyncDeletions: true, LastSyncCursor: types.JSON(`{"forged":true}`),
+		Config: types.JSON(`{"credentials":{"client_secret":"never-store-as-plaintext",
+"site_url":"https://demo.sharepoint.com"}}`),
+	}
+	_, err := svc.CreateDataSource(ctx, draft)
+	require.NoError(t, err)
+	require.NotContains(t, string(repo.draft.Config), "never-store-as-plaintext")
+	require.Empty(t, repo.draft.LastSyncCursor)
+	require.False(t, repo.draft.SyncDeletions)
+	cfg, err := repo.draft.ParseConfig()
+	require.NoError(t, err)
+	require.Equal(t, "never-store-as-plaintext", cfg.Credentials["client_secret"])
+	active := *draft
+	active.Status = types.DataSourceStatusActive
+	active.Config = nil
+	_, err = svc.UpdateDataSource(ctx, &active)
+	require.ErrorIs(t, err, denied)
+	_, err = svc.UpdateDataSourceCredentials(ctx, draft.ID,
+		map[string]any{"site_url": "https://different.sharepoint.com"})
+	require.ErrorIs(t, err, datasource.ErrInvalidConfig)
+}
+
+func TestSharePointDeletionSettings(t *testing.T) {
+	t.Setenv("SYSTEM_AES_KEY", strings.Repeat("k", 32))
+	ctx := context.Background()
+	f := newSQLiteDataSourceDeleteFixture(t)
+	ds := f.ds
+	ds.Type = types.ConnectorTypeSharePoint
+	ds.Status = types.DataSourceStatusPaused
+	ds.SyncMode = types.SyncModeIncremental
+	ds.SyncDeletions = false
+	ds.Config = types.JSON(`{"type":"sharepoint","resource_ids":["d"]}`)
+	require.NoError(t, f.dsRepo.Update(ctx, ds))
+	registry := datasource.NewConnectorRegistry()
+	require.NoError(t, registry.Register(draftTestConnector{connectorType: types.ConnectorTypeSharePoint}))
+	svc := &DataSourceService{dsRepo: f.dsRepo, scheduler: f.scheduler, connectorRegistry: registry}
+	before, err := f.dsRepo.FindByID(ctx, ds.ID)
+	require.NoError(t, err)
+	patch := func(on bool) string {
+		after := *before
+		after.SyncDeletions = on
+		before, err = svc.PatchDataSourceSyncSettings(ctx, before, &after, []string{"sync_deletions"})
+		require.NoError(t, err)
+		require.Equal(t, on, before.SyncDeletions)
+		cfg, err := before.ParseConfig()
+		require.NoError(t, err)
+		return cfg.SharePointDeletionEpoch
+	}
+	epoch := patch(true)
+	require.NotEmpty(t, epoch)
+	require.Equal(t, epoch, patch(true))
+	running := *before
+	repo := &deletionLookupKnowledgeRepo{knowledge: &types.Knowledge{ID: "imported"}, lookupErr: errors.New("db unavailable")}
+	ks := &sweepFakeKS{repo: repo}
+	svc.knowledgeService = ks
+	item := types.FetchedItem{ExternalID: "file-key", IsDeleted: true, RetryOnFailure: true}
+	failed := &streamSyncHandler{svc: svc, ds: &running, result: &types.SyncResult{}}
+	require.Error(t, failed.Emit(ctx, item))
+	require.Equal(t, 1, failed.result.DeletionFailed)
+	require.Empty(t, ks.deleted)
+	repo.lookupErr = nil
+	retry := &streamSyncHandler{svc: svc, ds: &running, result: &types.SyncResult{}}
+	require.NoError(t, retry.Emit(ctx, item))
+	require.Equal(t, []string{"imported"}, ks.deleted)
+	require.Equal(t, []string{"imported"}, repo.hardDeleted)
+	require.Equal(t, ds.ID, repo.dataSourceID)
+	require.Equal(t, item.ExternalID, repo.externalID)
+	require.Empty(t, patch(false))
+	require.ErrorIs(t, retry.Emit(ctx, item), datasource.ErrSyncCanceled)
+	require.NotEqual(t, epoch, patch(true))
+	require.ErrorIs(t, retry.Emit(ctx, item), datasource.ErrSyncCanceled)
+	require.Len(t, ks.deleted, 1)
+	full := *before
+	full.SyncMode = types.SyncModeFull
+	saved, err := svc.PatchDataSourceSyncSettings(ctx, before, &full, []string{"sync_mode"})
+	require.NoError(t, err)
+	require.False(t, saved.SyncDeletions)
+	folder := *saved
+	folder.SyncDeletions = true
+	folder.SyncMode = types.SyncModeIncremental
+	folder.Config = types.JSON(`{"resource_ids":["d:folder"],"sharepoint_deletion_epoch":"forged"}`)
+	_, err = svc.UpdateDataSource(ctx, &folder)
+	require.NoError(t, err)
+	current, err := f.dsRepo.FindSyncConfig(ctx, ds.ID)
+	require.NoError(t, err)
+	require.False(t, current.SyncDeletions)
+	require.NotContains(t, string(current.Config), "forged")
+}
+
+func TestSharePointPausedDraftUpdateWithoutStatusValidatesCredentialsOnly(t *testing.T) {
+	t.Setenv("SYSTEM_AES_KEY", strings.Repeat("k", 32))
+	fixture := newSQLiteDataSourceDeleteFixture(t)
+	ctx := context.Background()
+
+	cfg := types.DataSourceConfig{
+		Type:        types.ConnectorTypeSharePoint,
+		Credentials: map[string]any{"site_url": "https://demo.sharepoint.com"},
+	}
+	blob, err := cfg.ToJSON()
+	require.NoError(t, err)
+	fixture.ds.Type = types.ConnectorTypeSharePoint
+	fixture.ds.Status = types.DataSourceStatusPaused
+	fixture.ds.SyncSchedule = ""
+	fixture.ds.Config = blob
+	require.NoError(t, fixture.dsRepo.Update(ctx, fixture.ds))
+
+	registry := datasource.NewConnectorRegistry()
+	require.NoError(t, registry.Register(draftTestConnector{
+		connectorType: types.ConnectorTypeSharePoint,
+		contentError:  errors.New("full validation must not run for a paused draft"),
+	}))
+	svc := &DataSourceService{
+		dsRepo: fixture.dsRepo, syncLogRepo: fixture.syncLogRepo, scheduler: fixture.scheduler,
+		kbService: &processSyncKBService{kb: &types.KnowledgeBase{TenantID: 1}}, connectorRegistry: registry,
+	}
+
+	// The resource picker flush (ensureTempDataSource) omits status while the
+	// sync scope is still being chosen: it must stay a paused draft and run
+	// credentials-only validation instead of rejecting the empty selection.
+	update := &types.DataSource{
+		ID: fixture.ds.ID, Type: types.ConnectorTypeSharePoint,
+		Config: types.JSON(`{"credentials":{"site_url":"https://demo.sharepoint.com"},
+"settings":{"include_extensions":"pdf"}}`),
+		SyncSchedule: "0 0 */6 * * *",
+	}
+	_, err = svc.UpdateDataSource(ctx, update)
+	require.NoError(t, err)
+	stored, err := fixture.dsRepo.FindByID(ctx, fixture.ds.ID)
+	require.NoError(t, err)
+	require.Equal(t, types.DataSourceStatusPaused, stored.Status)
+
+	// Explicitly activating the draft still runs full validation and fails
+	// while no resources are selected.
+	activate := *update
+	activate.Status = types.DataSourceStatusActive
+	_, err = svc.UpdateDataSource(ctx, &activate)
+	require.ErrorContains(t, err, "full validation must not run for a paused draft")
+}
+
+func (r *processSyncSyncLogRepo) TryStartSync(ctx context.Context, log *types.SyncLog) error {
+	return r.Create(ctx, log)
+}

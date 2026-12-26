@@ -486,3 +486,11 @@ func TestScheduler_TriggerSync_NotFound(t *testing.T) {
 func (*fakeDataSourceRepo) PatchSyncSettings(context.Context, *types.DataSource, types.JSON, []string) error {
 	panic("unexpected PatchSyncSettings call")
 }
+
+func (r *fakeSyncLogRepo) TryStartSync(ctx context.Context, log *types.SyncLog) error {
+	return r.Create(ctx, log)
+}
+
+func (r *fakeDataSourceRepo) FindSyncConfig(ctx context.Context, id string) (*types.DataSource, error) {
+	return r.FindByID(ctx, id)
+}

@@ -36,6 +36,7 @@
 | 腾讯 IMA | `ima` | 知识库中的文件与笔记 |
 | GitLab | `gitlab` | 仓库指定分支/标签下的目录 |
 | Seafile | `seafile` | 资料库中的目录与文件 |
+| SharePoint Online（预览） | `sharepoint` | 文档库、目录及文件，见 [SharePoint 接入](29-sharepoint.md) |
 | Nextcloud | `nextcloud` | WebDAV 目录与文件，见 [Nextcloud data source](26-nextcloud.md) |
 | RSS / Atom | `rss` | 订阅源文章 |
 

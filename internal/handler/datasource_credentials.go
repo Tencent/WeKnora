@@ -54,6 +54,10 @@ func (h *DataSourceCredentialsHandler) ownDataSource(c *gin.Context) (*types.Dat
 		c.Error(errors.NewNotFoundError("data source not found"))
 		return nil, false
 	}
+	if err := types.AuthorizeTenantAPIKeyKnowledgeBases(ctx, ds.KnowledgeBaseID); err != nil {
+		_ = c.Error(errors.NewForbiddenError(err.Error()))
+		return nil, false
+	}
 	return ds, true
 }
 

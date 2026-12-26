@@ -109,6 +109,9 @@ app:
   # Ref: https://github.com/Tencent/WeKnora/blob/main/docker-compose.yml
   env:
     GIN_MODE: release
+    SHAREPOINT_ENABLED: "true"
+    SHAREPOINT_TENANT_ALLOWLIST: ""
+    SHAREPOINT_SYNC_CONCURRENCY: "4"
     # -- Retrieval driver: postgres, elasticsearch_v7, elasticsearch_v8, qdrant
     RETRIEVE_DRIVER: postgres
     # -- Storage type: local, minio, cos, tos, s3
