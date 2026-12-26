@@ -15,18 +15,20 @@ function matchingTemplate(body: string | undefined, id: string | undefined, list
 export function serializeAgentPrompts(config: CustomAgentConfig, templates: PromptTemplatesConfig | null): CustomAgentConfig {
   if (!templates) return { ...config }
   const result = { ...config }
-  const system = matchingTemplate(config.system_prompt, config.system_prompt_id, systemTemplates(config, templates))
+  const systemList = systemTemplates(config, templates)
+  const system = matchingTemplate(config.system_prompt, config.system_prompt_id, systemList)
   const context = matchingTemplate(config.context_template, config.context_template_id, templates.context_template)
   if (system) {
     result.system_prompt = ''
     result.system_prompt_id = system.id
-  } else if (config.system_prompt) {
+  } else if (config.system_prompt || (config.system_prompt === '' && systemList.some(t => t.id === config.system_prompt_id))) {
     delete result.system_prompt_id
   }
   if (context) {
     result.context_template = ''
     result.context_template_id = context.id
-  } else if (config.context_template) {
+  } else if (config.context_template || (config.context_template === ''
+    && templates.context_template.some(t => t.id === config.context_template_id))) {
     delete result.context_template_id
   }
   // These fields already inherit the global defaults when empty.
