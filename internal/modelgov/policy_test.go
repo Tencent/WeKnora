@@ -21,4 +21,3 @@ func TestClassifyUserError(t *testing.T) {
 		t.Fatalf("got (%q, %q, %v), want unclassified", code, msg, ok)
 	}
 }
-

@@ -31,10 +31,13 @@ var (
 )
 
 const (
+	// ErrorCodeBudgetExceeded is the structured error code for workspace budget rejections.
 	ErrorCodeBudgetExceeded = "MODEL_BUDGET_EXCEEDED"
-	ErrorCodeUnpriced       = "MODEL_UNPRICED"
+	// ErrorCodeUnpriced is the structured error code for unpriced model rejections.
+	ErrorCodeUnpriced = "MODEL_UNPRICED"
 )
 
+// ClassifyUserError maps budget and unpriced errors to structured user-facing codes and messages.
 func ClassifyUserError(err error) (code string, message string, ok bool) {
 	switch {
 	case errors.Is(err, ErrBudget):

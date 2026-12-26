@@ -194,7 +194,8 @@ func imBudgetErrorReply(ctx context.Context, code string) string {
 	if code == modelgov.ErrorCodeBudgetExceeded {
 		switch locale {
 		case "en-US":
-			return "Workspace model budget exceeded. Contact your workspace administrator or wait for the budget to reset."
+			return "Workspace model budget exceeded. " +
+				"Contact your workspace administrator or wait for the budget to reset."
 		case "zh-TW":
 			return "工作空間模型預算已超出上限，請聯絡工作空間管理員或等待預算重設。"
 		case "ja-JP":
@@ -202,14 +203,16 @@ func imBudgetErrorReply(ctx context.Context, code string) string {
 		case "ko-KR":
 			return "워크스페이스 모델 예산을 초과했습니다. 워크스페이스 관리자에게 문의하거나 예산 초기화를 기다려 주세요."
 		case "ru-RU":
-			return "Превышен бюджет на модели рабочей области. Обратитесь к администратору или дождитесь обновления бюджета."
+			return "Превышен бюджет на модели рабочей области. " +
+				"Обратитесь к администратору или дождитесь обновления бюджета."
 		default:
 			return imBudgetExceededFallback
 		}
 	}
 	switch locale {
 	case "en-US":
-		return "Model pricing is not configured. Ask your workspace administrator to configure pricing for this model."
+		return "Model pricing is not configured. " +
+			"Ask your workspace administrator to configure pricing for this model."
 	case "zh-TW":
 		return "尚未設定模型價格，請聯絡工作空間管理員設定此模型的價格。"
 	case "ja-JP":
@@ -217,7 +220,8 @@ func imBudgetErrorReply(ctx context.Context, code string) string {
 	case "ko-KR":
 		return "모델 가격이 설정되지 않았습니다. 워크스페이스 관리자에게 이 모델의 가격 설정을 요청해 주세요."
 	case "ru-RU":
-		return "Стоимость модели не настроена. Попросите администратора рабочей области настроить стоимость этой модели."
+		return "Стоимость модели не настроена. " +
+			"Попросите администратора рабочей области настроить стоимость этой модели."
 	default:
 		return imUnpricedFallback
 	}

@@ -386,13 +386,15 @@ func TestIMQAFailureReplyBudgetAndPipelineErrors(t *testing.T) {
 	enCtx := context.WithValue(context.Background(), types.LanguageContextKey, "en-US")
 
 	gotBudget := imQAFailureReplyForContext(enCtx, modelgov.ErrBudget)
-	wantBudget := "Workspace model budget exceeded. Contact your workspace administrator or wait for the budget to reset."
+	wantBudget := "Workspace model budget exceeded. " +
+		"Contact your workspace administrator or wait for the budget to reset."
 	if gotBudget != wantBudget {
 		t.Fatalf("en-US budget = %q", gotBudget)
 	}
 
 	gotUnpriced := imQAFailureReplyForContext(enCtx, modelgov.ErrUnpriced)
-	wantUnpriced := "Model pricing is not configured. Ask your workspace administrator to configure pricing for this model."
+	wantUnpriced := "Model pricing is not configured. " +
+		"Ask your workspace administrator to configure pricing for this model."
 	if gotUnpriced != wantUnpriced {
 		t.Fatalf("en-US unpriced = %q", gotUnpriced)
 	}
