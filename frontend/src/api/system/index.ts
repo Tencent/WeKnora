@@ -180,7 +180,7 @@ export function reconnectDocReader(addr: string): Promise<ParserEnginesResponse 
 // ---- 存储引擎配置（空间级，供文档/图片存储与 docreader 使用） ----
 
 export interface StorageEngineConfig {
-  default_provider: string // "local" | "minio" | "cos" | "tos" | "s3" | "oss" | "ks3" | "obs"
+  default_provider: string // "local" | "minio" | "cos" | "tos" | "s3" | "oss" | "ks3" | "obs" | "us3"
   local: { path_prefix: string }
   minio: { mode: string; endpoint: string; access_key_id: string; secret_access_key: string; bucket_name: string; use_ssl: boolean; path_prefix: string }
   cos: {
@@ -234,6 +234,15 @@ export interface StorageEngineConfig {
     bucket_name: string
     path_prefix: string
   }
+  us3: {
+    endpoint: string // optional: derived from region as https://s3-<region>.ufileos.com
+    region: string
+    access_key: string
+    secret_key: string
+    bucket_name: string
+    path_prefix: string
+    virtual_hosted_style: boolean // default false => path-style addressing
+  }
 }
 
 export interface StorageEngineStatusItem {
@@ -262,7 +271,7 @@ export function getStorageEngineStatus(): Promise<{ data: GetStorageEngineStatus
 }
 
 export interface StorageCheckRequest {
-  provider: string // "minio" | "cos" | "tos" | "s3" | "oss" | "ks3" | "obs"
+  provider: string // "minio" | "cos" | "tos" | "s3" | "oss" | "ks3" | "obs" | "us3"
   minio?: StorageEngineConfig['minio']
   cos?: StorageEngineConfig['cos']
   tos?: StorageEngineConfig['tos']
@@ -270,6 +279,7 @@ export interface StorageCheckRequest {
   oss?: StorageEngineConfig['oss']
   ks3?: StorageEngineConfig['ks3']
   obs?: StorageEngineConfig['obs']
+  us3?: StorageEngineConfig['us3']
 }
 
 export interface StorageCheckResponse {

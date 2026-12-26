@@ -56,6 +56,7 @@ type StorageCheckRequest struct {
 	OSS      json.RawMessage `json:"oss,omitempty"`
 	KS3      json.RawMessage `json:"ks3,omitempty"`
 	OBS      json.RawMessage `json:"obs,omitempty"`
+	US3      json.RawMessage `json:"us3,omitempty"`
 }
 
 // StorageCheckResponse is the response for storage engine check

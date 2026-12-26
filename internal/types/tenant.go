@@ -515,10 +515,10 @@ func (c *ParserEngineConfig) Scan(value interface{}) error {
 	return json.Unmarshal(b, c)
 }
 
-// StorageEngineConfig holds tenant-level storage engine parameters for Local, MinIO, COS, TOS, S3, OSS, KS3, and OBS.
+// StorageEngineConfig holds tenant-level storage engine parameters for Local, MinIO, COS, TOS, S3, OSS, KS3, OBS, and US3.
 // Knowledge bases select which provider to use; parameters are read from here.
 type StorageEngineConfig struct {
-	DefaultProvider string             `json:"default_provider"` // "local", "minio", "cos", "tos", "s3", "oss", "ks3", "obs"
+	DefaultProvider string             `json:"default_provider"` // "local", "minio", "cos", "tos", "s3", "oss", "ks3", "obs", "us3"
 	Local           *LocalEngineConfig `json:"local,omitempty"`
 	MinIO           *MinIOEngineConfig `json:"minio,omitempty"`
 	COS             *COSEngineConfig   `json:"cos,omitempty"`
@@ -527,6 +527,7 @@ type StorageEngineConfig struct {
 	OSS             *OSSEngineConfig   `json:"oss,omitempty"`
 	KS3             *KS3EngineConfig   `json:"ks3,omitempty"`
 	OBS             *OBSEngineConfig   `json:"obs,omitempty"`
+	US3             *US3EngineConfig   `json:"us3,omitempty"`
 }
 
 // LocalEngineConfig is for local file system storage (single-machine deployment only).
@@ -614,6 +615,22 @@ type OBSEngineConfig struct {
 	BucketName string `json:"bucket_name"`
 	PathPrefix string `json:"path_prefix"`
 	UseSSL     bool   `json:"use_ssl"`
+}
+
+// US3EngineConfig is for UCloud US3 (UCloud Object Storage, S3-compatible).
+// Endpoint is optional: when empty it is derived from Region as
+// https://s3-<region>.ufileos.com. US3 only implements signature V4 and
+// supports both path-style and virtual-hosted-style addressing. Path-style is
+// the default because HTTPS is only natively available per-region in
+// virtual-hosted style; set VirtualHostedStyle to opt into the other form.
+type US3EngineConfig struct {
+	Endpoint           string `json:"endpoint"`
+	Region             string `json:"region"`
+	AccessKey          string `json:"access_key"`
+	SecretKey          string `json:"secret_key"`
+	BucketName         string `json:"bucket_name"`
+	PathPrefix         string `json:"path_prefix"`
+	VirtualHostedStyle bool   `json:"virtual_hosted_style"`
 }
 
 // Value implements the driver.Valuer interface for StorageEngineConfig
