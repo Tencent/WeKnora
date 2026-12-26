@@ -75,6 +75,26 @@ func TestLink_ByID(t *testing.T) {
 	assert.Contains(t, out.String(), "✓")
 }
 
+func TestLink_ByIDRejectsUnknownProfile(t *testing.T) {
+	dir := t.TempDir()
+	chdir(t, dir)
+	_, _ = iostreams.SetForTest(t)
+
+	f := newFactory("default", nil)
+	cfg, err := f.Config()
+	require.NoError(t, err)
+	f.ProfileOverride = "missing"
+	cfg.CurrentProfile = f.ProfileOverride
+	cmd := NewCmd(f)
+	cmd.SetArgs([]string{"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"})
+	cmd.SilenceErrors = true
+	cmd.SilenceUsage = true
+
+	err = cmd.Execute()
+	require.ErrorContains(t, err, `profile "missing" not configured`)
+	assert.NoFileExists(t, filepath.Join(dir, ".weknora", "project.yaml"))
+}
+
 func TestLink_ByName(t *testing.T) {
 	dir := t.TempDir()
 	chdir(t, dir)

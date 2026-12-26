@@ -173,6 +173,16 @@ func resolveProfile(f *cmdutil.Factory) (string, error) {
 			WithHint("register one with `weknora profile add <name> --host <url> --use`; for a headless (WEKNORA_API_KEY) workflow, skip `link` and pass --kb per command or set WEKNORA_KB_ID").
 			WithRetryArgv([]string{"weknora", "profile", "add", "--help"})
 	}
+	if _, exists := cfg.Profiles[cfg.CurrentProfile]; !exists {
+		if f.ProfileOverride != "" {
+			return "", cmdutil.NewError(cmdutil.CodeInputInvalidArgument,
+				fmt.Sprintf("profile %q not configured", cfg.CurrentProfile)).
+				WithHint("list available profiles with `weknora profile list`").
+				WithRetryArgv([]string{"weknora", "profile", "list"})
+		}
+		return "", cmdutil.NewError(cmdutil.CodeLocalConfigCorrupt,
+			fmt.Sprintf("config references unknown profile %q", cfg.CurrentProfile))
+	}
 	return cfg.CurrentProfile, nil
 }
 
