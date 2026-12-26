@@ -176,6 +176,37 @@ func newFullOutputHarness(answer string) (*Service, *fullOutputAdapter, *fullOut
 	return service, adapter, sessionSvc, order
 }
 
+func TestIMCommandReplyDelivery(t *testing.T) {
+	streamErr := errors.New("stream unavailable")
+	sendErr := errors.New("plain reply failed")
+	for _, tc := range []struct {
+		name      string
+		mode      string
+		sendErr   error
+		wantCalls []string
+	}{
+		{"full reply fails", "full", sendErr, []string{"plain-reply"}},
+		{"fallback fails", "stream", sendErr, []string{"start", "plain-reply"}},
+		{"fallback succeeds", "stream", nil, []string{"start", "plain-reply"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, adapter, _, order := newFullOutputHarness("")
+			adapter.startErr, adapter.sendErr = streamErr, tc.sendErr
+			err := svc.handleCommand(t.Context(), newHelpCommand(NewCommandRegistry()), nil,
+				&IncomingMessage{Content: "/help"}, adapter, &IMChannel{OutputMode: tc.mode}, nil, nil)
+			if !errors.Is(err, tc.sendErr) {
+				t.Fatalf("handleCommand() error = %v, want %v", err, tc.sendErr)
+			}
+			if wantStreamErr := tc.mode == "stream" && tc.sendErr != nil; errors.Is(err, streamErr) != wantStreamErr {
+				t.Fatalf("unexpected stream error in result: %v", err)
+			}
+			if got := order.snapshot(); !reflect.DeepEqual(got, tc.wantCalls) {
+				t.Fatalf("delivery attempts = %v, want %v", got, tc.wantCalls)
+			}
+		})
+	}
+}
+
 func TestHandleMessageFullOutputShowsPlaceholderWithoutIntermediateUpdates(t *testing.T) {
 	service, adapter, _, order := newFullOutputHarness("最终答案")
 	msg := &IncomingMessage{Platform: PlatformFeishu, UserID: "user-1", Content: "问题"}
