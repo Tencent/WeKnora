@@ -1684,6 +1684,54 @@
           "xhigh": "high",
           "max": "high"
         }
+      },
+      {
+        "id": "gpt-5",
+        "reasoning": true,
+        "source": "https://platform.openai.com/docs/guides/reasoning",
+        "compat": {
+          "max_tokens_field": "max_completion_tokens",
+          "supports_temperature": false,
+          "thinking_format": "openai",
+          "supports_reasoning_effort": true
+        },
+        "thinking_levels": {
+          "off": null,
+          "xhigh": "high",
+          "max": "high"
+        }
+      },
+      {
+        "id": "gpt-5-mini",
+        "reasoning": true,
+        "source": "https://platform.openai.com/docs/guides/reasoning",
+        "compat": {
+          "max_tokens_field": "max_completion_tokens",
+          "supports_temperature": false,
+          "thinking_format": "openai",
+          "supports_reasoning_effort": true
+        },
+        "thinking_levels": {
+          "off": null,
+          "xhigh": "high",
+          "max": "high"
+        }
+      },
+      {
+        "id": "gpt-5-nano",
+        "reasoning": true,
+        "source": "https://platform.openai.com/docs/guides/reasoning",
+        "compat": {
+          "max_tokens_field": "max_completion_tokens",
+          "supports_temperature": false,
+          "thinking_format": "openai",
+          "supports_reasoning_effort": true
+        },
+        "thinking_levels": {
+          "off": null,
+          "xhigh": "high",
+          "max": "high"
+        }
       }
     ],
     "deepseek": [

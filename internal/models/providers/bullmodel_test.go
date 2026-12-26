@@ -47,6 +47,22 @@ func TestBullModelCompat(t *testing.T) {
 	assert.True(t, gpt5.OpenAICompletions.SupportsReasoningEffort)
 	assert.False(t, gpt5.OpenAICompletions.SupportsTemperature)
 	assert.Equal(t, "max_completion_tokens", gpt5.OpenAICompletions.MaxTokensField)
+	assert.False(t, gpt5.ThinkingLevels.Supports(api.ReasoningOff))
+	assert.Equal(t, "high", gpt5.ThinkingLevels.Value(api.ReasoningXHigh))
+	assert.Equal(t, "high", gpt5.ThinkingLevels.Value(api.ReasoningMax))
+
+	for _, model := range []string{"gpt-5", "gpt-5-mini", "gpt-5-nano"} {
+		r := resolve(t, "bullmodel", model)
+		assert.True(t, r.Cataloged, model)
+		assert.True(t, r.Spec.Reasoning, model)
+		assert.False(t, r.OpenAICompletions.SupportsTemperature, model)
+		assert.False(t, r.ThinkingLevels.Supports(api.ReasoningOff), model)
+		assert.Equal(t, "high", r.ThinkingLevels.Value(api.ReasoningXHigh), model)
+		assert.Equal(t, "high", r.ThinkingLevels.Value(api.ReasoningMax), model)
+	}
+	gpt51 := resolve(t, "bullmodel", "gpt-5.1")
+	assert.True(t, gpt51.ThinkingLevels.Supports(api.ReasoningOff))
+	assert.Equal(t, "none", gpt51.ThinkingLevels.Value(api.ReasoningOff))
 
 	c := openaicompletions.New(openaicompletions.Config{
 		Endpoint:       api.Endpoint{Model: gpt5.RemoteModel},
