@@ -2,18 +2,17 @@
 
 import json
 import os
-from pathlib import Path
-import socket
 import struct
 import sys
 import time
+from pathlib import Path
 
-from docreader.preprocess import PreprocessLimits, _Channel
+from docreader.preprocess import PreprocessLimits, _connect_channel
 from docreader.proto.docreader_pb2 import PreprocessImageResponse
 
 
 def main():
-    connection = _Channel(socket.socket(fileno=int(sys.argv[1])))
+    connection = _connect_channel(sys.argv[1])
     connection.send_bytes(b"ready")
     try:
         if os.environ.get("PREPROCESS_FIXTURE_STALL_INPUT"):
@@ -32,6 +31,7 @@ def main():
                 connection.socket.send(struct.pack("!I", 100))
             if command.get("check_address_limit"):
                 import resource
+
                 from docreader.preprocess_worker import apply_process_limits
 
                 limits = PreprocessLimits(**json.loads(sys.argv[2]))
