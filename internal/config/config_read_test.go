@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/require"
@@ -43,4 +44,30 @@ func TestLoadConfigParsesExpandedYAML(t *testing.T) {
 			require.Equal(t, tc.value, cfg.Server.Host)
 		})
 	}
+}
+
+func TestLoadConfigDocumentProcessTimeoutByKB(t *testing.T) {
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+	previousDir := resolvedConfigDir
+	t.Cleanup(func() { resolvedConfigDir = previousDir })
+	t.Setenv("WEKNORA_DOCUMENT_PROCESS_TIMEOUT", "3h")
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	const kbID = "36dc89ad-070b-46a9-bae4-e7298bbee293"
+	contents := `server:
+  port: 8080
+knowledge_base:
+  chunk_size: 512
+  chunk_overlap: 80
+  document_process_timeout: 2h
+  document_process_timeout_by_kb:
+    ` + kbID + `: 6h30m
+`
+	require.NoError(t, os.WriteFile(path, []byte(contents), 0o600))
+	viper.AddConfigPath(filepath.Dir(path))
+
+	cfg, err := LoadConfig()
+	require.NoError(t, err)
+	require.Equal(t, 3*time.Hour, DocumentProcessTimeoutForKB(cfg, "other"))
+	require.Equal(t, 6*time.Hour+30*time.Minute, DocumentProcessTimeoutForKB(cfg, kbID))
 }
