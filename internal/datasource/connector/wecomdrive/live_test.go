@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -324,6 +325,8 @@ func probeText(s string) string {
 func TestProbeDrive(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
+	t.Setenv("TMP", tmp)
+	t.Setenv("TEMP", tmp)
 	attachment := []byte("\x00\xffprivate-binary\x1b")
 	c := mockDrive(t, func(endpoint string, params map[string]any) any {
 		switch endpoint {
@@ -378,10 +381,12 @@ func TestProbeDrive(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, attachment, data)
 		require.Contains(t, out.String(), "保存路径 "+path)
-		for _, name := range []string{path, filepath.Dir(path)} {
-			info, err := os.Stat(name)
-			require.NoError(t, err)
-			require.Zero(t, info.Mode().Perm()&0o077)
+		if runtime.GOOS != "windows" {
+			for _, name := range []string{path, filepath.Dir(path)} {
+				info, err := os.Stat(name)
+				require.NoError(t, err)
+				require.Zero(t, info.Mode().Perm()&0o077)
+			}
 		}
 	}
 	require.Contains(t, out.String(), fmt.Sprintf("%d 字节，SHA-256 %x", len(attachment), sha256.Sum256(attachment)))
@@ -395,6 +400,8 @@ func TestProbeDrive(t *testing.T) {
 func TestProbeDriveReselectAfterDownloadRateLimit(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
+	t.Setenv("TMP", tmp)
+	t.Setenv("TEMP", tmp)
 	synctest.Test(t, func(t *testing.T) {
 		attempts := 0
 		c := mockDrive(t, func(endpoint string, params map[string]any) any {
@@ -431,6 +438,8 @@ func TestProbeDriveReselectAfterDownloadRateLimit(t *testing.T) {
 func TestProbeDriveInvalidDownload(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
+	t.Setenv("TMP", tmp)
+	t.Setenv("TEMP", tmp)
 	c := mockDrive(t, func(endpoint string, p map[string]any) any {
 		if endpoint == "/disk/files/list" {
 			require.Equal(t, "visible_spaces", p["scope"])
