@@ -629,10 +629,18 @@ func (r *mdRenderer) renderCode(b DocxBlock) string {
 }
 
 // codeFenceLength returns a fence length strictly longer than the longest
-// leading backtick run on any content line (≥3), per the CommonMark fencing rule.
+// backtick run after up to three leading spaces on any content line (≥3).
 func codeFenceLength(content string) int {
 	longest := 2
 	for _, line := range strings.Split(content, "\n") {
+		indent := 0
+		for indent < len(line) && line[indent] == ' ' {
+			indent++
+		}
+		if indent > 3 {
+			continue
+		}
+		line = line[indent:]
 		n := 0
 		for n < len(line) && line[n] == '`' {
 			n++
