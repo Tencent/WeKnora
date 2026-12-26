@@ -5,6 +5,8 @@ import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import ts from 'typescript'
+import { DOMParser } from '@xmldom/xmldom'
+import { marked, type MarkedExtension } from 'marked'
 import { computed, createRenderer, h, nextTick, reactive, ref, watch } from 'vue'
 import {
   clearProtectedFileCache,
@@ -561,4 +563,73 @@ test('ChatReferenceSourceView, doc-content, and docInfo wire knowledgeBaseId int
   assert.match(refView, /<DocumentPreview[\s\S]*?:knowledge-base-id="meta\.knowledgeBaseId \|\| target\.knowledgeBaseId"/)
   assert.match(docContent, /<DocumentPreview[\s\S]*?:knowledgeBaseId="props\.kbId"/)
   assert.match(docInfo, /<ContentPopup[\s\S]*?:knowledge-base-id="group\.knowledgeBaseId"/)
+})
+
+
+function docContentMarkdownRenderer() {
+  const source = parse(readFileSync(new URL('./doc-content.vue', import.meta.url), 'utf8')).descriptor.scriptSetup!.content
+  const script = ts.createSourceFile('doc-content.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const dependencies = new Set([
+    'marked', 'marked-katex-extension', 'highlight.js',
+    '@/utils/security', '@/utils/markdownTableNormalize', '@/utils/markdownTitleDedupe',
+    '@/utils/markedLiteralTilde', '@/utils/markedMath',
+  ])
+  const names = new Set(['renderer', 'mermaidRenderCount', 'preprocessMathDelimiters', 'processMarkdown'])
+  // Run the component's actual Markdown statements, without unrelated drawer/API setup.
+  const statements = script.statements.filter(statement => {
+    if (ts.isImportDeclaration(statement)) {
+      return ts.isStringLiteral(statement.moduleSpecifier) && dependencies.has(statement.moduleSpecifier.text)
+    }
+    if (ts.isVariableStatement(statement)) {
+      return statement.declarationList.declarations.some(declaration => names.has(declaration.name.getText(script)))
+    }
+    if (ts.isExpressionStatement(statement)) {
+      return /^(marked\.use|ensureLiteralSingleTildeOnGlobalMarked|ensureMarkdownMathOnGlobalMarked|renderer\.(image|code))\b/.test(statement.getText(script))
+    }
+    return false
+  })
+  const code = statements.map(statement => statement.getText(script)).join('\n') + '\nexports.render = processMarkdown;'
+  const exports: { render?: (markdown: string) => string } = {}
+  runInNewContext(ts.transpileModule(code, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+  }).outputText, {
+    exports, props: { details: { title: '' } }, t: (key: string) => key,
+    require(name: string) {
+      const resolved = name.startsWith('@/utils/') ? '../utils/' + name.slice('@/utils/'.length) + '.ts' : name
+      const dependency = require(resolved)
+      // Match public renderer tests: inspect HTML before the browser's sanitizer.
+      return name === '@/utils/security' ? { ...dependency, sanitizeHTML: (html: string) => html } : dependency
+    },
+  })
+  assert.ok(exports.render)
+  return exports.render
+}
+
+test('doc-content Markdown keeps literal code and Mermaid while rendering body math', t => {
+  let mathRegistrations = 0
+  const use = marked.use
+  t.mock.method(marked, 'use', (...extensions: MarkedExtension[]) => {
+    mathRegistrations += extensions.filter(extension =>
+      extension.extensions?.some(entry => entry.name === 'escapedInlineKatex'),
+    ).length
+    return use.apply(marked, extensions)
+  })
+  const render = docContentMarkdownRenderer()
+  const registrationsAfterMount = mathRegistrations
+  const code = 'const pattern = /\\(hello\\)/; // \\[A-Z\\]'
+  const fence = String.fromCharCode(96).repeat(3)
+  const html = render(fence + 'js\n' + code + '\n' + fence + '\n\nFormula: \\(x^2\\)')
+  const dom = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html')
+  assert.equal(dom.getElementsByTagName('code')[0]?.textContent, code)
+  assert.match(html, /class="katex/)
+  const mermaid = 'flowchart LR\nA["\\(literal\\)"] --> B'
+  const diagram = render(fence + 'mermaid\n' + mermaid + '\n' + fence)
+  const diagramDom = new DOMParser().parseFromString('<body>' + diagram + '</body>', 'text/html')
+  assert.equal(diagramDom.getElementsByTagName('div')[0]?.textContent, mermaid)
+  assert.doesNotMatch(diagram, /class="katex/)
+  // Re-evaluating setup models another drawer mount; math registration stays reusable.
+  require('../utils/chatMarkdownRenderer.ts').configureMarkedForChatMarkdown()
+  const reopened = docContentMarkdownRenderer()
+  assert.equal(mathRegistrations, registrationsAfterMount)
+  assert.match(reopened('\\[\nx^2\n\\] and $x$'), /class="katex/)
 })

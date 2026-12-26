@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { resolveCitationChunkId, preprocessCitationTags } from './citationMarkdown.ts'
+import { resolveCitationChunkId, preprocessCitationTags, joinCitationTagsToPreviousLine } from './citationMarkdown.ts'
 
 const first = '00000001-0000-4000-8000-000000000001'
 const second = '00000002-0000-4000-8000-000000000002'
@@ -56,4 +56,26 @@ test('a conflicting index still recovers the named document', () => {
 
 test('an index remains usable when document metadata is unavailable', () => {
   assert.equal(resolveCitationChunkId('2', { doc: 'Handbook' }, refs.map(({ id }) => ({ id }))), second)
+})
+
+
+test('citations preserve native math closing lines and whole-line display formulas', () => {
+  const formulas = ['\\[\nx^2\n\\]', '\\(\nx^2\n\\)', '\\[x^2\\]']
+  for (const formula of formulas) {
+    for (const tag of ['<kb doc="Handbook" chunk_id="1" />', '<web url="https://example.com" />']) {
+      for (const gap of ['\n', '\n\n']) {
+        const source = formula + gap + tag
+        assert.equal(joinCitationTagsToPreviousLine(source), source)
+      }
+    }
+  }
+})
+
+test('citations still join ordinary prose and inline parenthesis math', () => {
+  const tag = '<kb doc="Handbook" chunk_id="1" />'
+  for (const line of ['ordinary paragraph', '\\(x^2\\)', 'Formula: \\[x^2\\]']) {
+    for (const gap of ['\n', '\n\n']) {
+      assert.equal(joinCitationTagsToPreviousLine(line + gap + tag), line + ' ' + tag)
+    }
+  }
 })
