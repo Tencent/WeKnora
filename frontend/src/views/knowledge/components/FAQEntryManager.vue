@@ -1885,6 +1885,8 @@ const handleMenuDelete = (entry: FAQEntry) => {
   })
 }
 
+let importFileGeneration = 0
+
 const openImportDialog = () => {
   // 如果正在导入，不允许打开导入对话框
   if (importState.taskStatus?.status === 'running') {
@@ -1892,6 +1894,7 @@ const openImportDialog = () => {
     return
   }
   stopPolling()
+  ++importFileGeneration
   importVisible.value = true
   importState.file = null
   importState.preview = []
@@ -1901,7 +1904,9 @@ const openImportDialog = () => {
 }
 
 const processFile = async (file: File) => {
+  const generation = ++importFileGeneration
   importState.file = file
+  importState.preview = []
 
   try {
     let parsed: FAQEntryPayload[] = []
@@ -1916,8 +1921,10 @@ const processFile = async (file: File) => {
       importState.preview = []
       return
     }
+    if (generation !== importFileGeneration) return
     importState.preview = parsed
   } catch (error: any) {
+    if (generation !== importFileGeneration) return
     MessagePlugin.error(error?.message || t('knowledgeEditor.faqImport.parseFailed'))
     importState.preview = []
   }
