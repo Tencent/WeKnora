@@ -66,7 +66,7 @@ func NewCmdList(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 			fopts.ResolveDefault(iostreams.IO.IsStdoutTTY())
-			// Validate static input before building the client so a bad --limit
+			// Validate the limit and enum filters before building the client so bad input
 			// returns input.invalid_argument (exit 5), not an auth error (exit 3).
 			if err := validateListOpts(opts); err != nil {
 				return err
@@ -94,7 +94,7 @@ func NewCmdList(f *cmdutil.Factory) *cobra.Command {
 	return cmd
 }
 
-// validateListOpts checks --limit. Called from RunE before the client is built
+// validateListOpts checks the limit and enum filters. Called from RunE before the client is built
 // (so a bad value surfaces as exit 5, not an auth error) and at runList's top
 // for direct callers; idempotent.
 func validateListOpts(opts *ListOptions) error {
@@ -104,17 +104,17 @@ func validateListOpts(opts *ListOptions) error {
 			Message: fmt.Sprintf("--limit must be in 1..10000, got %d", opts.Limit),
 		}
 	}
+	if _, err := cmdutil.ValidateEnum("type", opts.Type, modelTypeValues); err != nil {
+		return err
+	}
+	if _, err := cmdutil.ValidateEnum("source", opts.Source, modelSourceValues); err != nil {
+		return err
+	}
 	return nil
 }
 
 func runList(ctx context.Context, opts *ListOptions, fopts *cmdutil.FormatOptions, svc ListService) error {
 	if err := validateListOpts(opts); err != nil {
-		return err
-	}
-	if _, err := cmdutil.ValidateEnum("type", opts.Type, modelTypeValues); err != nil {
-		return err
-	}
-	if _, err := cmdutil.ValidateEnum("source", opts.Source, modelSourceValues); err != nil {
 		return err
 	}
 	items, err := svc.ListModels(ctx)
