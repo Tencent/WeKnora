@@ -25,6 +25,7 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   }
 
   // Legacy fallback that also works on non-secure (HTTP) origins.
+  const previouslyFocused = document.activeElement as HTMLElement | null
   try {
     const textArea = document.createElement('textarea')
     textArea.value = text
@@ -33,11 +34,14 @@ export async function copyToClipboard(text: string): Promise<boolean> {
     textArea.style.left = '0'
     textArea.style.opacity = '0'
     document.body.appendChild(textArea)
-    textArea.focus()
-    textArea.select()
-    const ok = document.execCommand('copy')
-    document.body.removeChild(textArea)
-    return ok
+    try {
+      textArea.focus()
+      textArea.select()
+      return document.execCommand('copy')
+    } finally {
+      document.body.removeChild(textArea)
+      previouslyFocused?.focus?.({ preventScroll: true })
+    }
   } catch {
     return false
   }
