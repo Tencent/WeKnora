@@ -253,8 +253,8 @@ const openPageSchema = `{
         "url": {"type": "string", "description": "http(s) endpoint of the service."},
         "auth_type": {
           "type": "string",
-          "enum": ["", "api_key", "oauth"],
-          "description": "How it authenticates; empty for none."
+          "enum": ["api_key", "oauth"],
+          "description": "How it authenticates. Omit this field for no authentication."
         },
         "api_key_header": {"type": "string", "description": "api_key only: the header that carries the key."}
       },
