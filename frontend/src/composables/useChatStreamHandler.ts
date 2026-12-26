@@ -277,6 +277,21 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
     if (debug) console.log(...args)
   }
 
+  // How a question is displayed (reasoning-style vs quick-answer layout) is
+  // decided when the question is sent and stays with that message: re-judging
+  // from the *currently selected* agent on every stream event made switching
+  // agents mid-answer collapse the reasoning/tool timeline until a refresh.
+  // pinOutgoingStreamMode records the mode before sending. Streams that don't
+  // go through sendMsg (resume, replay) leave it null and fall back to the
+  // live value — by then the input bar is restored from the session's
+  // last_request_state, which is the mode the question was asked in. A
+  // message that already carries a decided mode is never re-judged either way.
+  let outgoingAgentStream: boolean | null = null
+  const pinOutgoingStreamMode = (agentStream: boolean | null) => {
+    outgoingAgentStream = agentStream
+  }
+  const turnIsAgentStream = () => outgoingAgentStream ?? isAgentStreamSession()
+
   const findLastMessage = (predicate: (item: ChatMessage) => boolean) => {
     for (let i = messagesList.length - 1; i >= 0; i--) {
       const item = messagesList[i]
@@ -313,6 +328,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
 
   /** Finalize any in-flight assistant rows before a new user query is sent. */
   const prepareForNewOutgoingMessage = () => {
+    outgoingAgentStream = null
     for (const msg of messagesList) {
       if (msg.role === 'assistant' && !msg.is_completed) {
         markAssistantStopped(msg)
@@ -456,9 +472,9 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
   const ensureAgentMessageShell = (message: ChatMessage, requestId?: string) => {
     if (message.role === 'user') return
     message.isAgentMode = true
-    if (!isAgentStreamSession()) {
-      message.isRagMode = true
-    }
+    // The display mode was decided when the question was sent; don't re-judge
+    // it from the currently selected agent while the answer streams in.
+    if (typeof message.isRagMode !== 'boolean') message.isRagMode = !turnIsAgentStream()
     if (!message.agentEventStream) message.agentEventStream = []
     if (!message._eventMap) message._eventMap = new Map()
     if (!message._pendingToolCalls) message._pendingToolCalls = new Map()
@@ -909,7 +925,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         role: 'assistant',
         content: '',
         isAgentMode: true,
-        isRagMode: !isAgentStreamSession(),
+        isRagMode: !turnIsAgentStream(),
         agentEventStream: [],
         _eventMap: new Map(),
         knowledge_references: [],
@@ -1718,7 +1734,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
           role: 'assistant',
           content: '',
           isAgentMode: true,
-          isRagMode: !isAgentStreamSession(),
+          isRagMode: !turnIsAgentStream(),
           is_completed: false,
           agentEventStream: [],
           _eventMap: new Map(),
@@ -1773,15 +1789,15 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
     const activeAssistant = getTrailingIncompleteAssistant()
     const isCurrentlyAgentMode = activeAssistant?.isAgentMode === true
     const targetsActiveAgentRequest =
-      isAgentStreamSession() &&
+      turnIsAgentStream() &&
       !!data.id &&
       (data.id === currentAssistantMessageId.value ||
         activeAssistant?.request_id === data.id ||
         activeAssistant?.id === data.id)
     const isAgentAnswerChunk =
-      data.response_type === 'answer' && (isAgentStreamSession() || targetsActiveAgentRequest)
+      data.response_type === 'answer' && (turnIsAgentStream() || targetsActiveAgentRequest)
     const isAgentCompleteChunk =
-      data.response_type === 'complete' && (isAgentStreamSession() || targetsActiveAgentRequest)
+      data.response_type === 'complete' && (turnIsAgentStream() || targetsActiveAgentRequest)
 
     const shouldHandleAsAgent =
       isAgentOnlyResponse ||
@@ -1911,5 +1927,6 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
     prepareForNewOutgoingMessage,
     prepareResumedMessage,
     markInFlightAssistantStopped,
+    pinOutgoingStreamMode,
   }
 }
