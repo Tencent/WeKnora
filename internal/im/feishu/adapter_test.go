@@ -64,6 +64,7 @@ func TestFeishuMessageStruct_JSONFields(t *testing.T) {
 }
 
 func TestParseCallbackGroupMentionGate(t *testing.T) {
+	t.Setenv("FEISHU_IGNORE_MENTION_ALL", "")
 	useTestHTTPClient(t)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -93,6 +94,8 @@ func TestParseCallbackGroupMentionGate(t *testing.T) {
 	tests := []struct {
 		name     string
 		mentions string
+		text     string
+		kind     string
 		wantNil  bool
 	}{
 		{
@@ -106,6 +109,18 @@ func TestParseCallbackGroupMentionGate(t *testing.T) {
 			wantNil:  true,
 		},
 		{
+			name:     "everyone broadcast also mentions this bot",
+			mentions: `[{"key":"@_user_1","mentioned_type":"bot","id":{"open_id":"ou_this_bot"}}]`,
+			text:     "@//_all/ @_user_1 hello",
+			wantNil:  true,
+		},
+		{
+			name:     "rich broadcast also mentions this bot",
+			mentions: `[{"key":"@_user_1","mentioned_type":"bot","id":{"open_id":"ou_this_bot"}}]`,
+			text:     `{"content":[[{"tag":"at","user_id":"all"},{"tag":"text","text":"hello"}]]}`,
+			kind:     "post", wantNil: true,
+		},
+		{
 			name:     "mentions this bot",
 			mentions: `[{"key":"@_user_1","mentioned_type":"bot","id":{"open_id":"ou_this_bot"}}]`,
 			wantNil:  false,
@@ -114,9 +129,22 @@ func TestParseCallbackGroupMentionGate(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			content := test.text
+			if content == "" {
+				content = "@_user_1 hello"
+			}
+			encoded, _ := json.Marshal(map[string]string{"text": content})
+			if test.kind == "post" {
+				encoded = []byte(test.text)
+			}
+			kind := test.kind
+			if kind == "" {
+				kind = "text"
+			}
+			quoted, _ := json.Marshal(string(encoded))
 			body := `{"header":{"event_type":"im.message.receive_v1"},"event":{"message":{` +
-				`"message_id":"om_1","message_type":"text","chat_type":"group","chat_id":"oc_group",` +
-				`"content":"{\"text\":\"@_user_1 hello\"}","mentions":` + test.mentions + `}}}`
+				`"message_id":"om_1","message_type":"` + kind + `","chat_type":"group","chat_id":"oc_group",` +
+				`"content":` + string(quoted) + `,"mentions":` + test.mentions + `}}}`
 			recorder := httptest.NewRecorder()
 			ctx, _ := gin.CreateTestContext(recorder)
 			ctx.Request = httptest.NewRequest(http.MethodPost, "/", bytes.NewBufferString(body))

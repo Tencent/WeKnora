@@ -44,6 +44,9 @@ IM 集成将智能体接入企业微信、飞书、钉钉、Slack、Telegram 等
 
 ## 群聊与私聊行为
 
+飞书/Lark 群聊中的 `@所有人` 广播默认忽略，即使同时提及助手，也不会触发问答或创建会话。文本和富文本消息、回调与长连接均适用。确需让助手处理广播时，设置 `FEISHU_IGNORE_MENTION_ALL=false` 后重启应用。普通成员提及和私聊不受此开关影响。
+
+
 - `ChatType` 由适配器判定：`direct`（私聊，`ChatID` 为空）或 `group`。
 - **飞书/Lark**：群聊中通常需要 @机器人（长连接订阅到的群消息文本带 `@_user_N` 前缀，适配器循环剥除后再处理）；回复时群聊优先走 reply-in-thread（话题回复），若群不支持话题（错误码 230071 等）自动回退普通发消息（`adapter.go` 的 fallback 逻辑）。
 - **Slack**：群聊消息来自 `AppMentionEvent`（@机器人）以及 channel/group 的 `MessageEvent`（过滤 `BotID` 非空的机器人消息、非 `file_share` 的 subtype）；回复固定发在 thread 中（`thread_ts` 顶层消息用自身时间戳）。
