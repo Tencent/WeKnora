@@ -304,7 +304,7 @@ curl -X POST $BASE/api/v1/web-search-providers/wsp-1/test -H "Authorization: Bea
 
 ### GET /api/v1/datasource/types
 
-用途：可用连接器目录。权限：Viewer+。
+用途：可用连接器目录，只含已注册、可创建的类型。权限：Viewer+。
 
 响应：200 `[{type,name,description,icon,priority,auth_type,capabilities}]`
 
