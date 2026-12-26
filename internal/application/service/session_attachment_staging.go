@@ -209,17 +209,30 @@ func (s *agentService) stageSessionAttachments(
 		if text, ok := parsed[strings.TrimSpace(attachment.URL)]; ok {
 			parsedPath = remotePath + parsedSidecarSuffix
 			desired[parsedPath] = struct{}{}
-			if entry, present := existing[parsedPath]; !reuseExisting || !present || entry.Size != int64(len(text)) {
-				if writeErr := store.WriteSessionInputFile(ctx, sessionID, parsedPath, []byte(text)); writeErr != nil {
-					return nil, fmt.Errorf("stage parsed text of %q: %w", attachment.FileName, writeErr)
-				}
-			}
+			sidecar := []byte(text)
 			inputs = append(inputs, stagedInput{
 				remotePath: parsedPath,
 				name:       attachment.FileName + parsedSidecarSuffix,
-				content:    []byte(text),
-				size:       int64(len(text)),
+				content:    sidecar,
+				size:       int64(len(sidecar)),
 			})
+			if entry, present := existing[parsedPath]; !reuseExisting || !present || entry.Size != int64(len(sidecar)) {
+				rebound, writeErr := writeSessionInputWithRetry(ctx, store, sessionID, parsedPath, sidecar)
+				if writeErr != nil {
+					return nil, fmt.Errorf("stage parsed text of %q: %w", attachment.FileName, writeErr)
+				}
+				if rebound {
+					reuseExisting = false
+					// The retry re-resolved the session, which may have
+					// rebound it onto a fresh container: everything staged
+					// before this sidecar lived in the old one.
+					if restoreErr := s.reestablishStagedInputs(
+						ctx, store, sessionID, layout.InputDir, inputs, maxBytes,
+					); restoreErr != nil {
+						return nil, restoreErr
+					}
+				}
+			}
 		}
 
 		staged = append(staged, stagedSessionAttachment{
