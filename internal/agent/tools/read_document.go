@@ -496,6 +496,7 @@ scan:
 
 	data := t.buildData(knowledge, total, rows)
 	data["query"] = query
+	data["offset"] = offset
 	data["match_count"] = matchCount
 	data["truncated"] = truncated
 	if nextOffset >= 0 {

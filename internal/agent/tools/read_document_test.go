@@ -351,6 +351,29 @@ func TestReadDocumentQueryWithChunkHandleSearchesOwningDocument(t *testing.T) {
 	}
 }
 
+func TestReadDocumentEmptyQueryPageDoesNotDismissEarlierMatches(t *testing.T) {
+	tool, _ := newReadDocumentFixture(12)
+	registry := modelcontext.NewRegistry(true)
+	read := func(args string) string {
+		t.Helper()
+		result, err := tool.Execute(t.Context(), json.RawMessage(args))
+		if err != nil || !result.Success {
+			t.Fatalf("read failed: %v", err)
+		}
+		return registry.ModelToolResultForTool(ToolReadDocument, result)
+	}
+	tail := read(`{"id":"doc-1","query":"psionic","offset":10}`)
+	if strings.Contains(tail, "No chunk contains") || !strings.Contains(tail, "offset=0") {
+		t.Fatalf("a suffix miss should suggest checking the earlier chunks: %s", tail)
+	}
+	if all := read(`{"id":"doc-1","query":"psionic"}`); !strings.Contains(all, `<matches query="psionic" count="2"`) {
+		t.Fatalf("expected two earlier matches: %s", all)
+	}
+	if miss := read(`{"id":"doc-1","query":"absent"}`); !strings.Contains(miss, "No chunk contains") {
+		t.Fatalf("a full scan found no matches: %s", miss)
+	}
+}
+
 func TestReadDocumentQueryStopsAtOutputBudget(t *testing.T) {
 	tool, repo := newReadDocumentFixture(12)
 	for _, c := range repo.ordered {
