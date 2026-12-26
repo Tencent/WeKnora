@@ -73,9 +73,65 @@ class TestSSRFValidation(unittest.TestCase):
         self.assertTrue(reason)
 
     def test_blocks_invalid_port(self):
-        safe, reason = is_ssrf_safe_url("https://example.com:99999/path")
-        self.assertFalse(safe)
-        self.assertIn("invalid port", reason)
+        with patch(
+            "docreader.utils.ssrf._resolve_host_ips",
+            side_effect=AssertionError("DNS must not be queried for invalid ports"),
+        ):
+            for url in (
+                "https://example.invalid:99999/path",
+                "https://example.invalid:abc/path",
+            ):
+                with self.subTest(url=url):
+                    safe, reason = is_ssrf_safe_url(url)
+                    self.assertFalse(safe)
+                    self.assertIn("invalid port", reason)
+
+    def test_blocks_blocked_port_before_dns(self):
+        with patch(
+            "docreader.utils.ssrf._resolve_host_ips",
+            side_effect=AssertionError("DNS must not be queried for blocked ports"),
+        ):
+            for url, port in (
+                ("https://example.invalid:6379/secret", "6379"),
+                ("http://example.invalid:5432/db", "5432"),
+            ):
+                with self.subTest(url=url):
+                    safe, reason = is_ssrf_safe_url(url)
+                    self.assertFalse(safe)
+                    self.assertIn(f"port {port} is blocked", reason)
+
+    def test_blocks_trailing_dot_restricted_hosts_before_dns(self):
+        cases = (
+            ("http://localhost./admin", "restricted"),
+            ("http://metadata.google.internal./latest", "restricted"),
+            ("http://db.local./status", "restricted"),
+            ("http://169.254.169.254./latest", "direct IP address"),
+            ("http://0177.0.0.1./", "IP-like hostname"),
+            ("http://./admin", "no hostname"),
+        )
+        with patch(
+            "docreader.utils.ssrf._resolve_host_ips",
+            side_effect=AssertionError("DNS must not be queried for statically rejected hosts"),
+        ):
+            for url, expected in cases:
+                with self.subTest(url=url):
+                    safe, reason = is_ssrf_safe_url(url)
+                    self.assertFalse(safe)
+                    self.assertIn(expected, reason)
+
+    def test_allows_public_trailing_dot_host_and_standard_port(self):
+        with patch(
+            "docreader.utils.ssrf._resolve_host_ips",
+            return_value=((ipaddress.ip_address("93.184.216.34"),), None),
+        ):
+            for url in (
+                "https://example.com./article",
+                "https://example.com:443/article",
+            ):
+                with self.subTest(url=url):
+                    safe, reason = is_ssrf_safe_url(url)
+                    self.assertTrue(safe, reason)
+                    self.assertEqual(reason, "")
 
     def test_blocks_ipv4_mapped_private_ipv6_resolution(self):
         with patch(
