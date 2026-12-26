@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/logger"
 )
 
@@ -161,4 +162,64 @@ func TestFetchIncremental_DoesNotDeleteFromIncompleteListing(t *testing.T) {
 	require.Len(t, items, 1)
 	require.True(t, items[0].IsDeleted)
 	require.Equal(t, initial[0].ExternalID, items[0].ExternalID)
+}
+
+func TestFetchIncremental_UnreadableEntryDefersOnlyAffectedKBDeletions(t *testing.T) {
+	fake := newFakeIMA(t)
+	original := fakeFile{MediaID: "old", Title: "Runbook", MediaType: mediaTypeMarkdown, Body: "runbook"}
+	revised := fakeFile{MediaID: "v1", Title: "Guide", MediaType: mediaTypeMarkdown, Body: "guide"}
+	fake.setKB("kb-1", []fakeFile{original, revised})
+	fake.setKB("kb-2", []fakeFile{original})
+	ctx := context.Background()
+	connector := NewConnector()
+	cfg := fake.config("kb-1", "kb-2")
+	_, previous, err := connector.FetchIncremental(ctx, cfg, nil)
+	require.NoError(t, err)
+
+	revised.MediaID = "v2"
+	fake.setKB("kb-1", []fakeFile{{Title: original.Title}, revised})
+	fake.setKB("kb-2", nil)
+	items, next, err := connector.FetchIncremental(ctx, cfg, previous)
+	var partial *datasource.PartialFetchError
+	require.ErrorAs(t, err, &partial)
+	require.ErrorContains(t, err, "kb-1")
+	require.ErrorContains(t, err, "page 1, item 1")
+	require.ErrorContains(t, err, "missing media_id")
+	require.Len(t, items, 2)
+	updated := logicalKey("kb-1", "", revised.Title)
+	require.Equal(t, "v2", mustFindItem(t, items, updated).Metadata["media_id"])
+	require.True(t, mustFindItem(t, items, logicalKey("kb-2", "", original.Title)).IsDeleted)
+	deferred := logicalKey("kb-1", "", original.Title)
+	state := decodeCursor(t, next).KBLogical
+	require.Equal(t, map[string]string{deferred: "old", updated: "v2"}, state["kb-1"])
+	require.Empty(t, state["kb-2"])
+
+	// A complete listing can now confirm the removal without replaying the update.
+	fake.setKB("kb-1", []fakeFile{revised})
+	items, _, err = connector.FetchIncremental(ctx, cfg, next)
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	require.True(t, items[0].IsDeleted)
+	require.Equal(t, deferred, items[0].ExternalID)
+}
+
+func TestFetchAll_UnreadableEntryKeepsReadableFiles(t *testing.T) {
+	fake := newFakeIMA(t)
+	file := fakeFile{MediaID: "ok", Title: "Guide", MediaType: mediaTypeMarkdown, Body: "guide"}
+	fake.setKB("kb-1", []fakeFile{file})
+	fake.paging["get_knowledge_list"] = fakePaging{
+		nextCursor: "page-2",
+		stopAfter:  2,
+		filesByCall: map[int][]fakeFile{
+			1: nil,
+			2: {file, {RawEntry: []byte(`{"media_id":123}`)}},
+		},
+	}
+	cfg := fake.config("kb-1")
+	items, err := NewConnector().FetchAll(context.Background(), cfg, cfg.ResourceIDs)
+	var partial *datasource.PartialFetchError
+	require.ErrorAs(t, err, &partial)
+	require.ErrorContains(t, err, "page 2, item 2")
+	require.Len(t, items, 1)
+	require.Equal(t, file.Body, string(items[0].Content))
 }
