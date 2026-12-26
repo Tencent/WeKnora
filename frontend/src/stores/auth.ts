@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { UserInfo, TenantInfo, KnowledgeBaseInfo } from '@/api/auth'
-import { userInfoFromApi } from '@/api/auth'
+import { getCurrentUser, userInfoFromApi } from '@/api/auth'
 import type { TenantInfo as TenantInfoFromAPI } from '@/api/tenant'
 import i18n from '@/i18n'
 import { reloadFontFromStorage } from '@/composables/useFont'
@@ -359,7 +359,6 @@ export const useAuthStore = defineStore('auth', () => {
 
   const authMeRequest = createSequencedRefresh<boolean>(async (isCurrent) => {
     try {
-      const { getCurrentUser } = await import('@/api/auth')
       const response = await getCurrentUser()
       if (!isCurrent()) return false
       return applyAuthMeResponse(response)
@@ -491,6 +490,27 @@ export const useAuthStore = defineStore('auth', () => {
       /* ignore */
     }
     reloadUserPreferences()
+  }
+
+  const startOIDCSession = async (accessToken: string, newRefreshToken?: string): Promise<boolean> => {
+    // Retire the previous identity and tenant override before exposing new credentials.
+    // Other tabs can then see the token but cannot persist scoped preferences yet.
+    logout()
+    setToken(accessToken)
+    if (newRefreshToken) setRefreshToken(newRefreshToken)
+
+    const response = await getCurrentUser()
+    if (!applyAuthMeResponse(response)) {
+      if (response.sessionChanged || localStorage.getItem('weknora_token') !== accessToken) return false
+      throw new Error(response.message || 'Failed to get user information')
+    }
+    // OIDC can restore a last-active workspace different from the user's home.
+    const active = Number(response.data?.tenant?.id)
+    const home = Number(response.data?.user.tenant_id)
+    if (active > 0 && home > 0 && active !== home) {
+      setSelectedTenant(active, response.data?.tenant?.name || null)
+    }
+    return true
   }
 
   const initFromStorage = () => {
@@ -629,6 +649,7 @@ export const useAuthStore = defineStore('auth', () => {
     getSelectedTenant,
     setLiteMode,
     logout,
+    startOIDCSession,
     initFromStorage
   }
 })
