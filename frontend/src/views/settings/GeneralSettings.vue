@@ -152,8 +152,8 @@ import { useTheme, type ThemeMode } from '@/composables/useTheme'
 import HostApprovalDefaultSetting from './components/HostApprovalDefaultSetting.vue'
 import {
   useFont,
-  SANS_STACKS,
-  MONO_STACKS,
+  resolveSansStack,
+  resolveMonoStack,
   visibleSansKeys,
   visibleMonoKeys,
   type FontKey,
@@ -192,7 +192,7 @@ const sansFontOptions = computed<{ value: FontKey; label: string; preview: strin
   visibleSansKeys().map((key) => ({
     value: key,
     label: t(`font.sans.${key}`),
-    preview: SANS_STACKS[key],
+    preview: resolveSansStack(key, locale.value),
   })),
 )
 
@@ -200,15 +200,15 @@ const monoFontOptions = computed<{ value: MonoFontKey; label: string; preview: s
   visibleMonoKeys().map((key) => ({
     value: key,
     label: t(`font.mono.${key}`),
-    preview: MONO_STACKS[key],
+    preview: resolveMonoStack(key, locale.value),
   })),
 )
 
 // Live preview stacks, driven by the local form refs so the preview row
 // updates immediately on selection — even before handleSansFontChange
 // commits the choice to the global store and writes the CSS variable.
-const currentSansStack = computed(() => SANS_STACKS[localSansFont.value] ?? SANS_STACKS.system)
-const currentMonoStack = computed(() => MONO_STACKS[localMonoFont.value] ?? MONO_STACKS.system)
+const currentSansStack = computed(() => resolveSansStack(localSansFont.value, locale.value))
+const currentMonoStack = computed(() => resolveMonoStack(localMonoFont.value, locale.value))
 
 // 自动检查更新状态
 const isAutoCheckUpdateEnabled = computed({

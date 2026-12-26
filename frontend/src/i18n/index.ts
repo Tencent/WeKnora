@@ -1,6 +1,7 @@
 import { watch } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { isEmbedPage } from '../utils/authRefresh.ts'
+import { syncFontLocale } from '../composables/useFont.ts'
 import { pluralRules } from './pluralizationRules.ts'
 import { BUILT_IN_DEFAULT, resolveDefaultLocale } from './resolveDefaultLocale.ts'
 
@@ -88,6 +89,13 @@ function isEmbedSurface(): boolean {
 
 const savedLocale = resolveInitialLocale()
 
+function applyDocumentLocale(locale: SupportedMainLocale): void {
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.lang = locale
+  }
+  syncFontLocale(locale)
+}
+
 const i18n = createI18n({
   legacy: false,
   locale: savedLocale,
@@ -164,6 +172,7 @@ export function syncEmbedSharedLocale(rawLocale: string): SupportedMainLocale {
   const target = normalizeMainLocale(rawLocale)
   embedControlledLocale = target
   i18n.global.locale.value = target
+  applyDocumentLocale(target)
   return target
 }
 
@@ -199,6 +208,7 @@ export async function setI18nLanguage(rawLocale: string): Promise<SupportedMainL
   }
   i18n.global.locale.value = target
   writeStoredLocale(target)
+  applyDocumentLocale(target)
   return target
 }
 
@@ -211,6 +221,7 @@ export function initI18n(): Promise<SupportedMainLocale> {
     const task = loadLocaleMessages(active)
       .then((loaded) => {
         i18n.global.locale.value = loaded
+        applyDocumentLocale(loaded)
         return loaded
       })
       .catch((err) => {
@@ -225,11 +236,18 @@ export function initI18n(): Promise<SupportedMainLocale> {
 watch(
   () => i18n.global.locale.value,
   (next) => {
+    if (next) {
+      applyDocumentLocale(normalizeMainLocale(next))
+    }
     if (next && !isEmbedSurface() && next !== embedControlledLocale) {
       void loadLocaleMessages(next).catch(() => {})
     }
   },
 )
+
+if (!isEmbedSurface()) {
+  applyDocumentLocale(savedLocale)
+}
 
 if (typeof window !== 'undefined' && !isEmbedSurface()) {
   void initI18n().catch((err) => {

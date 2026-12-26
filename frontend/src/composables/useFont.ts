@@ -103,6 +103,36 @@ export const MONO_STACKS: Record<MonoFontKey, string> = {
   monospace: 'monospace',
 }
 
+const JA_SYSTEM_SANS_STACK =
+  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans JP", "Noto Sans CJK JP", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif'
+
+const JA_SYSTEM_MONO_STACK =
+  'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", "Osaka-Mono", "MS Gothic", "Noto Sans Mono CJK JP", monospace'
+
+function isJapaneseLocale(locale?: string | null): boolean {
+  if (!locale) return false
+  const lower = locale.trim().toLowerCase()
+  return lower === 'ja' || lower.startsWith('ja-') || lower.startsWith('ja_')
+}
+
+/** Resolve the sans-serif font stack, preferring JP faces only for system + ja*. */
+export function resolveSansStack(key: FontKey, locale?: string | null): string {
+  const resolvedKey: FontKey = isFontKey(key) ? key : DEFAULT_SANS
+  if (resolvedKey === 'system' && isJapaneseLocale(locale)) {
+    return JA_SYSTEM_SANS_STACK
+  }
+  return SANS_STACKS[resolvedKey]
+}
+
+/** Resolve the monospace font stack, inserting JP faces only for system + ja*. */
+export function resolveMonoStack(key: MonoFontKey, locale?: string | null): string {
+  const resolvedKey: MonoFontKey = isMonoFontKey(key) ? key : DEFAULT_MONO
+  if (resolvedKey === 'system' && isJapaneseLocale(locale)) {
+    return JA_SYSTEM_MONO_STACK
+  }
+  return MONO_STACKS[resolvedKey]
+}
+
 export const FONT_SCALES: Record<FontSizeKey, number> = {
   small: 0.875,
   normal: 1,
@@ -199,6 +229,7 @@ function loadSize(): FontSizeKey {
 const currentSans = ref<FontKey>(loadSans())
 const currentMono = ref<MonoFontKey>(loadMono())
 const currentSize = ref<FontSizeKey>(loadSize())
+let currentLocale = ''
 
 // Track the last value applied to the DOM so we only rewrite CSS variables
 // that actually changed. Avoids unnecessary style recalculation when the
@@ -210,10 +241,11 @@ const lastApplied: { sans: string; mono: string; scale: string } = {
 }
 
 function applyFont() {
+  if (typeof document === 'undefined') return
   const root = document.documentElement
   if (!root) return
-  const sansStack = SANS_STACKS[currentSans.value] ?? SANS_STACKS[DEFAULT_SANS]
-  const monoStack = MONO_STACKS[currentMono.value] ?? MONO_STACKS[DEFAULT_MONO]
+  const sansStack = resolveSansStack(currentSans.value, currentLocale)
+  const monoStack = resolveMonoStack(currentMono.value, currentLocale)
   const scale = String(FONT_SCALES[currentSize.value] ?? FONT_SCALES[DEFAULT_SIZE])
   if (lastApplied.sans !== sansStack) {
     root.style.setProperty('--app-font-family', sansStack)
@@ -277,6 +309,12 @@ export function useFont() {
 
 /** Call once in main.ts to apply persisted font preferences before mount. */
 export function initFont() {
+  applyFont()
+}
+
+/** Update the active UI locale and re-apply locale-aware font stacks. */
+export function syncFontLocale(locale?: string | null) {
+  currentLocale = locale ?? ''
   applyFont()
 }
 
