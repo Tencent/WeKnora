@@ -208,6 +208,9 @@ func shouldTrace(c *gin.Context) bool {
 		// Manual data source sync triggers asynq sync.
 		case strings.Contains(path, "/datasource/") && strings.HasSuffix(path, "/sync"):
 			return true
+		// Chat attachment upload enqueues temporary_document:process (which may run VLM/ASR).
+		case method == "POST" && path == "/api/v1/sessions/:session_id/attachments":
+			return true
 		}
 	}
 	return false
