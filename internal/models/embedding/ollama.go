@@ -21,6 +21,7 @@ type OllamaEmbedder struct {
 	modelID                   string
 	supportsDimensionOverride bool
 	keepAlive                 *ollamaapi.Duration
+	batchTokenBudget          int
 	EmbedderPooler
 }
 
@@ -74,6 +75,7 @@ func NewOllamaEmbedder(baseURL,
 		EmbedderPooler:       pooler,
 		dimensions:           dimensions,
 		modelID:              modelID,
+		batchTokenBudget:     defaultOllamaEmbedBatchTokens,
 	}, nil
 }
 
@@ -103,53 +105,85 @@ func (e *OllamaEmbedder) Embed(ctx context.Context, text string) ([]float32, err
 
 // BatchEmbed converts multiple texts to vectors in batch
 func (e *OllamaEmbedder) BatchEmbed(ctx context.Context, texts []string) ([][]float32, error) {
+	if len(texts) == 0 {
+		return nil, nil
+	}
+
+	// Plan before touching the provider: an oversized input is a configuration
+	// error, and discovering it after model availability checks would only add
+	// avoidable requests (or a model pull) on a call that can never succeed.
+	budget := e.batchTokenBudget
+	if budget <= 0 {
+		budget = defaultOllamaEmbedBatchTokens
+	}
+	batches, err := planOllamaEmbedBatches(texts, budget, e.truncatePromptTokens)
+	if err != nil {
+		return nil, fmt.Errorf("failed to batch Ollama embedding inputs: %w", err)
+	}
+
 	// Ensure model is available
 	if err := e.ensureModelAvailable(ctx); err != nil {
 		return nil, err
 	}
 
-	// Create request
-	req := &ollamaapi.EmbedRequest{
-		Model:     e.modelName,
-		Input:     texts,
-		KeepAlive: e.keepAlive,
-		Options:   make(map[string]interface{}),
-	}
-	if e.supportsDimensionOverride && e.dimensions > 0 {
-		req.Dimensions = e.dimensions
-	}
-
-	// Set truncation parameters.
-	//
-	// truncate_prompt_tokens > 0 caps the input at that many tokens (num_ctx).
-	// truncate_prompt_tokens == 0 means "no explicit cap", the same meaning the
-	// OpenAI-compatible client gives it: Ollama truncates at the model's own
-	// context instead of failing on long input. Previously 0 was silently turned
-	// into 511, so long-context embedders such as bge-m3 (8192) only ever saw the
-	// first 511 tokens of each chunk. Chunks that share their first 511 tokens
-	// (table rows under the same header, repeated templates) then received
-	// identical vectors, which hurts exact search and HNSW recall alike.
-	truncate := true
-	req.Truncate = &truncate
-	if e.truncatePromptTokens > 0 {
-		req.Options["num_ctx"] = e.truncatePromptTokens
-	}
-
-	// Send request
 	startTime := time.Now()
-	resp, err := api.RunBatch(ctx, "", texts, 0, func(sub context.Context) (*ollamaapi.EmbedResponse, error) {
-		answer, err := e.ollamaService.Embeddings(sub, req)
-		if answer != nil {
-			api.EmbeddingUsage{Prompt: answer.PromptEvalCount}.Record(sub)
+	out := make([][]float32, len(texts))
+	for _, batch := range batches {
+		// Create request
+		req := &ollamaapi.EmbedRequest{
+			Model:     e.modelName,
+			Input:     batch.Items,
+			KeepAlive: e.keepAlive,
+			Options:   make(map[string]interface{}),
 		}
-		return answer, err
-	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to get embedding vectors: %w", err)
+		if e.supportsDimensionOverride && e.dimensions > 0 {
+			req.Dimensions = e.dimensions
+		}
+
+		// Set truncation parameters.
+		//
+		// truncate_prompt_tokens > 0 caps the input at that many tokens (num_ctx).
+		// truncate_prompt_tokens == 0 means "no explicit cap", the same meaning the
+		// OpenAI-compatible client gives it: Ollama truncates at the model's own
+		// context instead of failing on long input. Previously 0 was silently turned
+		// into 511, so long-context embedders such as bge-m3 (8192) only ever saw the
+		// first 511 tokens of each chunk. Chunks that share their first 511 tokens
+		// (table rows under the same header, repeated templates) then received
+		// identical vectors, which hurts exact search and HNSW recall alike.
+		truncate := true
+		req.Truncate = &truncate
+		if e.truncatePromptTokens > 0 {
+			req.Options["num_ctx"] = e.truncatePromptTokens
+		}
+
+		// Send request. Sub-batches are sent serially; BatchEmbedWithPool and
+		// the per-model concurrency gate already bound how many pool calls run
+		// at once, and fanning out again here would multiply that concurrency.
+		resp, err := api.RunBatch(ctx, "", batch.Items, 0, func(sub context.Context) (*ollamaapi.EmbedResponse, error) {
+			answer, err := e.ollamaService.Embeddings(sub, req)
+			if answer != nil {
+				api.EmbeddingUsage{Prompt: answer.PromptEvalCount}.Record(sub)
+			}
+			return answer, err
+		})
+		if err != nil {
+			return nil, fmt.Errorf("failed to get embedding vectors: %w", err)
+		}
+		if resp == nil || len(resp.Embeddings) != len(batch.Items) {
+			got := 0
+			if resp != nil {
+				got = len(resp.Embeddings)
+			}
+			return nil, fmt.Errorf(
+				"failed to get embedding vectors: Ollama returned %d vectors for %d inputs",
+				got, len(batch.Items),
+			)
+		}
+		copy(out[batch.Start:], resp.Embeddings)
 	}
 
 	logger.GetLogger(ctx).Debugf("Embedding vector retrieval took: %v", time.Since(startTime))
-	return resp.Embeddings, nil
+	return out, nil
 }
 
 // GetModelName returns the model name
