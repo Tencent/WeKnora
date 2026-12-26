@@ -5,6 +5,8 @@ import { ref, shallowRef, watch, onMounted, onUnmounted, onErrorCaptured, nextTi
 import { getKnowledgeDetails, listKnowledgeFiles, previewKnowledgeFile } from '@/api/knowledge-base/index';
 import { previewTemporaryAttachment } from '@/api/chat/temporary-attachments';
 import { downloadArtifact } from '@/api/chat';
+import { downloadEmbedArtifact } from '@/api/embed';
+import { planArtifactDownload, type EmbedArtifactAccess } from '@/utils/artifactDownloadRequest';
 import { highlightCode } from '@/utils/highlight';
 import 'katex/dist/katex.min.css';
 import { useI18n } from 'vue-i18n';
@@ -64,6 +66,7 @@ const props = defineProps<{
   attachmentId?: string;
   messageId?: string;
   artifactIndex?: number;
+  embed?: EmbedArtifactAccess;
   fileType: string;
   fileName: string;
   active: boolean;
@@ -469,6 +472,11 @@ async function resolveMarkdownFileAccess(
   sourceKey: string,
   generation: number,
 ): Promise<ProtectedFileAccessContext | undefined> {
+  const embedChannelId = (props.embed?.channelId || '').trim();
+  const embedToken = (props.embed?.token || '').trim();
+  if (embedChannelId && embedToken) {
+    return { mode: 'embed', channelId: embedChannelId, token: embedToken };
+  }
   const kbId = (props.knowledgeBaseId || resolvedKnowledgeBaseId || '').trim();
   if (kbId) {
     return { mode: 'knowledgeBase', kbId };
@@ -570,7 +578,26 @@ async function fetchPreviewBlob(): Promise<Blob> {
     Number.isInteger(props.artifactIndex) &&
     (props.artifactIndex as number) >= 0
   ) {
-    return downloadArtifact(props.sessionId, props.messageId, props.artifactIndex as number);
+    const plan = planArtifactDownload(
+      {
+        sessionId: props.sessionId,
+        messageId: props.messageId,
+        ...(props.embed ? { embed: props.embed } : {}),
+      },
+      props.artifactIndex as number,
+    );
+    if (plan.mode === 'embed') {
+      return downloadEmbedArtifact(
+        plan.channelId,
+        plan.token,
+        plan.sessionId,
+        plan.messageId,
+        plan.index,
+        plan.sessionSig,
+        plan.visitorId,
+      );
+    }
+    return downloadArtifact(plan.sessionId, plan.messageId, plan.index);
   }
   throw new Error('Missing preview source');
 }
@@ -1103,7 +1130,21 @@ watch(
 );
 
 watch(
-  () => [props.active, props.knowledgeId, props.sessionId, props.attachmentId, props.messageId, props.artifactIndex, props.sourceBlob, props.fileName, props.fileType],
+  () => [
+    props.active,
+    props.knowledgeId,
+    props.sessionId,
+    props.attachmentId,
+    props.messageId,
+    props.artifactIndex,
+    props.embed?.channelId,
+    props.embed?.token,
+    props.embed?.sessionSig,
+    props.embed?.visitorId,
+    props.sourceBlob,
+    props.fileName,
+    props.fileType,
+  ],
   ([active]) => {
     if (active && getPreviewSourceKey()) {
       loadPreview();

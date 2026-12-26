@@ -10,7 +10,7 @@ import { persistedAssistantId } from '../../../utils/steerStreamFork.ts'
 const source = readFileSync(new URL('./AgentStreamDisplay.vue', import.meta.url), 'utf8')
 const child = parse(readFileSync(new URL('./ChildAgentStream.vue', import.meta.url), 'utf8')).descriptor
 const start = source.indexOf('const showArtifactDrawer = ')
-const end = source.indexOf('\nconst artifactRefContext = ', start)
+const end = source.indexOf('\nconst artifactRefLabels = ', start)
 assert.ok(start >= 0 && end > start)
 const code = ts.transpile(source.slice(start, end))
 
@@ -28,6 +28,7 @@ function setup(overrides = {}, withPanel = true) {
   const state = vm.runInNewContext(`${code}; ({
     openArtifactDrawer, showArtifactDrawer, artifactPreviewIndex, useArtifactDrawer,
     sessionIdForArtifacts, messageIdForArtifacts, liveArtifacts,
+    embedArtifactAccess, artifactRefContext,
   })`, {
     props, computed, ref,
     useChatSandboxPanel: () => withPanel ? {
@@ -51,6 +52,7 @@ test('child viewer explicitly routes artifacts locally while retaining the child
   for (const [attribute, expression] of [
     ['session-id', 'sessionIdForArtifacts'], ['message-id', 'messageIdForArtifacts'],
     ['artifacts', 'liveArtifacts'], ['preview-index', 'artifactPreviewIndex'],
+    ['embed', 'embedArtifactAccess'],
   ]) {
     assert.ok(drawer.props.some(prop => prop.arg?.content === attribute && prop.exp?.content === expression))
   }
@@ -101,4 +103,31 @@ test('messages without live artifacts do not open either surface', () => {
   ctx.openArtifactDrawer()
   assert.equal(ctx.showArtifactDrawer.value, false)
   assert.deepEqual(ctx.calls, [])
+})
+
+test('web embed sessions carry channel-scoped credentials into every artifact surface', () => {
+  const embed = {
+    channelId: 'ch-1',
+    token: 'ems_tok',
+    sessionSig: 'sig-1',
+    visitorId: 'visitor-1',
+  }
+  const ctx = setup({
+    embeddedMode: true,
+    embedChannelId: embed.channelId,
+    embedToken: embed.token,
+    embedSessionSig: embed.sessionSig,
+    embedVisitorId: embed.visitorId,
+  })
+  assert.deepEqual({ ...ctx.embedArtifactAccess.value }, embed)
+  const refCtx = ctx.artifactRefContext.value
+  assert.deepEqual(
+    { sessionId: refCtx.sessionId, messageId: refCtx.messageId, embed: { ...refCtx.embed } },
+    { sessionId: 'child-session', messageId: 'child-message', embed },
+  )
+
+  // Other embedded UI modes (assistant panel, skill timeline) are still
+  // authenticated app contexts and must keep using the normal API.
+  assert.equal(setup({ embeddedMode: true }).embedArtifactAccess.value, undefined)
+  assert.equal(setup({ embedChannelId: 'ch-1', embedToken: 'ems_tok' }).embedArtifactAccess.value, undefined)
 })

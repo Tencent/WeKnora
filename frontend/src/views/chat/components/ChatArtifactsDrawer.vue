@@ -97,6 +97,7 @@
                 :file-type="previewFileType"
                 :file-name="previewItem.file_name"
                 :active="internalVisible"
+                :embed="embed"
                 fill-height
             />
         </div>
@@ -180,6 +181,11 @@ import { computed, onMounted, onUnmounted, ref, watch, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next/es/message'
 import { downloadArtifact, listMessageArtifacts, type ArtifactMeta } from '@/api/chat'
+import { downloadEmbedArtifact } from '@/api/embed'
+import {
+    planArtifactDownload,
+    type EmbedArtifactAccess,
+} from '@/utils/artifactDownloadRequest'
 import { getFileIcon } from '@/utils/files'
 import { resolveFilePreviewExt } from '@/utils/filePreview'
 import DocumentPreview from '@/components/document-preview.vue'
@@ -200,6 +206,8 @@ const props = defineProps<{
      * where the user already picked the file.
      */
     previewIndex?: number | null
+    /** Present when an embed visitor opened this drawer. */
+    embed?: EmbedArtifactAccess
 }>()
 
 const emit = defineEmits<{
@@ -406,7 +414,25 @@ async function handleDownload(item: ArtifactMeta) {
     }
     downloading[item.index] = true
     try {
-        const blob = await downloadArtifact(props.sessionId, props.messageId, item.index)
+        const plan = planArtifactDownload(
+            {
+                sessionId: props.sessionId,
+                messageId: props.messageId,
+                ...(props.embed ? { embed: props.embed } : {}),
+            },
+            item.index,
+        )
+        const blob = plan.mode === 'embed'
+            ? await downloadEmbedArtifact(
+                plan.channelId,
+                plan.token,
+                plan.sessionId,
+                plan.messageId,
+                plan.index,
+                plan.sessionSig,
+                plan.visitorId,
+            )
+            : await downloadArtifact(plan.sessionId, plan.messageId, plan.index)
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
         a.href = url

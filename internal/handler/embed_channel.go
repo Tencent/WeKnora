@@ -598,6 +598,21 @@ func (h *EmbedChannelHandler) EmbedLoadMessages(c *gin.Context) {
 	h.messageHandler.LoadMessages(c)
 }
 
+// EmbedDownloadMessageArtifact streams a sandbox-generated artifact attached to
+// an assistant message in a signed embed session. ensureEmbedSession adds the
+// channel marker, visitor binding, and signed-handle checks; the delegated
+// handler enforces session ownership and artifact index bounds.
+func (h *EmbedChannelHandler) EmbedDownloadMessageArtifact(c *gin.Context) {
+	if err := h.ensureEmbedSession(c); err != nil {
+		return
+	}
+	if h.sessionHandler == nil {
+		_ = c.Error(apperrors.NewInternalServerError("session handler unavailable"))
+		return
+	}
+	h.sessionHandler.DownloadMessageArtifact(c)
+}
+
 func (h *EmbedChannelHandler) EmbedStopSession(c *gin.Context) {
 	if err := h.ensureEmbedSession(c); err != nil {
 		return

@@ -1,4 +1,4 @@
-import { get, post, put, del } from '@/utils/request'
+import { get, getDown, post, put, del } from '@/utils/request'
 import { resolveEmbedBaseUrl } from '@/utils/embedBaseUrl'
 
 export interface EmbedChannel {
@@ -233,6 +233,22 @@ export async function getEmbedChunkById(channelId: string, token: string, chunkI
   return get<{ success: boolean; data: { content?: string } }>(
     `/api/v1/embed/${channelId}/chunks/${chunkId}`,
     { headers: { Authorization: `Embed ${token}` } },
+  )
+}
+
+export async function downloadEmbedArtifact(
+  channelId: string,
+  token: string,
+  sessionId: string,
+  messageId: string,
+  index: number,
+  sessionSig: string,
+  visitorId?: string,
+): Promise<Blob> {
+  return getDown(
+    `/api/v1/embed/${encodeURIComponent(channelId)}/sessions/${encodeURIComponent(sessionId)}` +
+      `/messages/${encodeURIComponent(messageId)}/artifacts/${index}/download`,
+    { headers: embedSessionHeaders(token, sessionSig, visitorId) },
   )
 }
 
