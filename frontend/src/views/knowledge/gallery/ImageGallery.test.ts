@@ -12,7 +12,7 @@ const source = readFileSync(new URL('./ImageGallery.vue', import.meta.url), 'utf
   .split('<script setup lang="ts">')[1].split('</script>')[0]
 const compiled = ts.transpileModule(`${source}\nexport {
   items, page, total, loading, error, keyword, hasMore, viewerIndex, viewerOpen,
-  reload, loadMore, openViewer, onViewerLoadMore, initGallery,
+  reload, loadMore, openViewer, closeViewer, onViewerLoadMore, initGallery,
   resolveImageSrc, thumbUrls, sortBy, sortOrder, imagePage, attrRows,
 }`, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
 
@@ -162,6 +162,21 @@ test('switching knowledge bases invalidates the previous request immediately', a
   respond(1, ['new'], 1)
   await fresh
   assert.deepEqual(ids(), ['new'])
+})
+
+test('an older next-page request leaves a reopened gallery viewer on its selected image', async () => {
+  const { state, respond, ids } = setup()
+  const first = state.reload()
+  respond(0, ['a', 'b'])
+  await first
+  state.openViewer(1)
+  const step = state.onViewerLoadMore()
+  state.closeViewer()
+  state.openViewer(0)
+  respond(1, ['c', 'd'])
+  await step
+  assert.deepEqual(ids(), ['a', 'b', 'c', 'd'])
+  assert.equal(state.viewerIndex.value, 0)
 })
 
 test('an empty batch stops automatic loading even if the total is stale', async () => {
