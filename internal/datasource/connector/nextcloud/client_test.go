@@ -128,6 +128,35 @@ func TestDownloadCapsAndVersionChecks(t *testing.T) {
 	}
 }
 
+// Compression must never be negotiated: a compressing reverse proxy (Caddy
+// encode in Nextcloud AIO) rewrites the ETag with a "-gzip" suffix, which
+// fails the validator checks in download for every file above ~512 bytes.
+func TestDownloadNeverNegotiatesCompression(t *testing.T) {
+	f, c := fakeClient(t)
+	body := "# " + strings.Repeat("markdown paragraph\n", 64) // > 512B of compressible text
+	f.add("/doc.md", body)
+	f.compressOver = 512
+
+	entries, err := c.propfind(t.Context(), "/doc.md", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := c.download(t.Context(), entries[0], int64(len(body)))
+	if err != nil {
+		t.Fatalf("download through compressing proxy = %v", err)
+	}
+	if string(got) != body {
+		t.Fatal("downloaded content mismatch")
+	}
+	for _, key := range []string{"GET:/doc.md", "PROPFIND:/doc.md"} {
+		for _, h := range f.requests[key] {
+			if ae := h.Get("Accept-Encoding"); strings.Contains(ae, "gzip") {
+				t.Fatalf("%s advertised gzip: %q", key, ae)
+			}
+		}
+	}
+}
+
 func TestDownloadRevalidatesMissingAndWeakValidators(t *testing.T) {
 	for _, tag := range []string{"", `W/"v1"`, `"v1"`} {
 		t.Run(tag, func(t *testing.T) {
