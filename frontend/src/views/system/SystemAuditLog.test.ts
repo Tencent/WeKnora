@@ -121,3 +121,25 @@ test('retained rows are capped and can load older events', async t => {
     f.close()
   }
 })
+
+test('loading older events keeps the current rows when the next page is empty', async t => {
+  const f = await fixture(t)
+  try {
+    f.respond(rows(0, 50), 100)
+    await f.vm.reloadAuditLog()
+    for (let i = 1; i < 10; i++) {
+      f.respond(rows(i * 50, 50), 100 + i)
+      await f.vm.loadAuditLog(false)
+    }
+    assert.equal(f.vm.auditCapped, true)
+    const beforeIds = f.vm.auditEntries.map((r: { id: number }) => r.id)
+
+    f.respond([], 0)
+    await f.vm.loadOlderAuditPage()
+    assert.deepEqual(f.vm.auditEntries.map((r: { id: number }) => r.id), beforeIds)
+    assert.equal(f.vm.auditCapped, false)
+    assert.equal(f.vm.auditHasMore, false)
+  } finally {
+    f.close()
+  }
+})

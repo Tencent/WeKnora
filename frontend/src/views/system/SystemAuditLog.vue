@@ -690,11 +690,49 @@ function reloadAuditLog() {
 }
 
 function loadOlderAuditPage() {
+  if (isUnmounted) return
   if (auditLoading.value || !auditCapped.value || !auditCursor.value) return
-  auditEntries.value = []
-  auditCapped.value = false
-  auditHasMore.value = true
-  return loadAuditLog(false)
+
+  // Fetch the older page before replacing the rows: a capped list may already
+  // hold the last page, in which case the current rows must stay visible.
+  const seq = ++auditRequestSeq
+  auditLoading.value = true
+  auditError.value = ''
+  return (async () => {
+    try {
+      const resp = await listSystemAuditLog(auditQueryParams(auditFilters, auditCursor.value))
+      if (isUnmounted || seq !== auditRequestSeq) return
+
+      if (resp.success) {
+        const rows = resp.data || []
+        if (rows.length > 0) {
+          const page = appendAuditRows([], rows)
+          auditEntries.value = page.rows
+          auditCapped.value = page.capped
+          auditCursor.value = resp.next_cursor || 0
+          auditHasMore.value = !!resp.next_cursor && !page.capped
+        } else {
+          auditCapped.value = false
+          auditHasMore.value = false
+        }
+      } else {
+        auditError.value = resp.message || t('system.globalSettings.audit.errors.generic')
+      }
+    } catch (err: any) {
+      if (isUnmounted || seq !== auditRequestSeq) return
+
+      const status = err?.status
+      if (status === 403) {
+        auditError.value = t('system.globalSettings.audit.forbidden')
+      } else {
+        auditError.value = err?.message || t('system.globalSettings.audit.errors.generic')
+      }
+    } finally {
+      if (!isUnmounted && seq === auditRequestSeq) {
+        auditLoading.value = false
+      }
+    }
+  })()
 }
 
 watch(
