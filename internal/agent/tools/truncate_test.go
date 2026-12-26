@@ -48,7 +48,7 @@ func TestTruncateToolOutput(t *testing.T) {
 		assert.Contains(t, result, "20000 → 5000 chars")
 	})
 
-	t.Run("50k output truncated to 16k default", func(t *testing.T) {
+	t.Run("50k output truncated to default limit", func(t *testing.T) {
 		input := strings.Repeat("x", 50000)
 		result := TruncateToolOutput(input, DefaultMaxToolOutput)
 
@@ -104,6 +104,39 @@ func TestTruncateToolOutput(t *testing.T) {
 		result := TruncateToolOutput(input, 200)
 		assert.Equal(t, input, result)
 	})
+
+	t.Run("small budget keeps only whole prefix runes", func(t *testing.T) {
+		assert.Equal(t, "中📚\uFFFD", TruncateToolOutput("中📚\xff文", 3))
+		assert.Equal(t, "a\uFFFD", TruncateToolOutput("a\xffb", 2))
+	})
+
+	t.Run("first budget above marker reserve keeps only the last rune", func(t *testing.T) {
+		input := strings.Repeat("x", 201) + "📚"
+		want := "\n\n... [output truncated: 202 → 201 chars, showing first 0 + last 1] ...\n\n📚"
+		assert.Equal(t, want, TruncateToolOutput(input, 201))
+	})
+
+	t.Run("each invalid byte in the retained text becomes one replacement rune", func(t *testing.T) {
+		input := "首🙂A\xff\xfeB界" + strings.Repeat("x", 201) + "📚\x80尾"
+		marker := "\n\n... [output truncated: 211 → 210 chars, showing first 7 + last 3] ...\n\n"
+		assert.Equal(t, "首🙂A\uFFFD\uFFFDB界"+marker+"📚\uFFFD尾", TruncateToolOutput(input, 210))
+	})
+}
+
+func BenchmarkTruncateToolOutput(b *testing.B) {
+	for _, tc := range []struct{ name, input string }{
+		{"within_limit", strings.Repeat("a", 4096)},
+		{"ascii_64KiB", strings.Repeat("content=example\n", 4096)},
+		{"ascii_1MiB", strings.Repeat("content=example\n", 65536)},
+		{"mixed", strings.Repeat("知识库检索完成\ninfo: 测试📚\n", 24000)},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				TruncateToolOutput(tc.input, DefaultMaxToolOutput)
+			}
+		})
+	}
 }
 
 func TestMaxToolOutputForRun(t *testing.T) {
