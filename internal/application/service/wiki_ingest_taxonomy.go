@@ -126,9 +126,7 @@ func (s *wikiIngestService) planCustomTaxonomy(
 	for start := 0; start < len(items); start += wikiTaxonomyPlanChunkSize {
 		chunk := items[start:min(start+wikiTaxonomyPlanChunkSize, len(items))]
 		if ctx.Err() != nil {
-			for _, item := range items[start:] {
-				result[item.slug] = fallback
-			}
+			// Unplanned slugs must stay retryable, never freeze the fallback on timeout.
 			break
 		}
 		raw, err := s.generateWithTemplate(ctx, chatModel, agent.WikiCustomTaxonomyPlanPrompt, map[string]string{
@@ -137,8 +135,13 @@ func (s *wikiIngestService) planCustomTaxonomy(
 		})
 		if err != nil {
 			logger.Warnf(ctx, "wiki ingest: custom taxonomy plan call failed (%d items): %v", len(chunk), err)
+			continue
 		}
 		assignments := parseTaxonomyAssignments(raw)
+		if assignments == nil {
+			logger.Warnf(ctx, "wiki ingest: invalid custom taxonomy response (%d items)", len(chunk))
+			continue
+		}
 		for _, item := range chunk {
 			result[item.slug] = fallback
 			if path := assignments[item.slug]; len(path) == 1 && allowed[path[0]] != nil {

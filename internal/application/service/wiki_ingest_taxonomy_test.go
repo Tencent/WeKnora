@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -40,10 +41,20 @@ func TestPlanBatchTaxonomyUsesOnlyConfiguredFolders(t *testing.T) {
 	require.NotContains(t, model.prompt, "summary/example")
 	require.Equal(t, "wiki_taxonomy_plan", model.purpose)
 
-	// A failed call still assigns every input to the configured fallback.
+	// An unavailable planner must not commit a permanent fallback placement.
 	got = service.planBatchTaxonomy(t.Context(), &scriptedTemplateChatModel{}, kb, updates, "English")
-	require.Equal(t, []string{"未分类"}, got["entity/accepted"])
-	require.Len(t, got, 4)
+	require.Empty(t, got)
+	freezeCustomTaxonomy(updates, service.resolvePlannedFolders(t.Context(), kb, got))
+	require.Empty(t, *updates["entity/accepted"][0].CustomFolderID)
+
+	model.response = "invalid JSON"
+	require.Empty(t, service.planBatchTaxonomy(t.Context(), model, kb, updates, "English"))
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	unused := &scriptedTemplateChatModel{}
+	require.Empty(t, service.planBatchTaxonomy(ctx, unused, kb, updates, "English"))
+	require.Empty(t, unused.calls)
 }
 
 func TestReduceCustomTaxonomyPlacesNewPagesAndKeepsExistingPlacement(t *testing.T) {
