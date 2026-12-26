@@ -157,13 +157,14 @@ func toolExecutionTimeout(toolName string, arguments ...string) time.Duration {
 // error in a message that lost its type on the way here: stream failures reach
 // the agent as text carried on an error chunk.
 var transientErrorMarkers = []string{
-	"rate limit",
+	"rate limit", "rate_limit",
 	"overloaded", "timeout", "timed out",
 	"connection", "server error", "temporarily unavailable",
+	"调用频率", "频率超限", "请求过于频繁", "服务繁忙",
 	// A broken or silent stream is worth one more attempt: the round produced
 	// no usable turn, and the alternative is ending the conversation on a
 	// partial response.
-	"deadline exceeded", "stalled", "unexpected eof",
+	"deadline exceeded", "stalled", "unexpected eof", "no response from api",
 	strings.ToLower(types.StreamEndedEarlyError),
 }
 
@@ -186,9 +187,29 @@ func isTransientError(err error) bool {
 		return code == http.StatusRequestTimeout || code == http.StatusTooManyRequests ||
 			code >= http.StatusInternalServerError
 	}
+	var gwErr *api.GatewayError
+	if errors.As(err, &gwErr) && gwErr.HTTPStatus > 0 {
+		code := gwErr.HTTPStatus
+		if code == http.StatusRequestTimeout || code == http.StatusTooManyRequests ||
+			code >= http.StatusInternalServerError {
+			return true
+		}
+		if code != http.StatusForbidden {
+			return false
+		}
+		// HTTP 200 gateway 403s may still encode QPM/QPS throttling in their
+		// message; fall through to the marker check rather than retrying auth.
+		lower := strings.ToLower(gwErr.Message)
+		for _, marker := range transientErrorMarkers {
+			if strings.Contains(lower, marker) {
+				return true
+			}
+		}
+		return false
+	}
 	var transportErr *api.TransportError
 	if errors.As(err, &transportErr) || errors.Is(err, context.DeadlineExceeded) ||
-		errors.Is(err, io.ErrUnexpectedEOF) {
+		errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, api.ErrEmptyResponse) {
 		return true
 	}
 	errStr := strings.ToLower(err.Error())

@@ -19,6 +19,7 @@ var errInterrupted = errors.New(types.StreamEndedEarlyError)
 
 func classify(err error) string {
 	var httpErr *api.HTTPError
+	var gwErr *api.GatewayError
 	var transport *api.TransportError
 	var network net.Error
 	var op *net.OpError
@@ -46,8 +47,29 @@ func classify(err error) string {
 		default:
 			return "http"
 		}
+	case errors.As(err, &gwErr):
+		switch {
+		case gwErr.HTTPStatus == 429:
+			return "rate_limit"
+		case gwErr.HTTPStatus == 408:
+			return "timeout"
+		case gwErr.HTTPStatus >= 500 && gwErr.HTTPStatus < 600:
+			return "server"
+		case gwErr.HTTPStatus == 403 && isGatewayRateLimitText(gwErr.Error()):
+			return "rate_limit"
+		case gwErr.HTTPStatus >= 400 && gwErr.HTTPStatus < 500:
+			return "http"
+		case isGatewayRateLimitText(gwErr.Error()):
+			return "rate_limit"
+		case isGatewayOverloadText(gwErr.Error()):
+			return "server"
+		default:
+			return "error"
+		}
 	case errors.Is(err, io.ErrUnexpectedEOF):
 		return "early_eof"
+	case errors.Is(err, api.ErrEmptyResponse):
+		return "empty_response"
 	case errors.As(err, &transport):
 		return "transport"
 	case errors.As(err, &network) && network.Timeout():
@@ -59,9 +81,27 @@ func classify(err error) string {
 	}
 }
 
+func isGatewayRateLimitText(msg string) bool {
+	lower := strings.ToLower(msg)
+	for _, needle := range []string{
+		"rate limit", "rate_limit", "too many requests", "throttl",
+		"qpm", "qps", "调用频率", "频率超限", "请求过于频繁", "繁忙",
+	} {
+		if strings.Contains(lower, needle) {
+			return true
+		}
+	}
+	return false
+}
+
+func isGatewayOverloadText(msg string) bool {
+	lower := strings.ToLower(msg)
+	return strings.Contains(lower, "overloaded") || strings.Contains(lower, "temporarily unavailable")
+}
+
 func transient(reason string) bool {
 	switch reason {
-	case "timeout", "rate_limit", "server", "transport", "early_eof":
+	case "timeout", "rate_limit", "server", "transport", "early_eof", "empty_response":
 		return true
 	}
 	return false
