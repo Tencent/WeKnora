@@ -345,7 +345,8 @@ func rebuildIndexMode(c *gin.Context) (string, error) {
 // @Param        id                path      string  true   "知识库ID"
 // @Param        file              formData  file    true   "上传的文件"
 // @Param        fileName          formData  string  false  "自定义文件名"
-// @Param        metadata          formData  string  false  "元数据JSON"
+// @Param        metadata          formData  string  false  "导入元数据 JSON 对象（值为字符串）"
+// @Param        custom_metadata   formData  string  false  "自定义元数据 JSON 对象"
 // @Param        enable_multimodel formData  bool    false  "启用多模态处理"
 // @Param        tag_ids       formData  string  false  "分类ID列表，逗号分隔"
 // @Param        process_config    formData  string  false  "处理配置JSON（KnowledgeProcessOverrides）"
@@ -431,6 +432,20 @@ func (h *KnowledgeHandler) CreateKnowledgeFromFile(c *gin.Context) {
 		logger.Infof(ctx, "Received file metadata: %s", secutils.SanitizeForLog(fmt.Sprintf("%v", metadata)))
 	}
 
+	var customMetadata types.JSON
+	if raw, exists := c.GetPostForm("custom_metadata"); exists {
+		parsed, parseErr := types.ParseCustomMetadata([]byte(raw))
+		if parseErr != nil {
+			_ = c.Error(errors.NewBadRequestError("Invalid custom_metadata").WithDetails(parseErr.Error()))
+			return
+		}
+		if parsed == nil {
+			_ = c.Error(errors.NewBadRequestError("custom_metadata must be a JSON object"))
+			return
+		}
+		customMetadata = types.JSON(raw)
+	}
+
 	enableMultimodelForm := c.PostForm("enable_multimodel")
 	var enableMultimodel *bool
 	if enableMultimodelForm != "" {
@@ -481,7 +496,17 @@ func (h *KnowledgeHandler) CreateKnowledgeFromFile(c *gin.Context) {
 	}
 
 	// Create knowledge entry from the file
-	knowledge, err := h.kgService.CreateKnowledgeFromFile(ctx, kbID, file, metadata, enableMultimodel, customFileName, tagIDs, channel, processOverrides)
+	var knowledge *types.Knowledge
+	if customMetadata != nil {
+		knowledge, err = h.kgService.CreateKnowledgeFromFileWithCustomMetadata(
+			ctx, kbID, file, metadata, customMetadata, enableMultimodel,
+			customFileName, tagIDs, channel, processOverrides,
+		)
+	} else {
+		knowledge, err = h.kgService.CreateKnowledgeFromFile(
+			ctx, kbID, file, metadata, enableMultimodel, customFileName, tagIDs, channel, processOverrides,
+		)
+	}
 	// Check for duplicate knowledge error
 	if err != nil {
 		if h.handleDuplicateKnowledgeError(c, err, knowledge, "file") {
