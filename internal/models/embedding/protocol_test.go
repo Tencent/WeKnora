@@ -200,3 +200,35 @@ func TestEmbedCarriesTheQueryMark(t *testing.T) {
 	assert.Equal(t, "query", up.requests[0].body["input_type"])
 	assert.Equal(t, "passage", up.requests[1].body["input_type"])
 }
+
+// Qwen3-Embedding wants its retrieval instruction in front of every query and
+// nothing in front of a document. The catalog declares the prompt for each
+// vendor that lists the model, and the generic rule covers a self-hosted
+// server. Other models are sent the text as it is.
+func TestQwen3EmbeddingQueriesCarryTheModelInstruction(t *testing.T) {
+	const instruction = "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+	for _, tc := range []struct{ provider, model, prompt string }{
+		{"siliconflow", "Qwen/Qwen3-Embedding-8B", instruction},
+		{"novita", "qwen/qwen3-embedding-0.6b", instruction},
+		{"generic", "Qwen/Qwen3-Embedding-0.6B", instruction},
+		{"siliconflow", "BAAI/bge-m3", ""},
+	} {
+		t.Run(tc.provider+"/"+tc.model, func(t *testing.T) {
+			up := newUpstream(t)
+			embedder, err := newEmbedder(Config{
+				Source: types.ModelSourceRemote, Provider: tc.provider,
+				BaseURL: up.url + "/v1", ModelName: tc.model, APIKey: "k",
+			}, nil, nil)
+			require.NoError(t, err)
+
+			_, err = embedder.Embed(types.WithEmbedQuery(context.Background()), "what is it")
+			require.NoError(t, err)
+			_, err = embedder.Embed(context.Background(), "a passage")
+			require.NoError(t, err)
+
+			require.Len(t, up.requests, 2)
+			assert.Equal(t, []any{tc.prompt + "what is it"}, up.requests[0].body["input"])
+			assert.Equal(t, []any{"a passage"}, up.requests[1].body["input"])
+		})
+	}
+}

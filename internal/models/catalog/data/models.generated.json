@@ -2187,6 +2187,15 @@
         }
       },
       {
+        "name": "Qwen3-Embedding (self-hosted)",
+        "match": "*qwen3-embedding*",
+        "type": "Embedding",
+        "source": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B",
+        "compat": {
+          "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+        }
+      },
+      {
         "id": "tencent/WeMM-Embedding-2B",
         "match": "*/WeMM-Embedding-2B",
         "type": "Embedding",
@@ -3090,14 +3099,20 @@
         "name": "Qwen3 Embedding 8B",
         "type": "Embedding",
         "dimension": 4096,
-        "source": "https://modelscope.cn/models/Qwen/Qwen3-Embedding-8B"
+        "source": "https://modelscope.cn/models/Qwen/Qwen3-Embedding-8B",
+        "compat": {
+          "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+        }
       },
       {
         "id": "Qwen/Qwen3-Embedding-0.6B",
         "name": "Qwen3 Embedding 0.6B",
         "type": "Embedding",
         "dimension": 1024,
-        "source": "https://modelscope.cn/models/Qwen/Qwen3-Embedding-0.6B"
+        "source": "https://modelscope.cn/models/Qwen/Qwen3-Embedding-0.6B",
+        "compat": {
+          "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+        }
       }
     ],
     "moonshot": [
@@ -3548,7 +3563,10 @@
         "type": "Embedding",
         "dimension": 1024,
         "context_window": 32768,
-        "source": "https://docs.novita.ai/api-reference/model-apis-llm-chat-completions-api"
+        "source": "https://docs.novita.ai/api-reference/model-apis-llm-chat-completions-api",
+        "compat": {
+          "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+        }
       },
       {
         "id": "qwen/qwen3-embedding-8b",
@@ -3556,7 +3574,10 @@
         "type": "Embedding",
         "dimension": 4096,
         "context_window": 32768,
-        "source": "https://docs.novita.ai/api-reference/model-apis-llm-chat-completions-api"
+        "source": "https://docs.novita.ai/api-reference/model-apis-llm-chat-completions-api",
+        "compat": {
+          "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+        }
       },
       {
         "id": "baai/bge-m3",
@@ -5624,21 +5645,30 @@
         "name": "Qwen3 Embedding 8B",
         "type": "Embedding",
         "dimension": 4096,
-        "source": "https://api-docs.siliconflow.cn/docs/api/embeddings-post"
+        "source": "https://api-docs.siliconflow.cn/docs/api/embeddings-post",
+        "compat": {
+          "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+        }
       },
       {
         "id": "Qwen/Qwen3-Embedding-4B",
         "name": "Qwen3 Embedding 4B",
         "type": "Embedding",
         "dimension": 2560,
-        "source": "https://api-docs.siliconflow.cn/docs/api/embeddings-post"
+        "source": "https://api-docs.siliconflow.cn/docs/api/embeddings-post",
+        "compat": {
+          "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+        }
       },
       {
         "id": "Qwen/Qwen3-Embedding-0.6B",
         "name": "Qwen3 Embedding 0.6B",
         "type": "Embedding",
         "dimension": 1024,
-        "source": "https://api-docs.siliconflow.cn/docs/api/embeddings-post"
+        "source": "https://api-docs.siliconflow.cn/docs/api/embeddings-post",
+        "compat": {
+          "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+        }
       },
       {
         "id": "BAAI/bge-reranker-v2-m3",
@@ -6392,7 +6422,10 @@
         "type": "Embedding",
         "dimension": 4096,
         "context_window": 32768,
-        "source": "https://api.runcrate.ai/v1/models"
+        "source": "https://api.runcrate.ai/v1/models",
+        "compat": {
+          "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+        }
       },
       {
         "id": "Qwen/Qwen3-Embedding-4B",
@@ -6400,7 +6433,10 @@
         "type": "Embedding",
         "dimension": 2560,
         "context_window": 32768,
-        "source": "https://api.runcrate.ai/v1/models"
+        "source": "https://api.runcrate.ai/v1/models",
+        "compat": {
+          "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+        }
       },
       {
         "id": "Qwen/Qwen3-Embedding-0.6B",
@@ -6408,7 +6444,10 @@
         "type": "Embedding",
         "dimension": 1024,
         "context_window": 32768,
-        "source": "https://api.runcrate.ai/v1/models"
+        "source": "https://api.runcrate.ai/v1/models",
+        "compat": {
+          "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+        }
       },
       {
         "id": "BAAI/bge-m3",
