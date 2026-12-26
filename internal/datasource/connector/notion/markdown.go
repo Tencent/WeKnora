@@ -12,12 +12,8 @@ func BlocksToMarkdown(blocks []notionBlock) (string, []attachment) {
 	var b strings.Builder
 	var attachments []attachment
 	renderBlocks(&b, blocks, 0, &attachments)
-	// Collapse 3+ consecutive newlines into 2 (avoids excessive blank lines from empty paragraphs)
-	result := b.String()
-	for strings.Contains(result, "\n\n\n") {
-		result = strings.ReplaceAll(result, "\n\n\n", "\n\n")
-	}
-	return strings.TrimSpace(result) + "\n", attachments
+	// Blank lines inside code blocks and literal text are source content.
+	return strings.TrimSpace(b.String()) + "\n", attachments
 }
 
 // renderBlocks renders a list of blocks at the given indentation depth.
