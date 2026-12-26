@@ -69,6 +69,13 @@ func runeLen(v any) int { return utf8.RuneCountInString(v.(string)) }
 // a text, or the decoded bytes of an inline image. Images in these tests
 // differ in size, so the vector still tells which input it answers.
 func itemLen(v any) int {
+	if parts, ok := v.([]any); ok {
+		var n int
+		for _, part := range parts {
+			n += itemLen(part)
+		}
+		return n
+	}
 	item, ok := v.(map[string]any)
 	if !ok {
 		return runeLen(v)

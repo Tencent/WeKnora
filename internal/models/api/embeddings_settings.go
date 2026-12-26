@@ -45,11 +45,18 @@ const (
 	// (https://docs.vllm.ai/en/latest/models/pooling_models/embed/). Each
 	// conversation yields one vector; BatchMessages can batch conversations.
 	EmbeddingImageMessages EmbeddingImageFormat = "messages"
+	// EmbeddingImageContentParts puts one list of image_url parts per item in
+	// `input`, so each image yields a separate vector.
+	EmbeddingImageContentParts EmbeddingImageFormat = "content_parts"
 )
 
 // Known reports whether f is a format this build can send; empty is known.
 func (f EmbeddingImageFormat) Known() bool {
-	return f == "" || f == EmbeddingImageObject || f == EmbeddingImageMessages
+	switch f {
+	case "", EmbeddingImageObject, EmbeddingImageMessages, EmbeddingImageContentParts:
+		return true
+	}
+	return false
 }
 
 // EmbeddingsSettings is the resolved (fully defaulted) form.
@@ -100,8 +107,8 @@ type EmbeddingsSettings struct {
 	// has no standard image input, so an endpoint that names none takes no
 	// images), plus the documented per-request and per-image limits.
 	ImageInput
-	// ImageFormat chooses between ImageField's object in `input` and a chat
-	// conversation in `messages`. Empty means object when ImageField is set.
+	// ImageFormat selects the image wire format for OpenAI-shaped endpoints.
+	// Empty means object when ImageField is set.
 	ImageFormat EmbeddingImageFormat `json:",omitempty"`
 	// ImagePrompt is the text sent beside each image in the messages format;
 	// some chat templates (VLM2Vec's) expect an instruction there. Empty
@@ -121,8 +128,8 @@ type EmbeddingsSettings struct {
 // when the endpoint takes no images there.
 func (s EmbeddingsSettings) OpenAIImageFormat() EmbeddingImageFormat {
 	switch {
-	case s.ImageFormat == EmbeddingImageMessages:
-		return EmbeddingImageMessages
+	case s.ImageFormat == EmbeddingImageMessages || s.ImageFormat == EmbeddingImageContentParts:
+		return s.ImageFormat
 	case s.ImageField != "":
 		return EmbeddingImageObject
 	}
