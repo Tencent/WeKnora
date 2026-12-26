@@ -198,7 +198,12 @@ export async function startMockWeknora(options = {}) {
       }
 
       if (request.method === 'GET' && url.pathname === '/api/v1/knowledge-bases') {
-        json(200, { success: true, data: KNOWLEDGE_BASES })
+        json(200, { success: true, data: options.owned ?? KNOWLEDGE_BASES })
+        return
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/v1/shared-knowledge-bases') {
+        json(200, { success: true, data: options.shared ?? [] })
         return
       }
 
