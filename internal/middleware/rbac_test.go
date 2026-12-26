@@ -201,6 +201,38 @@ func TestRequireOwnershipOrRole_NonCreatorContributorRejected(t *testing.T) {
 	}
 }
 
+// TestRequireOwnershipOrRole_NonCreatorContributorAllowedAtContributorMin
+// pins the #4338 content-guard matrix: KB content routes use the
+// *OrContributor guards, so a space member with the edit role
+// (Contributor+) may edit any KB in the space, not just ones they
+// created — matching what an org-shared editor can already do via the
+// share grant. KB management routes keep the Admin min above.
+func TestRequireOwnershipOrRole_NonCreatorContributorAllowedAtContributorMin(t *testing.T) {
+	lookup := func(_ *gin.Context) (string, error) { return "someone-else", nil }
+	w := rbacTestHarness(types.TenantRoleContributor, "u1",
+		RequireOwnershipOrRole(types.TenantRoleContributor, lookup, cfgRBAC(true)))
+	if w.Code != http.StatusOK {
+		t.Fatalf("non-creator Contributor must pass a Contributor-min gate, got %d", w.Code)
+	}
+}
+
+func TestRequireOwnershipOrRole_ViewerRejectedAtContributorMin(t *testing.T) {
+	// A tenant Viewer may not edit KB content at the Contributor min,
+	// including KBs they created (access.CreatorRoleFloor).
+	lookup := func(_ *gin.Context) (string, error) { return "someone-else", nil }
+	w := rbacTestHarness(types.TenantRoleViewer, "u1",
+		RequireOwnershipOrRole(types.TenantRoleContributor, lookup, cfgRBAC(true)))
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("Viewer must hit 403 at a Contributor-min gate, got %d", w.Code)
+	}
+	creatorLookup := func(_ *gin.Context) (string, error) { return "u1", nil }
+	w = rbacTestHarness(types.TenantRoleViewer, "u1",
+		RequireOwnershipOrRole(types.TenantRoleContributor, creatorLookup, cfgRBAC(true)))
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("Viewer creator must hit 403 at a Contributor-min gate, got %d", w.Code)
+	}
+}
+
 func TestRequireOwnershipOrRole_LegacyEmptyCreatorTreatedAsTenantOwned(t *testing.T) {
 	// Pre-migration rows (or rows the backfill couldn't resolve) carry
 	// creator_id = "". Per the contract those are tenant-owned: only the
