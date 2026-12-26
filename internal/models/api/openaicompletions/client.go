@@ -92,11 +92,75 @@ func (c *Client) Chat(ctx context.Context, messages []api.Message, opts *api.Opt
 	if err != nil {
 		return nil, fmt.Errorf("read response: %w", err)
 	}
-	result, err := c.parseResponse(raw, opts)
+	var result *types.ChatResponse
+	sseFallback := strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") &&
+		!isJSONResponse(raw)
+	if sseFallback {
+		// Some proxies answer non-stream calls with SSE; consume it fully.
+		result, err = c.collectStream(ctx, bytes.NewReader(raw), opts)
+	} else {
+		result, err = c.parseResponse(raw, opts)
+	}
 	if err != nil {
 		return nil, err
 	}
-	api.LogUsage(ctx, c.cfg.Endpoint.Model, &result.Usage)
+	if !sseFallback {
+		api.LogUsage(ctx, c.cfg.Endpoint.Model, &result.Usage)
+	}
+	return result, nil
+}
+
+func isJSONResponse(raw []byte) bool {
+	trimmed := bytes.TrimSpace(raw)
+	return len(trimmed) > 0 && trimmed[0] == '{'
+}
+
+// collectStream folds an SSE body into one ChatResponse when a proxy answers
+// a non-streaming request with text/event-stream.
+func (c *Client) collectStream(
+	ctx context.Context, body io.Reader, opts *api.Options,
+) (*types.ChatResponse, error) {
+	ch := make(chan types.StreamResponse, 64)
+	go func() {
+		defer close(ch)
+		c.processStream(ctx, body, ch, nil, opts)
+	}()
+	result := &types.ChatResponse{}
+	var content, reasoning strings.Builder
+	for chunk := range ch {
+		switch chunk.ResponseType {
+		case types.ResponseTypeError:
+			return nil, fmt.Errorf("%s", chunk.Content)
+		case types.ResponseTypeThinking:
+			reasoning.WriteString(chunk.Content)
+		case types.ResponseTypeAnswer:
+			content.WriteString(chunk.Content)
+			if len(chunk.ToolCalls) > 0 {
+				result.ToolCalls = chunk.ToolCalls
+			}
+			if chunk.Usage != nil {
+				result.Usage = *chunk.Usage
+			}
+			if chunk.FinishReason != "" {
+				result.FinishReason = chunk.FinishReason
+			}
+			if sig, ok := chunk.Data["reasoning_signature"].(string); ok {
+				result.ReasoningSignature = sig
+			}
+			if md, ok := chunk.Data["reasoning_metadata"].(types.ProviderMetadata); ok {
+				result.ReasoningMetadata = md
+			}
+		}
+	}
+	answer, inlineReasoning := splitThinkTags(content.String())
+	result.Content = answer
+	result.ReasoningContent = reasoning.String()
+	if result.ReasoningContent == "" {
+		result.ReasoningContent = inlineReasoning
+	}
+	if result.Content == "" && result.ReasoningContent == "" && len(result.ToolCalls) == 0 {
+		return nil, fmt.Errorf("no response from API")
+	}
 	return result, nil
 }
 
