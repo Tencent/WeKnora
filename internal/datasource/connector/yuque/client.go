@@ -63,6 +63,8 @@ func newClient(cfg *Config) *client {
 // request returns the same oversized body, so callers must not retry it.
 var errResponseTooLarge = errors.New("response exceeds maximum size")
 
+var errNotFound = errors.New("yuque resource not found")
+
 // readCapped reads a response body, refusing anything larger than limit instead
 // of buffering it. Oversized payloads are reported as an error: a truncated
 // body would be indexed as if it were the whole document. A non-positive limit
@@ -172,6 +174,9 @@ func (c *client) doRequest(ctx context.Context, method, path string, result inte
 			return fmt.Errorf("%w: status=%d body=%s", datasource.ErrInvalidCredentials, resp.StatusCode, bodyPreview)
 		}
 
+		if resp.StatusCode == http.StatusNotFound {
+			return errNotFound
+		}
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			var apiErr apiErrorBody
 			_ = json.Unmarshal(body, &apiErr)
