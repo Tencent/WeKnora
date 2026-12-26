@@ -2274,6 +2274,13 @@ func (s *knowledgeService) deleteFAQChunkVectors(ctx context.Context,
 	}
 
 	size := retrieveEngine.EstimateStorageSize(ctx, embeddingModel, indexInfo)
+	// Never give back more than was counted for this entry: entries imported
+	// before the SourceID estimate fix were counted with one vector each,
+	// and similar questions added by an edit are not counted at all, so the
+	// full estimate can exceed what storage was ever charged.
+	if size > knowledge.StorageSize {
+		size = knowledge.StorageSize
+	}
 	if err := retrieveEngine.DeleteByChunkIDList(ctx, chunkIDs, embeddingModel.GetDimensions(), types.KnowledgeTypeFAQ); err != nil {
 		return err
 	}

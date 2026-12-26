@@ -375,10 +375,13 @@ func (v *KeywordsVectorHybridRetrieveEngineService) EstimateStorageSize(
 ) int64 {
 	params := make(map[string]any)
 	if slices.Contains(retrieverTypes, types.VectorRetrieverType) {
-		embeddingMap := make(map[string][]float32)
-		// just for estimate storage size
+		embeddingMap := make(map[string][]float32, len(indexInfoList))
+		// Just for estimating storage size: the backends only read these
+		// values, so one shared placeholder slice serves every SourceID
+		// instead of allocating a full vector per row.
+		placeholder := make([]float32, embedder.GetDimensions())
 		for _, indexInfo := range indexInfoList {
-			embeddingMap[indexInfo.ChunkID] = make([]float32, embedder.GetDimensions())
+			embeddingMap[indexInfo.SourceID] = placeholder
 		}
 		params["embedding"] = embeddingMap
 	}
