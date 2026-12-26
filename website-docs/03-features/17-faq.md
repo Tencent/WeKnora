@@ -29,9 +29,20 @@ FAQ 知识库用于维护退货政策、报销流程和常见故障处理等标�
 
 ## 导入与导出
 
-使用模板准备标准问、相似问、反例问和答案，多值字段用 `##` 分隔。导入时选择追加或替换：追加会按内容哈希匹配并合并重复项；替换会删除旧条目，仅保留本批导入内容。需要先检查数据时，可通过 API 的 `dry_run` 仅运行验证。
+网页导出和 CSV 示例默认使用 **CSV v2**。每个标准问占一条记录，回答、相似问、反例问三列分别填 JSON 字符串数组。单条回答也要用数组，没有相似问或反例问时填 `[]`。例如在表格软件中输入 `["货号##规格"]` 表示一条，`["货号","规格"]` 表示两条。旧客户端无法读取 v2，跨版本备份可选 JSON。
 
-导入结果区分成功、失败、部分失败和跳过，并提供失败原因。CSV 和 JSON 导出可用于备份、编辑和重新导入。
+下面两条记录可保存为 UTF-8 CSV。直接编辑文件时，单元格内的双引号需按 CSV 规则写两次。第一条回答的 `\n` 读回后是换行，`## 开票` 会保留为标题。
+
+```csv
+分类,问题,weknora_faq_v2_similar_questions_json(相似问题),weknora_faq_v2_negative_questions_json(反例问题),weknora_faq_v2_answers_json(机器人回答),是否全部回复,是否停用,是否禁止被推荐
+财务,如何开票？,[],[],"[""请按步骤操作\n## 开票\n进入订单页""]",TRUE,FALSE,FALSE
+商品,提供哪些信息？,[],[],"[""货号"",""规格""]",FALSE,FALSE,FALSE
+```
+
+- **旧 CSV 和失败报告**仍按旧表头读取，包括制表符分列的示例。三列中每处含 `##` 的单元格都要核对原文。选“整格保留”可保留标题，选“按旧模板拆分”会移除 `##`、去掉各段首尾空白并丢弃空段。可以批量拆分全部未选格。两种结果都不符时，请取消并改用 v2 或 JSON。旧文件无法唯一还原原始数组。
+- **Excel** 仍在首张工作表按 `##` 自动拆分。正文含 `##` 时请用 v2 或 JSON。
+- **提交前**核对目标库、模式和逐项预览。追加可能覆盖同一标准问的答案与回复策略，并合并相似问和反例问。替换需另行确认，部分记录校验失败时也可能删除其余有效记录未覆盖的条目。请先导出 JSON 副本，提交后无法一键撤销。
+- **提交后**查看成功、失败、部分失败、合并和跳过的统计，必要时下载失败报告。任务完成时仍可能有失败记录。网页预览在本地完成，API 另支持 `dry_run` 异步验证。
 
 ## 检查命中结果
 
@@ -53,7 +64,7 @@ type FAQBatchUpsertPayload struct {
 }
 ```
 
-导入字段（CSV 模板列，与导出格式对称，多值用 `##` 分隔）：标准问（必填）、相似问题、反例问题、答案（必填）、是否全部回复、是否停用、是否禁止被推荐、分类（默认"未分类"）。
+CSV 的“是否全部回复”填 TRUE 表示全部，FALSE 表示随机。“是否停用”和“是否禁止被推荐”填 TRUE 分别表示停用和不推荐。留空时请求省略对应字段。请保留 v2 完整表头，勿混用旧列名。
 
 ```mermaid
 flowchart TB
@@ -63,8 +74,8 @@ flowchart TB
     D --> E{"dry_run?"}
     E -- "是" --> F["直接返回验证结果"]
     E -- "否" --> G{"mode"}
-    G -- "append" --> H["calculateAppendOperations: 按 ContentHash 匹配已有条目 -> 命中则合并 (保留标准问, 追加去重相似问, 覆盖答案), 未命中则新增"]
-    G -- "replace" --> I["calculateReplaceOperations: 删除全部旧条目, 仅保留新导入"]
+    G -- "append" --> H["calculateAppendOperations: 同一标准问合并或跳过，其余新增"]
+    G -- "replace" --> I["calculateReplaceOperations: 按有效记录计算保留、新增和删除范围"]
     H --> J["按批 (100 条) build -> create -> index chunks"]
     I --> J
     J --> K["finalizeFAQValidation: 统计 + 失败条目 CSV (量大时生成下载 URL)"]
@@ -73,7 +84,7 @@ flowchart TB
 
 进度对象 `FAQImportProgress` 的统计字段：`success_count` / `failed_count` / `partial_failed_count`（相似问或反例被剔除但条目仍导入）/ `skipped_count`（重复跳过）/ `merged_count` / `added_count`、`failed_entries[]`（含失败原因与原始内容）与 `failed_entries_url`、`import_mode`、`processing_time`；任务状态 `pending → processing → completed / failed`。
 
-导出支持两种格式：CSV（列：分类、问题、相似问题、反例问题、机器人回答、是否全部回复、是否停用、是否禁止被推荐；含 BOM 保证 Excel UTF-8 兼容）与 JSON（`FAQExportEntry`，与导入 payload 兼容，支持"导出 → 编辑 → 重新导入"闭环）。
+网页通过 `GET /api/v1/knowledge-bases/:id/faq/entries/export?format=json` 获取已索引的 FAQ，在浏览器生成 CSV v2。服务端直接下载不传格式或指定 `format=csv` 时保持旧版八列 CSV（UTF-8 BOM，逗号分列，多值用 `##` 连接）。旧脚本和 Go 客户端可继续使用。
 
 ### 检索命中策略 {#_6-检索命中策略}
 
