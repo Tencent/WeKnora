@@ -49,6 +49,18 @@ test('an empty item with trailing whitespace still exits the list', () => {
   })
 })
 
+test('Enter leaves list-shaped lines inside a fenced code example alone', () => {
+  const value = '```sh\n- example'
+  assert.equal(continueListOnEnter(caret(value, value.length)), null)
+  const afterFence = value + '\n```\n- item'
+  assert.equal(continueListOnEnter(caret(afterFence, afterFence.length))?.value, afterFence + '\n- ')
+})
+
+test('a shorter marker inside a fence does not re-enable auto-list continuation', () => {
+  const value = '~~~~text\n~~~\n- example'
+  assert.equal(continueListOnEnter(caret(value, value.length)), null)
+})
+
 test('Enter outside a list and over a selection is left to the browser', () => {
   assert.equal(continueListOnEnter(caret('plain text', 10)), null)
   assert.equal(continueListOnEnter({ value: '- first', start: 2, end: 7 }), null)
