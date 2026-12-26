@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -160,10 +161,10 @@ func (t *SearchConversationsTool) Execute(
 		found++
 		fmt.Fprintf(&b, "<exchange session=\"%s\" date=\"%s\">\n",
 			xmlEscape(item.SessionTitle), item.CreatedAt.Format("2006-01-02"))
-		if question := snippet(item.QueryContent, searchConversationsSnippetRunes); question != "" {
+		if question := snippet(item.QueryContent, query, searchConversationsSnippetRunes); question != "" {
 			fmt.Fprintf(&b, "<user>%s</user>\n", xmlEscape(question))
 		}
-		if answer := snippet(item.AnswerContent, searchConversationsSnippetRunes); answer != "" {
+		if answer := snippet(item.AnswerContent, query, searchConversationsSnippetRunes); answer != "" {
 			fmt.Fprintf(&b, "<assistant>%s</assistant>\n", xmlEscape(answer))
 		}
 		b.WriteString("</exchange>\n")
@@ -187,8 +188,8 @@ func (t *SearchConversationsTool) Execute(
 	}, nil
 }
 
-// snippet trims and truncates one side of an exchange.
-func snippet(text string, maxRunes int) string {
+// snippet keeps a literal hit visible, falling back to the opening for semantic matches.
+func snippet(text, query string, maxRunes int) string {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return ""
@@ -196,6 +197,20 @@ func snippet(text string, maxRunes int) string {
 	runes := []rune(text)
 	if len(runes) <= maxRunes {
 		return text
+	}
+	lower := strings.ToLower(text)
+	if i := strings.Index(lower, strings.ToLower(query)); i >= 0 {
+		// Lowercasing can change byte widths. Slice the original by rune offset.
+		hit := utf8.RuneCountInString(lower[:i])
+		width := min(utf8.RuneCountInString(query), maxRunes)
+		if hit+width > maxRunes {
+			start := min(hit-(maxRunes-width)/2, len(runes)-maxRunes)
+			end := start + maxRunes
+			if end < len(runes) {
+				return "…" + string(runes[start:end]) + "…"
+			}
+			return "…" + string(runes[start:end])
+		}
 	}
 	return string(runes[:maxRunes]) + "…"
 }

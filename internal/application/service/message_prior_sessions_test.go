@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -127,4 +128,36 @@ type priorSessionRanker struct{ rerank.Reranker }
 func (priorSessionRanker) Rerank(_ context.Context, _ string, _ []string) ([]rerank.RankResult, error) {
 	// Keep the first hit. An active-session hit must not occupy this slot.
 	return []rerank.RankResult{{Index: 0, RelevanceScore: 1}}, nil
+}
+
+func TestSearchConversationsShowsLateKeywordInLongExchange(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
+	require.NoError(t, db.AutoMigrate(&types.Session{}, &types.Message{}, &types.MessageArtifactRecord{}))
+
+	const owner = "web_user:alice"
+	prior := &types.Session{TenantID: 7, UserID: owner, Title: "Release notes"}
+	require.NoError(t, db.Create(prior).Error)
+	intro := strings.Repeat("部署前请先检查测试环境和排期。", 35)
+	require.NoError(t, db.Create(&types.Message{
+		SessionID: prior.ID, Role: "user", RequestID: "earlier", Content: "Can you send the release notes?",
+	}).Error)
+	require.NoError(t, db.Create(&types.Message{
+		SessionID: prior.ID, Role: "assistant", RequestID: "earlier",
+		Content: intro + "Ticket REL-214: ship Friday at noon.",
+	}).Error)
+
+	ctx := context.WithValue(t.Context(), types.TenantIDContextKey, uint64(7))
+	service := &messageService{messageRepo: repository.NewMessageRepository(db)}
+	result, err := tools.NewSearchConversationsTool(service, owner, "active").Execute(
+		ctx, json.RawMessage(`{"query":"rel-214","limit":1}`),
+	)
+	require.NoError(t, err)
+	require.Equal(t, 1, result.Data["matches"])
+	require.Contains(t, result.Output, "Can you send the release notes?")
+	require.Contains(t, result.Output, "Ticket REL-214: ship Friday at noon.")
+	require.NotContains(t, result.Output, intro)
 }
