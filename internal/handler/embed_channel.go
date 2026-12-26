@@ -427,6 +427,43 @@ func (h *EmbedChannelHandler) GetEmbedChunk(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": chunk})
 }
 
+// GetEmbedWikiPage serves a wiki page cited in an embed answer. Embed
+// visitors hold no admin login, so the Bearer-gated
+// /knowledgebase/:kb_id/wiki/pages/:slug route always 401s for them; this
+// channel-scoped read reuses the Embed session token and the same KB scope
+// as GetEmbedChunk.
+func (h *EmbedChannelHandler) GetEmbedWikiPage(c *gin.Context) {
+	ch, ok := middleware.EmbedChannelFromContext(c.Request.Context())
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	kbID := secutils.SanitizeForLog(c.Param("kb_id"))
+	if kbID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "kb_id is required"})
+		return
+	}
+	slug := getSlugParam(c)
+	if slug == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "page slug is required"})
+		return
+	}
+	page, err := h.embedSvc.EmbedWikiPage(c.Request.Context(), ch, kbID, slug)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrEmbedWikiPageForbidden):
+			c.JSON(http.StatusForbidden, gin.H{"error": "wiki page not accessible"})
+		case errors.Is(err, service.ErrEmbedWikiPageNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"error": "wiki page not found"})
+		default:
+			logger.Error(c.Request.Context(), "embed wiki page lookup failed", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load wiki page"})
+		}
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": page})
+}
+
 func (h *EmbedChannelHandler) GetEmbedSuggestedQuestions(c *gin.Context) {
 	ch, ok := middleware.EmbedChannelFromContext(c.Request.Context())
 	if !ok {

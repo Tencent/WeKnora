@@ -762,6 +762,7 @@
           }) }}</span>
         </div>
         <t-link
+          v-if="wikiGraphHref"
           theme="primary"
           hover="color"
           :href="wikiGraphHref"
@@ -839,6 +840,7 @@ import { resolveCitationChunkId } from '@/utils/citationMarkdown';
 import { citationAnchorText } from '@/utils/citationAnchor';
 import WikiSourceNotes from '@/views/knowledge/wiki/WikiSourceNotes.vue';
 import { getWikiPage, type WikiPage } from '@/api/wiki';
+import { getEmbedWikiPage } from '@/api/embed';
 import { MessagePlugin } from 'tdesign-vue-next/es/message';
 import { useUIStore } from '@/stores/ui';
 import { useSettingsStore } from '@/stores/settings';
@@ -1121,6 +1123,11 @@ const wikiDrawerContent = computed(() => {
 });
 
 const resolveWikiDrawerFileAccess = (): ProtectedFileAccessContext | undefined => {
+  // Embed visitors must keep reading files through the embed proxy: a
+  // knowledgeBase-scope override would land on a Bearer-gated proxy and 401.
+  if (props.embeddedMode && props.embedChannelId && props.embedToken) {
+    return { mode: 'embed', channelId: props.embedChannelId, token: props.embedToken };
+  }
   const kbId = currentWikiKbId.value.trim();
   if (kbId) return { mode: 'knowledgeBase', kbId };
   return protectedFileAccess.value;
@@ -1142,20 +1149,31 @@ const openWikiDrawer = async (kbId: string, slug: string) => {
   if (!kbId || !slug) return;
   const requestId = ++wikiDrawerRequestId;
   try {
-    const res = await getWikiPage(kbId, slug);
+    // Embed visitors hold no Bearer login state, so the admin wiki read
+    // would always 401 for them; use the channel-scoped embed read instead.
+    const res =
+      props.embeddedMode && props.embedChannelId && props.embedToken
+        ? await getEmbedWikiPage(props.embedChannelId, props.embedToken, kbId, slug)
+        : await getWikiPage(kbId, slug);
     if (requestId !== wikiDrawerRequestId) return;
     const page = (res as any).data || (res as any);
     currentWikiKbId.value = String(page?.knowledge_base_id || kbId).trim();
     wikiDrawerPage.value = page;
     wikiDrawerVisible.value = true;
-  } catch (e) {
+  } catch (e: any) {
     if (requestId !== wikiDrawerRequestId) return;
     console.error(`Failed to load page ${slug}:`, e);
-    MessagePlugin.warning(t('agentStream.citation.loadFailed'));
+    const status = e?.$httpStatus ?? e?.response?.status ?? e?.status;
+    MessagePlugin.warning(
+      status === 404 ? t('agentStream.citation.notFound') : t('agentStream.citation.loadFailed'),
+    );
   }
 };
 
 const wikiGraphHref = computed(() => {
+  // /platform/... needs an admin login; for an embed visitor it would only
+  // redirect to /login, so the graph link is not offered in embeddedMode.
+  if (props.embeddedMode) return '';
   if (!currentWikiKbId.value || !wikiDrawerPage.value?.slug) return '';
   return router.resolve({
     path: `/platform/knowledge-bases/${currentWikiKbId.value}`,
@@ -2767,7 +2785,9 @@ const onRootClick = (e: Event) => {
     })) {
       return;
     }
-    if (kbId) {
+    // /platform/... needs an admin login; embed visitors would only hit the
+    // /login redirect, so keep them out of the fallback jump.
+    if (kbId && !props.embeddedMode) {
       try {
         openRouteInNewTab(`/platform/knowledge-bases/${kbId}`);
       } catch (error) {
@@ -2862,7 +2882,9 @@ const onRootKeydown = (e: KeyboardEvent) => {
       })) {
         return;
       }
-      if (kbId) {
+      // /platform/... needs an admin login; embed visitors would only hit the
+      // /login redirect, so keep them out of the fallback jump.
+      if (kbId && !props.embeddedMode) {
         try {
           openRouteInNewTab(`/platform/knowledge-bases/${kbId}`);
         } catch (error) {

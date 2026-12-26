@@ -253,6 +253,10 @@ func RegisterEmbedPublicRoutes(
 		embed.GET("/config", embedHandler.GetEmbedConfig)
 		embed.GET("/suggested-questions", embedHandler.GetEmbedSuggestedQuestions)
 		embed.GET("/chunks/:chunk_id", embedHandler.GetEmbedChunk)
+		// Wiki pages cited in answers. Embed visitors have no admin login, so
+		// the Bearer-gated /knowledgebase/:kb_id/wiki/pages/:slug route always
+		// 401s for them; serve the same read under the channel scope.
+		embed.GET("/knowledgebase/:kb_id/wiki/pages/*slug", embedHandler.GetEmbedWikiPage)
 		embed.GET("/sessions", embedHandler.ListEmbedSessions)
 		embed.POST("/sessions", embedHandler.CreateEmbedSession)
 		embed.DELETE("/sessions/:session_id", embedHandler.EmbedDeleteSession)

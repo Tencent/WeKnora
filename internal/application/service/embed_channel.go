@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -23,12 +24,16 @@ var (
 	ErrEmbedChannelDisabled = errors.New("embed channel is disabled")
 	ErrEmbedChunkNotFound   = errors.New("embed chunk not found")
 	ErrEmbedChunkForbidden  = errors.New("embed chunk not accessible")
+
+	ErrEmbedWikiPageNotFound  = errors.New("embed wiki page not found")
+	ErrEmbedWikiPageForbidden = errors.New("embed wiki page not accessible")
 )
 
 type embedChannelService struct {
 	repo         interfaces.EmbedChannelRepository
 	agentService interfaces.CustomAgentService
 	chunkService interfaces.ChunkService
+	wikiService  interfaces.WikiPageService
 	redis        *redis.Client
 }
 
@@ -36,12 +41,14 @@ func NewEmbedChannelService(
 	repo interfaces.EmbedChannelRepository,
 	agentService interfaces.CustomAgentService,
 	chunkService interfaces.ChunkService,
+	wikiService interfaces.WikiPageService,
 	redisClient *redis.Client,
 ) interfaces.EmbedChannelService {
 	return &embedChannelService{
 		repo:         repo,
 		agentService: agentService,
 		chunkService: chunkService,
+		wikiService:  wikiService,
 		redis:        redisClient,
 	}
 }
@@ -343,21 +350,19 @@ func (s *embedChannelService) EmbedChunk(
 	return chunk, nil
 }
 
-func (s *embedChannelService) chunkAllowedForEmbed(
-	ctx context.Context, ch *types.EmbedChannel, chunk *types.Chunk,
+// knowledgeBaseAllowedForEmbed reports whether kbID sits inside the channel's
+// knowledge-base scope: the agent's selected KB list when one is configured,
+// otherwise the agent's selection mode ("none"/"selected" deny, default allow).
+func (s *embedChannelService) knowledgeBaseAllowedForEmbed(
+	ctx context.Context, ch *types.EmbedChannel, kbID string,
 ) bool {
-	if chunk == nil || chunk.KnowledgeBaseID == "" {
-		return false
-	}
-	// 显式重校验空间：GetChunkByIDOnly 无空间过滤，且 KBSelectionMode=="all"/默认
-	// 分支会无条件放行，必须在此挡住跨空间 chunk id 撞库读取他人知识库正文。
-	if ch == nil || chunk.TenantID != ch.TenantID {
+	if ch == nil || kbID == "" {
 		return false
 	}
 	allowedKBs := s.resolveKnowledgeBaseIDs(ctx, ch)
 	if len(allowedKBs) > 0 {
-		for _, kbID := range allowedKBs {
-			if kbID == chunk.KnowledgeBaseID {
+		for _, allowed := range allowedKBs {
+			if allowed == kbID {
 				return true
 			}
 		}
@@ -375,6 +380,65 @@ func (s *embedChannelService) chunkAllowedForEmbed(
 	default:
 		return true
 	}
+}
+
+func (s *embedChannelService) chunkAllowedForEmbed(
+	ctx context.Context, ch *types.EmbedChannel, chunk *types.Chunk,
+) bool {
+	if chunk == nil || chunk.KnowledgeBaseID == "" {
+		return false
+	}
+	// 显式重校验空间：GetChunkByIDOnly 无空间过滤，且 KBSelectionMode=="all"/默认
+	// 分支会无条件放行，必须在此挡住跨空间 chunk id 撞库读取他人知识库正文。
+	if ch == nil || chunk.TenantID != ch.TenantID {
+		return false
+	}
+	return s.knowledgeBaseAllowedForEmbed(ctx, ch, chunk.KnowledgeBaseID)
+}
+
+// EmbedWikiPage serves one wiki page to an embed visitor. The generic admin
+// route is Bearer-gated and an embed visitor holds no login state, so cited
+// pages must be readable under the channel scope instead. The page's KB must
+// be inside the channel scope (same rule as EmbedChunk), and GetPageBySlug is
+// not tenant-scoped while wiki slugs are only unique per KB, so the explicit
+// tenant re-check blocks cross-tenant KB/slug probing. Only published pages
+// are exposed: GetPageBySlug does not filter on status, and slugs are
+// readable enough to walk in_links/out_links to uncited draft or archived
+// pages.
+func (s *embedChannelService) EmbedWikiPage(
+	ctx context.Context, ch *types.EmbedChannel, kbID, slug string,
+) (*types.WikiPage, error) {
+	kbID = strings.TrimSpace(kbID)
+	slug = strings.TrimSpace(slug)
+	if kbID == "" || slug == "" {
+		return nil, ErrEmbedWikiPageNotFound
+	}
+	if !s.knowledgeBaseAllowedForEmbed(ctx, ch, kbID) {
+		return nil, ErrEmbedWikiPageForbidden
+	}
+	if s.wikiService == nil {
+		return nil, errors.New("wiki service unavailable")
+	}
+	page, err := s.wikiService.GetPageBySlug(ctx, kbID, slug)
+	if err != nil {
+		if errors.Is(err, repository.ErrWikiPageNotFound) {
+			return nil, ErrEmbedWikiPageNotFound
+		}
+		return nil, err
+	}
+	if page == nil {
+		return nil, ErrEmbedWikiPageNotFound
+	}
+	if ch == nil || page.TenantID != ch.TenantID {
+		return nil, ErrEmbedWikiPageForbidden
+	}
+	if page.KnowledgeBaseID != "" && page.KnowledgeBaseID != kbID {
+		return nil, ErrEmbedWikiPageNotFound
+	}
+	if page.Status != types.WikiPageStatusPublished {
+		return nil, ErrEmbedWikiPageNotFound
+	}
+	return page, nil
 }
 
 func (s *embedChannelService) SuggestedQuestions(

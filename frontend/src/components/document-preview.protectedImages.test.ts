@@ -515,6 +515,7 @@ test('AgentStreamDisplay wiki drawer uses KB-scoped proxy, re-hydrates on reopen
     sanitizeMarkdownHTML: (html: string) => protectProviderImageSrcInHTML(html),
     hydrateProtectedFileImages,
     protectedFileAccess: computed(() => ({ mode: 'message', sessionId: 'sess-1', messageId: 'msg-1' })),
+    props: {},
     MessagePlugin: { warning() {} },
     console,
     getWikiPage: (kbId: string) => kbId === SHARED_KB_A ? reqA.promise : reqB.promise,
@@ -551,6 +552,92 @@ test('AgentStreamDisplay wiki drawer uses KB-scoped proxy, re-hydrates on reopen
   await flush()
 
   assert.match(freshContainer.images[0].src, /^blob:/)
+})
+
+test('AgentStreamDisplay wiki drawer uses the embed wiki read and keeps embed file access', async t => {
+  const EMBED_CHANNEL = 'embed-channel-7093'
+  const EMBED_TOKEN = 'ems_embed_session_token'
+  const requests: Array<{ url: string; authorization: string }> = []
+  t.after(installBrowserEnv(async (url, init) => {
+    const headers = (init?.headers || {}) as Record<string, string>
+    requests.push({ url, authorization: headers.Authorization || headers.authorization || '' })
+    return new Response(new Blob(['png'], { type: 'image/png' }), { status: 200 })
+  }))
+
+  const streamSource = readFileSync(new URL('../views/chat/components/AgentStreamDisplay.vue', import.meta.url), 'utf8')
+  const start = streamSource.indexOf('// Wiki Drawer 状态')
+  const end = streamSource.indexOf('\nconst openRouteInNewTab = ', start)
+  assert.ok(start >= 0 && end > start)
+  const code = ts.transpile(streamSource.slice(start, end))
+
+  const embedRequests: Array<{
+    args: string[]
+    pending: ReturnType<typeof deferred<any>>
+  }> = []
+  const warnings: string[] = []
+  const container = createHtmlContainer()
+  const state = runInNewContext(`${code}; ({
+    wikiDrawerVisible, wikiDrawerPage, wikiDrawerBodyRef, currentWikiKbId,
+    wikiDrawerContent, wikiGraphHref, resolveWikiDrawerFileAccess, openWikiDrawer,
+  })`, {
+    ref,
+    computed,
+    watch,
+    nextTick,
+    t: (k: string) => k,
+    escapeHtml: (s: string) => s,
+    wrapChatMarkdownTables: (s: string) => s,
+    marked: { parse: (md: string) => md.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img alt="$1" src="$2">') },
+    sanitizeMarkdownHTML: (html: string) => protectProviderImageSrcInHTML(html),
+    hydrateProtectedFileImages,
+    protectedFileAccess: computed(() => ({ mode: 'message', sessionId: 'sess-1', messageId: 'msg-1' })),
+    props: {
+      embeddedMode: true,
+      embedChannelId: EMBED_CHANNEL,
+      embedToken: EMBED_TOKEN,
+    },
+    MessagePlugin: { warning(message: string) { warnings.push(message) } },
+    console,
+    router: { resolve: () => ({ href: '/platform/knowledge-bases/should-not-navigate' }) },
+    getWikiPage: () => { throw new Error('admin wiki API must not be called in embeddedMode') },
+    getEmbedWikiPage: (...args: string[]) => {
+      const pending = deferred<any>()
+      embedRequests.push({ args, pending })
+      return pending.promise
+    },
+  })
+
+  const load = state.openWikiDrawer(SHARED_KB_A, 'entity/acme')
+  assert.equal(embedRequests.length, 1)
+  assert.deepEqual(embedRequests[0].args, [EMBED_CHANNEL, EMBED_TOKEN, SHARED_KB_A, 'entity/acme'])
+  embedRequests[0].pending.resolve({
+    data: { slug: 'entity/acme', knowledge_base_id: SHARED_KB_A, content: `![图](${IMAGE_D})` },
+  })
+  await load
+
+  assert.equal(state.wikiDrawerVisible.value, true)
+  assert.equal(state.wikiGraphHref.value, '')
+  assert.deepEqual({ ...state.resolveWikiDrawerFileAccess() }, {
+    mode: 'embed',
+    channelId: EMBED_CHANNEL,
+    token: EMBED_TOKEN,
+  })
+  assert.deepEqual(warnings, [])
+
+  container.innerHTML = state.wikiDrawerContent.value
+  state.wikiDrawerBodyRef.value = container
+  await flush()
+  assert.deepEqual(requests, [{
+    url: `/api/v1/embed/${EMBED_CHANNEL}/files?file_path=${encodeURIComponent(IMAGE_D)}`,
+    authorization: `Embed ${EMBED_TOKEN}`,
+  }])
+  assert.match(container.images[0].src, /^blob:/)
+
+  const missing = state.openWikiDrawer(SHARED_KB_A, 'entity/missing')
+  assert.equal(embedRequests.length, 2)
+  embedRequests[1].pending.reject(Object.assign(new Error('not found'), { $httpStatus: 404 }))
+  await missing
+  assert.deepEqual(warnings, ['agentStream.citation.notFound'])
 })
 
 test('ChatReferenceSourceView, doc-content, and docInfo wire knowledgeBaseId into preview and popup components', () => {
