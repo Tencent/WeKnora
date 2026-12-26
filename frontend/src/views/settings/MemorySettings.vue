@@ -827,6 +827,7 @@ const consolidateSkipMessage: Record<string, string> = {
   no_candidates: 'memorySettings.consolidateNoCandidates',
   model_declined: 'memorySettings.consolidateModelDeclined',
   too_soon: 'memorySettings.consolidateTooSoon',
+  concurrent_edit: 'memorySettings.consolidateConcurrentEdit',
 }
 
 const handleConsolidate = async () => {

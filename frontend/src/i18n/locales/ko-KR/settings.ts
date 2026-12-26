@@ -247,6 +247,7 @@ export default {
     consolidateNoCandidates: '뜻이 비슷해 합칠 만한 기억이 없습니다',
     consolidateModelDeclined: '모델이 확인한 결과 서로 다른 내용이라 합치지 않았습니다',
     consolidateTooSoon: '방금 정리했습니다. 잠시 후 다시 시도해 주세요.',
+    consolidateConcurrentEdit: '모델이 판단하는 동안 직접 수정한 기억이 있어, 그 수정을 지키기 위해 이번에는 합치지 않았습니다',
     consolidateModelUnavailable: '모델을 사용할 수 없어 잘못 합치지 않도록 아무것도 바꾸지 않았습니다',
     consolidateFailed: '정리하지 못했습니다',
     clear: '전체 삭제',

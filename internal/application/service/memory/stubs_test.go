@@ -152,6 +152,10 @@ type stubModelService struct {
 	failNext bool
 	// lastFormat records the response schema the caller asked for.
 	lastFormat json.RawMessage
+	// onChat runs at the start of a stub model reply, so a test can interleave
+	// another operation (e.g. a manual edit) while a consolidation model call
+	// is in flight. Nil in every test that does not need the interleaving.
+	onChat func()
 }
 
 // workspaceModels is what ListModels returns, so a test can reproduce a
@@ -231,6 +235,9 @@ type stubChatModel struct {
 func (m *stubChatModel) Chat(
 	_ context.Context, messages []chat.Message, opts *chat.ChatOptions,
 ) (*types.ChatResponse, error) {
+	if m.owner.onChat != nil {
+		m.owner.onChat()
+	}
 	var prompt strings.Builder
 	for _, message := range messages {
 		prompt.WriteString(message.Content)

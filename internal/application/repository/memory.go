@@ -324,6 +324,41 @@ func (r *memoryRepository) SupersedeItem(
 	})
 }
 
+// SupersedeItemIfUnchanged is SupersedeItem with the snapshot content as an
+// update condition, so an edit that lands between the caller's revalidation
+// and this write is not superseded by a merge based on the old wording. The
+// pending proposals based on the item are only invalidated when the item
+// itself was superseded.
+func (r *memoryRepository) SupersedeItemIfUnchanged(
+	ctx context.Context, scope interfaces.MemoryScope, id, supersededBy, expectedContent string,
+) (bool, error) {
+	superseded := false
+	err := r.withSubject(ctx, scope, func(tx *gorm.DB, _ *types.MemorySubject) error {
+		result := tx.Model(&types.MemoryItem{}).
+			Where("tenant_id = ? AND subject_id = ? AND id = ? AND status = ? AND content = ?",
+				scope.TenantID, scope.SubjectID, id, types.MemoryStatusActive, expectedContent).
+			Updates(map[string]interface{}{
+				"status": types.MemoryStatusSuperseded, "invalid_at": time.Now().UTC(),
+				"superseded_by": supersededBy, "updated_at": time.Now().UTC(),
+			})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return nil
+		}
+		superseded = true
+		return tx.Model(&types.MemoryItem{}).
+			Where("tenant_id = ? AND subject_id = ? AND replaces_id = ? AND status = ?",
+				scope.TenantID, scope.SubjectID, id, types.MemoryStatusPending).
+			Updates(map[string]interface{}{
+				"status": types.MemoryStatusSuperseded, "invalid_at": time.Now().UTC(),
+				"superseded_by": supersededBy, "updated_at": time.Now().UTC(),
+			}).Error
+	})
+	return superseded, err
+}
+
 func (r *memoryRepository) DeleteItem(
 	ctx context.Context, scope interfaces.MemoryScope, id string,
 ) error {

@@ -1023,6 +1023,7 @@ export default {
     consolidateNoCandidates: 'No memories looked close enough to merge',
     consolidateModelDeclined: 'The model looked and found these are different things, so nothing was merged',
     consolidateTooSoon: 'A tidy-up just ran. Please try again in a moment.',
+    consolidateConcurrentEdit: 'A memory was edited while the model was deciding, so this merge was skipped to keep your edit',
     consolidateModelUnavailable: 'The model was unavailable, so nothing was changed rather than risk a wrong merge',
     consolidateFailed: 'Failed to tidy up',
     clear: 'Clear all',

@@ -255,6 +255,7 @@ func (s *Service) mergeRedundant(
 	}
 
 	declined := 0
+	skippedConcurrentEdit := false
 	for _, cluster := range clusters {
 		statement, unavailable := s.callConsolidationModel(ctx, modelID, cluster)
 		if unavailable {
@@ -267,6 +268,18 @@ func (s *Service) mergeRedundant(
 		statement = types.SanitizeMemoryContent(statement)
 		if statement == "" {
 			declined++
+			continue
+		}
+		// The model call took time, and a candidate may have been edited by
+		// hand while it was in flight. A merge based on the old snapshot
+		// would supersede the correction with the stale wording, so the
+		// cluster is revalidated first and skipped whole when any member
+		// moved: the statement was derived from the full cluster, so
+		// merging a subset under it would be a different merge than the
+		// model approved (Tencent/WeKnora#4991).
+		if s.clusterChangedSinceSnapshot(ctx, scope, cluster) {
+			logger.Warnf(ctx, "memory: skipping consolidation for a cluster edited while the model was deciding")
+			skippedConcurrentEdit = true
 			continue
 		}
 		primary := cluster[0]
@@ -287,21 +300,65 @@ func (s *Service) mergeRedundant(
 		}
 		// Supersede rather than delete: the old wording keeps its dates, so the
 		// memory manager can still explain what this statement used to be and
-		// when it changed.
+		// when it changed. The supersede is conditional on the snapshot
+		// content, closing the window between the revalidation above and
+		// this write: an edit landing in between keeps its item active for
+		// the next review instead of being superseded by stale wording.
+		allSuperseded := true
 		for _, item := range cluster {
 			if item.ID == replacement.ID {
 				continue
 			}
-			if err := s.repo.SupersedeItem(ctx, scope, item.ID, replacement.ID); err != nil {
+			superseded, err := s.repo.SupersedeItemIfUnchanged(
+				ctx, scope, item.ID, replacement.ID, item.Content)
+			if err != nil {
 				logger.Warnf(ctx, "memory: supersede during consolidation failed: %v", err)
+				allSuperseded = false
+				continue
+			}
+			if !superseded {
+				logger.Warnf(ctx,
+					"memory: consolidation candidate %s edited after revalidation, keeping it active", item.ID)
+				skippedConcurrentEdit = true
+				allSuperseded = false
 			}
 		}
-		merged++
+		if allSuperseded {
+			merged++
+		}
+	}
+	if merged == 0 && skippedConcurrentEdit {
+		return 0, candidates, types.MemoryConsolidationSkipConcurrentEdit
 	}
 	if merged == 0 && declined > 0 {
 		return 0, candidates, types.MemoryConsolidationSkipModelDeclined
 	}
 	return merged, candidates, ""
+}
+
+// clusterChangedSinceSnapshot re-reads every candidate after the model call
+// and reports whether any of them moved since the snapshot the model saw.
+// A missing row, a non-active status, different content, or a different
+// origin all mean the snapshot is stale, and a read error fails safe: the
+// cluster is skipped rather than merged on a guess. UpdatedAt is deliberately
+// not compared: demoteStaleTasks rewrites it through UpdateItemContent
+// earlier in the same review, so it moves without any manual edit and would
+// discard every merge touching a demoted task.
+func (s *Service) clusterChangedSinceSnapshot(
+	ctx context.Context, scope interfaces.MemoryScope, cluster []*types.MemoryItem,
+) bool {
+	for _, item := range cluster {
+		current, err := s.repo.GetItem(ctx, scope, item.ID)
+		if err != nil {
+			logger.Warnf(ctx, "memory: consolidation revalidation failed for %s: %v", item.ID, err)
+			return true
+		}
+		if current == nil || current.Status != types.MemoryStatusActive ||
+			current.Content != item.Content || current.Origin != item.Origin {
+			return true
+		}
+	}
+	return false
 }
 
 // mergeCandidates groups memories that might be saying the same thing.
