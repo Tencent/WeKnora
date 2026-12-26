@@ -73,7 +73,7 @@ func TestVectorSearchHonoursKindAndLifecycleFilters(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.NoError(t, db.Exec("UPDATE memory_items SET expires_at = ? WHERE id = ?",
-		time.Now().Add(-time.Hour), expired.ID).Error)
+		time.Now().UTC().Add(-time.Hour), expired.ID).Error)
 
 	query := interfaces.MemoryVectorQuery{
 		ModelID:  "embed-1",

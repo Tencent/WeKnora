@@ -244,6 +244,7 @@ func TestVerifyCATLSHandshakeParityBetweenPGXAndLibPQ(t *testing.T) {
 		t.Fatalf("write root.crt: %v", err)
 	}
 	t.Setenv("HOME", fakeHome)
+	t.Setenv("USERPROFILE", fakeHome)
 	t.Setenv("PGSSLROOTCERT", "")
 	t.Setenv("PGSSLSNI", "")
 

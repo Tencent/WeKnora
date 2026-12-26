@@ -234,7 +234,7 @@ func TestMCPSchemaDoesNotLoadExternalResources(t *testing.T) {
 	defer server.Close()
 	file := filepath.Join(t.TempDir(), "schema.json")
 	require.NoError(t, os.WriteFile(file, []byte(`{"type":"object"}`), 0o600))
-	for _, ref := range []string{server.URL, "file://" + file} {
+	for _, ref := range []string{server.URL, "file://" + filepath.ToSlash(file)} {
 		schema := json.RawMessage(fmt.Sprintf(`{"$ref":%q}`, ref))
 		tool := NewMCPTool(&types.MCPService{}, &types.MCPTool{InputSchema: schema}, nil, nil, 0)
 		require.ErrorContains(t, tool.ValidateArguments(json.RawMessage(`{}`)), "no URLLoader set")
