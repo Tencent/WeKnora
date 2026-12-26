@@ -1241,9 +1241,38 @@ func TestValidateDockerHost(t *testing.T) {
 	require.NoError(t, ValidateDockerHost("tcp://10.0.0.5:2376", true))
 }
 
+func TestValidateDockerHostNamedPipe(t *testing.T) {
+	// What `docker context inspect` reports for Docker Desktop, and the
+	// engine's own default pipe.
+	for _, host := range []string{
+		"npipe:////./pipe/docker_engine",
+		"npipe:////./pipe/dockerDesktopLinuxEngine",
+	} {
+		require.NoError(t, ValidateDockerHost(host, false), host)
+	}
+
+	// The client dials everything past npipe:// as written, and a pipe name
+	// can name another computer: the daemon there creates containers as
+	// readily as one behind tcp://, and the private-endpoint switch does not
+	// make it this machine's own.
+	for _, host := range []string{
+		"npipe:////10.0.0.5/pipe/docker_engine",
+		"npipe:////docker-host.internal/pipe/docker_engine",
+		"npipe:////./pipe/../docker-host.internal/pipe/docker_engine",
+		"npipe://./pipe/docker_engine",
+		"npipe://pipe/docker_engine",
+		"npipe:////./pipe/",
+		"npipe://",
+	} {
+		require.Error(t, ValidateDockerHost(host, true), host)
+	}
+}
+
 func TestValidateDockerRemoteTLS(t *testing.T) {
 	require.NoError(t, ValidateDockerRemoteTLS("", ""))
 	require.NoError(t, ValidateDockerRemoteTLS("unix:///var/run/docker.sock", ""))
+	require.NoError(t, ValidateDockerRemoteTLS("npipe:////./pipe/docker_engine", ""),
+		"a local named pipe is this machine's own daemon")
 	require.Error(t, ValidateDockerRemoteTLS("tcp://10.0.0.5:2376", ""),
 		"a remote daemon without TLS is a plaintext root socket")
 	require.NoError(t, ValidateDockerRemoteTLS("tcp://10.0.0.5:2376", "/etc/weknora/docker-certs"))
@@ -1283,6 +1312,8 @@ func TestDockerHostNeedsDialGuard(t *testing.T) {
 	require.True(t, dockerHostNeedsDialGuard("https://daemon.example:2376"))
 	require.False(t, dockerHostNeedsDialGuard("unix:///var/run/docker.sock"),
 		"a unix socket carries no address the outbound policy could check")
+	require.False(t, dockerHostNeedsDialGuard("npipe:////./pipe/docker_engine"),
+		"a local named pipe carries no address the outbound policy could check")
 	require.False(t, dockerHostNeedsDialGuard(""))
 }
 
