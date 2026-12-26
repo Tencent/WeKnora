@@ -183,11 +183,18 @@ func itemFingerprint(title, link, markdown string) string {
 
 // feedSignalFingerprint hashes feed-visible fields so incremental sync can skip
 // article-page fetches when the entry has not changed in the feed.
-func feedSignalFingerprint(item *gofeed.Item, feedContent string) string {
+func feedSignalFingerprint(item *gofeed.Item, feedContent string, jsonFeed bool) string {
 	if item == nil {
 		return ""
 	}
 	var b strings.Builder
+	prefix := "s:"
+	if jsonFeed {
+		// Older JSON Feed signals do not distinguish plain text from HTML.
+		prefix = "js:"
+		b.WriteString(item.Custom["content_type"])
+		b.WriteByte('\n')
+	}
 	b.WriteString(item.GUID)
 	b.WriteByte('\n')
 	b.WriteString(item.Link)
@@ -204,7 +211,7 @@ func feedSignalFingerprint(item *gofeed.Item, feedContent string) string {
 	b.WriteByte('\n')
 	b.WriteString(feedContent)
 	sum := sha256.Sum256([]byte(b.String()))
-	return "s:" + hex.EncodeToString(sum[:])[:16]
+	return prefix + hex.EncodeToString(sum[:])[:16]
 }
 
 func copyFeedCursor(dst, prev *rssCursor, feedURL string) {
