@@ -11,8 +11,17 @@ def _parse(body):
     book.set_identifier("x")
     book.set_title("Book")
     book.set_language("en")
-    chapter = epub.EpubHtml(title="Ch", file_name="text/ch1.xhtml")
-    chapter.content = f"<html><head><title>Ch</title></head><body>{body}</body></html>"
+    # EpubHtml adds a doctype and an XML declaration. Store the XHTML verbatim
+    # so those prologue nodes don't count as text before the chapter heading.
+    chapter = epub.EpubItem(
+        uid="chapter",
+        file_name="text/ch1.xhtml",
+        media_type="application/xhtml+xml",
+        content=(
+            f'<html xmlns="http://www.w3.org/1999/xhtml">'
+            f"<head><title>Ch</title></head><body>{body}</body></html>"
+        ).encode(),
+    )
     book.add_item(chapter)
     book.spine = [chapter]
     book.add_item(epub.EpubNcx())
@@ -35,6 +44,16 @@ class EPUBPreambleOrderTests(unittest.TestCase):
     def test_leading_heading_is_still_the_chapter_title(self):
         content = _parse("<h1>Section A</h1><p>Body of A.</p>")
         self.assertIn("## Section A\n\nBody of A.", content)
+
+    def test_image_before_the_first_heading_stays_before_it(self):
+        content = _parse(
+            '<p><img src="https://example.invalid/cover.png" alt="Frontispiece" /></p>'
+            "<h1>Section A</h1><p>Body of A.</p>"
+        )
+        self.assertLess(
+            content.index("![Frontispiece]("), content.index("## Section A")
+        )
+        self.assertLess(content.index("## Section A"), content.index("Body of A."))
 
 
 if __name__ == "__main__":
