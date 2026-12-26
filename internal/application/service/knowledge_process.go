@@ -1792,6 +1792,16 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 			return fmt.Errorf("failed to save downloaded file: %w", err)
 		}
 
+		saved, err := s.saveDownloadedFileMetadata(ctx, knowledge, filePath, int64(len(contentBytes)))
+		if err != nil {
+			logger.Errorf(ctx, "Failed to persist downloaded file metadata for %s: %v", knowledge.ID, err)
+			return fmt.Errorf("failed to persist downloaded file metadata: %w", err)
+		}
+		if !saved {
+			logger.Infof(ctx, "Downloaded file no longer belongs to an active parse: %s", knowledge.ID)
+			return nil
+		}
+
 		payload.FilePath = filePath
 		payload.FileName = resolvedFileName
 		payload.FileType = resolvedFileType
