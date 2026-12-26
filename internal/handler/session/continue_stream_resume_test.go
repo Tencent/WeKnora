@@ -32,9 +32,35 @@ func TestContinueStreamWaitsForApprovedSegment(t *testing.T) {
 		status    int
 	}{
 		{name: "ordinary replay", status: http.StatusOK},
+		{
+			name: "ordinary replay of a suspension", status: http.StatusOK,
+			marker: interfaces.StreamEvent{Type: types.ResponseTypeRunSuspended},
+		},
 		{name: "old terminal segment", query: "&resume_pending_id=p", status: http.StatusConflict},
 		{
 			name: "different approval", query: "&resume_pending_id=p", status: http.StatusConflict,
+			marker: interfaces.StreamEvent{
+				Type: types.ResponseTypeAgentQuery, Data: map[string]interface{}{"resume_pending_id": "old"},
+			},
+		},
+		{
+			name: "failed resume leaves the old suspension buffered", query: "&resume_pending_id=p",
+			completed: true, status: http.StatusConflict,
+			marker: interfaces.StreamEvent{
+				Type: types.ResponseTypeRunSuspended, Data: map[string]interface{}{"pending_id": "p"},
+			},
+		},
+		{
+			name: "old terminal carries a suspension", query: "&resume_pending_id=p",
+			completed: true, status: http.StatusConflict,
+			marker: interfaces.StreamEvent{
+				Type: types.ResponseTypeComplete,
+				Data: map[string]interface{}{"suspended": map[string]any{"pending_id": "p"}},
+			},
+		},
+		{
+			name: "different completed generation", query: "&resume_pending_id=p",
+			completed: true, status: http.StatusConflict,
 			marker: interfaces.StreamEvent{
 				Type: types.ResponseTypeAgentQuery, Data: map[string]interface{}{"resume_pending_id": "old"},
 			},
@@ -51,8 +77,17 @@ func TestContinueStreamWaitsForApprovedSegment(t *testing.T) {
 				Type: types.ResponseTypeRunResumed, Data: map[string]interface{}{"pending_id": "p"},
 			},
 		},
+		{name: "completed before resume marker", query: "&resume_pending_id=p", completed: true, status: http.StatusOK},
+		{
+			name: "completed row still has the answered prompt", query: "&resume_pending_id=p",
+			completed: true, status: http.StatusConflict,
+			marker: interfaces.StreamEvent{
+				Type: types.ResponseTypeAgentPromptRequired, Data: map[string]interface{}{"pending_id": "p"},
+			},
+		},
 		{
 			name: "terminal failure before resume marker", query: "&resume_pending_id=p",
+			marker:    interfaces.StreamEvent{Type: types.ResponseTypeError, Content: "could not start", Done: true},
 			completed: true, status: http.StatusOK,
 		},
 	} {
@@ -79,7 +114,22 @@ func TestContinueStreamWaitsForApprovedSegment(t *testing.T) {
 				require.NotContains(t, recorder.Header().Get("Content-Type"), "text/event-stream")
 			} else {
 				require.Contains(t, recorder.Body.String(), `"response_type":"complete"`)
+				if tt.marker.Type == types.ResponseTypeError {
+					require.Contains(t, recorder.Body.String(), tt.marker.Content)
+				}
 			}
 		})
 	}
+}
+
+func TestResumedStreamSegmentKeepsLegacyQuery(t *testing.T) {
+	events := []interfaces.StreamEvent{
+		{
+			Type: types.ResponseTypeComplete,
+			Data: map[string]interface{}{"suspended": &types.PromptSuspension{PromptID: "p"}},
+		},
+		{Type: types.ResponseTypeAgentQuery, Data: map[string]interface{}{"assistant_message_id": "m"}},
+		{Type: types.ResponseTypeRunResumed, Data: map[string]interface{}{"pending_id": "p"}},
+	}
+	require.Equal(t, events[1:], resumedStreamSegment(events, "p", false))
 }

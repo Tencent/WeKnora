@@ -259,6 +259,7 @@ import { deleteTemporaryAttachment, uploadTemporaryAttachment } from '@/api/chat
 import {
     useStream,
     type PageContextPayload,
+    type StreamStartParams,
 } from '../../api/chat/streame';
 import type { AssistantAccessLevel } from '@/api/assistant';
 import {
@@ -270,7 +271,7 @@ import {
     type SteerQueueItem,
 } from '@/api/chat/steer';
 import { persistedAssistantId, previewSteerMessage, discardSteerPreview, reconcileSteerMessageId } from '@/utils/steerStreamFork';
-import { resumeSuspendedRunKey } from '@/utils/suspendedRun';
+import { createSuspendedRunFollow, resumeSuspendedRunKey } from '@/utils/suspendedRun';
 import { useMenuStore } from '@/stores/menu';
 import { useSettingsStore, type SessionLastRequestStatePayload } from '@/stores/settings';
 import { useBrowserConnectionStore } from '@/stores/browserConnection';
@@ -279,7 +280,7 @@ import { useI18n } from 'vue-i18n';
 import { useUIStore } from '@/stores/ui';
 import KnowledgeBaseEditorModal from '@/views/knowledge/KnowledgeBaseEditorModal.vue';
 import { useKnowledgeBaseCreationNavigation } from '@/hooks/useKnowledgeBaseCreationNavigation';
-import { useChatStreamHandler, isAwaitingInput, isPromptCard } from '@/composables/useChatStreamHandler';
+import { useChatStreamHandler, isAwaitingInput } from '@/composables/useChatStreamHandler';
 import { useChatScrollFollow } from '@/composables/useChatScrollFollow';
 import { clearCitationChunkCache } from '@/utils/citationChunkCache';
 import ChatReferencesDrawer from '@/components/ChatReferencesDrawer.vue';
@@ -425,7 +426,11 @@ const { t } = useI18n();
 const { firstQuery, firstMentionedItems, firstModelId, firstImageFiles, firstAttachmentFiles, firstQuestionOrigin } = storeToRefs(usemenuStore);
 // Capture before the initial send consumes firstQuery; the child focuses after mounting.
 const focusComposerOnMount = Boolean(props.embeddedMode ? props.initialQuery : firstQuery.value);
-const { onChunk, error, isStreaming, startStream, stopStream, lastStreamRequest } = useStream();
+const stream = useStream();
+const { onChunk, error, isStreaming, lastStreamRequest } = stream;
+// Sending, stopping, or attaching another turn gives it ownership of the transport.
+const startStream = (request: StreamStartParams) => { promptFollow.cancel(); return stream.startStream(request); };
+const stopStream = () => { promptFollow.cancel(); stream.stopStream(); };
 /** Snapshot of the in-flight HTTP request for attaching to the next assistant message. */
 const pendingStreamDebug = ref<ChatRequestDebugInfo | null>(null);
 
@@ -454,7 +459,10 @@ const attachStreamDebugToMessage = (message: ChatMessage | null | undefined) => 
 const route = useRoute();
 const router = useRouter();
 const session_id = ref<string>(props.session_id || normalizeRouteParam(route.params.chatid));
-watch(session_id, () => childTabs.reset(), { flush: 'sync' });
+watch(session_id, () => {
+    childTabs.reset();
+    promptFollow.reset();
+}, { flush: 'sync' });
 const currentSession = ref<SessionDetail | null>(null);
 // A session ID can be revisited while requests from its previous visit are still pending.
 let chatLoadVersion = 0;
@@ -1199,7 +1207,9 @@ const {
     handleMsgList,
     processStreamChunk,
     prepareForNewOutgoingMessage,
+    findResumablePrompt,
     prepareResumedMessage,
+    restorePromptHistory,
     markInFlightAssistantStopped,
 } = useChatStreamHandler({
     messagesList,
@@ -1247,7 +1257,7 @@ const {
         if (!props.embeddedMode && !locallyRunning && !lastMessage) {
             sessionActivity.update(activitySessionId.value, false);
         }
-        if (lastMessage) {
+        if (lastMessage && !promptFollow.isFollowing.value) {
             isReplying.value = true;
             // Such a turn renders as several assistant segments; only the
             // persisted id addresses the row continue-stream and stop
@@ -1934,46 +1944,20 @@ const recoverIncompleteMessage = () => {
     recoverPollTimer = setTimeout(poll, RECOVER_POLL_INTERVAL);
 };
 
-// Watch for stream errors and show message
-// Answering a suspended prompt resumes its run on the server; follow it on
-// the same assistant message. The resumed stream may not exist yet when the
-// answer returns, so attaching retries briefly.
-let attachingResumedRun = false;
-const resumeSuspendedRun = async (pendingId: string) => {
-    const sessionId = session_id.value;
-    const message = findLastMessage((m) => m.role === 'assistant' && (m.agentEventStream || []).some(
-        (e) => isPromptCard(e) && e.pending_id === pendingId,
-    ));
-    if (!message || !sessionId || isReplying.value) return;
-    const resumeId = persistedAssistantId(message);
-    prepareResumedMessage(message, pendingId);
-    isReplying.value = true;
-    currentAssistantMessageId.value = resumeId;
-    attachingResumedRun = true;
-    try {
-        for (let attempt = 0; attempt < 60; attempt++) {
-            await new Promise((resolve) => setTimeout(resolve, 500));
-            if (session_id.value !== sessionId) return;
-            await startStream({
-                session_id: sessionId,
-                query: resumeId,
-                method: 'GET',
-                url: '/api/v1/sessions/continue-stream',
-                resume_pending_id: pendingId,
-            });
-            if (!error.value) return;
-        }
-    } finally {
-        attachingResumedRun = false;
-    }
-    if (error.value && session_id.value === sessionId) {
-        MessagePlugin.error(error.value);
-        isReplying.value = false;
-        loading.value = false;
-        currentAssistantMessageId.value = '';
-    }
-};
-provide(resumeSuspendedRunKey, resumeSuspendedRun);
+const promptFollow = createSuspendedRunFollow({
+    getSessionId: () => session_id.value,
+    getVersion: () => chatLoadVersion,
+    stream, messagesList, isReplying, loading, currentAssistantMessageId,
+    findResumablePrompt, prepareResumedMessage, restorePromptHistory,
+    pageSize: () => limit.value,
+    loadPage: async (sessionId, before) => {
+        const res = await fetchMessageList({ session_id: sessionId, limit: limit.value, created_at: before });
+        return res?.data || [];
+    },
+    replayEndpoint: () => ({ url: '/api/v1/sessions/continue-stream' }),
+    onFailure: reason => MessagePlugin.error(reason || t('error.streamFailed')),
+});
+provide(resumeSuspendedRunKey, promptFollow.follow);
 
 // The assistant panel's conversation takes messages asked from the page (the
 // selection bubble, the editor toolbar) once its history is in.
@@ -1981,7 +1965,7 @@ if (props.embeddedMode) {
     watch([() => assistant.queuedMessage, historyLoading], ([message, pending]) => {
         if (!message || pending) return;
         assistant.takeQueuedMessage();
-        if (isReplying.value || loading.value) {
+        if (isReplying.value || loading.value || promptFollow.isFollowing.value) {
             // Mid-reply it waits in the input box for the user to send.
             inputFieldRef.value?.prefill?.(message.query);
             return;
@@ -1995,7 +1979,7 @@ if (props.embeddedMode) {
 
 watch(error, (newError) => {
     if (!newError) return;
-    if (attachingResumedRun) return;
+    if (promptFollow.isFollowing.value) return;
     // A failed attach to an in-flight IM reply isn't a real error — the answer is
     // produced on the IM side and never streams here. Recover quietly by polling to
     // completion instead of flashing a "stream failed" toast. Web/api replies fall
@@ -2043,6 +2027,7 @@ const handleSessionMutation = (event: Event) => {
         };
     }
     if (detail.messagesCleared) {
+        stopStream();
         chatLoadVersion++;
         historyLoading.value = false;
         messagesList.splice(0);
