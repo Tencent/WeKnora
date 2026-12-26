@@ -26,7 +26,11 @@ import openpyxl
 
 from docreader.parser.excel_parser import ExcelParser
 from docreader.parser.parser import Parser
-from docreader.parser.xlsx_merge import fill_merged_cells_xlsx, _format_percentage
+from docreader.parser.xlsx_merge import (
+    _format_percentage,
+    _materialize_percentage_cells,
+    fill_merged_cells_xlsx,
+)
 
 PERCENT_ENV = "DOCREADER_XLSX_PERCENT_AS_TEXT"
 ROW_HINT_ENV = "DOCREADER_XLSX_PCT_ROW_HINT_MIN"
@@ -226,6 +230,21 @@ class PercentMaterializationOffTests(unittest.TestCase):
 
 class PercentMaterializationOnTests(unittest.TestCase):
     """Enabled: percentages become the text the spreadsheet displays."""
+
+    def test_sparse_sheet_does_not_gain_empty_cells(self):
+        for threshold, expected in ((0, 0.5), (1, "50.00%")):
+            with self.subTest(threshold=threshold):
+                ws = openpyxl.Workbook().active
+                ws["A1"] = "Report"
+                ws["A60"] = 0.5
+                ws["Z60"] = 0.25
+                ws["Z60"].number_format = "0%"
+
+                _materialize_percentage_cells(ws, row_hint_min=threshold)
+
+                self.assertEqual(ws["A60"].value, expected)
+                self.assertEqual(ws["Z60"].value, "25%")
+                self.assertEqual(len(ws._cells), 3)
 
     def test_percent_cells_become_display_text(self):
         content = _workbook_with_percentages()
