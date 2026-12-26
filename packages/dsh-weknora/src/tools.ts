@@ -156,8 +156,8 @@ function projectNamedDocuments(
 export function createTools(client: WeknoraClient, config: ResolvedConfig): ToolDefinition[] {
   const name = (suffix: string): string => `${config.toolPrefix}_${suffix}`
   const scopeNote = config.knowledgeBaseIds.length > 0
-    ? ` Searches knowledge base(s) ${config.knowledgeBaseIds.join(', ')} unless you name others.`
-    : ' Searches every knowledge base this credential can see unless you narrow it with knowledge_base_ids.'
+    ? ` Searches knowledge base(s) ${config.knowledgeBaseIds.join(', ')} unless you specify a knowledge base or document.`
+    : ' Searches every knowledge base this credential can see unless you narrow it with knowledge_base_ids or knowledge_ids.'
 
   // An unscoped call reaches WeKnora as a refusal on the retrieval route and as
   // an answer grounded in nothing on the RAG route, so an unconfigured
@@ -178,8 +178,10 @@ export function createTools(client: WeknoraClient, config: ResolvedConfig): Tool
   }
   const resolveScope = async (requested: string[], knowledgeIds: string[], signal: AbortSignal): Promise<string[]> => {
     if (requested.length > 0) return requested
-    if (config.knowledgeBaseIds.length > 0) return config.knowledgeBaseIds
+    // REST combines KB and document scopes as a union. Do not widen an
+    // explicit document-only request with the deployment's default KBs.
     if (knowledgeIds.length > 0) return []
+    if (config.knowledgeBaseIds.length > 0) return config.knowledgeBaseIds
     return await allKnowledgeBaseIds(signal)
   }
 
@@ -253,7 +255,7 @@ export function createTools(client: WeknoraClient, config: ResolvedConfig): Tool
         properties: {
           query: { type: 'string', description: 'Natural-language query; a full question retrieves better than keywords.' },
           knowledge_base_ids: { ...STRING_ARRAY, description: 'Restrict the search to these knowledge base ids.' },
-          knowledge_ids: { ...STRING_ARRAY, description: 'Restrict the search to these document ids.' },
+          knowledge_ids: { ...STRING_ARRAY, description: 'Search only these documents when knowledge_base_ids is omitted, overriding the deployment default. Supplying both scopes searches their union.' },
           max_results: { type: 'integer', description: `Maximum passages to return (default ${config.maxResults}).` },
         },
         required: ['query'],
@@ -306,6 +308,7 @@ export function createTools(client: WeknoraClient, config: ResolvedConfig): Tool
         },
         render: (_args, value) => {
           const result = value as SearchValue
+          const scope = result.knowledge_base_ids.length === 0 ? 'specified documents' : describeScope(result.knowledge_base_ids)
           const named = result.documents.length === 0
             ? ''
             : `\n\nDocuments named "${result.query}" (read them with ${name('read_document')}):\n`
@@ -314,7 +317,7 @@ export function createTools(client: WeknoraClient, config: ResolvedConfig): Tool
           if (result.count === 0) {
             if (named === '') {
               return text(`Nothing in WeKnora matched "${result.query}" `
-                + `(searched: ${describeScope(result.knowledge_base_ids)}). `
+                + `(searched: ${scope}). `
                 + 'Try a differently worded query, or widen the knowledge base scope.')
             }
             return text(`No passage matched "${result.query}", but its name matches document(s).${named}`)
@@ -323,7 +326,7 @@ export function createTools(client: WeknoraClient, config: ResolvedConfig): Tool
             `[${hit.rank}] ${hit.document} · score ${formatScore(hit.score)} · chunk ${hit.chunk_index} `
             + `· knowledge_id: ${hit.knowledge_id}\n${hit.content}${hit.truncated ? '\n(passage truncated)' : ''}`)
           return text(`${result.count} passage(s) for "${result.query}" `
-            + `(searched: ${describeScope(result.knowledge_base_ids)}):\n\n${blocks.join('\n\n')}${named}`)
+            + `(searched: ${scope}):\n\n${blocks.join('\n\n')}${named}`)
         },
       },
       async execute(args, exec): Promise<SearchValue> {
