@@ -402,6 +402,9 @@ func formatQuotedContext(quote *QuotedMessage) string {
 	if quote == nil {
 		return ""
 	}
+	if quote.Unavailable {
+		return "无法读取用户引用的消息。若问题依赖该消息，请告知用户并请其直接发送文件、图片或文字。不要猜测引用内容。"
+	}
 	// Non-text quote: generate instruction, not content placeholder.
 	if quote.NonTextType != "" {
 		label := nonTextTypeLabel[quote.NonTextType]
@@ -624,13 +627,55 @@ type imDownloadedAttachment struct {
 	content  []byte
 }
 
+func quotedAttachmentResolver(msg *IncomingMessage, adapter Adapter) QuotedAttachmentResolver {
+	if msg.MessageType != MessageTypeText || msg.Quote == nil {
+		return nil
+	}
+	resolver, _ := adapter.(QuotedAttachmentResolver)
+	return resolver
+}
+
 // prepareIMAttachments downloads an IM attachment and exposes its parsed text
 // (and, for images, a bounded data URI) to the QA pipeline. This is separate
 // from the optional background knowledge-base save.
 func (s *Service) prepareIMAttachments(ctx context.Context, msg *IncomingMessage, adapter Adapter) (types.MessageAttachments, []string, *imDownloadedAttachment, error) {
-	if msg.MessageType != MessageTypeFile && msg.MessageType != MessageTypeImage {
+	if msg.MessageType == MessageTypeFile || msg.MessageType == MessageTypeImage {
+		return s.readIMAttachment(ctx, msg, adapter)
+	}
+	resolver := quotedAttachmentResolver(msg, adapter)
+	if resolver == nil {
 		return nil, nil, nil, nil
 	}
+	// Resolve only after deduplication, command dispatch and admission to the QA queue.
+	parent, err := resolver.ResolveQuotedAttachment(ctx, msg.Quote)
+	if err == nil && parent == nil {
+		// An ordinary text parent has no attachment. The usual empty-message hint still applies.
+		return nil, nil, nil, nil
+	}
+	var files types.MessageAttachments
+	var images []string
+	if err == nil {
+		// A reference is useful for this turn, but is not a new knowledge-base upload.
+		files, images, _, err = s.readIMAttachment(ctx, parent, adapter)
+	}
+	if err != nil {
+		if strings.TrimSpace(msg.Content) == "" {
+			return nil, nil, nil, err
+		}
+		// Keep the user's own question on both lookup and download failures.
+		logger.Warnf(ctx, "[IM] cannot read quoted attachment: %v", err)
+		msg.Quote.Unavailable = true
+		return nil, nil, nil, nil
+	}
+	if strings.TrimSpace(msg.Content) == "" {
+		msg.Content = "请查看我引用的附件，并告知我接下来可以如何处理。"
+	}
+	return files, images, nil, nil
+}
+
+func (s *Service) readIMAttachment(
+	ctx context.Context, msg *IncomingMessage, adapter Adapter,
+) (types.MessageAttachments, []string, *imDownloadedAttachment, error) {
 	if msg.FileSize > maxIMAttachmentBytes {
 		return nil, nil, nil, fmt.Errorf("attachment exceeds the %d MiB limit", maxIMAttachmentBytes>>20)
 	}
@@ -1779,7 +1824,8 @@ func (s *Service) HandleMessage(ctx context.Context, msg *IncomingMessage, chann
 	// platforms deliver unsupported rich message shapes with no normalized text;
 	// allowing those through makes the model infer an unrelated intent from an
 	// empty query (for example, rewriting it as a greeting).
-	if hint, empty := emptyIncomingMessageReply(msg); empty {
+	// A bare @mention may still reference a file. The worker checks it before QA.
+	if hint, empty := emptyIncomingMessageReply(msg); empty && quotedAttachmentResolver(msg, adapter) == nil {
 		logger.Infof(ctx, "[IM] Skipping QA for message without content: type=%s raw_type=%s",
 			msg.MessageType, msg.Extra["raw_msgtype"])
 		if err := adapter.SendReply(ctx, msg, &ReplyMessage{
@@ -1979,10 +2025,14 @@ func (s *Service) executeQARequest(req *qaRequest) {
 	// kbIDs is left empty so the QA pipeline resolves them from the agent config.
 	var kbIDs []string
 	attachments, imageURLs, downloaded, err := s.prepareIMAttachments(ctx, req.msg, req.adapter)
-	if err != nil {
-		logger.Warnf(ctx, "[IM] attachment preparation failed: %v", err)
-		if sendErr := req.adapter.SendReply(ctx, req.msg, &ReplyMessage{Content: "❌ 无法读取此附件，请重试或改用文字描述。", IsFinal: true}); sendErr != nil {
-			logger.Warnf(ctx, "[IM] Failed to send attachment error reply: %v", sendErr)
+	// HandleMessage defers the empty-message check for potential quoted attachments.
+	if hint, empty := emptyIncomingMessageReply(req.msg); err != nil || empty {
+		if err != nil {
+			logger.Warnf(ctx, "[IM] attachment preparation failed: %v", err)
+			hint = "❌ 无法读取此附件，请重试或改用文字描述。"
+		}
+		if sendErr := req.adapter.SendReply(ctx, req.msg, &ReplyMessage{Content: hint, IsFinal: true}); sendErr != nil {
+			logger.Warnf(ctx, "[IM] Failed to send input hint: %v", sendErr)
 		}
 		return
 	}

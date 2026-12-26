@@ -473,6 +473,7 @@ func (a *Adapter) ParseCallback(c *gin.Context) (*im.IncomingMessage, error) {
 			Content:     strings.TrimSpace(content),
 			MessageID:   msg.MessageID,
 			ThreadID:    threadID,
+			Quote:       quotedParent(msg.ParentID, msg.ChatID),
 		}, nil
 
 	case "file":
@@ -559,7 +560,8 @@ func (a *Adapter) ParseCallback(c *gin.Context) (*im.IncomingMessage, error) {
 
 		content := strings.Join(textParts, "\n")
 		content = strings.TrimSpace(renderTextMentions(content, msg.Mentions, botOpenID, chatType))
-		if content == "" {
+		quote := quotedParent(msg.ParentID, msg.ChatID)
+		if content == "" && quote == nil {
 			return nil, nil
 		}
 
@@ -572,6 +574,7 @@ func (a *Adapter) ParseCallback(c *gin.Context) (*im.IncomingMessage, error) {
 			Content:     content,
 			MessageID:   msg.MessageID,
 			ThreadID:    threadID,
+			Quote:       quote,
 		}, nil
 
 	default:
