@@ -992,6 +992,17 @@ func (r *knowledgeRepository) HardDeleteKnowledge(ctx context.Context, tenantID 
 		Delete(&types.Knowledge{}).Error
 }
 
+func (r *knowledgeRepository) HardDeleteSoftDeletedKnowledgeBySource(
+	ctx context.Context, tenantID uint64, kbID, dataSourceID, externalID string,
+) (bool, error) {
+	result := r.db.Unscoped().WithContext(ctx).
+		Where("tenant_id = ? AND knowledge_base_id = ? AND deleted_at IS NOT NULL", tenantID, kbID).
+		Where("parse_status = ?", types.ParseStatusDeleting).
+		Where("metadata->>'datasource_id' = ? AND metadata->>'external_id' = ?", dataSourceID, externalID).
+		Delete(&types.Knowledge{})
+	return result.RowsAffected > 0, result.Error
+}
+
 // HardDeleteKnowledgeList is the batch counterpart of HardDeleteKnowledge.
 func (r *knowledgeRepository) HardDeleteKnowledgeList(ctx context.Context, tenantID uint64, ids []string) error {
 	if len(ids) == 0 {
