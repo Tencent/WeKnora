@@ -14,6 +14,9 @@ import (
 //	FuzzyAgo(now, now-2d)  → "about 2 days ago"
 //	FuzzyAgo(now, now+5m)  → "about 5 minutes from now"
 func FuzzyAgo(now, t time.Time) string {
+	if t.IsZero() {
+		return "-"
+	}
 	d := now.Sub(t)
 	suffix := "ago"
 	if d < 0 {
