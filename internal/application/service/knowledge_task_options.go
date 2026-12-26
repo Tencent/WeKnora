@@ -8,10 +8,10 @@ import (
 	"github.com/hibiken/asynq"
 )
 
-func documentProcessTaskOptions(cfg *config.Config, extra ...asynq.Option) []asynq.Option {
+func documentProcessTaskOptions(cfg *config.Config, kbID string, extra ...asynq.Option) []asynq.Option {
 	opts := []asynq.Option{
 		asynq.Queue(types.QueueDefault),
-		asynq.Timeout(config.DocumentProcessTimeout(cfg)),
+		asynq.Timeout(config.DocumentProcessTimeoutForKB(cfg, kbID)),
 		asynq.MaxRetry(3),
 	}
 	opts = append(opts, extra...)

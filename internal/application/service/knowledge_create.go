@@ -279,7 +279,7 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 	task := asynq.NewTask(
 		types.TypeDocumentProcess,
 		payloadBytes,
-		documentProcessTaskOptions(s.config, asynq.MaxRetry(3))...,
+		documentProcessTaskOptions(s.config, taskPayload.KnowledgeBaseID, asynq.MaxRetry(3))...,
 	)
 	info, err := s.task.Enqueue(task)
 	if err != nil {
@@ -498,7 +498,7 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 	task := asynq.NewTask(
 		types.TypeDocumentProcess,
 		payloadBytes,
-		documentProcessTaskOptions(s.config, asynq.MaxRetry(3))...,
+		documentProcessTaskOptions(s.config, taskPayload.KnowledgeBaseID, asynq.MaxRetry(3))...,
 	)
 	info, err := s.task.Enqueue(task)
 	if err != nil {
@@ -745,7 +745,7 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 	task := asynq.NewTask(
 		types.TypeDocumentProcess,
 		payloadBytes,
-		documentProcessTaskOptions(s.config)...,
+		documentProcessTaskOptions(s.config, taskPayload.KnowledgeBaseID)...,
 	)
 	info, err := s.task.Enqueue(task)
 	if err != nil {
@@ -1028,7 +1028,7 @@ func (s *knowledgeService) createKnowledgeFromPassageInternal(ctx context.Contex
 		task := asynq.NewTask(
 			types.TypeDocumentProcess,
 			payloadBytes,
-			documentProcessTaskOptions(s.config, asynq.MaxRetry(3))...,
+			documentProcessTaskOptions(s.config, taskPayload.KnowledgeBaseID, asynq.MaxRetry(3))...,
 		)
 		info, err := s.task.Enqueue(task)
 		if err != nil {

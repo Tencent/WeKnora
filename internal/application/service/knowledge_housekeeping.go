@@ -177,8 +177,11 @@ func (h *HousekeepingService) StopWithin(timeout time.Duration) {
 // runSweep is exported on the type for testability — tests can drive a
 // single sweep without waiting for the cron tick.
 func (h *HousekeepingService) runSweep(ctx context.Context) {
-	threshold := h.staleThreshold()
-	cutoff := time.Now().UTC().Add(-threshold)
+	// KB overrides can only extend the processing window, so the shared
+	// cutoff still selects a superset. Apply the exact cutoff per row below.
+	now := time.Now().UTC()
+	threshold := h.staleThreshold(nil)
+	cutoff := now.Add(-threshold)
 	// Finalize rows can outlive every document's finalizing state, so they
 	// need their own scan rather than depending on Sweep A's candidates.
 	h.rearmWikiFinalizers(ctx, threshold)
@@ -228,12 +231,12 @@ func (h *HousekeepingService) runSweep(ctx context.Context) {
 	// Those rows must still reach rearmWikiTriggers.
 	stuck, queueSkipped, wikiHeld := h.filterOutQueued(ctx, candidates)
 	beforeSpan := len(stuck)
-	stuck, heartbeat := h.filterByLastSpanActivity(ctx, stuck, cutoff)
+	stuck, heartbeat := h.filterByLastSpanActivity(ctx, stuck, now)
 	spanSkipped := beforeSpan - len(stuck)
 	// Wiki holds retain their heartbeat-based expiry, but a fresh heartbeat
 	// must not filter them out of trigger recovery. The filter compacts its
 	// input in place, so give it a copy and keep every held row for re-arming.
-	_, wikiHeartbeat := h.filterByLastSpanActivity(ctx, append([]types.Knowledge(nil), wikiHeld...), cutoff)
+	_, wikiHeartbeat := h.filterByLastSpanActivity(ctx, append([]types.Knowledge(nil), wikiHeld...), now)
 	// A Wiki op protects its row only for so long. Re-arming covers a lost
 	// trigger, but a consumer that fails before claiming anything never
 	// consumes the op, and the row would sit in "finalizing" forever.
@@ -249,8 +252,8 @@ func (h *HousekeepingService) runSweep(ctx context.Context) {
 	h.rearmWikiTriggers(ctx, wikiHeld, threshold)
 
 	if len(stuck) > 0 {
-		if recovered := h.recoverStalled(ctx, stuck, heartbeat, threshold); recovered > 0 {
-			logger.Infof(ctx, "[Housekeeping] recovered %d stuck knowledge rows (threshold=%s)",
+		if recovered := h.recoverStalled(ctx, stuck, heartbeat); recovered > 0 {
+			logger.Infof(ctx, "[Housekeeping] recovered %d stuck knowledge rows (base threshold=%s)",
 				recovered, threshold)
 		}
 	}
@@ -260,7 +263,7 @@ func (h *HousekeepingService) runSweep(ctx context.Context) {
 		// span tree showed they're still progressing". Ops can grep
 		// for this if they suspect housekeeping over- or under-fires.
 		logger.Infof(ctx,
-			"[Housekeeping] %d candidate(s) skipped — span heartbeat within threshold",
+			"[Housekeeping] %d candidate(s) skipped — activity within threshold",
 			spanSkipped)
 	}
 	if queueSkipped > 0 {
@@ -463,13 +466,10 @@ func (h *HousekeepingService) recoverStrandedPendingSummaries(ctx context.Contex
 	}
 }
 
-// filterByLastSpanActivity returns the subset of candidates whose most
-// recent span row predates `cutoff` — i.e. genuinely stuck. Candidates
-// with no span rows at all also pass through (they're lite-mode or
-// pre-instrumentation tasks; the simple updated_at check already proved
-// them stuck and we have no heartbeat to override that).
+// filterByLastSpanActivity checks both the knowledge row and its most
+// recent span against the same per-row cutoff. Lite rows may have no spans.
 func (h *HousekeepingService) filterByLastSpanActivity(
-	ctx context.Context, candidates []types.Knowledge, cutoff time.Time,
+	ctx context.Context, candidates []types.Knowledge, now time.Time,
 ) ([]types.Knowledge, map[string]time.Time) {
 	if len(candidates) == 0 {
 		return candidates, nil
@@ -512,8 +512,8 @@ func (h *HousekeepingService) filterByLastSpanActivity(
 
 	out := candidates[:0]
 	for _, k := range candidates {
-		if last, ok := heartbeat[k.ID]; ok && last.After(cutoff) {
-			// Active span heartbeat — leave alone.
+		cutoff := now.Add(-h.staleThreshold(&k))
+		if !k.UpdatedAt.Before(cutoff) || heartbeat[k.ID].After(cutoff) {
 			continue
 		}
 		out = append(out, k)
@@ -525,7 +525,7 @@ func (h *HousekeepingService) filterByLastSpanActivity(
 // and when it last made progress, and closes its open spans so the timeline
 // points at that spot instead of spinning. Returns rows recovered.
 func (h *HousekeepingService) recoverStalled(
-	ctx context.Context, stuck []types.Knowledge, heartbeat map[string]time.Time, threshold time.Duration,
+	ctx context.Context, stuck []types.Knowledge, heartbeat map[string]time.Time,
 ) int64 {
 	ids := make([]string, 0, len(stuck))
 	for _, k := range stuck {
@@ -536,7 +536,7 @@ func (h *HousekeepingService) recoverStalled(
 	var recovered int64
 	for _, k := range stuck {
 		site := sites[k.ID]
-		msg := stallMessage(k, site, heartbeat, threshold)
+		msg := stallMessage(k, site, heartbeat, h.staleThreshold(&k))
 		res := apprepo.ExcludePendingPostProcess(h.db.WithContext(ctx).Model(&types.Knowledge{})).
 			Where("id = ? AND parse_status = ? AND updated_at = ?", k.ID, k.ParseStatus, k.UpdatedAt).
 			Updates(map[string]interface{}{
@@ -995,17 +995,20 @@ func (h *HousekeepingService) reapTerminalSpans(ctx context.Context) {
 	}
 }
 
-// staleThreshold returns how long a "processing" row may sit untouched
-// before housekeeping treats it as orphaned. The floor is 1 hour so that a
-// genuinely slow large-PDF parse cannot be killed mid-flight; the ceiling
-// scales with the operator-configured DocumentProcessTimeout plus 10 minute
-// buffer to absorb scheduling jitter.
-func (h *HousekeepingService) staleThreshold() time.Duration {
-	base := 1 * time.Hour
-	if h.cfg != nil && h.cfg.KnowledgeBase != nil && h.cfg.KnowledgeBase.DocumentProcessTimeout > base {
-		base = h.cfg.KnowledgeBase.DocumentProcessTimeout
+// staleThreshold(nil) is the shared window for candidate selection and
+// other sweeps. Only processing documents can use a longer per-KB budget.
+func (h *HousekeepingService) staleThreshold(k *types.Knowledge) time.Duration {
+	base := time.Hour
+	if h.cfg != nil && h.cfg.KnowledgeBase != nil {
+		base = max(base, h.cfg.KnowledgeBase.DocumentProcessTimeout)
 	}
-	return base + 10*time.Minute
+	if k != nil && k.ParseStatus == types.ParseStatusProcessing {
+		timeout := config.DocumentProcessTimeoutForKB(h.cfg, k.KnowledgeBaseID)
+		if timeout > config.DocumentProcessTimeout(h.cfg) {
+			base = max(base, timeout)
+		}
+	}
+	return base + 10*time.Minute // allow for scheduling jitter
 }
 
 func housekeepingEnabled() bool {
