@@ -132,7 +132,8 @@ func isValidProviderType(provider types.WebSearchProviderType) bool {
 		types.WebSearchProviderTypeBocha,
 		types.WebSearchProviderTypeSerply,
 		types.WebSearchProviderTypeDeepSeek,
-		types.WebSearchProviderTypeSearchAPI:
+		types.WebSearchProviderTypeSearchAPI,
+		types.WebSearchProviderTypeTapline:
 		return true
 	default:
 		return false
@@ -153,6 +154,10 @@ func validateProviderParameters(provider types.WebSearchProviderType, params typ
 	case types.WebSearchProviderTypeSearchAPI:
 		if strings.TrimSpace(params.APIKey) == "" {
 			return fmt.Errorf("API key is required for SearchApi provider")
+		}
+	case types.WebSearchProviderTypeTapline:
+		if strings.TrimSpace(params.APIKey) == "" {
+			return fmt.Errorf("API key is required for Tapline provider")
 		}
 	case types.WebSearchProviderTypeBing:
 		if params.APIKey == "" {
