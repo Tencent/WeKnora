@@ -86,12 +86,10 @@ are decoded centrally through a tool-name plus JSON-field allowlist. The
 `sourceKeySpaces` table is the single source of truth for which keys are
 ID-bearing and which handle space they register into; per-tool `sourceIDKeys`
 contracts gate which of those keys each tool may use.
-`database_query.sql` has an explicit policy: handles anywhere in the SQL text
-decode to bare durable IDs so the model can filter the real
-`knowledges`/`chunks` tables. `data_analysis.sql` carries no handles: the
-selected document is always exposed as the fixed table `dataset`, so only
-`knowledge_id` is decoded. Wiki issue IDs use the same lifecycle via an `iN`
-handle space.
+`query_table` uses a structured query on one authorized document. Only
+`knowledge_id` selects a source. Field names and filter values never act as
+document selectors. Wiki issue IDs use the same lifecycle via an `iN` handle
+space.
 
 ## Handles in free text
 
@@ -101,7 +99,7 @@ the scheme-shaped syntax cannot collide with ordinary words, the registry
 rewrites handles in every string, not just declared fields:
 
 - Tool arguments (built-in and MCP): declared ID fields receive bare durable
-  IDs, SQL fields receive bare IDs, and every other string receives the durable
+  IDs and every other string receives the durable
   text form (`weknora://kb/<id>`, `weknora://doc/<id>`, `weknora://chunk/<id>`,
   or the page URL). An unknown handle anywhere in the arguments fails closed.
 - Model output (complete and streaming, content and reasoning): `<ref/>`

@@ -954,7 +954,8 @@ const TOOL_NAME_KEYS: Record<string, string> = {
   shell_exec: 'agentStream.tools.shellExec',
   shell_exec_async: 'agentStream.tools.shellExec',
   local_browser: 'localBrowser.local',
-  data_analysis: 'agentStream.tools.dataAnalysis',
+  query_table: 'agentStream.tools.dataAnalysis',
+  data_analysis: 'agentStream.tools.dataAnalysis', // Historical calls.
   data_schema: 'agentStream.tools.dataSchema',
   database_query: 'agentStream.tools.databaseQuery',
   find_operations: 'agentStream.tools.findOperations',

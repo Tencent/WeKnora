@@ -68,9 +68,9 @@ func TestLoadFromExcelRejectsLegacyBinaryXLSWithActionableError(t *testing.T) {
 
 	// No DuckDB handle: the rejection has to happen before the tool touches
 	// the database, otherwise a nil db would panic instead of failing cleanly.
-	tool := &DataAnalysisTool{sessionID: "legacy-xls"}
+	tool := &TableLoader{sessionID: "legacy-xls"}
 
-	_, err := tool.LoadFromExcel(context.Background(), path, "dataset")
+	_, err := tool.loadFromExcel(context.Background(), path, "dataset")
 	if err == nil {
 		t.Fatal("expected a binary .xls workbook to be rejected")
 	}
@@ -83,8 +83,8 @@ func TestLoadFromExcelRejectsLegacyBinaryXLSWithActionableError(t *testing.T) {
 	}
 }
 
-func TestDataAnalysisToolDescriptionNamesTheXLSConversion(t *testing.T) {
-	description := dataAnalysisTool.description
+func TestQueryTableDescriptionNamesTheXLSConversion(t *testing.T) {
+	description := queryTableTool.description
 	if !strings.Contains(description, ".xlsx") || !strings.Contains(description, "binary .xls") {
 		t.Fatalf("tool description must tell the model how to handle a legacy .xls, got: %s", description)
 	}

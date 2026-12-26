@@ -80,6 +80,44 @@ func TestResumeFinishesInterruptedRoundAndContinues(t *testing.T) {
 	require.Nil(t, f.completed.Suspended)
 }
 
+func TestResumeOmitsRetiredDatabaseQueryFromModelHistory(t *testing.T) {
+	snap, err := DecodeRunSnapshot(suspendedSnapshot(t))
+	require.NoError(t, err)
+	legacy := types.ToolCall{
+		ID: "old", Name: "database_query", Args: map[string]any{"sql": "SELECT 1"},
+		Result: &types.ToolResult{Success: true, Output: "old database result"},
+	}
+	snap.CompletedSteps = []types.AgentStep{{ToolCalls: []types.ToolCall{legacy}}}
+	legacy.ID = "call-a"
+	snap.PendingRound.Step.ToolCalls[0] = legacy
+	snap.PendingRound.Calls[0].Name = legacy.Name
+	snap.PendingRound.Calls[0].Arguments = `{"sql":"SELECT 1"}`
+	data, err := json.Marshal(snap)
+	require.NoError(t, err)
+
+	f := newSuspendFixture(t, "first_tool", false)
+	model := f.engine.chatModel.(*mockChat)
+	model.responses = []mockResponse{{chunks: []types.StreamResponse{{
+		ResponseType: types.ResponseTypeAnswer, Content: "done", Done: true, FinishReason: "stop",
+	}}}}
+	state, err := f.engine.Resume(t.Context(), "sess-1", "msg-1", nil, data, answeredPrompt("call-b"))
+	require.NoError(t, err)
+	require.Equal(t, legacy.Name, state.RoundSteps[0].ToolCalls[0].Name)
+	require.Equal(t, legacy.Name, state.RoundSteps[1].ToolCalls[0].Name)
+	require.Len(t, model.calls, 1)
+	var calls, results []string
+	for _, msg := range model.calls[0] {
+		for _, call := range msg.ToolCalls {
+			calls = append(calls, call.ID)
+		}
+		if msg.Role == "tool" {
+			results = append(results, msg.ToolCallID)
+		}
+	}
+	require.Equal(t, []string{"call-b", "call-c"}, calls)
+	require.Equal(t, calls, results)
+}
+
 func TestResumeRejectsPromptForAnotherCall(t *testing.T) {
 	snapshot := suspendedSnapshot(t)
 	f := newSuspendFixture(t, "first_tool", false)
@@ -120,6 +158,26 @@ func TestResumeSuspendsAgainOnALaterPrompt(t *testing.T) {
 
 	require.NotNil(t, f.completed)
 	require.Equal(t, state.Suspended, f.completed.Suspended)
+}
+
+func TestRetiredDatabaseQueryArgumentsStayOutOfSuspensions(t *testing.T) {
+	const args = `{"sql":"SELECT 1"}`
+	f := newSuspendFixture(t, "first_tool", false)
+	f.engine.EnableSuspension(nil)
+	calls := f.engine.chatModel.(*mockChat).responses[0].chunks[0].ToolCalls
+	calls[2].Function = types.FunctionCall{Name: "database_query", Arguments: args}
+	require.NotNil(t, f.run(t).Suspended)
+	snap, err := DecodeRunSnapshot(f.blocked.snapshot)
+	require.NoError(t, err)
+	require.Len(t, snap.PendingRound.Calls, 3)
+	require.JSONEq(t, "{}", snap.PendingRound.Calls[2].Arguments)
+
+	// Expiring a pre-upgrade snapshot must not copy unexecuted SQL into history.
+	snap.PendingRound.Calls[2].Arguments = args
+	closed := snap.ClosedSteps("expired")
+	require.Len(t, closed[0].ToolCalls, 3)
+	require.Equal(t, "/etc", closed[0].ToolCalls[1].Args["path"])
+	require.Empty(t, closed[0].ToolCalls[2].Args)
 }
 
 func TestClosedStepsFailUnfinishedCalls(t *testing.T) {

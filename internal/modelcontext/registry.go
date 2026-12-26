@@ -117,7 +117,7 @@ func (r *Registry) DecodeToolCalls(toolCalls []types.LLMToolCall) {
 	normalizeWebFetchItems(toolCalls)
 	normalizeMCPCallArguments(toolCalls)
 	r.resources.DecodeToolCalls(toolCalls)
-	r.sources.DecodeToolCallsWithPolicy(toolCalls, sourceArgumentAllowed, sourceBareTextAllowed)
+	r.sources.DecodeToolCallsWithPolicy(toolCalls, sourceArgumentAllowed)
 	for i := range toolCalls {
 		r.decodeToolPolicies(&toolCalls[i])
 		decodedMCP, unresolvedMCP := r.decodeMCPArguments(toolCalls[i].Function.Name, toolCalls[i].Function.Arguments)
