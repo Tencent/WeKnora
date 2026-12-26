@@ -152,3 +152,10 @@ test('an empty candidate list yields an empty selection', () => {
   assert.equal(resolvePreferredKnowledgeBaseId(undefined, []), '')
   assert.equal(resolvePreferredKnowledgeBaseId(null, ['x']), 'x')
 })
+
+test('a derived title keeps a supplementary character whole at the length limit', () => {
+  const prefix = '\u95ee'.repeat(31)
+  const last = '\u{1F50D}'
+  assert.equal(deriveManualTitle(prefix + last, 'fallback'), prefix + last)
+  assert.equal(deriveManualTitle(prefix + last + '\u9898', 'fallback'), prefix + last)
+})
