@@ -362,7 +362,8 @@ type feishuMessage struct {
 }
 
 type feishuSender struct {
-	SenderID *feishuSenderID `json:"sender_id"`
+	SenderType string          `json:"sender_type"`
+	SenderID   *feishuSenderID `json:"sender_id"`
 }
 
 type feishuSenderID struct {
@@ -413,6 +414,16 @@ func (a *Adapter) ParseCallback(c *gin.Context) (*im.IncomingMessage, error) {
 		return nil, nil
 	}
 	msg := eventBody.Event.Message
+	if sender := eventBody.Event.Sender; sender != nil {
+		id := ""
+		if sender.SenderID != nil {
+			id = sender.SenderID.OpenID
+		}
+		if !allowSender(sender.SenderType, id) {
+			logger.Infof(c.Request.Context(), "[%s] ignoring untrusted automation sender", a.region.Label)
+			return nil, nil
+		}
+	}
 
 	// Keep webhook delivery in sync with the WebSocket path. In group chats
 	// Feishu may deliver every message when the app has the "receive all group
