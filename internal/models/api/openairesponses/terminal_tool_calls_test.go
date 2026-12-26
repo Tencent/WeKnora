@@ -24,6 +24,15 @@ func TestChatStreamTerminalToolCalls(t *testing.T) {
 		`"item_id":"fc_1","delta":"{\"city\":\"Par"}`
 	const staleDelta = `{"type":"response.function_call_arguments.delta","output_index":0,` +
 		`"item_id":"fc_1","delta":"{\"city\":\"Lyon\"}"}`
+	const argumentsDone = `{"type":"response.function_call_arguments.done","output_index":0,` +
+		`"item_id":"fc_1","arguments":"{\"city\":\"Paris\"}"}`
+	const staleArgumentsDone = `{"type":"response.function_call_arguments.done","output_index":0,` +
+		`"item_id":"fc_1","arguments":"{\"city\":\"Lyon\"}"}`
+	const secondAdded = `{"type":"response.output_item.added","output_index":1,"item":` +
+		`{"type":"function_call","id":"fc_2","call_id":"call_2","name":"get_weather"}}`
+	const secondArgumentsDone = `{"type":"response.function_call_arguments.done","output_index":1,` +
+		`"item_id":"fc_2","arguments":"{\"city\":\"Tokyo\"}"}`
+	const unknownEvent = `{"type":"response.vendor_tool.arguments","arguments":{"city":"London"}}`
 	const done = `{"type":"response.output_item.done","output_index":0,"item":` + call + `}`
 	const callWithoutID = `{"type":"function_call","call_id":"call_1","name":"get_weather",` +
 		`"arguments":"{\"city\":\"Paris\"}"}`
@@ -44,6 +53,29 @@ func TestChatStreamTerminalToolCalls(t *testing.T) {
 		{name: "deltas are not duplicated", events: []string{added, delta}, output: call, wantCalls: 1},
 		{name: "done item is not duplicated", events: []string{added, done}, output: call, wantCalls: 1},
 		{name: "done item completes partial arguments", events: []string{added, partialDelta, done}, wantCalls: 1},
+		{name: "arguments done without deltas", events: []string{added, argumentsDone}, wantCalls: 1},
+		{
+			name: "arguments done completes partial arguments", wantCalls: 1,
+			events: []string{added, partialDelta, argumentsDone},
+		},
+		{
+			name: "arguments done corrects stale arguments", wantCalls: 1,
+			events: []string{added, staleDelta, argumentsDone},
+		},
+		{name: "arguments done does not duplicate deltas", events: []string{added, delta, argumentsDone}, wantCalls: 1},
+		{name: "unrecognized argument events are ignored", events: []string{added, delta, unknownEvent}, wantCalls: 1},
+		{
+			name: "terminal output supersedes arguments done", wantCalls: 1,
+			events: []string{added, staleArgumentsDone}, output: call,
+		},
+		{
+			name: "arguments done matches parallel calls", wantCalls: 2,
+			events: []string{added, secondAdded, secondArgumentsDone, argumentsDone},
+		},
+		{
+			name: "arguments done without a matching call is ignored", wantCalls: 1,
+			events: []string{secondArgumentsDone, added, argumentsDone},
+		},
 		{
 			name:   "terminal output completes partial arguments",
 			events: []string{added, partialDelta}, output: call, wantCalls: 1,
