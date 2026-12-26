@@ -141,7 +141,7 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 		// A provider can report a full window as a length stop instead of an
 		// HTTP/stream error. Reuse the ReAct detector, and account for every
 		// measured attempt even when its answer is replaced by recovery.
-		overflow := compaction.IsOverflowError(err)
+		overflow := isRecoverableOverflow(err)
 		if llmResult != nil && llmResult.Usage != nil {
 			state.TurnUsage.Accumulate(*llmResult.Usage)
 			if err == nil && e.responseHitContextLimit(&types.ChatResponse{

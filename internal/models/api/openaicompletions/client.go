@@ -2,6 +2,7 @@ package openaicompletions
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -509,9 +510,12 @@ func (c *Client) processStream(
 			assembler.Fail(ch, fmt.Errorf("decode stream chunk: %w", err))
 			return
 		}
-		if env.Error != nil && env.Error.Message != "" {
-			assembler.Fail(ch, fmt.Errorf("API stream error: %s", env.Error.Message))
-			return
+		if env.Error != nil {
+			// A type-only error is still a failed stream, not a clean EOF.
+			if msg := cmp.Or(env.Error.Message, env.Error.Type); msg != "" {
+				assembler.Fail(ch, fmt.Errorf("API stream error: %s", msg))
+				return
+			}
 		}
 		if env.Usage != nil {
 			assembler.SetUsage(env.Usage.ToTokenUsage(c.cfg.Settings.PromptCacheAccounting))
