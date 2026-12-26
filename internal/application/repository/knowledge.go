@@ -494,11 +494,12 @@ func (r *knowledgeRepository) CheckKnowledgeExists(
 			}
 			return true, &knowledge, nil
 		}
-	case "url":
+	case "url", "file_url":
 		// If file hash exists, prioritize exact match using hash
 		if params.FileHash != "" {
 			var knowledge types.Knowledge
-			err := query.Where("type = 'url' AND file_hash = ?", params.FileHash).First(&knowledge).Error
+			err := query.Where("type IN ? AND file_hash = ?", []string{"url", "file_url"}, params.FileHash).
+				First(&knowledge).Error
 			if err == nil && knowledge.ID != "" {
 				return true, &knowledge, nil
 			}
@@ -509,7 +510,8 @@ func (r *knowledgeRepository) CheckKnowledgeExists(
 
 		if params.URL != "" {
 			var knowledge types.Knowledge
-			err := query.Where("type = 'url' AND source = ?", params.URL).First(&knowledge).Error
+			err := query.Where("type IN ? AND source = ?", []string{"url", "file_url"}, params.URL).
+				First(&knowledge).Error
 			if err == nil && knowledge.ID != "" {
 				return true, &knowledge, nil
 			}

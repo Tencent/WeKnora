@@ -100,6 +100,38 @@ func TestCheckKnowledgeExists_FileSourceIdentity(t *testing.T) {
 	}
 }
 
+func TestCheckKnowledgeExists_DeduplicatesURLAndFileURL(t *testing.T) {
+	for _, existingType := range []string{"url", "file_url"} {
+		t.Run("existing "+existingType, func(t *testing.T) {
+			db := setupKnowledgeTestDB(t)
+			repo := NewKnowledgeRepository(db)
+			const (
+				url  = "https://example.com/sample.html"
+				hash = "url-content-hash"
+			)
+			id := uuid.NewString()
+			require.NoError(t, db.Exec(`
+				INSERT INTO knowledges
+					(id, tenant_id, knowledge_base_id, type, title, file_hash, source, parse_status)
+				VALUES (?, 1, 'kb-1', ?, 'sample', ?, ?, 'completed')
+			`, id, existingType, hash, url).Error)
+
+			for _, lookupType := range []string{"url", "file_url"} {
+				exists, knowledge, err := repo.CheckKnowledgeExists(context.Background(), 1, "kb-1",
+					&types.KnowledgeCheckParams{
+						Type:     lookupType,
+						FileHash: hash,
+						URL:      url,
+					})
+				require.NoError(t, err)
+				require.True(t, exists)
+				require.NotNil(t, knowledge)
+				require.Equal(t, id, knowledge.ID)
+			}
+		})
+	}
+}
+
 func TestCheckKnowledgeExists_ParseStatusMatrix(t *testing.T) {
 	// Pins the duplicate-check status policy (issue #3338): failed and
 	// deleting rows must not block an upload — a deleting row is on its way
