@@ -121,6 +121,8 @@ func TestParseTelegramMessage_GroupCommandAddressedToBot(t *testing.T) {
 		{"@weknora_bot\n报销流程是什么", "报销流程是什么"},
 		{"报销流程是什么", "报销流程是什么"},
 		{"报销找 @alice 还是 @bob", "报销找 @alice 还是 @bob"},
+		{"ops@example.com owns this ticket", "ops@example.com owns this ticket"},
+		{"https://example.com/@ops is the reference", "https://example.com/@ops is the reference"},
 	}
 	for _, tt := range tests {
 		incoming := parseTelegramMessage(&telegramMsg{
