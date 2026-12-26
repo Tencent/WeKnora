@@ -1081,6 +1081,7 @@ func (s *sessionService) handleModelFallback(ctx context.Context, chatManage *ty
 	thinking := false
 	opt := &chat.ChatOptions{
 		Temperature:         chatManage.SummaryConfig.Temperature,
+		TemperatureSet:      chatManage.SummaryConfig.TemperatureSet,
 		MaxCompletionTokens: chatManage.SummaryConfig.MaxCompletionTokens,
 		Thinking:            &thinking,
 	}

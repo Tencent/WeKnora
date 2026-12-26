@@ -30,7 +30,10 @@ func applyRequestReasoningEffort(override string, thinking **bool, effort *strin
 // so the sampling options the chat pipeline forwards (top_p, frequency and
 // presence penalty, seed) are no longer dropped.
 func summaryConfigFromConfig(c *config.SummaryConfig) types.SummaryConfig {
-	return types.SummaryConfig{
+	if c == nil {
+		return types.SummaryConfig{}
+	}
+	out := types.SummaryConfig{
 		MaxTokens:           c.MaxTokens,
 		RepeatPenalty:       c.RepeatPenalty,
 		TopK:                c.TopK,
@@ -40,11 +43,15 @@ func summaryConfigFromConfig(c *config.SummaryConfig) types.SummaryConfig {
 		Prompt:              c.Prompt,
 		ContextTemplate:     c.ContextTemplate,
 		NoMatchPrefix:       c.NoMatchPrefix,
-		Temperature:         c.Temperature,
 		Seed:                c.Seed,
 		MaxCompletionTokens: c.MaxCompletionTokens,
 		Thinking:            c.Thinking,
 	}
+	if c.Temperature != nil && *c.Temperature >= 0 {
+		out.Temperature = *c.Temperature
+		out.TemperatureSet = true
+	}
+	return out
 }
 
 // ---------------------------------------------------------------------------
@@ -263,6 +270,7 @@ func (s *sessionService) applyAgentOverridesToChatManage(
 	}
 	if customAgent.Config.Temperature >= 0 {
 		cm.SummaryConfig.Temperature = customAgent.Config.Temperature
+		cm.SummaryConfig.TemperatureSet = true
 		logger.Infof(ctx, "Using custom agent's temperature: %f", customAgent.Config.Temperature)
 	}
 	if customAgent.Config.MaxCompletionTokens > 0 {
