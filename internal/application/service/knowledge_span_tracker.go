@@ -34,6 +34,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/modelgov"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
@@ -538,6 +539,11 @@ func (t *spanTracker) failSpan(
 ) {
 	if span == nil {
 		return
+	}
+	code, msg, ok := modelgov.ClassifyUserError(errorDetail)
+	if ok {
+		errorCode = code
+		errorMessage = msg
 	}
 	now := time.Now()
 	dur := durationSince(t, span, now)

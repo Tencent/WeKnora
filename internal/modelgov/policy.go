@@ -30,6 +30,22 @@ var (
 	ErrCircuit = errors.New("model circuit open")
 )
 
+const (
+	ErrorCodeBudgetExceeded = "MODEL_BUDGET_EXCEEDED"
+	ErrorCodeUnpriced       = "MODEL_UNPRICED"
+)
+
+func ClassifyUserError(err error) (code string, message string, ok bool) {
+	switch {
+	case errors.Is(err, ErrBudget):
+		return ErrorCodeBudgetExceeded, "Workspace model budget exceeded", true
+	case errors.Is(err, ErrUnpriced):
+		return ErrorCodeUnpriced, "Model pricing is not configured", true
+	default:
+		return "", "", false
+	}
+}
+
 // Service owns the workspace policy, metering ledger and failover state.
 type Service struct {
 	db   *gorm.DB

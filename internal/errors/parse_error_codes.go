@@ -31,6 +31,12 @@ const (
 	// equivalent. Suggest retrying later or scaling out.
 	ErrCodeEmbeddingRateLimit = "EMBEDDING_RATE_LIMIT"
 
+	// ErrCodeModelBudgetExceeded — workspace model budget exceeded.
+	ErrCodeModelBudgetExceeded = "MODEL_BUDGET_EXCEEDED"
+
+	// ErrCodeModelUnpriced — model pricing is missing for an enforced budget.
+	ErrCodeModelUnpriced = "MODEL_UNPRICED"
+
 	// ErrCodeEmbeddingProviderFail — non-rate-limit embedding error
 	// (auth, model not found, bad input). Usually permanent without
 	// config changes.

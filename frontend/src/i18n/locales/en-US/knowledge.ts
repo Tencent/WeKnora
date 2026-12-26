@@ -593,6 +593,10 @@ export default {
       TASK_STALLED_SUGGESTION: 'Processing made no progress past the time limit and had no task left in the queue, so it was marked as failed. Click Retry; if this keeps happening, check the service this stage depends on (document parsing, model, or vector store).',
       STORAGE_QUOTA_EXCEEDED: 'Storage quota exceeded',
       STORAGE_QUOTA_EXCEEDED_SUGGESTION: 'The document parsed fine, but writing its index would exceed your workspace storage quota, so nothing was stored. Delete documents you no longer need, or ask an administrator to raise the quota, then retry.',
+      MODEL_BUDGET_EXCEEDED: 'Workspace model budget exceeded',
+      MODEL_BUDGET_EXCEEDED_SUGGESTION: 'Contact your workspace administrator or wait for the budget to reset before retrying.',
+      MODEL_UNPRICED: 'Model pricing is not configured',
+      MODEL_UNPRICED_SUGGESTION: 'Ask your workspace administrator to configure pricing for this model before retrying.',
       UNKNOWN_SUGGESTION: 'Check the application logs for details.'
     }
   },

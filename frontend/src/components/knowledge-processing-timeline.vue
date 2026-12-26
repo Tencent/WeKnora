@@ -491,6 +491,10 @@ function localizedErrorTitle(code?: string): string {
   return localized === key ? code : localized
 }
 
+function isModelBudgetError(code?: string): boolean {
+  return code === 'MODEL_BUDGET_EXCEEDED' || code === 'MODEL_UNPRICED'
+}
+
 function localizedErrorSuggestion(code?: string): string {
   if (!code) return ''
   const key = `knowledgeStages.errorCode.${code}_SUGGESTION`
@@ -1739,7 +1743,7 @@ const processConfigLines = computed<string[]>(() => {
                 <t-icon name="copy" size="14px" />
               </button>
             </div>
-            <div v-if="data.last_error.error_message" class="kp-err-message">{{ data.last_error.error_message }}</div>
+            <div v-if="data.last_error.error_message && !isModelBudgetError(data.last_error.error_code)" class="kp-err-message">{{ data.last_error.error_message }}</div>
             <div v-if="localizedErrorSuggestion(data.last_error.error_code)" class="kp-err-hint">
               {{ localizedErrorSuggestion(data.last_error.error_code) }}
             </div>
@@ -2016,7 +2020,7 @@ const processConfigLines = computed<string[]>(() => {
                     <span v-if="selectedRow.node.error_code" class="kp-error-code kp-mono">{{
                       selectedRow.node.error_code }}</span>
                   </div>
-                  <pre v-if="selectedRow.node.error_message"
+                  <pre v-if="selectedRow.node.error_message && !isModelBudgetError(selectedRow.node.error_code)"
                     class="kp-error-msg kp-mono">{{ selectedRow.node.error_message }}</pre>
                 </div>
 

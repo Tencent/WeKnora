@@ -14,6 +14,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/modelgov"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/models/rerank"
 	modelruntime "github.com/Tencent/WeKnora/internal/models/runtime"
@@ -425,13 +426,20 @@ func (s *sessionService) AgentQA(
 	if err != nil {
 		logger.Errorf(ctx, "Agent execution failed: %v", err)
 		// Emit error event to the EventBus used by this agent
+		errMsg := err.Error()
+		errCode := ""
+		if code, msg, ok := modelgov.ClassifyUserError(err); ok {
+			errCode = code
+			errMsg = msg
+		}
 		eventBus.Emit(ctx, event.Event{
 			Type:      event.EventError,
 			SessionID: sessionID,
 			Data: event.ErrorData{
-				Error:     err.Error(),
+				Error:     errMsg,
 				Stage:     "agent_execution",
 				SessionID: sessionID,
+				ErrorCode: errCode,
 			},
 		})
 	}

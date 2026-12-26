@@ -27,6 +27,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
 	"github.com/Tencent/WeKnora/internal/logger"
 	mcppkg "github.com/Tencent/WeKnora/internal/mcp"
+	"github.com/Tencent/WeKnora/internal/modelgov"
 	"github.com/Tencent/WeKnora/internal/ratelimit"
 	"github.com/Tencent/WeKnora/internal/storageurl"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -38,9 +39,11 @@ import (
 )
 
 const (
-	imNoAnswerFallback  = "抱歉，我暂时无法回答这个问题。"
-	imErrorFallback     = "抱歉，处理您的问题时出现了异常，请稍后再试。"
-	imCancelledFallback = "抱歉，回答已被取消。"
+	imNoAnswerFallback       = "抱歉，我暂时无法回答这个问题。"
+	imErrorFallback          = "抱歉，处理您的问题时出现了异常，请稍后再试。"
+	imCancelledFallback      = "抱歉，回答已被取消。"
+	imBudgetExceededFallback = "工作空间模型预算已超限，请联系工作空间管理员或等待预算重置。"
+	imUnpricedFallback       = "模型价格未配置，请联系工作空间管理员配置该模型的价格。"
 
 	// dedupTTL is how long processed message IDs are retained.
 	dedupTTL = 5 * time.Minute
@@ -170,13 +173,65 @@ func imOutboundContext(ctx context.Context) context.Context {
 
 // imQAFailureReply maps a QA error onto the user-visible IM fallback text.
 func imQAFailureReply(err error) string {
+	return imQAFailureReplyForContext(context.Background(), err)
+}
+
+func imQAFailureReplyForContext(ctx context.Context, err error) string {
 	if err == nil {
 		return imNoAnswerFallback
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return imCancelledFallback
 	}
+	if code, _, ok := modelgov.ClassifyUserError(err); ok {
+		return imBudgetErrorReply(ctx, code)
+	}
 	return imErrorFallback
+}
+
+func imBudgetErrorReply(ctx context.Context, code string) string {
+	locale := types.NormalizeSupportedLocale(types.LanguageFromContextOrDefault(ctx))
+	if code == modelgov.ErrorCodeBudgetExceeded {
+		switch locale {
+		case "en-US":
+			return "Workspace model budget exceeded. Contact your workspace administrator or wait for the budget to reset."
+		case "zh-TW":
+			return "工作空間模型預算已超出上限，請聯絡工作空間管理員或等待預算重設。"
+		case "ja-JP":
+			return "ワークスペースのモデル予算を超過しました。ワークスペースの管理者に連絡するか、予算のリセットをお待ちください。"
+		case "ko-KR":
+			return "워크스페이스 모델 예산을 초과했습니다. 워크스페이스 관리자에게 문의하거나 예산 초기화를 기다려 주세요."
+		case "ru-RU":
+			return "Превышен бюджет на модели рабочей области. Обратитесь к администратору или дождитесь обновления бюджета."
+		default:
+			return imBudgetExceededFallback
+		}
+	}
+	switch locale {
+	case "en-US":
+		return "Model pricing is not configured. Ask your workspace administrator to configure pricing for this model."
+	case "zh-TW":
+		return "尚未設定模型價格，請聯絡工作空間管理員設定此模型的價格。"
+	case "ja-JP":
+		return "モデルの料金が設定されていません。ワークスペースの管理者にこのモデルの料金設定を依頼してください。"
+	case "ko-KR":
+		return "모델 가격이 설정되지 않았습니다. 워크스페이스 관리자에게 이 모델의 가격 설정을 요청해 주세요."
+	case "ru-RU":
+		return "Стоимость модели не настроена. Попросите администратора рабочей области настроить стоимость этой модели."
+	default:
+		return imUnpricedFallback
+	}
+}
+
+func imPipelineError(data event.ErrorData) error {
+	switch data.ErrorCode {
+	case modelgov.ErrorCodeBudgetExceeded:
+		return fmt.Errorf("QA pipeline error: %w", modelgov.ErrBudget)
+	case modelgov.ErrorCodeUnpriced:
+		return fmt.Errorf("QA pipeline error: %w", modelgov.ErrUnpriced)
+	default:
+		return fmt.Errorf("QA pipeline error: %s", data.Error)
+	}
 }
 
 // cleanIMContent applies all IM-specific content transformations:
@@ -2024,7 +2079,7 @@ func (s *Service) executeQARequest(req *qaRequest) {
 	answer, err := s.runQA(ctx, req.session, req.msg.Content, req.agent, kbIDs, attachments, imageURLs, req.userKey, req.msg.Quote)
 	if err != nil {
 		logger.Errorf(ctx, "[IM] QA failed: %v, sending fallback reply", err)
-		answer = imQAFailureReply(err)
+		answer = imQAFailureReplyForContext(ctx, err)
 	}
 
 	outCtx := imOutboundContext(ctx)
@@ -2072,7 +2127,7 @@ func (s *Service) handleMessageFullOutput(
 	)
 	if qaErr != nil {
 		logger.Errorf(ctx, "[IM] Full-output QA failed: %v, sending fallback reply", qaErr)
-		answer = imQAFailureReply(qaErr)
+		answer = imQAFailureReplyForContext(ctx, qaErr)
 	}
 
 	// QA (and /stop) may have cancelled ctx. Platform updates must still run so
@@ -2644,7 +2699,7 @@ func (s *Service) handleMessageStream(ctx context.Context, msg *IncomingMessage,
 		}
 		logger.Errorf(ctx, "[IM] QA stream error: %s", data.Error)
 		bufMu.Lock()
-		qaErr = fmt.Errorf("QA pipeline error: %s", data.Error)
+		qaErr = imPipelineError(data)
 		bufMu.Unlock()
 		closeDone()
 		closeComplete()
@@ -2920,7 +2975,7 @@ loop:
 	if noVisibleContent || finalDisplay == "" {
 		fallback := imNoAnswerFallback
 		if finalErr != nil {
-			fallback = imQAFailureReply(finalErr)
+			fallback = imQAFailureReplyForContext(ctx, finalErr)
 		}
 		finalDisplay = fallback
 		if answer == "" {
@@ -2975,7 +3030,7 @@ func (s *Service) fallbackNonStream(ctx context.Context, msg *IncomingMessage, s
 	answer, err := s.runQA(ctx, session, msg.Content, customAgent, kbIDs, attachments, imageURLs, userKey, msg.Quote)
 	if err != nil {
 		logger.Errorf(ctx, "[IM] QA fallback failed: %v", err)
-		answer = imQAFailureReply(err)
+		answer = imQAFailureReplyForContext(ctx, err)
 	}
 
 	outCtx := imOutboundContext(ctx)
@@ -3029,7 +3084,7 @@ func (s *Service) runQA(ctx context.Context, session *types.Session, query strin
 		}
 		logger.Errorf(ctx, "[IM] QA error: %s", data.Error)
 		answerMu.Lock()
-		qaErr = fmt.Errorf("QA pipeline error: %s", data.Error)
+		qaErr = imPipelineError(data)
 		answerMu.Unlock()
 		closeDone()
 		closeComplete()

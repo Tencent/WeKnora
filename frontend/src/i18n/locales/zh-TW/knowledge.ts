@@ -1261,6 +1261,10 @@ export default {
       TASK_STALLED_SUGGESTION: '處理超過閾值仍沒有任何進展，且佇列中已無對應任務，已被系統標記為失敗。請點擊「重試」；如反覆出現，請檢查該階段依賴的服務（文件解析、模型、向量庫）是否正常。',
       STORAGE_QUOTA_EXCEEDED: '儲存空間不足',
       STORAGE_QUOTA_EXCEEDED_SUGGESTION: '文件本身解析成功，但寫入索引會超出目前空間的儲存配額，因此沒有寫入任何內容。請刪除不再需要的文件釋放空間，或請管理員提高配額後重試。',
+      MODEL_BUDGET_EXCEEDED: '工作空間模型預算已超出上限',
+      MODEL_BUDGET_EXCEEDED_SUGGESTION: '請聯絡工作空間管理員，或等待預算重設後重試。',
+      MODEL_UNPRICED: '尚未設定模型價格',
+      MODEL_UNPRICED_SUGGESTION: '請聯絡工作空間管理員設定此模型的價格後重試。',
       UNKNOWN_SUGGESTION: '請查看應用日誌獲取詳細資訊。'
     },
     status: {

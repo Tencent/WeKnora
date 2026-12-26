@@ -11,6 +11,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/modelgov"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -111,7 +112,11 @@ func (s *knowledgeService) startProcessing(
 
 func (s *knowledgeService) failIndexBuild(ctx context.Context, k *types.Knowledge, cause error) error {
 	k.ParseStatus = types.ParseStatusFailed
-	k.ErrorMessage = cause.Error()
+	if _, msg, ok := modelgov.ClassifyUserError(cause); ok {
+		k.ErrorMessage = msg
+	} else {
+		k.ErrorMessage = cause.Error()
+	}
 	k.UpdatedAt = time.Now()
 	return s.updateKnowledgeUnlessSourceReplaced(ctx, k)
 }

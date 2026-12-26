@@ -341,6 +341,8 @@ export default {
     wikiFieldAffectedPages: '受影響頁面',
     wikiAffectedCount: '{count} 個頁面的連結已更新',
     processError: '處理出錯',
+    modelBudgetExceeded: '工作空間模型預算已超出上限，請聯絡工作空間管理員或等待預算重設。',
+    modelUnpriced: '尚未設定模型價格，請聯絡工作空間管理員設定此模型的價格。',
     sessionExcerpt: '會話摘錄',
     noAnswerContent: '（無回答內容）',
     manualSourcesHeading: '參考來源',

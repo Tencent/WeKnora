@@ -752,6 +752,8 @@ export default {
     "preparingAnswer": "正在准备回答…",
     "previewContent": "预览内容",
     "processError": "处理出错",
+    "modelBudgetExceeded": "工作空间模型预算已超限，请联系工作空间管理员或等待预算重置。",
+    "modelUnpriced": "模型价格未配置，请联系工作空间管理员配置该模型的价格。",
     "rawOutputLabel": "原始输出",
     "rawTextLabel": "原始文本",
     "referenceChunkCount": "{count}个片段",
