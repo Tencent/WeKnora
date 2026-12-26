@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -341,8 +342,8 @@ func saveProfileRef(opts *LoginOptions, fopts *cmdutil.FormatOptions, f *cmdutil
 	prof := cfg.Profiles[opts.Profile] // existing record (Host, User, TenantID)
 	mutate(&prof)
 	cfg.Profiles[opts.Profile] = prof
-	if err := config.Save(cfg); err != nil {
-		return cmdutil.Wrapf(cmdutil.CodeLocalFileIO, err, "save config")
+	if err := saveProfilesPreservingCurrentProfile(f, cfg, []string{opts.Profile}); err != nil {
+		return err
 	}
 	if fopts.WantsJSON() {
 		// mode reflects the credential actually stored (passed by the caller),
@@ -361,6 +362,35 @@ func saveProfileRef(opts *LoginOptions, fopts *cmdutil.FormatOptions, f *cmdutil
 		who = user.Email
 	}
 	fmt.Fprintf(iostreams.IO.Out, "✓ Logged in to %s as %s (profile=%s)\n", opts.Host, who, opts.Profile)
+	return nil
+}
+
+// saveProfilesPreservingCurrentProfile writes updated profile records to disk
+// without turning a one-shot --profile / WEKNORA_PROFILE override into the
+// persisted default. When an override is active, only updated profiles are
+// applied onto a fresh disk load so persisted current_profile and unrelated
+// config entries stay consistent.
+func saveProfilesPreservingCurrentProfile(f *cmdutil.Factory, cfg *config.Config, updated []string) error {
+	toSave := cfg
+	if f != nil && f.ProfileOverride != "" {
+		diskCfg, err := config.Load()
+		if err != nil {
+			if errors.Is(err, config.ErrCorrupt) {
+				return cmdutil.Wrapf(cmdutil.CodeLocalConfigCorrupt, err, "config malformed")
+			}
+			return cmdutil.Wrapf(cmdutil.CodeLocalFileIO, err, "load config")
+		}
+		if diskCfg.Profiles == nil {
+			diskCfg.Profiles = map[string]config.Profile{}
+		}
+		for _, name := range updated {
+			diskCfg.Profiles[name] = cfg.Profiles[name]
+		}
+		toSave = diskCfg
+	}
+	if err := config.Save(toSave); err != nil {
+		return cmdutil.Wrapf(cmdutil.CodeLocalFileIO, err, "save config")
+	}
 	return nil
 }
 

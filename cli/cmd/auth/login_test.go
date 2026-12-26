@@ -262,3 +262,111 @@ func TestLogin_UsesActiveProfileHost(t *testing.T) {
 	assert.NotEmpty(t, prof.APIKeyRef, "api-key ref must be set")
 	assert.Equal(t, "prod", cfg.CurrentProfile, "active profile unchanged")
 }
+
+// TestRunLogin_ProfileOverridePreservesPersistedCurrentProfile guards the
+// one-shot contract of --profile / WEKNORA_PROFILE: authenticating an
+// overridden profile must update only that profile's record on disk and leave
+// the persisted current_profile untouched.
+func TestRunLogin_ProfileOverridePreservesPersistedCurrentProfile(t *testing.T) {
+	t.Run("with-token", func(t *testing.T) {
+		iostreams.SetForTest(t)
+		testutil.XDGTempDir(t)
+		t.Setenv("WEKNORA_PROFILE", "")
+
+		store := secrets.NewMemStore()
+		require.NoError(t, config.Save(&config.Config{
+			CurrentProfile: "prod",
+			Profiles: map[string]config.Profile{
+				"prod":    {Host: "https://prod.example.com", TokenRef: store.Ref("prod", "access")},
+				"staging": {Host: "https://staging.example.com"},
+			},
+		}))
+
+		f := cmdutil.New()
+		f.ProfileOverride = "staging"
+		f.Secrets = func() (secrets.Store, error) { return store, nil }
+		f.Prompter = func() prompt.Prompter { return prompt.AgentPrompter{} }
+
+		restore := stubAPIKeyValidator(func(_ context.Context, host, _ string) (*sdk.AuthUser, error) {
+			assert.Equal(t, "https://staging.example.com", host)
+			return &sdk.AuthUser{ID: "u2", Email: "stage@example.com", TenantID: 9}, nil
+		})
+		defer restore()
+
+		opts := &LoginOptions{WithToken: true, StdinReader: strings.NewReader("sk-staging")}
+		require.NoError(t, runLogin(context.Background(), opts, &cmdutil.FormatOptions{Mode: cmdutil.FormatText}, f, nil))
+
+		diskCfg, err := config.Load()
+		require.NoError(t, err)
+		assert.Equal(t, "prod", diskCfg.CurrentProfile, "--profile override must not overwrite current_profile on disk")
+		assert.Equal(t, store.Ref("staging", "api_key"), diskCfg.Profiles["staging"].APIKeyRef)
+		assert.Equal(t, "stage@example.com", diskCfg.Profiles["staging"].User)
+		assert.Equal(t, store.Ref("prod", "access"), diskCfg.Profiles["prod"].TokenRef)
+	})
+
+	t.Run("password", func(t *testing.T) {
+		iostreams.SetForTest(t)
+		testutil.XDGTempDir(t)
+		t.Setenv("WEKNORA_PROFILE", "")
+
+		store := secrets.NewMemStore()
+		require.NoError(t, config.Save(&config.Config{
+			CurrentProfile: "prod",
+			Profiles: map[string]config.Profile{
+				"prod":    {Host: "https://prod.example.com", APIKeyRef: store.Ref("prod", "api_key")},
+				"staging": {Host: "https://staging.example.com"},
+			},
+		}))
+
+		f := cmdutil.New()
+		f.ProfileOverride = "staging"
+		f.Secrets = func() (secrets.Store, error) { return store, nil }
+		f.Prompter = func() prompt.Prompter { return scriptedPrompter{email: "stage@example.com", password: "secret"} }
+
+		svc := &fakeLoginService{resp: &sdk.LoginResponse{
+			Success:      true,
+			Token:        "jwt-staging",
+			RefreshToken: "rfr-staging",
+			User:         &sdk.AuthUser{ID: "u2", Email: "stage@example.com", TenantID: 9},
+		}}
+		require.NoError(t, runLogin(context.Background(), &LoginOptions{}, &cmdutil.FormatOptions{Mode: cmdutil.FormatText}, f, svc))
+
+		diskCfg, err := config.Load()
+		require.NoError(t, err)
+		assert.Equal(t, "prod", diskCfg.CurrentProfile, "--profile override must not overwrite current_profile on disk")
+		assert.Equal(t, store.Ref("staging", "access"), diskCfg.Profiles["staging"].TokenRef)
+		assert.Equal(t, store.Ref("staging", "refresh"), diskCfg.Profiles["staging"].RefreshRef)
+		assert.Equal(t, store.Ref("prod", "api_key"), diskCfg.Profiles["prod"].APIKeyRef)
+	})
+
+	t.Run("unset persisted current_profile stays empty", func(t *testing.T) {
+		iostreams.SetForTest(t)
+		testutil.XDGTempDir(t)
+		t.Setenv("WEKNORA_PROFILE", "")
+
+		store := secrets.NewMemStore()
+		require.NoError(t, config.Save(&config.Config{
+			Profiles: map[string]config.Profile{
+				"staging": {Host: "https://staging.example.com"},
+			},
+		}))
+
+		f := cmdutil.New()
+		f.ProfileOverride = "staging"
+		f.Secrets = func() (secrets.Store, error) { return store, nil }
+		f.Prompter = func() prompt.Prompter { return prompt.AgentPrompter{} }
+
+		restore := stubAPIKeyValidator(func(_ context.Context, _, _ string) (*sdk.AuthUser, error) {
+			return &sdk.AuthUser{ID: "u2", Email: "stage@example.com", TenantID: 9}, nil
+		})
+		defer restore()
+
+		opts := &LoginOptions{WithToken: true, StdinReader: strings.NewReader("sk-staging")}
+		require.NoError(t, runLogin(context.Background(), opts, &cmdutil.FormatOptions{Mode: cmdutil.FormatText}, f, nil))
+
+		diskCfg, err := config.Load()
+		require.NoError(t, err)
+		assert.Empty(t, diskCfg.CurrentProfile, "--profile override must not promote staging to default profile")
+		assert.Equal(t, store.Ref("staging", "api_key"), diskCfg.Profiles["staging"].APIKeyRef)
+	})
+}
