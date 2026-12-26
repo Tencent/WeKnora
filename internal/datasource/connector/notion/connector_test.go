@@ -249,6 +249,39 @@ func TestPropertyToString(t *testing.T) {
 			expected: "Hello",
 		},
 		{
+			name: "unique ID with prefix",
+			value: map[string]interface{}{
+				"type": "unique_id",
+				"unique_id": map[string]interface{}{
+					"number": float64(42),
+					"prefix": "TASK",
+				},
+			},
+			expected: "TASK-42",
+		},
+		{
+			name: "unique ID without prefix",
+			value: map[string]interface{}{
+				"type": "unique_id",
+				"unique_id": map[string]interface{}{
+					"number": float64(42),
+					"prefix": nil,
+				},
+			},
+			expected: "42",
+		},
+		{
+			name: "unique ID without number",
+			value: map[string]interface{}{
+				"type": "unique_id",
+				"unique_id": map[string]interface{}{
+					"number": nil,
+					"prefix": "TASK",
+				},
+			},
+			expected: "",
+		},
+		{
 			name: "number",
 			value: map[string]interface{}{
 				"type":   "number",

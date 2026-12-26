@@ -926,6 +926,19 @@ func propertyToString(value map[string]interface{}) string {
 		return extractLeafValue(value)
 	}
 
+	if typeName == "unique_id" {
+		id, _ := value[typeName].(map[string]interface{})
+		number, ok := id["number"].(float64)
+		if !ok {
+			return ""
+		}
+		label := extractValue(number)
+		if prefix, ok := id["prefix"].(string); ok && prefix != "" {
+			return prefix + "-" + label
+		}
+		return label
+	}
+
 	inner, exists := value[typeName]
 	if !exists || inner == nil {
 		return ""
