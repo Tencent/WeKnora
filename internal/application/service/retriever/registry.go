@@ -40,6 +40,9 @@ type RetrieveEngineRegistry struct {
 	byStoreID    map[string]interfaces.RetrieveEngineService
 	mu           sync.RWMutex
 
+	// Set during startup if the environment-configured OpenSearch engine could not connect.
+	defaultOpenSearchRetry func(context.Context) (interfaces.RetrieveEngineService, error)
+
 	// repo and factory let the registry rebuild an engine that is missing from
 	// byStoreID. Both are optional: when either is nil the registry cannot
 	// rebuild anything and GetOrLoadByStoreID stays a plain lookup.
@@ -132,7 +135,14 @@ func NewRetrieveEngineRegistry(
 	}
 }
 
-// --- interfaces.RetrieveEngineRegistry methods (unchanged behavior) ---
+// SetDefaultOpenSearchRetry enables rebuilding the environment-configured engine on lookup.
+func (r *RetrieveEngineRegistry) SetDefaultOpenSearchRetry(
+	build func(context.Context) (interfaces.RetrieveEngineService, error),
+) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.defaultOpenSearchRetry = build
+}
 
 // Register registers a retrieval engine service by engine type.
 // Returns an error if the engine type is already registered.
@@ -149,19 +159,87 @@ func (r *RetrieveEngineRegistry) Register(repo interfaces.RetrieveEngineService)
 }
 
 // GetRetrieveEngineService retrieves a retrieval engine service by type.
-// Only searches the byEngineType map (env stores).
+// A missing default OpenSearch engine may be built on demand after a startup failure.
 func (r *RetrieveEngineRegistry) GetRetrieveEngineService(repoType types.RetrieverEngineType) (
 	interfaces.RetrieveEngineService, error,
 ) {
+	return r.getRetrieveEngineService(context.Background(), repoType)
+}
+
+func (r *RetrieveEngineRegistry) getRetrieveEngineService(ctx context.Context, repoType types.RetrieverEngineType) (
+	interfaces.RetrieveEngineService, error,
+) {
 	r.mu.RLock()
-	defer r.mu.RUnlock()
-
 	repo, exists := r.byEngineType[repoType]
-	if !exists {
-		return nil, fmt.Errorf("repository of type %s not found", repoType)
+	build := r.defaultOpenSearchRetry
+	r.mu.RUnlock()
+	if exists {
+		return repo, nil
 	}
+	if repoType == types.OpenSearchRetrieverEngineType && build != nil {
+		return r.loadDefaultOpenSearch(ctx, build)
+	}
+	return nil, fmt.Errorf("repository of type %s not found", repoType)
+}
 
-	return repo, nil
+func (r *RetrieveEngineRegistry) loadDefaultOpenSearch(
+	ctx context.Context,
+	build func(context.Context) (interfaces.RetrieveEngineService, error),
+) (interfaces.RetrieveEngineService, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	waitCtx, stopWaiting := context.WithTimeout(ctx, EngineBuildTimeout)
+	defer stopWaiting()
+
+	const engineType = types.OpenSearchRetrieverEngineType
+	// DB-store flight keys start with a numeric tenant ID.
+	results := r.sf.DoChan("env:opensearch", func() (value any, err error) {
+		// The build is on a separate goroutine outside the caller's recovery middleware.
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				logger.GetLogger(context.Background()).Errorf(
+					"Retry default OpenSearch engine panicked: %v\n%s", recovered, debug.Stack(),
+				)
+				value, err = nil, ErrVectorStoreUnavailable
+			}
+		}()
+
+		r.mu.RLock()
+		existing := r.byEngineType[engineType]
+		r.mu.RUnlock()
+		if existing != nil {
+			return existing, nil
+		}
+
+		// The engine is shared, so one caller leaving must not cancel the probe.
+		buildCtx, cancel := context.WithTimeout(context.Background(), EngineBuildTimeout)
+		defer cancel()
+		engine, err := build(buildCtx)
+		if err != nil {
+			logger.GetLogger(buildCtx).Warnf("Retry default OpenSearch engine initialization failed: %v", err)
+			return nil, ErrVectorStoreUnavailable
+		}
+
+		r.mu.Lock()
+		if existing := r.byEngineType[engineType]; existing != nil {
+			r.mu.Unlock()
+			return existing, nil
+		}
+		r.byEngineType[engineType] = engine
+		r.mu.Unlock()
+		logger.GetLogger(buildCtx).Infof("Register opensearch retrieve engine success after startup failure")
+		return engine, nil
+	})
+	select {
+	case <-waitCtx.Done():
+		return nil, waitCtx.Err()
+	case result := <-results:
+		if result.Err != nil {
+			return nil, result.Err
+		}
+		return result.Val.(interfaces.RetrieveEngineService), nil
+	}
 }
 
 // GetAllRetrieveEngineServices retrieves all registered retrieval engine services.
