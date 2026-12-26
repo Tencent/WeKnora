@@ -60,7 +60,8 @@ export function findSourceFragments(pages: string[], scope: string): Array<TextM
  * This changes navigation order only; it cannot create a match or resolve ambiguity.
  */
 export function sourceOverlapLength(quote: string, sentence: string): number {
-  const source = normalizeForMatch(quote), answer = normalizeForMatch(sentence)
+  const source = normalizeForMatch(quote)
+  const answer = Array.from(normalizeForMatch(sentence))
   let previous = new Uint32Array(answer.length + 1), best = 0
   for (const character of source) {
     const current = new Uint32Array(answer.length + 1)
