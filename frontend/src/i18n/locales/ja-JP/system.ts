@@ -573,6 +573,16 @@ export default {
         empty: 'プラットフォームレベルの監査イベントはまだありません。',
         forbidden: 'プラットフォームの監査ログを表示する権限がありません。',
         systemActor: 'システム',
+        filters: {
+          action: 'イベント種別',
+          outcome: '結果',
+          actorPlaceholder: '実行者 ID（例: api_platform:1）',
+          apply: '絞り込む',
+          clear: 'クリア',
+        },
+        capped: '{count} 件を表示しています。フィルターを絞り込むか、さらに古い記録を読み込んでください。',
+        emptyFiltered: '現在のフィルターに一致する監査イベントはありません。',
+        loadOlder: 'さらに古い記録を読み込む',
         errors: {
           generic: '監査ログの読み込みに失敗しました'
         },

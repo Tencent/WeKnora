@@ -20,6 +20,40 @@
       </button>
     </header>
 
+    <div class="audit-filters">
+      <t-select
+        v-model="auditFilters.action"
+        class="audit-filter"
+        :options="auditActionOptions"
+        :placeholder="t('system.globalSettings.audit.filters.action')"
+        clearable
+        filterable
+        @change="reloadAuditLog"
+      />
+      <t-select
+        v-model="auditFilters.outcome"
+        class="audit-filter"
+        :options="auditOutcomeOptions"
+        :placeholder="t('system.globalSettings.audit.filters.outcome')"
+        clearable
+        @change="reloadAuditLog"
+      />
+      <t-input
+        v-model="auditActorDraft"
+        class="audit-filter audit-filter--actor"
+        :placeholder="t('system.globalSettings.audit.filters.actorPlaceholder')"
+        clearable
+        @enter="applyActorFilter"
+        @clear="applyActorFilter"
+      />
+      <t-button variant="outline" @click="applyActorFilter">
+        {{ t('system.globalSettings.audit.filters.apply') }}
+      </t-button>
+      <t-button variant="text" @click="clearAuditFilters">
+        {{ t('system.globalSettings.audit.filters.clear') }}
+      </t-button>
+    </div>
+
     <div class="audit-page-body">
       <div v-if="auditError" class="audit-page-branch audit-page-branch--error">
         <t-alert theme="error" :message="auditError">
@@ -35,7 +69,7 @@
         v-else-if="!auditLoading && auditEntries.length === 0"
         class="audit-page-branch audit-page-branch--empty"
       >
-        <t-empty :description="t('system.globalSettings.audit.empty')" />
+        <t-empty :description="hasActiveFilters ? t('system.globalSettings.audit.emptyFiltered') : t('system.globalSettings.audit.empty')" />
       </div>
 
       <div v-else class="audit-scroll-area narrow-scrollbar audit-page-branch" ref="auditScrollRoot">
@@ -92,7 +126,15 @@
           <span>{{ t('system.globalSettings.audit.loading') }}</span>
         </div>
 
-        <p v-if="!auditHasMore && auditEntries.length > 0 && !auditLoading" class="audit-end-hint">
+        <div v-if="auditCapped" class="audit-capped">
+          <p class="audit-end-hint">
+            {{ t('system.globalSettings.audit.capped', { count: String(AUDIT_MAX_ROWS) }) }}
+          </p>
+          <t-button size="small" variant="outline" :loading="auditLoading" @click="loadOlderAuditPage">
+            {{ t('system.globalSettings.audit.loadOlder') }}
+          </t-button>
+        </div>
+        <p v-else-if="!auditHasMore && auditEntries.length > 0 && !auditLoading" class="audit-end-hint">
           {{ t('system.globalSettings.audit.end') }}
         </p>
       </div>
@@ -171,7 +213,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   listSystemAuditLog,
@@ -183,6 +225,12 @@ import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import { AUDIT_ACTION_I18N_ROOTS } from '@/i18n/auditActionRegistry'
 import { auditActionLabel } from '@/i18n/auditActionLabel'
 import { useAuthStore } from '@/stores/auth'
+import {
+  appendAuditRows,
+  auditQueryParams,
+  AUDIT_MAX_ROWS,
+  type AuditFilters,
+} from './auditLogList'
 
 interface AuditDetailField {
   key: string
@@ -198,7 +246,46 @@ const auditLoading = ref(false)
 const auditError = ref('')
 const auditCursor = ref<number>(0)
 const auditHasMore = ref(true)
-const AUDIT_PAGE_SIZE = 50
+const auditCapped = ref(false)
+const auditFilters = reactive<AuditFilters>({ action: '', outcome: '', actor: '' })
+const auditActorDraft = ref('')
+
+// Platform events are currently recorded as success or denied.
+const AUDIT_OUTCOME_VALUES: AuditOutcome[] = ['success', 'denied']
+
+const hasActiveFilters = computed(() =>
+  !!(auditFilters.action || auditFilters.outcome || auditFilters.actor?.trim()),
+)
+
+const auditOutcomeOptions = computed(() =>
+  AUDIT_OUTCOME_VALUES.map((value) => {
+    const key = `system.globalSettings.audit.outcome.${value}`
+    return { label: te(key) ? t(key) : value, value }
+  }),
+)
+
+const auditActionOptions = computed(() => {
+  const bag = tm('system.globalSettings.audit.action') as unknown as Record<string, string> | undefined
+  if (!bag || typeof bag !== 'object') return []
+  return Object.keys(bag).map((value) => ({
+    label: formatAuditAction(value as AuditAction),
+    value,
+  }))
+})
+
+function applyActorFilter() {
+  auditFilters.actor = auditActorDraft.value.trim()
+  reloadAuditLog()
+}
+
+function clearAuditFilters() {
+  auditFilters.action = ''
+  auditFilters.outcome = ''
+  auditFilters.actor = ''
+  auditActorDraft.value = ''
+  reloadAuditLog()
+}
+
 let isUnmounted = false
 let auditRequestSeq = 0
 
@@ -537,7 +624,7 @@ function auditDetailsJSON(row: AuditLog): string {
 
 async function loadAuditLog(reset: boolean) {
   if (isUnmounted) return
-  if (!reset && (auditLoading.value || !auditHasMore.value)) return
+  if (!reset && (auditLoading.value || !auditHasMore.value || auditCapped.value)) return
 
   // A refresh supersedes any in-flight request without discarding the current page state.
   const seq = ++auditRequestSeq
@@ -545,17 +632,16 @@ async function loadAuditLog(reset: boolean) {
   auditError.value = ''
   const afterId = reset ? undefined : auditCursor.value || undefined
   try {
-    const resp = await listSystemAuditLog({
-      after_id: afterId,
-      limit: AUDIT_PAGE_SIZE,
-    })
+    const resp = await listSystemAuditLog(auditQueryParams(auditFilters, afterId))
     if (isUnmounted || seq !== auditRequestSeq) return
 
     if (resp.success) {
       const rows = resp.data || []
-      auditEntries.value = reset ? rows : [...auditEntries.value, ...rows]
+      const page = appendAuditRows(reset ? [] : auditEntries.value, rows)
+      auditEntries.value = page.rows
+      auditCapped.value = page.capped
       auditCursor.value = resp.next_cursor || 0
-      auditHasMore.value = !!resp.next_cursor && rows.length > 0
+      auditHasMore.value = !!resp.next_cursor && rows.length > 0 && !page.capped
     } else {
       auditError.value = resp.message || t('system.globalSettings.audit.errors.generic')
     }
@@ -591,7 +677,7 @@ function attachAuditInfiniteScroll() {
   auditScrollObserver = new IntersectionObserver(
     (entries) => {
       const hitBottom = entries.some((e) => e.isIntersecting)
-      if (!hitBottom || !auditHasMore.value || auditLoading.value) return
+      if (!hitBottom || !auditHasMore.value || auditLoading.value || auditCapped.value) return
       void loadAuditLog(false)
     },
     { root, rootMargin: '100px 0px', threshold: 0 },
@@ -601,6 +687,52 @@ function attachAuditInfiniteScroll() {
 
 function reloadAuditLog() {
   return loadAuditLog(true)
+}
+
+function loadOlderAuditPage() {
+  if (isUnmounted) return
+  if (auditLoading.value || !auditCapped.value || !auditCursor.value) return
+
+  // Fetch the older page before replacing the rows: a capped list may already
+  // hold the last page, in which case the current rows must stay visible.
+  const seq = ++auditRequestSeq
+  auditLoading.value = true
+  auditError.value = ''
+  return (async () => {
+    try {
+      const resp = await listSystemAuditLog(auditQueryParams(auditFilters, auditCursor.value))
+      if (isUnmounted || seq !== auditRequestSeq) return
+
+      if (resp.success) {
+        const rows = resp.data || []
+        if (rows.length > 0) {
+          const page = appendAuditRows([], rows)
+          auditEntries.value = page.rows
+          auditCapped.value = page.capped
+          auditCursor.value = resp.next_cursor || 0
+          auditHasMore.value = !!resp.next_cursor && !page.capped
+        } else {
+          auditCapped.value = false
+          auditHasMore.value = false
+        }
+      } else {
+        auditError.value = resp.message || t('system.globalSettings.audit.errors.generic')
+      }
+    } catch (err: any) {
+      if (isUnmounted || seq !== auditRequestSeq) return
+
+      const status = err?.status
+      if (status === 403) {
+        auditError.value = t('system.globalSettings.audit.forbidden')
+      } else {
+        auditError.value = err?.message || t('system.globalSettings.audit.errors.generic')
+      }
+    } finally {
+      if (!isUnmounted && seq === auditRequestSeq) {
+        auditLoading.value = false
+      }
+    }
+  })()
 }
 
 watch(
@@ -694,6 +826,22 @@ onUnmounted(() => {
   animation: wk-spin 0.8s linear infinite;
 }
 
+.audit-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 12px;
+}
+
+.audit-filter {
+  width: 180px;
+}
+
+.audit-filter--actor {
+  width: 240px;
+}
+
 .audit-page-body {
   flex: 1 1 auto;
   min-height: 0;
@@ -748,6 +896,18 @@ onUnmounted(() => {
   color: var(--td-text-color-disabled);
   padding: 8px 0 14px;
   margin: 0;
+}
+
+.audit-capped {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 8px 0 14px;
+
+  .audit-end-hint {
+    padding: 0;
+  }
 }
 
 .audit-time {

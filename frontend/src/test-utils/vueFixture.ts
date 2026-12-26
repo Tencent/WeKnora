@@ -27,6 +27,13 @@ export function fixture(
     localStorage: storage, sessionStorage: storage,
     requestAnimationFrame: (callback: () => void) => setTimeout(callback, 16),
     document: { documentElement: { clientHeight: 900 }, querySelector: () => null },
+    // Views with infinite scroll construct an IntersectionObserver on mount.
+    IntersectionObserver: class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      takeRecords() { return [] }
+    },
   }
   function evaluate(source: string, dependencies: Record<string, unknown>, fallback?: (name: string) => unknown) {
     const exports: any = {}
