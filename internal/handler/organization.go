@@ -847,19 +847,19 @@ func (h *OrganizationHandler) RequestRoleUpgrade(c *gin.Context) {
 	request, err := h.orgService.RequestRoleUpgrade(ctx, orgID, userID, tenantID, req.RequestedRole, req.Message)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to submit role upgrade request: %v", err)
-		if err.Error() == "pending request already exists" {
+		if errors.Is(err, service.ErrPendingRequestExists) {
 			c.Error(apperrors.NewValidationError("You already have a pending upgrade request"))
 			return
 		}
-		if err.Error() == "user is not a member of this organization" {
+		if errors.Is(err, service.ErrTenantNotInOrg) {
 			c.Error(apperrors.NewValidationError("You are not a member of this organization"))
 			return
 		}
-		if err.Error() == "user is already an admin" {
+		if errors.Is(err, service.ErrAlreadyAdmin) {
 			c.Error(apperrors.NewValidationError("You are already an admin"))
 			return
 		}
-		if err.Error() == "cannot request upgrade to same or lower role" {
+		if errors.Is(err, service.ErrCannotUpgradeToSameRole) {
 			c.Error(apperrors.NewValidationError("Cannot request upgrade to same or lower role"))
 			return
 		}
