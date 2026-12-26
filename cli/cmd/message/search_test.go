@@ -36,9 +36,9 @@ func TestRunSearch_EmitsItemsAndTotal(t *testing.T) {
 		Items: []*sdk.MessageSearchGroupItem{{RequestID: "r1", SessionID: "s1", QueryContent: "q", AnswerContent: "a"}},
 		Total: 7,
 	}}
-	opts := &SearchOptions{Query: "deploy steps", Limit: 20}
+	opts := &SearchOptions{Query: "  deploy steps  ", Limit: 20}
 	require.NoError(t, runSearch(context.Background(), opts, jsonOpts(), svc))
-	assert.Equal(t, "deploy steps", svc.gotReq.Query)
+	assert.Equal(t, "  deploy steps  ", svc.gotReq.Query)
 	assert.Contains(t, out.String(), `"request_id":"r1"`)
 	assert.Contains(t, out.String(), `"total_count":7`)
 }
@@ -150,4 +150,23 @@ func TestRunSearch_ModePassedThrough(t *testing.T) {
 	opts := &SearchOptions{Query: "q", Limit: 20, Mode: "vector"}
 	require.NoError(t, runSearch(context.Background(), opts, jsonOpts(), svc))
 	assert.Equal(t, "vector", svc.gotReq.Mode)
+}
+
+func TestMessageSearch_RejectsBlankQueryBeforeClient(t *testing.T) {
+	iostreams.SetForTest(t)
+	f := &cmdutil.Factory{
+		Client: func() (*sdk.Client, error) {
+			t.Fatal("blank query reached the client")
+			return nil, nil
+		},
+	}
+	cmd := NewCmdSearch(f)
+	cmd.SilenceErrors = true
+	cmd.SilenceUsage = true
+	cmd.SetArgs([]string{" \t\n "})
+
+	var cliErr *cmdutil.Error
+	require.ErrorAs(t, cmd.Execute(), &cliErr)
+	assert.Equal(t, cmdutil.CodeInputInvalidArgument, cliErr.Code)
+	assert.Contains(t, cliErr.Message, "query")
 }
