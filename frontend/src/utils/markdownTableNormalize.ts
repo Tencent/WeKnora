@@ -31,8 +31,12 @@ function splitRowCells(line: string): string[] {
 }
 
 function isTableRow(line: string): boolean {
+  // Four-space and tab-indented rows can be literal code.
+  if (!/^ {0,3}\|/.test(line)) {
+    return false;
+  }
   const stripped = line.trim();
-  return stripped.startsWith('|') && stripped.includes('|', 1);
+  return stripped.includes('|', 1);
 }
 
 function isSeparatorRow(line: string): boolean {
@@ -64,7 +68,7 @@ function normalizeTableBlock(block: string[]): string[] {
   return rows;
 }
 
-/** Fix MarkItDown-style tables: empty row + separator before real rows. */
+/** Fix MarkItDown-style table prefixes outside fenced and indented code. */
 export function normalizeSpuriousTablePrefixes(content: string): string {
   const lines = content.split('\n');
   const out: string[] = [];
