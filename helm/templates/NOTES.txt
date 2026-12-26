@@ -83,13 +83,14 @@ Optional components enabled:
   CONNECTING TO LLM
 --------------------------------------------------------------------------------
 
-WeKnora requires an LLM backend. Configure via environment variables:
+WeKnora requires an LLM backend. For a local Ollama, point the app at it:
 
   helm upgrade {{ .Release.Name }} ./helm \
     --set app.extraEnv[0].name=OLLAMA_BASE_URL \
-    --set app.extraEnv[0].value=http://ollama:11434 \
-    --set app.extraEnv[1].name=INIT_LLM_MODEL_NAME \
-    --set app.extraEnv[1].value=qwen2.5:7b
+    --set app.extraEnv[0].value=http://ollama:11434
+
+then add the chat and embedding models under Settings > Model Management in
+the web UI. No environment variable creates them.
 
 Supported LLM backends:
   - Ollama (local)

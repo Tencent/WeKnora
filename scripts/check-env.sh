@@ -110,20 +110,6 @@ echo ""
 log_info "Ollama 配置:"
 check_var "OLLAMA_BASE_URL"
 
-echo ""
-log_info "模型配置:"
-if [ -n "$INIT_LLM_MODEL_NAME" ]; then
-    log_success "INIT_LLM_MODEL_NAME = $INIT_LLM_MODEL_NAME"
-else
-    log_warning "INIT_LLM_MODEL_NAME 未设置（可选）"
-fi
-
-if [ -n "$INIT_EMBEDDING_MODEL_NAME" ]; then
-    log_success "INIT_EMBEDDING_MODEL_NAME = $INIT_EMBEDDING_MODEL_NAME"
-else
-    log_warning "INIT_EMBEDDING_MODEL_NAME 未设置（可选）"
-fi
-
 # 检查 Go 环境
 echo ""
 log_info "检查 Go 环境..."
