@@ -26,3 +26,21 @@ func TestMCPDirectoryMaxAgeEnvOverride(t *testing.T) {
 		})
 	}
 }
+
+func TestMCPProxyOnlyEnvOverride(t *testing.T) {
+	for _, tc := range []struct {
+		env              string
+		configured, want bool
+	}{
+		{"", false, false},
+		{"", true, true},
+		{"true", false, true},
+		{"false", true, false},
+		{"invalid", false, false},
+	} {
+		t.Setenv("WEKNORA_AGENT_MCP_PROXY_ONLY", tc.env)
+		cfg := &Config{Agent: &AgentConfig{MCPProxyOnly: tc.configured}}
+		applyAgentEnvOverrides(cfg)
+		require.Equal(t, tc.want, cfg.Agent.MCPProxyOnly, "env=%q configured=%v", tc.env, tc.configured)
+	}
+}

@@ -48,6 +48,11 @@ func (*proxyApprovalGate) ResumeDecision(_ context.Context, p *types.AgentPrompt
 func (*proxyApprovalGate) MarkExecuted(context.Context, string) {}
 
 func TestMCPProxyHTTPApprovalArgumentsAndImages(t *testing.T) {
+	t.Run("unprepared", func(t *testing.T) { testMCPProxyHTTP(t, false) })
+	t.Run("proxy-only", func(t *testing.T) { testMCPProxyHTTP(t, true) })
+}
+
+func testMCPProxyHTTP(t *testing.T, proxyOnly bool) {
 	utils.SetSSRFWhitelistFromRaw("127.0.0.1")
 	t.Cleanup(utils.ResetSSRFWhitelistForTest)
 	server := sdkserver.NewMCPServer("catalog-test", "1", sdkserver.WithToolCapabilities(false))
@@ -96,6 +101,9 @@ func TestMCPProxyHTTPApprovalArgumentsAndImages(t *testing.T) {
 	require.Zero(t, requests.Load())
 	discoverPage(ctx, t, registry, map[string]any{"mode": "list_servers"})
 	require.Zero(t, requests.Load())
+	if proxyOnly {
+		registry.PrepareMCPToolsProxyOnly(ctx)
+	}
 	page := discoverPage(ctx, t, registry, map[string]any{"mode": "list_tools", "server_id": service.ID})
 	require.Len(t, page.Tools, 1)
 	require.Positive(t, requests.Load())

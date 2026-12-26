@@ -384,9 +384,11 @@ func (s *agentService) CreateAgentEngine(
 	s.registerSecureFormTools(ctx, toolRegistry, sessionID, config)
 	s.registerWebPageFiles(ctx, toolRegistry, config, sessionID, assistantMessageID)
 	attachmentReader := s.registerAttachmentReader(ctx, toolRegistry, config, sessionID)
-	// Advertise cached service summaries independently of @mentions. Concrete
-	// tool definitions are published after describe, before the next model request.
-	toolRegistry.PrepareMCPTools(ctx)
+	if s.cfg != nil && s.cfg.Agent != nil && s.cfg.Agent.MCPProxyOnly {
+		toolRegistry.PrepareMCPToolsProxyOnly(ctx)
+	} else {
+		toolRegistry.PrepareMCPTools(ctx)
+	}
 
 	// 3. Resolve knowledge base and selected document metadata
 	kbInfos, selectedDocs := s.resolveKBAndDocInfos(ctx, config, kbSnapshot)

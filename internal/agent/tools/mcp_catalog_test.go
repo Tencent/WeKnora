@@ -150,7 +150,7 @@ func discoverDescription(t *testing.T, r *ToolRegistry) string {
 	t.Helper()
 	tool, ok := r.tools[ToolDiscoverMCPTools].(*MCPDiscoverTool)
 	require.True(t, ok)
-	tool.advertiseSources = true
+	tool.catalog.exposure = mcpDeferred
 	return tool.Description()
 }
 
