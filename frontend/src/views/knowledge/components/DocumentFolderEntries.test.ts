@@ -92,6 +92,11 @@ function hostRenderer() {
     querySelector: () => teleportTarget,
     createElement: (tag) => hostElement(tag),
     insert(child, parent, anchor) {
+      // Vue reuses insert for moves during a keyed reorder.
+      if (child.parent) {
+        const oldIndex = child.parent.children.indexOf(child)
+        if (oldIndex >= 0) child.parent.children.splice(oldIndex, 1)
+      }
       child.parent = parent
       const index = anchor ? parent.children.indexOf(anchor) : -1
       if (index >= 0) parent.children.splice(index, 0, child)
@@ -317,6 +322,37 @@ test('no folder rows or cards are rendered when the caller filters them out', ()
   } finally {
     cards.unmount()
   }
+})
+
+test('grid popups use the refreshed document and close when the trigger moves', async (t) => {
+  const [a, b] = documents
+  const items = vue.reactive([a, { ...b, parse_status: 'pending' }])
+  const events: [boolean, string, string][] = []
+  const view = mountCards({
+    items, canEdit: true,
+    onMenuVisibleChange: (visible: boolean, item: typeof a) => events.push([visible, item.id, item.parse_status]),
+  })
+  t.after(view.unmount)
+  const triggers = () => allElements(view.root).filter(el => classesOf(el).includes('more-wrap'))
+  const popup = (index: number) => triggers()[index].parent!.props
+
+  items.splice(0, 2, b, a)
+  await vue.nextTick()
+  assert.equal(triggers().length, 2)
+  popup(0)['onUpdate:visible'](true)
+  await vue.nextTick()
+  assert.deepEqual(events, [[true, b.id, 'completed']])
+  assert.deepEqual(triggers().map(el => el.props['aria-expanded']), [true, false])
+  assert.equal(popup(0).visible, true)
+  assert.equal(popup(1).visible, false)
+
+  items[0] = { ...b }
+  await vue.nextTick()
+  assert.equal(popup(0).visible, true, 'same position, refreshed data')
+  items.reverse()
+  await vue.nextTick()
+  assert.deepEqual(triggers().map(el => el.props['aria-expanded']), [false, false])
+  assert.deepEqual(events.at(-1), [false, b.id, 'completed'])
 })
 
 test('an absent folder list renders no folder rows and does not crash', () => {
