@@ -203,18 +203,26 @@ func convertEvent(region Region, botOpenID string, event *larkim.P2MessageReceiv
 		messageID = *msg.MessageId
 	}
 
+	var incoming *im.IncomingMessage
 	switch msgType {
 	case "text":
-		return convertTextEvent(region, msg, openID, chatID, chatType, messageID, botOpenID)
+		incoming = convertTextEvent(region, msg, openID, chatID, chatType, messageID, botOpenID)
 	case "file":
-		return convertFileEvent(region, msg, openID, chatID, chatType, messageID)
+		incoming = convertFileEvent(region, msg, openID, chatID, chatType, messageID)
 	case "image":
-		return convertImageEvent(region, msg, openID, chatID, chatType, messageID)
+		incoming = convertImageEvent(region, msg, openID, chatID, chatType, messageID)
 	case "post":
-		return convertPostEvent(region, msg, openID, chatID, chatType, messageID, botOpenID)
-	default:
-		return nil
+		incoming = convertPostEvent(region, msg, openID, chatID, chatType, messageID, botOpenID)
 	}
+	if incoming != nil {
+		// Same rule as the webhook path: a reply belongs to the thread of its
+		// root message, a top-level message starts its own.
+		incoming.ThreadID = messageID
+		if rootID := ptrStr(msg.RootId); rootID != "" {
+			incoming.ThreadID = rootID
+		}
+	}
+	return incoming
 }
 
 // mentionsBot reports whether a Feishu group event explicitly @-mentions this
