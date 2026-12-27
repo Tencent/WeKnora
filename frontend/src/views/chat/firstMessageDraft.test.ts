@@ -12,9 +12,8 @@ test('a rejected deferred upload restores the first message draft', () => {
     name: 'notes.docx',
     size: 8,
     type: '.docx',
-    documentId: 'temporary-document-1',
-    status: 'ready' as const,
-    progress: 100,
+    status: 'uploading',
+    progress: 80,
   }
   const calls: unknown[][] = []
 

@@ -2973,11 +2973,11 @@ defineExpose({
     query.value = text;
   },
   restoreDraft(text: string, imageFiles: File[] = [], attachmentFiles: AttachmentFile[] = []) {
+    // The user can start another draft while the first upload is in flight.
+    if (query.value || isComposing.value || uploadedImages.value.length || uploadedAttachments.value.length) return;
     query.value = text;
-    uploadedImages.value.forEach(img => URL.revokeObjectURL(img.preview));
     uploadedImages.value = imageFiles.map(file => ({ file, preview: URL.createObjectURL(file) }));
     attachmentUploadRef.value?.restore(attachmentFiles);
-    uploadedAttachments.value = [...attachmentFiles];
     void focusInput();
   }
 });

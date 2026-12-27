@@ -15,7 +15,8 @@ export function restoreRejectedFirstMessage(
   errorMessage: string,
 ) {
   for (const attachment of attachmentFiles) {
-    delete attachment.documentId
+    // Rollback removed the IDs created by this send. Keep existing uploads intact.
+    if (attachment.documentId) continue
     attachment.status = 'failed'
     attachment.progress = 0
     attachment.error = errorMessage
