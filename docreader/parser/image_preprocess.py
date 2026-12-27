@@ -154,6 +154,8 @@ def detect(img):
     # with cls on -> 147 with cls off, losing exactly the long text lines that
     # carry the dominant angle).
     res = _engine()(img, use_cls=True)
+    if res.boxes is None:
+        return []
     return [(np.array(b, "float32"), float(s)) for b, s in zip(res.boxes, res.scores) if s >= MIN_SCORE]
 
 
