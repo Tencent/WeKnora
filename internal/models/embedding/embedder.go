@@ -169,7 +169,9 @@ func newEmbedder(config Config, pooler EmbedderPooler, ollamaService *ollama.Oll
 		if err != nil {
 			return nil, err
 		}
-		batchTokens, err := parseOllamaEmbedBatchTokens(config.ExtraConfig["max_batch_tokens"])
+		batchTokens, err := parseEmbedBatchTokens(
+			config.ExtraConfig["max_batch_tokens"], defaultEmbedBatchTokens,
+		)
 		if err != nil {
 			return nil, err
 		}

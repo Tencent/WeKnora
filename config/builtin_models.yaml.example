@@ -53,6 +53,8 @@ builtin_models: []
 #       embedding_parameters:
 #         dimension: 1536
 #         truncate_prompt_tokens: 0
+#       extra_config:
+#         max_batch_tokens: "1600"  # optional; max estimated tokens per embedding request
 #
 #   - id: builtin-rerank-default
 #     type: Rerank
@@ -83,8 +85,9 @@ builtin_models: []
 #     parameters:
 #       embedding_parameters:
 #         dimension: 768
-#       # Optional: max estimated tokens per Ollama embedding request. The
-#       # default 1600 stays below Ollama's default 2048-token physical batch.
+#       # Optional: max estimated tokens per embedding request (local Ollama or
+#       # remote OpenAI-compatible). The default 1600 stays below Ollama's
+#       # default 2048-token physical batch.
 #       extra_config:
 #         max_batch_tokens: "1600"
 #

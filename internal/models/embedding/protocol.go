@@ -60,6 +60,12 @@ func newRemoteEmbedder(config Config, pooler EmbedderPooler) (Embedder, error) {
 		}
 	}
 	settings := resolved.Embeddings
+	batchTokens, err := parseEmbedBatchTokens(
+		config.ExtraConfig["max_batch_tokens"], defaultEmbedBatchTokens,
+	)
+	if err != nil {
+		return nil, err
+	}
 
 	// The width is the vendor's field but the operator's decision: a row
 	// that did not opt in keeps the model's native width even where the
@@ -100,13 +106,14 @@ func newRemoteEmbedder(config Config, pooler EmbedderPooler) (Embedder, error) {
 	}
 
 	return &protocolEmbedder{
-		inner:          client,
-		images:         images,
-		settings:       settings,
-		modelName:      config.ModelName,
-		modelID:        config.ModelID,
-		dimensions:     config.Dimensions,
-		EmbedderPooler: pooler,
+		inner:            client,
+		images:           images,
+		settings:         settings,
+		batchTokenBudget: batchTokens,
+		modelName:        config.ModelName,
+		modelID:          config.ModelID,
+		dimensions:       config.Dimensions,
+		EmbedderPooler:   pooler,
 	}, nil
 }
 
@@ -117,11 +124,12 @@ func newRemoteEmbedder(config Config, pooler EmbedderPooler) (Embedder, error) {
 type protocolEmbedder struct {
 	inner api.Embedder
 	// images is nil unless the model and the endpoint both take images.
-	images     api.ImageEmbedder
-	settings   api.EmbeddingsSettings
-	modelName  string
-	modelID    string
-	dimensions int
+	images           api.ImageEmbedder
+	settings         api.EmbeddingsSettings
+	batchTokenBudget int
+	modelName        string
+	modelID          string
+	dimensions       int
 	EmbedderPooler
 }
 
@@ -145,9 +153,22 @@ func (e *protocolEmbedder) BatchEmbed(ctx context.Context, texts []string) ([][]
 	if types.IsEmbedQuery(ctx) {
 		kind = api.EmbedQuery
 	}
-	batches, err := api.SplitBatches(texts, 0, e.settings.BatchLimits())
+	vendorBatches, err := api.SplitBatches(texts, 0, e.settings.BatchLimits())
 	if err != nil {
-		return nil, fmt.Errorf("%s embedding: %w", e.modelName, err)
+		return nil, fmt.Errorf("%w: %s embedding: %w", ErrEmbeddingInputTooLarge, e.modelName, err)
+	}
+	truncateTokens := 0
+	if e.settings.AcceptsTruncatePromptTokens {
+		truncateTokens = e.settings.TruncatePromptTokens
+	}
+	batches := make([]api.Batch, 0, len(vendorBatches))
+	for _, vendorBatch := range vendorBatches {
+		for _, planned := range planEmbedBatches(vendorBatch.Items, e.batchTokenBudget, truncateTokens) {
+			batches = append(batches, api.Batch{
+				Start: vendorBatch.Start + planned.Start,
+				Items: planned.Items,
+			})
+		}
 	}
 	out := make([][]float32, len(texts))
 	// Serial on purpose. BatchEmbedWithPool and the per-model concurrency
@@ -159,11 +180,15 @@ func (e *protocolEmbedder) BatchEmbed(ctx context.Context, texts []string) ([][]
 			return e.inner.Embed(sub, batch.Items, kind)
 		})
 		if err != nil {
-			return nil, err
+			return nil, annotateEmbeddingBatchError(
+				batch.Start, len(batch.Items),
+				fmt.Errorf("%s embedding: %w", e.modelName, err),
+			)
 		}
 		if len(vectors) != len(batch.Items) {
-			return nil, fmt.Errorf(
-				"%s embedding: %d vectors for %d inputs", e.modelName, len(vectors), len(batch.Items),
+			return nil, annotateEmbeddingBatchError(
+				batch.Start, len(batch.Items),
+				fmt.Errorf("%s embedding: %d vectors for %d inputs", e.modelName, len(vectors), len(batch.Items)),
 			)
 		}
 		copy(out[batch.Start:], vectors)

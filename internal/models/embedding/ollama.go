@@ -75,7 +75,7 @@ func NewOllamaEmbedder(baseURL,
 		EmbedderPooler:       pooler,
 		dimensions:           dimensions,
 		modelID:              modelID,
-		batchTokenBudget:     defaultOllamaEmbedBatchTokens,
+		batchTokenBudget:     defaultEmbedBatchTokens,
 	}, nil
 }
 
@@ -109,17 +109,15 @@ func (e *OllamaEmbedder) BatchEmbed(ctx context.Context, texts []string) ([][]fl
 		return nil, nil
 	}
 
-	// Plan before touching the provider: an oversized input is a configuration
-	// error, and discovering it after model availability checks would only add
-	// avoidable requests (or a model pull) on a call that can never succeed.
+	// Plan before touching the provider so sub-batches preserve input order and
+	// stay within the estimated token budget. A single input whose estimate
+	// exceeds the budget stays in its own batch; the provider decides whether it
+	// is actually too large rather than this estimate rejecting valid text.
 	budget := e.batchTokenBudget
 	if budget <= 0 {
-		budget = defaultOllamaEmbedBatchTokens
+		budget = defaultEmbedBatchTokens
 	}
-	batches, err := planOllamaEmbedBatches(texts, budget, e.truncatePromptTokens)
-	if err != nil {
-		return nil, fmt.Errorf("failed to batch Ollama embedding inputs: %w", err)
-	}
+	batches := planEmbedBatches(texts, budget, e.truncatePromptTokens)
 
 	// Ensure model is available
 	if err := e.ensureModelAvailable(ctx); err != nil {
@@ -167,16 +165,22 @@ func (e *OllamaEmbedder) BatchEmbed(ctx context.Context, texts []string) ([][]fl
 			return answer, err
 		})
 		if err != nil {
-			return nil, fmt.Errorf("failed to get embedding vectors: %w", err)
+			return nil, annotateEmbeddingBatchError(
+				batch.Start, len(batch.Items),
+				fmt.Errorf("failed to get embedding vectors: %w", err),
+			)
 		}
 		if resp == nil || len(resp.Embeddings) != len(batch.Items) {
 			got := 0
 			if resp != nil {
 				got = len(resp.Embeddings)
 			}
-			return nil, fmt.Errorf(
-				"failed to get embedding vectors: Ollama returned %d vectors for %d inputs",
-				got, len(batch.Items),
+			return nil, annotateEmbeddingBatchError(
+				batch.Start, len(batch.Items),
+				fmt.Errorf(
+					"failed to get embedding vectors: Ollama returned %d vectors for %d inputs",
+					got, len(batch.Items),
+				),
 			)
 		}
 		copy(out[batch.Start:], resp.Embeddings)

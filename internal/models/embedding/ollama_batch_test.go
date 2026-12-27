@@ -23,9 +23,12 @@ type ollamaEmbedRequest struct {
 }
 
 type ollamaEmbedStub struct {
-	mu         sync.Mutex
-	requests   []ollamaEmbedRequest
-	embedCalls int
+	mu          sync.Mutex
+	requests    []ollamaEmbedRequest
+	embedCalls  int
+	failSubstr  string
+	failStatus  int
+	failMessage string
 }
 
 func newOllamaEmbedStub(t *testing.T) (*ollamaEmbedStub, string) {
@@ -53,7 +56,20 @@ func newOllamaEmbedStub(t *testing.T) (*ollamaEmbedStub, string) {
 				Inputs:  append([]string(nil), body.Input...),
 				Options: body.Options,
 			})
+			failSubstr, failStatus, failMessage := stub.failSubstr, stub.failStatus, stub.failMessage
 			stub.mu.Unlock()
+			if failSubstr != "" {
+				for _, input := range body.Input {
+					if strings.Contains(input, failSubstr) {
+						if failStatus == 0 {
+							failStatus = http.StatusBadRequest
+						}
+						w.WriteHeader(failStatus)
+						_, _ = fmt.Fprintf(w, `{"error":%q}`, failMessage)
+						return
+					}
+				}
+			}
 			vectors := make([]string, 0, len(body.Input))
 			for _, input := range body.Input {
 				runes := []rune(input)
@@ -112,7 +128,7 @@ func TestOllamaEmbeddingSplitsByTokenBudgetAndPreservesOrder(t *testing.T) {
 	for _, req := range stub.requests {
 		total := 0
 		for _, input := range req.Inputs {
-			total += estimateOllamaEmbedTokens(input)
+			total += estimateEmbedBatchTokens(input)
 		}
 		assert.LessOrEqual(t, total, 170)
 	}
@@ -139,27 +155,49 @@ func TestOllamaEmbeddingExactBudgetStaysInOneRequest(t *testing.T) {
 	assert.Len(t, stub.requests[0].Inputs, 2)
 }
 
-func TestOllamaEmbeddingRejectsOversizedInputBeforeCallingProvider(t *testing.T) {
+func TestOllamaEmbeddingIsolatesEstimatedOverBudgetInput(t *testing.T) {
 	stub, url := newOllamaEmbedStub(t)
 	embedder, err := newEmbedder(Config{
 		Source:      types.ModelSourceLocal,
 		ModelName:   "bge-m3:latest",
+		Dimensions:  2,
 		ExtraConfig: map[string]string{"max_batch_tokens": "100"},
 	}, nil, ollamaTestService(t, url))
 	require.NoError(t, err)
 
-	_, err = embedder.BatchEmbed(context.Background(), []string{
+	texts := []string{
 		strings.Repeat("a", 80),
 		strings.Repeat("中", 120),
-	})
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "embedding input 1")
-	assert.Contains(t, err.Error(), "124")
-	assert.Contains(t, err.Error(), "max_batch_tokens")
+	}
+	got, err := embedder.BatchEmbed(context.Background(), texts)
+	require.NoError(t, err)
+	assert.Equal(t, [][]float32{{80, 'a'}, {120, '中'}}, got)
 
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
-	assert.Zero(t, stub.embedCalls, "an input that cannot fit must be rejected without a provider request")
+	require.Len(t, stub.requests, 2, "the over-budget input must be isolated, not rejected")
+	assert.Equal(t, []string{texts[0]}, stub.requests[0].Inputs)
+	assert.Equal(t, []string{texts[1]}, stub.requests[1].Inputs)
+}
+
+func TestOllamaEmbeddingDoesNotRejectSingleASCIIInputByEstimate(t *testing.T) {
+	stub, url := newOllamaEmbedStub(t)
+	embedder, err := newEmbedder(Config{
+		Source:     types.ModelSourceLocal,
+		ModelName:  "bge-m3:latest",
+		Dimensions: 2,
+	}, nil, ollamaTestService(t, url))
+	require.NoError(t, err)
+
+	long := strings.Repeat("a", 1597)
+	got, err := embedder.BatchEmbed(context.Background(), []string{long})
+	require.NoError(t, err)
+	assert.Equal(t, [][]float32{{1597, 'a'}}, got)
+
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
+	require.Len(t, stub.requests, 1, "an estimate above the packing budget must not refuse the only input")
+	assert.Equal(t, []string{long}, stub.requests[0].Inputs)
 }
 
 func TestOllamaEmbeddingTruncationCapAllowsLongInputWithinBudget(t *testing.T) {
@@ -187,22 +225,24 @@ func TestOllamaEmbeddingTruncationCapAllowsLongInputWithinBudget(t *testing.T) {
 	}
 }
 
-func TestOllamaEmbeddingTruncateAboveBudgetDoesNotAllowOversizedInput(t *testing.T) {
+func TestOllamaEmbeddingTruncationCapAboveBudgetStillSendsSoloInput(t *testing.T) {
 	stub, url := newOllamaEmbedStub(t)
 	embedder, err := newEmbedder(Config{
 		Source:               types.ModelSourceLocal,
 		ModelName:            "bge-m3:latest",
+		Dimensions:           2,
 		TruncatePromptTokens: 150,
 		ExtraConfig:          map[string]string{"max_batch_tokens": "100"},
 	}, nil, ollamaTestService(t, url))
 	require.NoError(t, err)
 
-	_, err = embedder.BatchEmbed(context.Background(), []string{strings.Repeat("中", 120)})
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "embedding input 0")
+	got, err := embedder.BatchEmbed(context.Background(), []string{strings.Repeat("中", 120)})
+	require.NoError(t, err)
+	assert.Equal(t, [][]float32{{120, '中'}}, got)
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
-	assert.Zero(t, stub.embedCalls)
+	require.Len(t, stub.requests, 1)
+	assert.Equal(t, float64(150), stub.requests[0].Options["num_ctx"])
 }
 
 func TestOllamaEmbeddingPoolSplitsCountBatchesByDefaultTokenBudget(t *testing.T) {
@@ -240,13 +280,13 @@ func TestOllamaEmbeddingPoolSplitsCountBatchesByDefaultTokenBudget(t *testing.T)
 	for _, req := range stub.requests {
 		total := 0
 		for _, input := range req.Inputs {
-			total += estimateOllamaEmbedTokens(input)
+			total += estimateEmbedBatchTokens(input)
 		}
-		assert.LessOrEqual(t, total, defaultOllamaEmbedBatchTokens)
+		assert.LessOrEqual(t, total, defaultEmbedBatchTokens)
 	}
 }
 
-func TestOllamaEmbeddingPoolRejectsOversizedInputWithoutProviderCall(t *testing.T) {
+func TestOllamaEmbeddingPoolSendsEstimatedOverBudgetInputAlone(t *testing.T) {
 	stub, url := newOllamaEmbedStub(t)
 	svc := ollamaTestService(t, url)
 	t.Setenv("BATCH_EMBED_SIZE", "2")
@@ -261,20 +301,53 @@ func TestOllamaEmbeddingPoolRejectsOversizedInputWithoutProviderCall(t *testing.
 	}, NewBatchEmbedder(pool), svc)
 	require.NoError(t, err)
 
-	_, err = embedder.BatchEmbedWithPool(context.Background(), embedder, []string{
+	texts := []string{
 		"ok",
 		strings.Repeat("中", 120),
 		"also-ok",
-	})
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "embedding input 1")
+	}
+	got, err := embedder.BatchEmbedWithPool(context.Background(), embedder, texts)
+	require.NoError(t, err)
+	assert.Equal(t, [][]float32{{2, 'o'}, {120, '中'}, {7, 'a'}}, got)
 
 	stub.mu.Lock()
 	defer stub.mu.Unlock()
-	assert.Zero(t, stub.embedCalls, "the pool must not send an oversized batch or queued siblings")
+	require.Len(t, stub.requests, 3)
+	assert.Equal(t, []string{texts[0]}, stub.requests[0].Inputs)
+	assert.Equal(t, []string{texts[1]}, stub.requests[1].Inputs)
+	assert.Equal(t, []string{texts[2]}, stub.requests[2].Inputs)
 }
 
-func TestEstimateOllamaEmbedTokensIsConservative(t *testing.T) {
+func TestOllamaEmbeddingPoolPreservesOriginalInputIndexOnLaterBatchError(t *testing.T) {
+	stub, url := newOllamaEmbedStub(t)
+	stub.failSubstr = "FAIL-ME"
+	stub.failStatus = http.StatusBadRequest
+	stub.failMessage = "input is too large"
+	svc := ollamaTestService(t, url)
+	t.Setenv("BATCH_EMBED_SIZE", "2")
+	pool, err := ants.NewPool(1)
+	require.NoError(t, err)
+	t.Cleanup(pool.Release)
+	embedder, err := NewEmbedder(Config{
+		Source:     types.ModelSourceLocal,
+		ModelName:  "bge-m3:latest",
+		Dimensions: 2,
+	}, NewBatchEmbedder(pool), svc)
+	require.NoError(t, err)
+
+	_, err = embedder.BatchEmbedWithPool(context.Background(), embedder, []string{"ok", "ok", "FAIL-ME"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "embedding input 2")
+	assert.NotContains(t, err.Error(), "embedding input 0")
+
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
+	require.Len(t, stub.requests, 2)
+	assert.Equal(t, []string{"ok", "ok"}, stub.requests[0].Inputs)
+	assert.Equal(t, []string{"FAIL-ME"}, stub.requests[1].Inputs)
+}
+
+func TestEstimateEmbedBatchTokensIsConservative(t *testing.T) {
 	cases := map[string]int{
 		"":       4,
 		"abcd":   8,
@@ -284,7 +357,7 @@ func TestEstimateOllamaEmbedTokensIsConservative(t *testing.T) {
 		"abc中文!": 10,
 	}
 	for input, want := range cases {
-		assert.Equal(t, want, estimateOllamaEmbedTokens(input), "input=%q", input)
+		assert.Equal(t, want, estimateEmbedBatchTokens(input), "input=%q", input)
 	}
 }
 
@@ -300,4 +373,113 @@ func TestOllamaEmbeddingRejectsInvalidMaxBatchTokens(t *testing.T) {
 			assert.Contains(t, err.Error(), "max_batch_tokens")
 		})
 	}
+}
+
+type openAIEmbeddingStub struct {
+	mu       sync.Mutex
+	requests [][]string
+}
+
+func newOpenAIEmbeddingStub(t *testing.T) (*openAIEmbeddingStub, string) {
+	t.Helper()
+	stub := &openAIEmbeddingStub{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/embeddings" {
+			http.NotFound(w, r)
+			return
+		}
+		var body struct {
+			Input []string `json:"input"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		stub.mu.Lock()
+		stub.requests = append(stub.requests, append([]string(nil), body.Input...))
+		stub.mu.Unlock()
+
+		parts := make([]string, 0, len(body.Input))
+		for i, input := range body.Input {
+			runes := []rune(input)
+			first := 0
+			if len(runes) > 0 {
+				first = int(runes[0])
+			}
+			parts = append(parts, fmt.Sprintf(`{"index":%d,"embedding":[%d,%d]}`, i, len(runes), first))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"data":[%s]}`, strings.Join(parts, ","))
+	}))
+	t.Cleanup(server.Close)
+	return stub, server.URL
+}
+
+func TestOpenAICompatibleEmbeddingPoolHonorsTokenBudget(t *testing.T) {
+	stub, url := newOpenAIEmbeddingStub(t)
+	allowLoopback(t)
+	t.Setenv("BATCH_EMBED_SIZE", "8")
+	pool, err := ants.NewPool(2)
+	require.NoError(t, err)
+	t.Cleanup(pool.Release)
+	embedder, err := NewEmbedder(Config{
+		Source:      types.ModelSourceRemote,
+		Provider:    "openai",
+		BaseURL:     url + "/v1",
+		ModelName:   "bge-m3",
+		APIKey:      "test-key",
+		ExtraConfig: map[string]string{"max_batch_tokens": "1600"},
+	}, NewBatchEmbedder(pool), nil)
+	require.NoError(t, err)
+
+	texts := make([]string, 8)
+	expected := make([][]float32, len(texts))
+	for i := range texts {
+		r := rune(0x4e2d + i)
+		texts[i] = strings.Repeat(string(r), 512)
+		expected[i] = []float32{512, float32(r)}
+	}
+	got, err := embedder.BatchEmbedWithPool(context.Background(), embedder, texts)
+	require.NoError(t, err)
+	assert.Equal(t, expected, got)
+
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
+	require.Len(t, stub.requests, 3)
+	assert.Len(t, stub.requests[0], 3)
+	assert.Len(t, stub.requests[1], 3)
+	assert.Len(t, stub.requests[2], 2)
+	for _, request := range stub.requests {
+		total := 0
+		for _, input := range request {
+			total += estimateEmbedBatchTokens(input)
+		}
+		assert.LessOrEqual(t, total, 1600)
+	}
+}
+
+func TestOpenAICompatibleEmbeddingIsolatesOverBudgetInput(t *testing.T) {
+	stub, url := newOpenAIEmbeddingStub(t)
+	allowLoopback(t)
+	embedder, err := newEmbedder(Config{
+		Source:      types.ModelSourceRemote,
+		Provider:    "openai",
+		BaseURL:     url + "/v1",
+		ModelName:   "bge-m3",
+		APIKey:      "test-key",
+		ExtraConfig: map[string]string{"max_batch_tokens": "1600"},
+	}, nil, nil)
+	require.NoError(t, err)
+
+	texts := []string{"short", strings.Repeat("中", 2200), "also-short"}
+	got, err := embedder.BatchEmbed(context.Background(), texts)
+	require.NoError(t, err)
+	assert.Equal(t, [][]float32{{5, 's'}, {2200, '中'}, {10, 'a'}}, got)
+
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
+	require.Len(t, stub.requests, 3, "the OpenAI-compatible path must use the token-budget planner")
+	assert.Equal(t, []string{texts[0]}, stub.requests[0])
+	assert.Equal(t, []string{texts[1]}, stub.requests[1])
+	assert.Equal(t, []string{texts[2]}, stub.requests[2])
 }
