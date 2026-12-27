@@ -42,6 +42,8 @@ type RetrieveEngineRegistry struct {
 
 	// Set during startup if the environment-configured OpenSearch engine could not connect.
 	defaultOpenSearchRetry func(context.Context) (interfaces.RetrieveEngineService, error)
+	// Separate from DB-store IDs; protected by mu like byEngineType.
+	defaultOpenSearchFailedUntil time.Time
 
 	// repo and factory let the registry rebuild an engine that is missing from
 	// byStoreID. Both are optional: when either is nil the registry cannot
@@ -207,9 +209,13 @@ func (r *RetrieveEngineRegistry) loadDefaultOpenSearch(
 
 		r.mu.RLock()
 		existing := r.byEngineType[engineType]
+		inCooldown := time.Now().Before(r.defaultOpenSearchFailedUntil)
 		r.mu.RUnlock()
 		if existing != nil {
 			return existing, nil
+		}
+		if inCooldown {
+			return nil, ErrVectorStoreUnavailable
 		}
 
 		// The engine is shared, so one caller leaving must not cancel the probe.
@@ -217,6 +223,9 @@ func (r *RetrieveEngineRegistry) loadDefaultOpenSearch(
 		defer cancel()
 		engine, err := build(buildCtx)
 		if err != nil {
+			r.mu.Lock()
+			r.defaultOpenSearchFailedUntil = time.Now().Add(rebuildCooldown)
+			r.mu.Unlock()
 			logger.GetLogger(buildCtx).Warnf("Retry default OpenSearch engine initialization failed: %v", err)
 			return nil, ErrVectorStoreUnavailable
 		}
@@ -227,6 +236,7 @@ func (r *RetrieveEngineRegistry) loadDefaultOpenSearch(
 			return existing, nil
 		}
 		r.byEngineType[engineType] = engine
+		r.defaultOpenSearchFailedUntil = time.Time{}
 		r.mu.Unlock()
 		logger.GetLogger(buildCtx).Infof("Register opensearch retrieve engine success after startup failure")
 		return engine, nil
