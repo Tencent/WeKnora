@@ -36,8 +36,9 @@ var contextCloneAcrossDetach = map[ContextKey]bool{
 	PrincipalContextKey:        true,
 	// How the principal was authenticated. Background work that creates a
 	// session (SSE clone) must stamp the same source the request had.
-	PrincipalAuthSourceContextKey: true,
-	SystemAdminContextKey:         true,
+	PrincipalAuthSourceContextKey:    true,
+	SystemAdminContextKey:            true,
+	SystemAdminBuiltinOnlyContextKey: true,
 	// TenantRoleContextKey: the caller's resolved role in the active tenant
 	// (PR 2 #1303). Must survive for the same reason as TenantIDContextKey —
 	// any handler that does `ctx := logger.CloneContext(c.Request.Context())`
@@ -49,7 +50,8 @@ var contextCloneAcrossDetach = map[ContextKey]bool{
 	TenantAPIKeyScopeContextKey: true,
 	// Display identity for which API key initiated work. Not a grant; dropping
 	// it would only lose activity attribution on detached goroutines.
-	AuditAPIKeyContextKey: true,
+	AuditAPIKeyContextKey:   true,
+	ModelActivityContextKey: true,
 
 	// Session scope. SessionTenantID re-scopes session/message lookups, while
 	// SandboxTenantID keys the session→sandbox binding to the session owner
@@ -85,7 +87,8 @@ var contextCloneAcrossDetach = map[ContextKey]bool{
 	// document affinity all run from a context descended from a CloneContext.
 	// Dropping this key would let an agent that cannot read memory keep
 	// writing to it.
-	MemoryDisabledContextKey: true,
+	MemoryDisabledContextKey:    true,
+	PrivateEvaluationContextKey: true,
 
 	// Marks model calls as coming from an asynq worker so the per-model chat
 	// concurrency governor throttles them, leaving interactive chat latency

@@ -85,7 +85,7 @@ func (r *memoryRepository) UpdateSubjectEnabled(
 		return err
 	}
 	return r.withSubject(ctx, scope, func(tx *gorm.DB, subject *types.MemorySubject) error {
-		updates := map[string]interface{}{"enabled": enabled, "updated_at": time.Now()}
+		updates := map[string]interface{}{"enabled": enabled, "updated_at": time.Now().UTC()}
 		if subject.Enabled && !enabled {
 			// Opt-out invalidates in-flight models without deleting stored memories
 			// or advancing history. A later opt-in can claim the pending work again.
@@ -100,7 +100,7 @@ func (r *memoryRepository) UpdateSubjectBlock(
 	ctx context.Context, scope interfaces.MemoryScope, block string, itemCount int,
 ) error {
 	return r.withSubjectMutation(ctx, scope, func(r *memoryRepository) error {
-		now := time.Now()
+		now := time.Now().UTC()
 		return r.scoped(ctx, scope).
 			Model(&types.MemorySubject{}).
 			Updates(map[string]interface{}{
@@ -112,13 +112,27 @@ func (r *memoryRepository) UpdateSubjectBlock(
 	})
 }
 
+func normalizeMemoryItemTimes(item *types.MemoryItem) {
+	if item == nil {
+		return
+	}
+	if item.ValidFrom.IsZero() {
+		item.ValidFrom = time.Now().UTC()
+	} else {
+		item.ValidFrom = item.ValidFrom.UTC()
+	}
+	item.ExpiresAt = normalizeTimePtrUTC(item.ExpiresAt)
+	item.InvalidAt = normalizeTimePtrUTC(item.InvalidAt)
+	item.LastUsedAt = normalizeTimePtrUTC(item.LastUsedAt)
+	item.CreatedAt = normalizeTimeUTC(item.CreatedAt)
+	item.UpdatedAt = normalizeTimeUTC(item.UpdatedAt)
+}
+
 func (r *memoryRepository) CreateItem(ctx context.Context, item *types.MemoryItem) error {
 	if item.ID == "" {
 		item.ID = uuid.New().String()
 	}
-	if item.ValidFrom.IsZero() {
-		item.ValidFrom = time.Now()
-	}
+	normalizeMemoryItemTimes(item)
 	if item.Status == "" {
 		item.Status = types.MemoryStatusActive
 	}
@@ -143,7 +157,7 @@ func (r *memoryRepository) GetItem(
 // the query rather than after the fact means an expired task cannot slip into
 // a prompt through a code path that forgot to filter.
 func notExpired(query *gorm.DB) *gorm.DB {
-	return query.Where("expires_at IS NULL OR expires_at > ?", time.Now())
+	return query.Where("expires_at IS NULL OR expires_at > ?", time.Now().UTC())
 }
 
 func (r *memoryRepository) ListActiveByKinds(
@@ -277,13 +291,17 @@ func (r *memoryRepository) UpdateItemContent(
 			if err := tx.Model(&types.MemoryItem{}).
 				Where("tenant_id = ? AND subject_id = ? AND replaces_id = ? AND status = ?",
 					scope.TenantID, scope.SubjectID, id, types.MemoryStatusPending).
-				Updates(map[string]interface{}{"status": types.MemoryStatusSuperseded, "invalid_at": time.Now(), "superseded_by": id}).Error; err != nil {
+				Updates(map[string]interface{}{
+					"status":        types.MemoryStatusSuperseded,
+					"invalid_at":    time.Now().UTC(),
+					"superseded_by": id,
+				}).Error; err != nil {
 				return err
 			}
 		}
 		updates := map[string]interface{}{
 			"content": content, "normalized_key": normalizedKey, "importance": importance,
-			"updated_at": time.Now(),
+			"updated_at": time.Now().UTC(),
 		}
 		if origin != "" {
 			updates["origin"] = origin
@@ -300,8 +318,8 @@ func (r *memoryRepository) SupersedeItem(
 			Where("tenant_id = ? AND subject_id = ? AND ((id = ? AND status = ?) OR (replaces_id = ? AND status = ?))",
 				scope.TenantID, scope.SubjectID, id, types.MemoryStatusActive, id, types.MemoryStatusPending).
 			Updates(map[string]interface{}{
-				"status": types.MemoryStatusSuperseded, "invalid_at": time.Now(),
-				"superseded_by": supersededBy, "updated_at": time.Now(),
+				"status": types.MemoryStatusSuperseded, "invalid_at": time.Now().UTC(),
+				"superseded_by": supersededBy, "updated_at": time.Now().UTC(),
 			}).Error
 	})
 }
@@ -314,7 +332,7 @@ func (r *memoryRepository) DeleteItem(
 			Where("tenant_id = ? AND subject_id = ? AND replaces_id = ? AND status = ?",
 				scope.TenantID, scope.SubjectID, id, types.MemoryStatusPending).
 			Updates(map[string]interface{}{
-				"status": types.MemoryStatusSuperseded, "invalid_at": time.Now(),
+				"status": types.MemoryStatusSuperseded, "invalid_at": time.Now().UTC(),
 			}).Error; err != nil {
 			return err
 		}
@@ -347,7 +365,7 @@ func (r *memoryRepository) TouchUsed(
 			Model(&types.MemoryItem{}).
 			Where("id IN ?", ids).
 			Updates(map[string]interface{}{
-				"last_used_at": time.Now(),
+				"last_used_at": time.Now().UTC(),
 				"use_count":    gorm.Expr("use_count + 1"),
 			}).Error
 	})
@@ -382,7 +400,7 @@ func (r *memoryRepository) ArchiveLowestRanked(
 		}
 		result := query.Updates(map[string]interface{}{
 			"status":     types.MemoryStatusArchived,
-			"updated_at": time.Now(),
+			"updated_at": time.Now().UTC(),
 		})
 		return result.RowsAffected, result.Error
 	})
@@ -478,7 +496,7 @@ func (r *memoryRepository) HasTombstoneForMessage(
 		Model(&types.MemoryTombstone{}).
 		Where("source_message_id = ?", sourceMessageID)
 	if within > 0 {
-		query = query.Where("created_at > ?", time.Now().Add(-within))
+		query = query.Where("created_at > ?", time.Now().UTC().Add(-within))
 	}
 	var count int64
 	err := query.Count(&count).Error
@@ -489,7 +507,7 @@ func (r *memoryRepository) ExpireOverdue(
 	ctx context.Context, scope interfaces.MemoryScope,
 ) (int64, error) {
 	return subjectMutation(ctx, r, scope, func(r *memoryRepository) (int64, error) {
-		now := time.Now()
+		now := time.Now().UTC()
 		result := r.scoped(ctx, scope).
 			Model(&types.MemoryItem{}).
 			Where("status = ? AND expires_at IS NOT NULL AND expires_at <= ?", types.MemoryStatusActive, now).
@@ -509,7 +527,7 @@ func (r *memoryRepository) UpsertItemEmbedding(
 	}
 	embedding.TenantID = scope.TenantID
 	embedding.SubjectID = scope.SubjectID
-	now := time.Now()
+	now := time.Now().UTC()
 	embedding.UpdatedAt = now
 	if embedding.CreatedAt.IsZero() {
 		embedding.CreatedAt = now
@@ -614,7 +632,7 @@ func (r *memoryRepository) MarkConsolidated(
 	ctx context.Context, scope interfaces.MemoryScope,
 ) error {
 	return r.withSubjectMutation(ctx, scope, func(r *memoryRepository) error {
-		now := time.Now()
+		now := time.Now().UTC()
 		return r.scoped(ctx, scope).
 			Model(&types.MemorySubject{}).
 			Updates(map[string]interface{}{"consolidated_at": now, "updated_at": now}).Error
@@ -625,7 +643,7 @@ func (r *memoryRepository) MarkForcedConsolidated(
 	ctx context.Context, scope interfaces.MemoryScope,
 ) error {
 	return r.withSubjectMutation(ctx, scope, func(r *memoryRepository) error {
-		now := time.Now()
+		now := time.Now().UTC()
 		return r.scoped(ctx, scope).
 			Model(&types.MemorySubject{}).
 			Updates(map[string]interface{}{"forced_consolidated_at": now, "updated_at": now}).Error
@@ -641,7 +659,7 @@ func (r *memoryRepository) BumpTopic(
 		if normalizedKey == "" {
 			return nil, nil
 		}
-		now := time.Now()
+		now := time.Now().UTC()
 		stat := &types.MemoryTopicStat{
 			ID:            uuid.New().String(),
 			TenantID:      scope.TenantID,
@@ -762,7 +780,7 @@ func (r *memoryRepository) RenameTopic(
 				"topic":          newLabel,
 				"normalized_key": newKey,
 				"aliases":        aliases,
-				"updated_at":     time.Now(),
+				"updated_at":     time.Now().UTC(),
 			}).Error
 		if err != nil {
 			return false, err
@@ -775,7 +793,7 @@ func (r *memoryRepository) MarkTopicPromoted(
 	ctx context.Context, scope interfaces.MemoryScope, normalizedKey string,
 ) error {
 	return r.withSubjectMutation(ctx, scope, func(r *memoryRepository) error {
-		now := time.Now()
+		now := time.Now().UTC()
 		return r.scoped(ctx, scope).
 			Model(&types.MemoryTopicStat{}).
 			Where("normalized_key = ?", normalizedKey).
@@ -878,7 +896,7 @@ func (r *memoryRepository) BumpDocAffinity(
 	ctx context.Context, scope interfaces.MemoryScope, docs []types.MemoryDocAffinity,
 ) error {
 	return r.withSubjectMutation(ctx, scope, func(r *memoryRepository) error {
-		now := time.Now()
+		now := time.Now().UTC()
 		for _, doc := range docs {
 			if doc.KnowledgeID == "" {
 				continue

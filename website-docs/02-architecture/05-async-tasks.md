@@ -219,11 +219,11 @@ stateDiagram-v2
     [*] --> scheduled : Enqueue(ProcessIn=delay)
     scheduled --> pending : 到达 NextProcessAt
     pending --> active : worker 原子 dequeue
-    active --> completed : handler 返回 nil
+    active --> completed : 成功并设置了保留期
+    active --> [*] : 成功且未设置保留期
     active --> retry : handler 返回 error<br/>且 retried < max_retry
     retry --> pending : 退避时间到<br/>(默认指数, wiki 锁冲突固定 15s)
     active --> archived : 最后一次重试仍失败<br/>asynqdl 写 task_dead_letters<br/>+ 回调置 Knowledge=failed
-    active --> [*] : CancelProcessing 信号<br/>(context.Canceled)
     pending --> [*] : TaskInspector.DeleteTask<br/>(取消 / KB 删除)
     scheduled --> [*] : TaskInspector.DeleteTask
     retry --> [*] : TaskInspector.DeleteTask
@@ -243,6 +243,13 @@ stateDiagram-v2
     k_finalizing --> k_completed : 最后一个子任务原子归零
     k_processing --> k_failed : 死信回调 / housekeeping 清扫
     k_finalizing --> k_failed : 死信回调 / housekeeping 清扫
+    k_pending --> k_deleting : 删除
+    k_processing --> k_deleting : 删除
+    k_finalizing --> k_deleting : 删除
+    k_completed --> k_deleting : 删除
+    k_deleting --> [*] : 清理并软删除
+    k_deleting --> k_failed : 删除重试耗尽或巡检确认无在途删除任务
+    k_pending --> k_cancelled : 用户取消解析
     k_processing --> k_cancelled : 用户取消解析
     k_finalizing --> k_cancelled : 用户取消解析
     k_cancelled --> k_pending : reparse 重新触发
@@ -253,6 +260,7 @@ stateDiagram-v2
     k_completed : completed
     k_failed : failed
     k_cancelled : cancelled
+    k_deleting : deleting
 ```
 
 ## 任务巡检、取消与运维面板（TaskInspector） {#_6-任务巡检、取消与运维面板-taskinspector}
@@ -261,10 +269,11 @@ stateDiagram-v2
 
 ### 按知识 / 知识库取消 {#_6-1-按知识-知识库取消}
 
-- `CancelTasksForKnowledge(ctx, knowledgeID)`：扫描全部注册队列（`queuesScanned` 来自 `types.QueueDefinitions()`）的 pending/scheduled/retry/active 四个状态，payload 中 `knowledge_id` 匹配即处理。可取消的任务类型白名单 `taskTypesForKnowledgeCancel`：`document:process`、`manual:process`、`image:multimodal`、`knowledge:post_process`、`question:generation`、`summary:generation`、`chunk:extract`（不含 FAQ 导入和知识库级任务）。
-- 取消流程分三阶段（`cancelMatchingTasks`）：① 先删干净排队态；② 快照 active 任务后调用 `Inspector.CancelProcessing` 发信号，并在 1s 的 settle 窗口内轮询（25ms 间隔）删除因 `context.Canceled` 转入 retry 的记录（`deleteCancelledTransitions`）；③ 再扫一遍排队态，兜住取消期间新入队的下游任务。
+- 用户取消解析时，服务先按解析轮次将知识标记为 `cancelled`，再通过 `ScheduleKnowledgeCleanup` 向运行中的匹配任务发送停止信号。取消接口无需等待排队任务清理完毕。批量删除会把已成功标记为 `deleting` 的在途文档合并清理，包括处于 `finalizing` 的文档。
+- 每个实例最多运行一个后台清理协程。它合并待处理的请求，检查被取消任务转入重试队列的情况，再按队列长度倒序分页清理 `pending`、`scheduled` 和 `retry`。只处理指定租户、文档及取消时已存在的解析轮次。旧版任务缺少轮次时按第 0 轮处理。已确认文档不存在时可清理该文档的全部轮次。
+- 清理范围包括解析、图片处理、后处理、问题生成、摘要、图谱抽取及自动标签。FAQ 导入、知识库级任务和归档记录保留。运维面板取消孤儿任务时还会单独确认选中的记录已移除。
 - `CancelTasksForKnowledgeBase`：KB 删除后的孤儿任务清理；`kb:delete` 与 `index:delete` 明确排除（它们携带快照、负责真正的存储清理，删掉会泄漏资源）。clone/move 的语义 KB 字段（`source_id`/`target_id`/`source_kb_id`/`target_kb_id`）也参与匹配。
-- 一切均为 best-effort：Redis 抖动时记 Warn 日志并吞掉，取消 API 依然返回成功。
+- 队列清理是尽力而为的。Redis 故障或服务重启可能留下排队记录，已提交的取消状态仍然有效。工作进程遇到已删除的文档或分块时结束相应任务，临时数据库错误仍可重试。
 - `HasQueuedTasksForKnowledge`：只读探测，housekeeping 清扫用它区分"积压但未孤儿"的行，避免误标 failed。`HasQueuedDeleteTasksForKnowledge` 专门匹配 `knowledge:list_delete` 的批量 payload，供删除卡死恢复使用。
 - `QueuedKnowledgeIDs`：一次扫描全部队列，返回仍被排队任务引用的知识 ID 集合；知识列表接口据此给出 `stall_state`（`queued` / `stalled`），结果缓存 60 秒并在并发请求间共享，扫描失败不缓存。
 
@@ -394,7 +403,7 @@ type Event struct {
 | --- | --- |
 | 任务注册与 worker pool 构建 | `internal/router/task.go` |
 | Lite 模式同步执行器（无 Redis） | `internal/router/sync_task.go` |
-| 任务巡检 / 取消 / 运维面板 | `internal/router/task_inspector.go`、`internal/router/task_inspector_errors.go` |
+| 任务巡检 / 取消 / 运维面板 | `internal/router/task_inspector.go`、`internal/router/knowledge_task_cleanup.go`、`internal/router/task_inspector_errors.go` |
 | 队列拓扑与任务类型定义 | `internal/types/task.go` |
 | 死信中间件 | `internal/middleware/asynqdl/asynqdl.go` |
 | 持久化任务队列 / 死信仓储 | `internal/application/repository/task_queue.go` |

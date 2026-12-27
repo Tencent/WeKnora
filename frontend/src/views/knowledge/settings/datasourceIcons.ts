@@ -5,6 +5,7 @@ import notionIcon from '@/assets/img/datasource-notion.ico'
 import yuqueIcon from '@/assets/img/datasource-yuque.ico'
 import rssIcon from '@/assets/img/datasource-rss.svg'
 import confluenceIcon from '@/assets/img/datasource-confluence.svg'
+import wecomIcon from '@/assets/img/im/wecom.svg'
 import dingtalkIcon from '@/assets/img/im/dingtalk.svg'
 import imaIcon from '@/assets/img/datasource-ima.png'
 import seafileIcon from '@/assets/img/datasource-seafile.png'
@@ -19,6 +20,7 @@ export const datasourceIconMap: Record<string, string> = {
   notion: notionIcon,
   yuque: yuqueIcon,
   dingtalk: dingtalkIcon,
+  wecom_drive: wecomIcon,
   rss: rssIcon,
   confluence: confluenceIcon,
   gitlab: gitlabIcon,

@@ -430,7 +430,7 @@ for (const prepared of [false, true]) {
 
 test('approval suffix replay preserves steer boundaries before and after suspension', async () => {
   const { handler, messagesList } = setup()
-  const query = { response_type: 'agent_query', id: 'r1', assistant_message_id: 'a1' }
+  const query = { response_type: 'agent_query' as const, id: 'r1', assistant_message_id: 'a1' }
   const steer = (id: string) => handler.processStreamChunk({ response_type: 'user_message_injected', id: 'r1',
     data: { steer_id: id, user_message_id: id, content: id } })
   const answer = (text: string) => handler.processStreamChunk({ response_type: 'answer', id: 'r1',

@@ -112,7 +112,8 @@
                   <t-dropdown :options="getModelOptions(model._modelType, model)" placement="bottom-right" attach="body"
                     trigger="click"
                     @click="(data: any) => handleMenuAction({ value: data.value }, model._modelType, model)">
-                    <t-button variant="text" shape="square" size="small" class="model-card__action-btn model-card__more">
+                    <t-button variant="text" shape="square" size="small" class="model-card__action-btn model-card__more"
+                      :aria-label="$t('modelSettings.moreActions')">
                       <t-icon name="ellipsis" />
                     </t-button>
                   </t-dropdown>
@@ -131,6 +132,7 @@
                         variant="text"
                         size="small"
                         class="model-card__action-btn model-card__delete"
+                        :aria-label="$t('common.delete')"
                         @click.stop
                       >
                         <template #icon><t-icon name="delete" /></template>

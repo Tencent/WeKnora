@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -57,17 +58,8 @@ func (m *Manager) stopTask(ctx context.Context, s Scope, session string, d *devi
 			if !connected {
 				return errors.New("browser is disconnected; retry ending after reconnection")
 			}
-			result, err := rpc(ctx, d, "session.stop", map[string]any{"session_id": id, "all": false})
-			if err != nil && !sessionGone(err) && !sessionAlreadyStopped(err) {
+			if err := stopBrowserSession(ctx, d, session, t, id, generation); err != nil {
 				return err
-			}
-			if err == nil {
-				var reply struct {
-					Stopped []string `json:"stopped"`
-				}
-				if json.Unmarshal(result, &reply) != nil || !slices.Contains(reply.Stopped, id) {
-					return errors.New("BrowserSkill could not finish returning tabs; retry ending the task")
-				}
 			}
 		}
 		d.mu.Lock()
@@ -81,6 +73,37 @@ func (m *Manager) stopTask(ctx context.Context, s Scope, session string, d *devi
 		delete(d.tasks, session)
 		return nil
 	}
+}
+
+func stopBrowserSession(ctx context.Context, d *device, session string, t *task, id string, generation uint64) error {
+	params := map[string]any{"session_id": id, "all": false}
+	result, err := rpc(ctx, d, "session.stop", params)
+	// Chrome can remove the window with its last task tab before
+	// BrowserSkill calls windows.remove. Reconcile this same session
+	// once, and still require the daemon to confirm it is gone.
+	var rejected *RPCError
+	if errors.As(err, &rejected) && rejected.Code == "protocol_error" &&
+		strings.HasPrefix(rejected.Message, "extension rejected tool.session_stop:") &&
+		strings.Contains(rejected.Message, "No window with id:") {
+		d.mu.Lock()
+		same := d.generation == generation && d.tasks[session] == t && t.id == id
+		d.mu.Unlock()
+		if same && ctx.Err() == nil {
+			result, err = rpc(ctx, d, "session.stop", params)
+		}
+	}
+	if err != nil && !sessionGone(err) && !sessionAlreadyStopped(err) {
+		return err
+	}
+	if err == nil {
+		var reply struct {
+			Stopped []string `json:"stopped"`
+		}
+		if json.Unmarshal(result, &reply) != nil || !slices.Contains(reply.Stopped, id) {
+			return errors.New("BrowserSkill could not finish returning tabs; retry ending the task")
+		}
+	}
+	return nil
 }
 
 func sessionAlreadyStopped(err error) bool {

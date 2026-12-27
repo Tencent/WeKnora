@@ -5,11 +5,17 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/redis/go-redis/v9"
 )
+
+// webSearchTempKBStateTTL bounds orphaned session temp-KB entries in Redis
+// when a session is abandoned without explicit deletion. Active sessions
+// refresh the sliding TTL on reads and writes.
+const webSearchTempKBStateTTL = 24 * time.Hour
 
 // webSearchStateService implements the WebSearchStateService interface
 type webSearchStateService struct {
@@ -47,6 +53,7 @@ func (s *webSearchStateService) GetWebSearchTempKBState(
 			SeenURLs     map[string]bool `json:"seenURLs"`
 		}
 		if err := json.Unmarshal(raw, &state); err == nil {
+			_ = s.redisClient.Expire(ctx, stateKey, webSearchTempKBStateTTL).Err()
 			tempKBID = state.KBID
 			ids := state.KnowledgeIDs
 			if state.SeenURLs != nil {
@@ -82,7 +89,7 @@ func (s *webSearchStateService) SaveWebSearchTempKBState(
 		SeenURLs:     seenURLs,
 	}
 	if b, err := json.Marshal(state); err == nil {
-		_ = s.redisClient.Set(ctx, stateKey, b, 0).Err()
+		_ = s.redisClient.Set(ctx, stateKey, b, webSearchTempKBStateTTL).Err()
 	}
 }
 

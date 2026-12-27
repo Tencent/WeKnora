@@ -2,6 +2,7 @@ package browserskill
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -46,7 +47,7 @@ func TestAccountReportsConnectedExtensionVersion(t *testing.T) {
 	account, err := m.Account(ctx, scope)
 	require.NoError(t, err)
 	require.True(t, account.Connected)
-	require.Equal(t, "0.4.1", account.ExtensionVersion)
+	require.Equal(t, bundledExtensionVersion, account.ExtensionVersion)
 
 	require.NoError(t, fixture.ws.Close())
 	require.Eventually(t, func() bool { return !m.Status(scope, "").Connected }, time.Second, 10*time.Millisecond)
@@ -83,7 +84,7 @@ func TestSharedControlPassesExplicitReceiptsAndExpectations(t *testing.T) {
 	connectSharedFixture(ctx, t, m, s, "", "browser", func(
 		f *sharedFixture, id, method string, params map[string]any,
 	) bool {
-		if method != "tool.cooperate" && method != "tool.fill" {
+		if (method != "tool.cooperate" || params["action"] != "sync") && method != "tool.fill" {
 			return false
 		}
 		requests <- params
@@ -112,8 +113,38 @@ func TestSharedControlPassesExplicitReceiptsAndExpectations(t *testing.T) {
 		require.Equal(t, params[field], forwarded[field])
 	}
 	_, err = m.Call(ctx, s, "chat", "fill", map[string]any{"selector": "#name", "value": "unobserved"})
-	require.NoError(t, err)
-	require.NotContains(t, <-requests, "context_id", "the gateway must never manufacture a receipt")
+	var denied *RPCError
+	require.ErrorAs(t, err, &denied)
+	require.Contains(t, string(denied.Data), "cooperation_sync_required")
+	require.Empty(t, requests, "the daemon must not supply a cached receipt for the caller")
+}
+
+func TestScriptCannotSubstituteExpectForTargetObservation(t *testing.T) {
+	m, ctx := sharedTestManager(t)
+	s := Scope{1, "script-guard"}
+	connectSharedFixture(ctx, t, m, s, "", "browser", func(f *sharedFixture, id, method string, p map[string]any) bool {
+		if method != "tool.cooperate" || p["action"] != "sync" {
+			return false
+		}
+		_ = f.send(map[string]any{"id": id, "result": map[string]any{
+			"control_policy": p["control_policy"], "context_id": "ctx", "tab_id": 1,
+		}})
+		return true
+	})
+	for _, policy := range []string{"target", "strict"} {
+		require.NoError(t, m.Control(ctx, s, policy, "select"))
+		_, err := m.Call(ctx, s, policy, "cooperate", map[string]any{"action": "sync", "control_policy": policy})
+		require.NoError(t, err)
+		_, err = m.Call(ctx, s, policy, "evaluate", map[string]any{
+			"context_id": "ctx", "expression": "document.title",
+			"expect": []any{map[string]any{"target": "#title", "field": "exists", "equals": true}},
+		})
+		if policy == "target" {
+			require.ErrorContains(t, err, "observation_id")
+		} else {
+			require.NoError(t, err, "strict policy uses a single-use context")
+		}
+	}
 }
 
 func TestResumeRequiresBrowserControlHandback(t *testing.T) {
@@ -130,6 +161,8 @@ func TestResumeRequiresBrowserControlHandback(t *testing.T) {
 	})
 	require.NoError(t, m.Control(ctx, s, "chat", "start"))
 	id := m.Status(s, "chat").SessionID
+	_, err := m.Call(ctx, s, "chat", "cooperate", map[string]any{"action": "sync"})
+	require.ErrorContains(t, err, "Return control", "sync must not release a browser-side hold")
 	require.NoError(t, m.Control(ctx, s, "chat", "pause"))
 	require.ErrorContains(t, m.Control(ctx, s, "chat", "resume"), "BrowserSkill browser overlay")
 	require.True(t, m.Status(s, "chat").Paused)
@@ -172,8 +205,8 @@ func connectSharedFixture(
 	require.NoError(
 		t,
 		ws.WriteJSON(map[string]any{"id": "handshake", "method": "system.handshake", "params": map[string]any{
-			"client": "browser-skill-extension", "version": "0.4.1",
-			"protocol_version": "1.8", "min_compatible_protocol": "1.6",
+			"client": "browser-skill-extension", "version": bundledExtensionVersion,
+			"protocol_version": "2.0", "min_compatible_protocol": "2.0",
 			"instance_id": claimedID, "label": scope.User,
 			"browser": map[string]string{"name": "chrome", "version": "125"},
 		}}),
@@ -205,6 +238,12 @@ func connectSharedFixture(
 				result = map[string]any{"agent_window_id": 100}
 			case "tool.session_stop":
 				result = map[string]any{"returned_tab_ids": []int{}, "return_failures": []any{}}
+			case "tool.cooperate":
+				if req.Params["action"] == "sync" {
+					result = map[string]any{
+						"context_id": "ctx", "observation_id": "obs", "control_policy": "target", "tab_id": 1,
+					}
+				}
 			case "tool.snapshot":
 				result = map[string]any{"text": scope.key(), "ref_count": 0, "tab_id": 1}
 			case "tool.screenshot":
@@ -674,8 +713,19 @@ func TestWindowInterruptResumesSameTask(t *testing.T) {
 			require.ErrorContains(t, err, "paused")
 			require.NoError(t, m.Control(ctx, s, "chat", "resume"))
 			require.Equal(t, id, m.Status(s, "chat").SessionID)
-			_, err = m.Call(ctx, s, "chat", "navigate", map[string]any{"url": "https://continued.example"})
-			require.NoError(t, err, "the first action after explicit resume must not consume a stale interrupt")
+			require.Empty(t, f.calls, "resume must not replay the interrupted navigation")
+			// Only an explicit sync reconciles the previous operation's uncertain outcome in 2.0.
+			synced, err := m.Call(ctx, s, "chat", "cooperate", map[string]any{"action": "sync"})
+			require.NoError(t, err)
+			var receipt map[string]any
+			require.NoError(t, json.Unmarshal(synced, &receipt))
+			require.NotEmpty(t, receipt["observation_id"])
+			_, err = m.Call(ctx, s, "chat", "navigate", map[string]any{
+				"url": "https://continued.example", "context_id": receipt["context_id"],
+				"observation_id": receipt["observation_id"],
+			})
+			require.NoError(t, err)
+			require.Equal(t, "https://continued.example", (<-f.calls)["url"])
 		})
 	}
 }
@@ -931,6 +981,9 @@ func TestLastTabCloseRequiresExplicitPlaceholderAndFreshContext(t *testing.T) {
 			tabs = append(tabs, map[string]any{"tab_id": 8, "window_id": 100, "scope": "agent"})
 			result = map[string]any{"tab_id": 8, "window_id": 100, "url": "about:blank"}
 		case "tool.cooperate":
+			if params["action"] == "status" {
+				return false
+			}
 			result = map[string]any{"context_id": "fresh", "observation_id": "page"}
 		case "tool.tab_close":
 			if params["context_id"] != "fresh" || params["observation_id"] != "page" {

@@ -57,6 +57,7 @@ type Decision struct {
 
 // PendingRequest carries everything needed to block and notify the UI.
 type PendingRequest struct {
+	MCPBinding         string // digest of the tool contract and approved MCP destination
 	TenantID           uint64
 	UserID             string // owner of the session that initiated the call (used for Resolve authorization); empty disables user check
 	SessionID          string
@@ -403,6 +404,7 @@ func (g *Gate) awaitToolApproval(ctx context.Context, req PendingRequest) (Decis
 	}
 
 	request, err := json.Marshal(types.ToolApprovalPromptRequest{
+		MCPBinding:         req.MCPBinding,
 		ServiceID:          req.ServiceID,
 		ServiceName:        req.ServiceName,
 		MCPToolName:        req.MCPToolName,

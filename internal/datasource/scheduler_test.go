@@ -130,6 +130,16 @@ func (r *fakeSyncLogRepo) Update(_ context.Context, log *types.SyncLog) error {
 	return nil
 }
 
+func (r *fakeSyncLogRepo) TouchRunningSync(context.Context, *types.SyncLog) (bool, error) {
+	return true, nil
+}
+
+func (r *fakeSyncLogRepo) FinishUnqueuedSync(
+	ctx context.Context, log *types.SyncLog, _ *types.DataSource,
+) error {
+	return r.Update(ctx, log)
+}
+
 func (r *fakeSyncLogRepo) UpdateResult(ctx context.Context, log *types.SyncLog) error {
 	return r.Update(ctx, log)
 }

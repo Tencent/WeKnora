@@ -677,8 +677,36 @@ func (h *EmbedChannelHandler) EmbedCancelMCPOAuth(c *gin.Context) {
 	h.mcpOAuthHandler.CancelMCPOAuth(c)
 }
 
+// ensureChannelMCPService refuses an MCP service the channel's agent cannot
+// use. EmbedAuth only proves the visitor belongs to the channel, and the
+// delegated OAuth handler looks services up by workspace alone — so without
+// this check any channel visitor could start (or inspect) an authorization for
+// another agent's MCP service in the same tenant.
+func (h *EmbedChannelHandler) ensureChannelMCPService(c *gin.Context) error {
+	ch, ok := middleware.EmbedChannelFromContext(c.Request.Context())
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return apperrors.NewUnauthorizedError("unauthorized")
+	}
+	serviceID := strings.TrimSpace(c.Param("id"))
+	allowed, err := h.embedSvc.EmbedMCPServiceAllowed(c.Request.Context(), ch, serviceID)
+	if err != nil {
+		logger.Error(c.Request.Context(), "embed MCP service scope lookup failed", err)
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "failed to verify MCP service"})
+		return apperrors.NewInternalServerError("failed to verify MCP service")
+	}
+	if !allowed {
+		c.JSON(http.StatusNotFound, gin.H{"error": "MCP service not found"})
+		return apperrors.NewNotFoundError("MCP service not found")
+	}
+	return nil
+}
+
 func (h *EmbedChannelHandler) EmbedMCPOAuthAuthorizeURL(c *gin.Context) {
 	if err := h.ensureEmbedSession(c); err != nil {
+		return
+	}
+	if err := h.ensureChannelMCPService(c); err != nil {
 		return
 	}
 	if h.mcpOAuthHandler == nil {
@@ -690,6 +718,9 @@ func (h *EmbedChannelHandler) EmbedMCPOAuthAuthorizeURL(c *gin.Context) {
 
 func (h *EmbedChannelHandler) EmbedMCPOAuthStatus(c *gin.Context) {
 	if err := h.ensureEmbedSession(c); err != nil {
+		return
+	}
+	if err := h.ensureChannelMCPService(c); err != nil {
 		return
 	}
 	if h.mcpOAuthHandler == nil {

@@ -61,16 +61,42 @@ type MCPMetadataSummary struct {
 func (MCPMetadata) TableName() string { return "mcp_metadata" }
 
 // MCPConfigFingerprint excludes display text and enabled state: editing documentation does not change
-// upstream identity. Secrets affect identity but only their digest is stored.
+// upstream identity. Secrets affect identity but only their digest is stored. Dynamic headers are
+// excluded too: they are never sent on tools/list, so they cannot change the directory.
 func MCPConfigFingerprint(s *MCPService) string {
+	return mcpConfigFingerprint(s, directoryAuth(s))
+}
+
+// MatchesMCPConfig also accepts directories saved with an explicit, empty
+// auth_config before that and an absent config shared the same fingerprint.
+func MatchesMCPConfig(s *MCPService, fingerprint string) bool {
+	auth := directoryAuth(s)
+	return fingerprint == mcpConfigFingerprint(s, auth) ||
+		(auth == nil && fingerprint == mcpConfigFingerprint(s, json.RawMessage("{}")))
+}
+
+func directoryAuth(s *MCPService) json.RawMessage {
+	if s.AuthConfig == nil {
+		return nil
+	}
+	auth := *s.AuthConfig
+	auth.DynamicHeaders = nil
+	raw, _ := json.Marshal(&auth)
+	if string(raw) == "{}" {
+		return nil
+	}
+	return raw
+}
+
+func mcpConfigFingerprint(s *MCPService, auth json.RawMessage) string {
 	raw, _ := json.Marshal(struct {
 		Transport MCPTransportType
 		URL       *string
 		Headers   MCPHeaders
-		Auth      *MCPAuthConfig
+		Auth      json.RawMessage
 		Stdio     *MCPStdioConfig
 		Env       MCPEnvVars
-	}{s.TransportType, s.URL, s.Headers, s.AuthConfig, s.StdioConfig, s.EnvVars})
+	}{s.TransportType, s.URL, s.Headers, auth, s.StdioConfig, s.EnvVars})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }

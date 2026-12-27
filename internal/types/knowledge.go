@@ -26,6 +26,7 @@ const (
 	ChannelBrowserExtension = "browser_extension" // Browser extension / plugin
 	ChannelWechat           = "wechat"            // WeChat
 	ChannelWecom            = "wecom"             // WeCom (企业微信)
+	ChannelWecomDrive       = "wecom_drive"       // WeCom Drive (企业微信微盘)
 	ChannelFeishu           = "feishu"            // Feishu / Lark
 	ChannelFeishuDrive      = "feishu_drive"      // Feishu Drive (云盘)
 	ChannelLarkDrive        = "lark_drive"        // Lark Drive (international)
@@ -105,8 +106,8 @@ type KnowledgeListFilter struct {
 	// ParseStatus filters by parse_status when non-empty (e.g. pending, processing, completed, failed).
 	ParseStatus string
 	// Source filters by ingestion channel when non-empty (web, api, feishu, notion, wechat, ...).
-	// The special values "manual" and "url" are routed to the `type` column to match
-	// FileType semantics, so callers can filter "manually created" / "URL imported" entries.
+	// "manual" selects manually created entries. "url" includes both web pages
+	// (type "url") and files imported by link (type "file_url"), regardless of file type.
 	Source string
 	// UpdatedFrom, when non-zero, keeps rows with updated_at >= UpdatedFrom.
 	UpdatedFrom time.Time
@@ -285,13 +286,19 @@ func (k *Knowledge) CustomMetadataText() string {
 	return strings.Join(lines, "\n")
 }
 
-// GetMetadata returns the metadata as a map[string]string.
+// GetMetadata returns the metadata as a map[string]string, applying the same
+// sanitization as MarshalJSON so inline VLM credentials never leak into search
+// or chat reference payloads.
 func (k *Knowledge) GetMetadata() map[string]string {
 	metadata := make(map[string]string)
-	if len(k.Metadata) == 0 {
+	if k == nil || len(k.Metadata) == 0 {
 		return metadata
 	}
-	metadataMap, err := k.Metadata.Map()
+	view := k.WithDocumentOverrides()
+	if len(view.Metadata) == 0 {
+		return metadata
+	}
+	metadataMap, err := view.Metadata.Map()
 	if err != nil {
 		return nil
 	}
@@ -414,18 +421,24 @@ func (k *Knowledge) SetManualMetadata(meta *ManualKnowledgeMetadata) error {
 	if err != nil {
 		return err
 	}
-	// Manual processing may finish before the move worker acknowledges its
-	// task. Preserve the recovery marker when updating manual content/status.
-	old, err := k.Metadata.Map()
-	if err != nil {
-		return err
-	}
-	if state, ok := old[KnowledgeTransferMetadataKey]; ok {
-		fields, err := jsonValue.Map()
-		if err != nil {
+	// Replacing the content must keep document choices and any in-flight
+	// transfer marker. A later, explicit process_config can still replace them.
+	var old map[string]json.RawMessage
+	if len(k.Metadata) != 0 {
+		if err := json.Unmarshal(k.Metadata, &old); err != nil {
 			return err
 		}
-		fields[KnowledgeTransferMetadataKey] = state
+	}
+	if old[KnowledgeTransferMetadataKey] != nil || old[metadataKeyProcessOverrides] != nil {
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(jsonValue, &fields); err != nil {
+			return err
+		}
+		for _, key := range []string{KnowledgeTransferMetadataKey, metadataKeyProcessOverrides} {
+			if value, ok := old[key]; ok {
+				fields[key] = value
+			}
+		}
 		jsonValue, err = json.Marshal(fields)
 		if err != nil {
 			return err
@@ -492,57 +505,168 @@ func (p ManualKnowledgePayload) IsDraft() bool {
 
 const metadataKeyProcessOverrides = "process_overrides"
 
-// ProcessOverrides parses process config overrides from knowledge metadata.
-func (k *Knowledge) ProcessOverrides() (*KnowledgeProcessOverrides, error) {
-	if k == nil || len(k.Metadata) == 0 {
-		return nil, nil
-	}
-	metadataMap, err := k.Metadata.Map()
-	if err != nil {
-		return nil, err
-	}
-	raw, ok := metadataMap[metadataKeyProcessOverrides]
-	if !ok || raw == nil {
-		return nil, nil
-	}
-	bytes, err := json.Marshal(raw)
-	if err != nil {
-		return nil, err
-	}
-	var overrides KnowledgeProcessOverrides
-	if err := json.Unmarshal(bytes, &overrides); err != nil {
-		return nil, err
-	}
-	return &overrides, nil
+// The upload dialog in 0.6–0.9 sent all seven sections even when untouched.
+// New API requests can still intentionally supply the same combination. Mark
+// those writes inside metadata so they survive a round trip through the queue.
+type storedProcessOverrides struct {
+	KnowledgeProcessOverrides
+	Explicit bool `json:"_explicit,omitempty"`
 }
 
-// SetProcessOverrides merges process config overrides into knowledge metadata.
+func (o *KnowledgeProcessOverrides) matchesUploadForm() bool {
+	return o.ChunkingConfig != nil && o.EnableMultimodel != nil && o.VLMConfig != nil &&
+		o.ASRConfig != nil && o.QuestionGenerationConfig != nil && o.GraphEnabled != nil && o.ExtractConfig != nil
+}
+
+// ProcessOverrides returns document choices for every processing stage, including
+// retries of already queued tasks. The stored snapshot itself stays intact.
+func (k *Knowledge) ProcessOverrides() (*KnowledgeProcessOverrides, error) {
+	o, _, _, err := k.readProcessOverrides()
+	return o, err
+}
+
+// QueuedProcessOverrides retains a legacy URL opt-out stored only on the
+// job. A full form is a snapshot, so even legacy tasks inherit KB changes.
+func (k *Knowledge) QueuedProcessOverrides(p *DocumentProcessPayload) (*KnowledgeProcessOverrides, error) {
+	o, legacy, _, err := k.readProcessOverrides()
+	if err != nil || legacy || p.MultimodalFromDocument || (p.URL == "" && p.FileURL == "") || p.EnableMultimodel {
+		return o, err
+	}
+	if o == nil {
+		o = &KnowledgeProcessOverrides{}
+	}
+	if o.EnableMultimodel == nil {
+		o.EnableMultimodel = new(false)
+	}
+	return o, nil
+}
+
+func (k *Knowledge) readProcessOverrides() (*KnowledgeProcessOverrides, bool, bool, error) {
+	if k == nil || len(k.Metadata) == 0 {
+		return nil, false, false, nil
+	}
+	var metadata struct {
+		Overrides *storedProcessOverrides `json:"process_overrides"`
+	}
+	if err := json.Unmarshal(k.Metadata, &metadata); err != nil || metadata.Overrides == nil {
+		return nil, false, false, err
+	}
+	o := metadata.Overrides
+	if o.Explicit {
+		return &o.KnowledgeProcessOverrides, false, true, nil
+	}
+	if !o.matchesUploadForm() {
+		// The old writer always serialized chunk_overlap alongside separators,
+		// even for a chunk-size-only edit. Zero used to mean inherit. Check
+		// the original wire shape so a sparse explicit zero stays intact.
+		c := o.ChunkingConfig
+		if c != nil && c.ChunkOverlap != nil && *c.ChunkOverlap == 0 && c.Separators == nil {
+			var old struct {
+				Overrides struct {
+					Chunking struct {
+						Separators json.RawMessage `json:"separators"`
+					} `json:"chunking_config"`
+				} `json:"process_overrides"`
+			}
+			if json.Unmarshal(k.Metadata, &old) == nil && string(old.Overrides.Chunking.Separators) == "null" {
+				c.ChunkOverlap = nil
+				return &o.KnowledgeProcessOverrides, true, false, nil
+			}
+		}
+		return &o.KnowledgeProcessOverrides, false, false, nil
+	}
+	// Summary and parser options (e.g. forced PDF scanning) are document-only.
+	// All other form fields copied KB defaults, including both parser rule lists.
+	return &KnowledgeProcessOverrides{
+		SummaryEnabled:        o.SummaryEnabled,
+		ParserEngineOverrides: o.ParserEngineOverrides,
+	}, true, false, nil
+}
+
+// MarshalJSON covers single documents and lists, including upload responses.
+// Stored metadata is also read by workers and must keep its original credentials.
+func (k Knowledge) MarshalJSON() ([]byte, error) {
+	type response Knowledge
+	return json.Marshal((*response)(k.WithDocumentOverrides()))
+}
+
+// WithDocumentOverrides presents the same choices to the reparse dialog and
+// timeline as the worker sees. Do not rewrite history when serving a GET.
+func (k *Knowledge) WithDocumentOverrides() *Knowledge {
+	o, legacy, explicit, err := k.readProcessOverrides()
+	hasKey := o != nil && o.VLMConfig != nil && o.VLMConfig.APIKey != ""
+	if err == nil && !legacy && !explicit && !hasKey {
+		return k
+	}
+	if hasKey {
+		o.VLMConfig.APIKey = ""
+	}
+	// A malformed override cannot safely be returned as raw JSON.
+	view := *k
+	if err := view.replaceProcessOverrides(o, false); err != nil {
+		view.Metadata = nil
+	}
+	return &view
+}
+
+// SetProcessOverrides replaces the document choices. An explicit empty
+// process_config clears them, preserving other metadata (including manual text).
 func (k *Knowledge) SetProcessOverrides(o *KnowledgeProcessOverrides) error {
 	if k == nil {
 		return nil
 	}
-	metadataMap, err := k.Metadata.Map()
-	if err != nil {
-		return err
+	// The editor can send back the same legacy model after changing a
+	// different field. Only the identical endpoint may reuse its hidden key.
+	if o == nil || o.VLMConfig == nil {
+		return k.replaceProcessOverrides(o, true)
 	}
-	if o == nil {
-		delete(metadataMap, metadataKeyProcessOverrides)
-	} else {
-		bytes, err := json.Marshal(o)
+	v := *o.VLMConfig
+	if v.APIKey != "" || v.ModelID != "" || v.ModelName == "" || v.BaseURL == "" {
+		return k.replaceProcessOverrides(o, true)
+	}
+	old, err := k.ProcessOverrides()
+	if err != nil || old == nil || old.VLMConfig == nil {
+		return k.replaceProcessOverrides(o, true)
+	}
+	prev := old.VLMConfig
+	if prev.ModelID == "" && prev.BaseURL == v.BaseURL &&
+		prev.ModelName == v.ModelName && prev.InterfaceType == v.InterfaceType {
+		v.APIKey = prev.APIKey
+		next := *o
+		next.VLMConfig = &v
+		o = &next
+	}
+	return k.replaceProcessOverrides(o, true)
+}
+
+func (k *Knowledge) replaceProcessOverrides(o *KnowledgeProcessOverrides, markExplicit bool) error {
+	var metadata map[string]json.RawMessage
+	if len(k.Metadata) > 0 {
+		if err := json.Unmarshal(k.Metadata, &metadata); err != nil {
+			return err
+		}
+	}
+	if metadata == nil {
+		metadata = make(map[string]json.RawMessage)
+	}
+	delete(metadata, metadataKeyProcessOverrides)
+	if o != nil {
+		raw, err := json.Marshal(storedProcessOverrides{
+			KnowledgeProcessOverrides: *o,
+			Explicit:                  markExplicit && o.matchesUploadForm(),
+		})
 		if err != nil {
 			return err
 		}
-		var value interface{}
-		if err := json.Unmarshal(bytes, &value); err != nil {
-			return err
+		if string(raw) != "{}" {
+			metadata[metadataKeyProcessOverrides] = raw
 		}
-		metadataMap[metadataKeyProcessOverrides] = value
 	}
-	bytes, err := json.Marshal(metadataMap)
+	data, err := json.Marshal(metadata)
 	if err != nil {
 		return err
 	}
-	k.Metadata = JSON(bytes)
+	k.Metadata = JSON(data)
 	return nil
 }
 

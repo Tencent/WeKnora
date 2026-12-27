@@ -57,7 +57,9 @@ func TestAssistantMCPDirectoryEndToEnd(t *testing.T) {
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	require.NoError(t, db.AutoMigrate(&types.MCPService{}, &types.MCPMetadata{}))
+	require.NoError(t, db.AutoMigrate(
+		&types.MCPService{}, &types.MCPMetadata{}, &types.MCPOAuthClient{}, &types.MCPOAuthToken{},
+	))
 	repo := repository.NewMCPServiceRepository(db)
 	manager := mcp.NewMCPManager(nil)
 	t.Cleanup(manager.Shutdown)

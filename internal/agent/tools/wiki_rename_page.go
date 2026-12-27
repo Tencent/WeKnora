@@ -102,24 +102,26 @@ func (t *wikiRenamePageTool) Execute(ctx context.Context, args json.RawMessage) 
 
 	// Create new page with new slug but same content
 	newPage := &types.WikiPage{
-		TenantID:        existingPage.TenantID,
-		KnowledgeBaseID: kbID,
-		Slug:            params.NewSlug,
-		Title:           existingPage.Title,
-		Summary:         existingPage.Summary,
-		Content:         existingPage.Content,
-		PageType:        existingPage.PageType,
-		Status:          existingPage.Status,
-		Aliases:         append(types.StringArray(nil), existingPage.Aliases...),
-		ParentSlug:      existingPage.ParentSlug,
-		FolderID:        existingPage.FolderID,
-		SortOrder:       existingPage.SortOrder,
-		SourceRefs:      append(types.StringArray(nil), existingPage.SourceRefs...),
-		ChunkRefs:       append(types.StringArray(nil), existingPage.ChunkRefs...),
-		InLinks:         append(types.StringArray(nil), existingPage.InLinks...),
-		PageMetadata:    append(types.JSON(nil), existingPage.PageMetadata...),
+		TenantID:            existingPage.TenantID,
+		KnowledgeBaseID:     kbID,
+		Slug:                params.NewSlug,
+		Title:               existingPage.Title,
+		Summary:             existingPage.Summary,
+		Content:             existingPage.Content,
+		PageType:            existingPage.PageType,
+		Status:              existingPage.Status,
+		Aliases:             append(types.StringArray(nil), existingPage.Aliases...),
+		ParentSlug:          existingPage.ParentSlug,
+		FolderID:            existingPage.FolderID,
+		SortOrder:           existingPage.SortOrder,
+		SourceRefs:          append(types.StringArray(nil), existingPage.SourceRefs...),
+		ChunkRefs:           append(types.StringArray(nil), existingPage.ChunkRefs...),
+		InLinks:             append(types.StringArray(nil), existingPage.InLinks...),
+		PageMetadata:        append(types.JSON(nil), existingPage.PageMetadata...),
+		ContributionVersion: existingPage.ContributionVersion,
 	}
-	_, err = t.wikiPageService.CreatePage(ctx, newPage)
+	sourceCtx := types.WithWikiPageWriteSnapshot(ctx, existingPage)
+	_, err = t.wikiPageService.CreatePage(sourceCtx, newPage)
 	if err != nil {
 		return &types.ToolResult{Success: false, Error: "Failed to create renamed page: " + err.Error()}, nil
 	}
@@ -148,7 +150,7 @@ func (t *wikiRenamePageTool) Execute(ctx context.Context, args json.RawMessage) 
 	updatedCount := len(updatedSlugs)
 
 	// Delete old page
-	err = t.wikiPageService.DeletePage(ctx, kbID, params.Slug)
+	err = t.wikiPageService.DeletePage(sourceCtx, kbID, params.Slug)
 	if err != nil {
 		rollbackErr := rollbackWikiContentChanges(ctx, t.wikiPageService, changes)
 		cleanupErr := t.wikiPageService.DeletePage(ctx, kbID, params.NewSlug)

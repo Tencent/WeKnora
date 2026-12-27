@@ -54,7 +54,12 @@
                 <button type="button" class="faq-import-trigger"
                   :aria-label="$t('faqManager.import.recentResult')"
                   @click.stop="importResultExpanded = !importResultExpanded">
-                  <t-icon name="check-circle-filled" size="16px" />
+                  <t-icon
+                    v-if="importResultBadge"
+                    :name="importResultBadge.icon"
+                    :style="{ color: importResultBadge.color }"
+                    size="16px"
+                  />
                 </button>
                 <div class="faq-import-panel">
                   <div class="faq-import-strip faq-import-strip--result faq-import-strip--panel">
@@ -1285,20 +1290,30 @@ const isImportInProgress = computed(() => {
   return !!importState.taskId && (status === 'running' || status === 'pending')
 })
 
+const importResultBadge = computed(() => {
+  const result = importResult.value
+  if (!result) return null
+
+  if (result.total_entries > 0 && result.failed_count === result.total_entries) {
+    return { icon: 'close-circle-filled', color: 'var(--td-error-color)' }
+  }
+  if (result.failed_count > 0 || result.partial_failed_count > 0) {
+    return { icon: 'error-circle-filled', color: 'var(--td-warning-color)' }
+  }
+  return { icon: 'check-circle-filled', color: 'var(--td-success-color)' }
+})
+
 const importResultSummary = computed(() => {
   const result = importResult.value
   if (!result) return ''
-  if (result.message?.trim()) {
-    return result.message.trim()
-  }
-  const parts: string[] = []
+  const parts: string[] = [t('faqManager.import.importDone')]
   parts.push(`${t('faqManager.import.totalData')} ${result.total_entries}`)
   if (result.merged_count > 0) {
     if (result.added_count > 0) {
       parts.push(`${t('faqManager.import.added')} ${result.added_count}`)
     }
     parts.push(`${t('faqManager.import.merged')} ${result.merged_count}`)
-  } else if (result.success_count > 0) {
+  } else {
     parts.push(`${t('faqManager.import.success')} ${result.success_count}`)
   }
   if (result.partial_failed_count > 0) {
@@ -1533,6 +1548,7 @@ const loadEntries = async (append = false) => {
     })
   }
 
+  let succeeded = false
   try {
     // If overallFAQTotal is not initialized, fetch it first (without tag_id filter)
     if (overallFAQTotal.value === 0 && !append) {
@@ -1578,6 +1594,7 @@ const loadEntries = async (append = false) => {
     // 等待 DOM 更新后重新布局
     await nextTick()
     arrangeCards()
+    succeeded = true
   } catch (error: any) {
     if (seq === loadRequestSeq) {
       MessagePlugin.error(error?.message || t('common.operationFailed'))
@@ -1588,11 +1605,13 @@ const loadEntries = async (append = false) => {
     loading.value = false
     loadingMore.value = false
 
-    // 检查是否需要继续加载以填满可视区域
-    // 延迟执行以确保 arrangeCards 的 requestAnimationFrame 完成
-    setTimeout(() => {
-      checkAndLoadMore()
-    }, 350)
+    // If loading fails, don't request the same page again automatically.
+    if (succeeded) {
+      // Give the cards time to lay out before checking whether another page is needed.
+      setTimeout(() => {
+        checkAndLoadMore()
+      }, 350)
+    }
   }
 }
 
@@ -2126,7 +2145,28 @@ const startPolling = (taskId: string) => {
             if (importState.taskId) {
               saveLastCompletedTaskId(importState.taskId)
             }
-            MessagePlugin.success(progressData.message || t('knowledgeEditor.faqImport.importSuccess'))
+            const allEntriesFailed = progressData.total > 0 && progressData.failed_count === progressData.total
+            const parts = [
+              t('faqManager.import.importDone'),
+              `${t('faqManager.import.totalData')}: ${progressData.total}`,
+              `${t('faqManager.import.success')}: ${progressData.success_count}`,
+              `${t('faqManager.import.failed')}: ${progressData.failed_count}`,
+            ]
+            if (progressData.merged_count > 0) {
+              parts.push(`${t('faqManager.import.added')}: ${progressData.added_count ?? 0}`)
+              parts.push(`${t('faqManager.import.merged')}: ${progressData.merged_count}`)
+            }
+            if (progressData.partial_failed_count > 0) {
+              parts.push(`${t('faqManager.import.partialFailed')}: ${progressData.partial_failed_count}`)
+            }
+            const summary = parts.join(' / ');
+            if (allEntriesFailed) {
+              MessagePlugin.error(summary)
+            } else if (progressData.failed_count > 0 || progressData.partial_failed_count > 0) {
+              MessagePlugin.warning(summary);
+            } else {
+              MessagePlugin.success(summary);
+            }
             // 清除筛选条件，确保用户能看到所有新导入的数据
             selectedTagIds.value = []
             tagFilterCleared.value = false

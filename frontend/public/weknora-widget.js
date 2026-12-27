@@ -34,6 +34,7 @@
   var DEFAULT_TITLE = 'AI Assistant';
   var DEFAULT_WIDTH = 400;
   var DEFAULT_HEIGHT = 600;
+  var MAX_PENDING_QUEUE = 50;
 
   var instance = null;
   var listeners = {};
@@ -51,6 +52,22 @@
       return horizontal + ';' + (isTop ? 'top:24px' : 'bottom:24px');
     }
     return horizontal + ';' + (isTop ? 'top:88px' : 'bottom:88px');
+  }
+
+  function shallowMerge(base, patch) {
+    var out = {};
+    var key;
+    if (base && typeof base === 'object') {
+      for (key in base) {
+        if (Object.prototype.hasOwnProperty.call(base, key)) out[key] = base[key];
+      }
+    }
+    if (patch && typeof patch === 'object') {
+      for (key in patch) {
+        if (Object.prototype.hasOwnProperty.call(patch, key)) out[key] = patch[key];
+      }
+    }
+    return out;
   }
 
   function emit(event, payload) {
@@ -78,24 +95,53 @@
     var currentToken = staticToken || '';
     var tokenInFlight = null;
     var tokenEpoch = 0;
+    // Monotonic identity epoch: bumped on explicit identity switch/logout or
+    // destroy so queued context/queries for a previous user are never flushed
+    // into the next user's session.
+    var identityEpoch = 1;
+    // Monotonic handshake epoch: correlates provide_token <-> ready messages
+    // across identity switches and iframe reloads so late ready events from an
+    // obsolete document/session are ignored.
+    var handshakeEpoch = 1;
+    var tokenDispatchedEpoch = 0;
     var refreshTimer = null;
     var pendingReadyWaiters = [];
+    // Event-driven outbound queue flushed in FIFO order upon a matching ready
+    // handshake. Each entry is { type, payload, epoch } where epoch === 0 marks
+    // non-user-scoped UI preferences (set_locale).
+    var pendingQueue = [];
+    var lastLocale = '';
+    var lastContext = null;
 
-    function settleReadyWaiters(value) {
+    function settleReadyWaiters(value, targetEpoch) {
       if (!pendingReadyWaiters.length) return;
-      var waiters = pendingReadyWaiters.splice(0, pendingReadyWaiters.length);
-      waiters.forEach(function (resolve) { resolve(value); });
+      var remaining = [];
+      var toResolve = [];
+      for (var i = 0; i < pendingReadyWaiters.length; i++) {
+        var waiter = pendingReadyWaiters[i];
+        if (typeof targetEpoch === 'number' && waiter.epoch !== targetEpoch) {
+          remaining.push(waiter);
+        } else {
+          toResolve.push(waiter);
+        }
+      }
+      pendingReadyWaiters = remaining;
+      toResolve.forEach(function (waiter) { waiter.resolve(value); });
     }
 
     function scheduleRefresh(expiresInSec) {
       if (!tokenEndpoint || destroyed) return;
       if (refreshTimer) clearTimeout(refreshTimer);
+      var scheduledIdentity = identityEpoch;
       var ttl = Number(expiresInSec) > 0 ? Number(expiresInSec) : 1800;
       // Refresh at ~80% of the lifetime, never sooner than 30s.
       var delayMs = Math.max(Math.floor(ttl * 0.8), 30) * 1000;
       refreshTimer = setTimeout(function () {
+        if (destroyed || scheduledIdentity !== identityEpoch) return;
         loadToken(true).then(function (tok) {
-          if (tok && !destroyed) sendTokenToIframe(tok);
+          if (tok && !destroyed && scheduledIdentity === identityEpoch) {
+            sendTokenToIframe(tok, handshakeEpoch);
+          }
         }).catch(function () { /* keep last token; next interaction retries */ });
       }, delayMs);
     }
@@ -240,37 +286,81 @@
     }
 
     function postToIframe(message) {
-      if (!iframe.contentWindow) return;
+      if (destroyed || !iframe.contentWindow) return;
       // Always target the known embed origin; never fall back to '*' so the
       // publish token can't leak to an unexpected document.
       iframe.contentWindow.postMessage(message, embedOrigin || '/');
     }
 
-    function sendTokenToIframe(tok) {
-      if (!tok) return;
+    function sendTokenToIframe(tok, epoch) {
+      if (!tok || destroyed || !iframe.contentWindow) return;
+      var targetEpoch = typeof epoch === 'number' ? epoch : handshakeEpoch;
+      tokenDispatchedEpoch = targetEpoch;
       postToIframe({
         source: HOST_SOURCE,
         type: 'provide_token',
         token: tok,
         channel_id: channelId,
+        epoch: targetEpoch,
       });
     }
 
-    function provideToken() {
+    function provideToken(expectedHandshakeEpoch) {
+      var targetHandshake = typeof expectedHandshakeEpoch === 'number'
+        ? expectedHandshakeEpoch
+        : handshakeEpoch;
+      var expectedIdentity = identityEpoch;
       loadToken(false).then(function (tok) {
-        if (!tok || destroyed) return;
-        sendTokenToIframe(tok);
+        if (!tok || destroyed || targetHandshake !== handshakeEpoch || expectedIdentity !== identityEpoch) {
+          return;
+        }
+        sendTokenToIframe(tok, targetHandshake);
       }).catch(function () { /* already logged; iframe stays awaiting */ });
     }
 
+    function purgeStaleIdentityQueue() {
+      pendingQueue = pendingQueue.filter(function (item) {
+        return item.epoch === 0;
+      });
+    }
+
+    function dropPendingQueries() {
+      pendingQueue = pendingQueue.filter(function (item) {
+        return item.type !== 'open_with_query';
+      });
+    }
+
+    function requeueStickyStateForReload() {
+      var prefix = [];
+      var hasLocale = pendingQueue.some(function (item) { return item.type === 'set_locale'; });
+      var hasContext = pendingQueue.some(function (item) {
+        return item.type === 'set_context' && item.epoch === identityEpoch;
+      });
+      if (lastLocale && !hasLocale) {
+        prefix.push({ type: 'set_locale', payload: { locale: lastLocale }, epoch: 0 });
+      }
+      if (lastContext && !hasContext) {
+        prefix.push({ type: 'set_context', payload: shallowMerge(null, lastContext), epoch: identityEpoch });
+      }
+      if (prefix.length) {
+        pendingQueue = prefix.concat(pendingQueue);
+      }
+    }
+
     function refreshToken() {
+      if (destroyed) return Promise.resolve('');
       if (!tokenEndpoint) return Promise.resolve(currentToken);
       // Invalidate previous identity synchronously before fetching the next
       // token so logout or SPA account switching never leaves stale chat
-      // visible or allows an older in-flight fetch to overwrite the new user.
+      // visible or allows an older in-flight fetch/ready/query to leak.
       var switchEpoch = ++tokenEpoch;
+      var nextIdentity = ++identityEpoch;
+      var nextHandshake = ++handshakeEpoch;
       currentToken = '';
       tokenInFlight = null;
+      tokenDispatchedEpoch = 0;
+      lastContext = null;
+      purgeStaleIdentityQueue();
       if (refreshTimer) {
         clearTimeout(refreshTimer);
         refreshTimer = null;
@@ -282,70 +372,138 @@
           source: HOST_SOURCE,
           type: 'reset_identity',
           channel_id: channelId,
+          epoch: nextHandshake,
         });
       }
       return fetchToken(switchEpoch).then(function (tok) {
-        if (destroyed || switchEpoch !== tokenEpoch || !tok) return '';
+        if (
+          destroyed
+          || switchEpoch !== tokenEpoch
+          || nextIdentity !== identityEpoch
+          || nextHandshake !== handshakeEpoch
+          || !tok
+        ) {
+          return '';
+        }
         if (!iframeStarted || !iframe.contentWindow) return tok;
         return new Promise(function (resolve) {
-          pendingReadyWaiters.push(resolve);
-          sendTokenToIframe(tok);
+          pendingReadyWaiters.push({ epoch: nextHandshake, resolve: resolve });
+          sendTokenToIframe(tok, nextHandshake);
         });
       });
     }
 
     function postHostPayload(type, payload) {
-      if (!iframe.contentWindow) {
-        console.warn('[WeKnora] iframe not ready');
+      if (destroyed || !iframe.contentWindow) {
         return false;
       }
       postToIframe({ source: HOST_SOURCE, type: type, payload: payload || {} });
       return true;
     }
 
-    function whenIframeReady(fn, attempt) {
-      var tries = attempt || 0;
-      if (iframeReady && iframe.contentWindow) {
-        fn();
+    function enqueuePending(type, payload) {
+      if (type === 'set_locale') {
+        for (var i = 0; i < pendingQueue.length; i++) {
+          if (pendingQueue[i].type === 'set_locale') {
+            pendingQueue[i].payload = { locale: payload.locale };
+            return;
+          }
+        }
+        pendingQueue.push({ type: 'set_locale', payload: { locale: payload.locale }, epoch: 0 });
         return;
       }
-      if (tries >= 20) {
-        console.warn('[WeKnora] iframe not ready');
+
+      if (type === 'set_context') {
+        var tail = pendingQueue.length ? pendingQueue[pendingQueue.length - 1] : null;
+        if (tail && tail.type === 'set_context' && tail.epoch === identityEpoch) {
+          tail.payload = shallowMerge(tail.payload, payload);
+          return;
+        }
+        pendingQueue.push({
+          type: 'set_context',
+          payload: shallowMerge(null, payload),
+          epoch: identityEpoch,
+        });
+      } else {
+        pendingQueue.push({
+          type: type,
+          payload: shallowMerge(null, payload),
+          epoch: identityEpoch,
+        });
+      }
+
+      while (pendingQueue.length > MAX_PENDING_QUEUE) {
+        var dropIndex = -1;
+        for (var j = 0; j < pendingQueue.length; j++) {
+          if (pendingQueue[j].type === 'open_with_query') {
+            dropIndex = j;
+            break;
+          }
+        }
+        pendingQueue.splice(dropIndex >= 0 ? dropIndex : 0, 1);
+      }
+    }
+
+    function dispatchOrQueue(type, payload) {
+      if (destroyed) return false;
+      if (type === 'set_locale') {
+        lastLocale = payload.locale;
+      } else if (type === 'set_context') {
+        lastContext = shallowMerge(lastContext, payload);
+      }
+      if (iframeReady && iframe.contentWindow && currentToken && tokenDispatchedEpoch === handshakeEpoch) {
+        return postHostPayload(type, payload);
+      }
+      enqueuePending(type, payload);
+      return true;
+    }
+
+    function flushPendingQueue() {
+      if (destroyed || !iframeReady || !iframe.contentWindow || !currentToken || tokenDispatchedEpoch !== handshakeEpoch) {
         return;
       }
-      setTimeout(function () { whenIframeReady(fn, tries + 1); }, 100);
+      if (!pendingQueue.length) return;
+      var items = pendingQueue.splice(0, pendingQueue.length);
+      for (var i = 0; i < items.length; i++) {
+        var item = items[i];
+        if (item.epoch !== 0 && item.epoch !== identityEpoch) continue;
+        if (item.type === 'open_with_query' && !panelOpen) continue;
+        postHostPayload(item.type, item.payload);
+      }
     }
 
     function setContext(ctx) {
+      if (destroyed) return;
       if (!ctx || typeof ctx !== 'object') {
         console.warn('[WeKnora] setContext expects an object');
         return;
       }
-      postHostPayload('set_context', ctx);
+      dispatchOrQueue('set_context', ctx);
     }
 
     function openWithQuery(query) {
+      if (destroyed) return;
       var text = String(query || '').trim();
       if (!text) {
         console.warn('[WeKnora] openWithQuery requires a non-empty query');
         return;
       }
       setOpen(true);
-      whenIframeReady(function () {
-        postHostPayload('open_with_query', { query: text });
-      });
+      dispatchOrQueue('open_with_query', { query: text });
     }
 
     function setLocale(locale) {
+      if (destroyed) return;
       var loc = String(locale || '').trim();
       if (!loc) {
         console.warn('[WeKnora] setLocale requires a locale string');
         return;
       }
-      postHostPayload('set_locale', { locale: loc });
+      dispatchOrQueue('set_locale', { locale: loc });
     }
 
     function onMessage(e) {
+      if (destroyed) return;
       // Only trust messages coming from our own iframe window and origin.
       if (e.source !== iframe.contentWindow) return;
       if (!isTrustedOrigin(e.origin)) return;
@@ -357,16 +515,49 @@
       }
 
       switch (e.data.type) {
-        case 'bootstrap_request':
-          provideToken();
+        case 'unloading':
+          if (iframeReady) {
+            // The iframe document started unloading/reloading; mark unready right
+            // away so openWithQuery calls before the new document boots are queued.
+            iframeReady = false;
+            handshakeEpoch++;
+            tokenDispatchedEpoch = 0;
+            requeueStickyStateForReload();
+          }
           break;
-        case 'ready':
+        case 'bootstrap_request':
+          if (iframeReady) {
+            // The iframe document reloaded; invalidate readiness and bump the
+            // handshake epoch so any in-flight ready from the previous frame is ignored.
+            iframeReady = false;
+            handshakeEpoch++;
+            tokenDispatchedEpoch = 0;
+            requeueStickyStateForReload();
+          }
+          provideToken(handshakeEpoch);
+          break;
+        case 'ready': {
           if (!currentToken) break;
+          if (tokenDispatchedEpoch !== handshakeEpoch) break;
+          var incomingEpoch = typeof e.data.epoch === 'number'
+            ? e.data.epoch
+            : (typeof e.data.rotation === 'number' ? e.data.rotation : null);
+          if (incomingEpoch !== null && incomingEpoch !== handshakeEpoch) break;
+          if (e.data.visitor_switched === true) {
+            // Silent auto-refresh switched visitors in the iframe; drop the
+            // previous visitor's sticky host context so future reloads cannot replay it.
+            lastContext = null;
+            pendingQueue = pendingQueue.filter(function (item) {
+              return item.type === 'set_locale';
+            });
+          }
           iframeReady = true;
           launcher.style.opacity = '1';
-          settleReadyWaiters(currentToken);
+          settleReadyWaiters(currentToken, handshakeEpoch);
+          flushPendingQueue();
           emit('ready', { channelId: channelId });
           break;
+        }
         case 'message_sent':
           emit('message_sent', {
             channelId: channelId,
@@ -387,10 +578,23 @@
     }
 
     function setOpen(next) {
+      if (destroyed) return;
       panelOpen = !!next;
       if (panelOpen && !iframeStarted) {
         iframeStarted = true;
         iframe.src = embedUrl;
+      }
+      if (!panelOpen) {
+        // Closing the panel cancels unsubmitted openWithQuery items on both
+        // the host queue and any buffered iframe queue waiting on history load.
+        dropPendingQueries();
+        if (iframeReady && iframe.contentWindow) {
+          postToIframe({
+            source: HOST_SOURCE,
+            type: 'cancel_pending_queries',
+            channel_id: channelId,
+          });
+        }
       }
       panel.style.display = panelOpen ? 'block' : 'none';
       launcher.textContent = panelOpen ? '✕' : '💬';
@@ -409,8 +613,15 @@
       if (destroyed) return;
       destroyed = true;
       tokenEpoch++;
+      identityEpoch++;
+      handshakeEpoch++;
+      tokenDispatchedEpoch = 0;
+      iframeReady = false;
       currentToken = '';
       tokenInFlight = null;
+      pendingQueue = [];
+      lastLocale = '';
+      lastContext = null;
       settleReadyWaiters('');
       if (refreshTimer) {
         clearTimeout(refreshTimer);
@@ -420,25 +631,28 @@
       if (launcher.parentNode) launcher.parentNode.removeChild(launcher);
       if (panel.parentNode) panel.parentNode.removeChild(panel);
       listeners = {};
-      if (instance === api) instance = null;
+      if (instance === widget) instance = null;
     }
 
     launcher.addEventListener('click', toggle);
     iframe.addEventListener('load', function () {
       // Appending an iframe without src may still dispatch an about:blank load
       // event. Do not fetch or provide credentials until the user opens it.
-      if (!iframeStarted) return;
+      if (!iframeStarted || destroyed) return;
       // The embed page lives at embedOrigin; we cannot (and need not) read the
-      // cross-origin contentWindow.location. Just (re)provide the token.
+      // cross-origin contentWindow.location. Re-provide the token only if the
+      // iframe has not already completed its bootstrap handshake.
       iframeOrigin = embedOrigin;
-      provideToken();
+      if (!iframeReady) {
+        provideToken(handshakeEpoch);
+      }
     });
 
     document.body.appendChild(launcher);
     document.body.appendChild(panel);
     global.addEventListener('message', onMessage);
 
-    return {
+    var widget = {
       open: open,
       close: close,
       toggle: toggle,
@@ -450,6 +664,8 @@
       setLocale: setLocale,
       refreshToken: refreshToken,
     };
+
+    return widget;
   }
 
   var api = {

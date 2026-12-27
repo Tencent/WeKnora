@@ -61,6 +61,7 @@ func TestOllamaChatRejectsIncompleteHTTPResponse(t *testing.T) {
 					}
 				}
 				if last.ResponseType != types.ResponseTypeError || !last.Done ||
+					!errors.Is(last.StreamCause, io.ErrUnexpectedEOF) ||
 					!strings.Contains(last.Content, "unexpected EOF") {
 					t.Fatalf("last stream chunk = %+v, want terminal unexpected EOF error", last)
 				}

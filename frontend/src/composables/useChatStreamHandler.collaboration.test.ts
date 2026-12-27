@@ -137,9 +137,9 @@ test('history hydrates collaboration status once on the last steer segment', asy
 
 test('progress snapshots replay idempotently and remain separate from reasoning and final answer', () => {
   const { handler, messagesList, fullContent } = setup()
-  const query = { response_type: 'agent_query', id: 'r1', assistant_message_id: 'a1' }
+  const query = { response_type: 'agent_query' as const, id: 'r1', assistant_message_id: 'a1' }
   handler.processStreamChunk(query)
-  const progress = { response_type: 'progress', id: 'r1', content: 'Searching sources', done: true,
+  const progress = { response_type: 'progress' as const, id: 'r1', content: 'Searching sources', done: true,
     data: { event_id: 'progress-1', iteration: 0 } }
   handler.processStreamChunk(progress)
   handler.processStreamChunk(query)
@@ -161,7 +161,7 @@ test('progress snapshots replay idempotently and remain separate from reasoning 
 test('progress replay after steering does not duplicate an earlier segment', () => {
   const { handler, messagesList } = setup()
   handler.processStreamChunk({ response_type: 'agent_query', id: 'r1', assistant_message_id: 'a1' })
-  const progress = { response_type: 'progress', id: 'r1', content: 'Working', done: true,
+  const progress = { response_type: 'progress' as const, id: 'r1', content: 'Working', done: true,
     data: { event_id: 'p1', iteration: 1 } }
   handler.processStreamChunk(progress)
   handler.processStreamChunk({ response_type: 'user_message_injected', id: 'r1',
@@ -176,7 +176,7 @@ test('progress replay after steering does not duplicate an earlier segment', () 
 test('progress reclassifies a provisional answer with the same ID and ignores its replay', () => {
   const { handler, messagesList, fullContent } = setup()
   handler.processStreamChunk({ response_type: 'agent_query', id: 'r1', assistant_message_id: 'a1' })
-  const provisional = { response_type: 'answer', id: 'r1', content: 'I will search', done: true, data: { event_id: 'p1' } }
+  const provisional = { response_type: 'answer' as const, id: 'r1', content: 'I will search', done: true, data: { event_id: 'p1' } }
   handler.processStreamChunk(provisional)
   handler.processStreamChunk({ ...provisional, response_type: 'progress', data: { event_id: 'p1', iteration: 1 } })
   handler.processStreamChunk(provisional)

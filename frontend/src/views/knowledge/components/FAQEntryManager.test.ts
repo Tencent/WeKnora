@@ -124,3 +124,16 @@ test('a stale paged response landing after a filter reset is discarded', async (
   assert.equal(api.listFAQEntries.mock.callCount(), callCount)
   await resetPromise
 })
+
+test('does not request the same FAQ page again after a load fails', async (t) => {
+  const { vm, api, setHandler } = setup(t)
+  vm.scrollContainer = { scrollHeight: 600, clientHeight: 600 }
+  setHandler(async () => { throw new Error('FAQ service unavailable') })
+
+  await vm.loadEntries()
+  assert.equal(api.listFAQEntries.mock.callCount(), 1)
+
+  t.mock.timers.tick(350)
+  await flush()
+  assert.equal(api.listFAQEntries.mock.callCount(), 1)
+})
