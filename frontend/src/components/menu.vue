@@ -225,7 +225,7 @@
 import { storeToRefs } from 'pinia';
 import { onMounted, onUnmounted, watch, computed, ref, h, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { getSessionsList, batchDelSessions, deleteAllSessions, getSession } from "@/api/chat/index";
+import { getSessionsList, batchDelSessions, getSession } from "@/api/chat/index";
 import { useChatResourcesStore } from '@/stores/chatResources';
 import { listAllIMChannels } from '@/api/agent/index';
 import SessionSidebarRow from './SessionSidebarRow.vue';
@@ -404,11 +404,9 @@ const batchMode = ref(false)
 const batchSelectedIds = ref<string[]>([])
 const batchDeleting = ref(false)
 
-const allSessionIds = computed(() => {
-    const chatMenu = (menuArr.value as unknown as MenuItem[]).find((item: MenuItem) => item.path === 'creatChat');
-    if (!chatMenu?.children) return [];
-    return (chatMenu.children as any[]).map((s: any) => s.id);
-})
+const allSessionIds = computed(() =>
+    (activeBucket.value?.items ?? []).map((s) => s.id)
+)
 
 const isAllBatchSelected = computed(() =>
     allSessionIds.value.length > 0 && batchSelectedIds.value.length === allSessionIds.value.length
@@ -418,9 +416,13 @@ const isBatchIndeterminate = computed(() =>
     batchSelectedIds.value.length > 0 && batchSelectedIds.value.length < allSessionIds.value.length
 )
 
-const batchDisplayCount = computed(() =>
-    isAllBatchSelected.value ? total.value : batchSelectedIds.value.length
-)
+const batchDisplayCount = computed(() => batchSelectedIds.value.length)
+
+watch(activeSessionBucketKey, () => {
+    if (!batchDeleting.value) {
+        batchSelectedIds.value = []
+    }
+})
 
 // 是否可以访问所有空间
 const canAccessAllTenants = computed(() => authStore.canAccessAllTenants);
@@ -639,14 +641,10 @@ const toggleBatchSelectAll = (checked: boolean) => {
 const handleInlineBatchDelete = () => {
     if (batchDeleting.value || batchSelectedIds.value.length === 0) return;
     const selectedIds = [...batchSelectedIds.value];
-    const isDeleteAll = isAllBatchSelected.value;
-    const displayCount = batchDisplayCount.value;
     let submitted = false;
     const confirmDialog = DialogPlugin.confirm({
         header: t('batchManage.deleteConfirmTitle'),
-        body: isDeleteAll
-            ? t('batchManage.deleteAllConfirmBody') || t('batchManage.deleteConfirmBody', { count: displayCount })
-            : t('batchManage.deleteConfirmBody', { count: displayCount }),
+        body: t('batchManage.deleteConfirmBody', { count: selectedIds.length }),
         confirmBtn: { content: t('batchManage.delete'), theme: 'danger' as const },
         cancelBtn: t('batchManage.cancel'),
         theme: 'warning',
@@ -666,22 +664,14 @@ const handleInlineBatchDelete = () => {
                     closeBtn: false,
                     cancelBtn: { content: t('batchManage.cancel'), disabled: true },
                 });
-                const res = isDeleteAll
-                    ? await deleteAllSessions()
-                    : await batchDelSessions(selectedIds);
+                const res = await batchDelSessions(selectedIds);
                 if (res && res.success === true) {
-                    if (isDeleteAll) {
-                        usemenuStore.clearMenuArr();
-                        total.value = 0;
-                        await getMessageList();
-                    } else {
-                        let next = sessionBuckets.value;
-                        for (const id of selectedIds) next = removeSessionFromBuckets(next, id);
-                        sessionBuckets.value = next;
-                        syncMenuStoreFromBuckets();
-                    }
+                    let next = sessionBuckets.value;
+                    for (const id of selectedIds) next = removeSessionFromBuckets(next, id);
+                    sessionBuckets.value = next;
+                    syncMenuStoreFromBuckets();
                     const currentChatId = route.params.chatid as string;
-                    if (currentChatId && (isDeleteAll || selectedIds.includes(currentChatId)))
+                    if (currentChatId && selectedIds.includes(currentChatId))
                         router.push('/platform/creatChat');
                     batchSelectedIds.value = [];
                     batchMode.value = false;
