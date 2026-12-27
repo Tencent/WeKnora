@@ -33,6 +33,24 @@ type ReadResult struct {
 	// the original file. Optional: engines that know no positions leave it
 	// empty.
 	SourceBlocks []SourceBlock
+	// MarkdownRewrites records exact replacements applied while resolving
+	// images over MarkdownContent. Transient pipeline metadata for shifting
+	// existing SourceBlocks without re-aligning the unchanged text.
+	MarkdownRewrites *MarkdownRewriteLog
+}
+
+// MarkdownEdit is one exact replacement over rune offsets in a markdown base.
+type MarkdownEdit struct {
+	Start       int
+	End         int
+	Replacement string
+}
+
+// MarkdownRewriteLog describes exact, non-overlapping replacements applied to
+// Base to produce a rewritten markdown document.
+type MarkdownRewriteLog struct {
+	Base  string
+	Edits []MarkdownEdit
 }
 
 // ImageRef represents an image reference extracted from the document.

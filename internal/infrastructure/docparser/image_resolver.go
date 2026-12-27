@@ -162,7 +162,10 @@ func (r *ImageResolver) ResolveAndStore(
 	}()
 
 	ctx = context.WithValue(ctx, inlineQuotaKey{}, &inlineQuota{})
-	markdown := UnwrapLinkedImages(result.MarkdownContent)
+	result.MarkdownRewrites = nil
+	originalMarkdown := result.MarkdownContent
+	markdown := UnwrapLinkedImages(originalMarkdown)
+	exactRewriteBase := markdown == originalMarkdown
 	// When the document-wide storage cap is reached, this resolver order gives
 	// Markdown, HTML, then bare Base64 references deterministic priority.
 	md2, imgDataURIs, err := r.ResolveDataURIImages(ctx, markdown, fileSvc, tenantID)
@@ -170,6 +173,9 @@ func (r *ImageResolver) ResolveAndStore(
 	images = append(images, imgDataURIs...)
 	if err != nil {
 		return markdown, images, err
+	}
+	if md2 != markdown {
+		exactRewriteBase = false
 	}
 	markdown = md2
 
@@ -179,6 +185,9 @@ func (r *ImageResolver) ResolveAndStore(
 	if err != nil {
 		return markdown, images, err
 	}
+	if md3 != markdown {
+		exactRewriteBase = false
+	}
 	markdown = md3
 
 	md4, imgBare, err := r.ResolveBareBase64Content(ctx, markdown, fileSvc, tenantID)
@@ -186,6 +195,9 @@ func (r *ImageResolver) ResolveAndStore(
 	images = append(images, imgBare...)
 	if err != nil {
 		return markdown, images, err
+	}
+	if md4 != markdown {
+		exactRewriteBase = false
 	}
 	markdown = md4
 
@@ -229,12 +241,19 @@ func (r *ImageResolver) ResolveAndStore(
 			value: stored.ServingURL,
 		})
 	}
-	markdown = applyInlineRewrites(markdown, rewrites)
+	appliedRewrites := appliedInlineRewrites(rewrites)
+	markdown = applyInlineRewrites(markdown, appliedRewrites)
+	afterImageRewrites := markdown
 
 	md5, imgRelativeHTML, _ := r.ResolveRelativeHTMLImages(ctx, markdown, fileSvc, tenantID, refMap, savedRefs)
 	markdown = md5
 	for _, img := range imgRelativeHTML {
 		images = appendStoredImage(images, img)
+	}
+	if exactRewriteBase && markdown == afterImageRewrites && len(appliedRewrites) > 0 {
+		if edits, ok := markdownEditsFromInlineRewrites(originalMarkdown, appliedRewrites); ok {
+			result.MarkdownRewrites = &types.MarkdownRewriteLog{Base: originalMarkdown, Edits: edits}
+		}
 	}
 
 	return markdown, SortImagesByPosition(markdown, images), nil
@@ -527,6 +546,45 @@ type inlineRewrite struct {
 	start int
 	end   int
 	value string
+}
+
+func appliedInlineRewrites(edits []inlineRewrite) []inlineRewrite {
+	if len(edits) == 0 {
+		return nil
+	}
+	applied := make([]inlineRewrite, 0, len(edits))
+	cursor := 0
+	for _, e := range edits {
+		if e.start < cursor {
+			continue
+		}
+		applied = append(applied, e)
+		cursor = e.end
+	}
+	return applied
+}
+
+func markdownEditsFromInlineRewrites(
+	markdown string,
+	rewrites []inlineRewrite,
+) ([]types.MarkdownEdit, bool) {
+	edits := make([]types.MarkdownEdit, 0, len(rewrites))
+	byteCursor, runeCursor := 0, 0
+	for _, e := range rewrites {
+		if e.start < byteCursor || e.end <= e.start || e.end > len(markdown) {
+			return nil, false
+		}
+		runeCursor += utf8.RuneCountInString(markdown[byteCursor:e.start])
+		oldLen := utf8.RuneCountInString(markdown[e.start:e.end])
+		edits = append(edits, types.MarkdownEdit{
+			Start:       runeCursor,
+			End:         runeCursor + oldLen,
+			Replacement: e.value,
+		})
+		runeCursor += oldLen
+		byteCursor = e.end
+	}
+	return edits, true
 }
 
 // The regex match offsets refer to the original Markdown. Build the output
