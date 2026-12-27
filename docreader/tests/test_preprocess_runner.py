@@ -1,13 +1,14 @@
 import io
 import json
 import os
-from pathlib import Path
-import tempfile
+import socket
 import sys
+import tempfile
 import threading
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from unittest.mock import patch
 
 import grpc
@@ -16,7 +17,8 @@ from PIL import Image
 
 from docreader.preprocess import MAX_IMAGE_BYTES, PreprocessLimits, PreprocessRunner
 from docreader.preprocess_worker import process_image
-from docreader.proto import docreader_pb2 as pb, docreader_pb2_grpc as rpc
+from docreader.proto import docreader_pb2 as pb
+from docreader.proto import docreader_pb2_grpc as rpc
 
 
 class RequestContext:
@@ -89,6 +91,32 @@ class RunnerTest(unittest.TestCase):
             release.touch()
         self.assertEqual(first.result(timeout=5).status, "ok")
         self.assertEqual(int(runner.run(b"{}", None).image), pid, "successful calls reuse one worker")
+
+    def test_idle_disconnect_during_send_replaces_worker_for_same_request(self):
+        runner = self.runner()
+        pid = int(runner.run(b"{}", None).image)
+        check_worker = runner._check_worker
+
+        def disconnect_after_check(worker):
+            check_worker(worker)
+            if worker.process.pid == pid:
+                # Force a broken write after the liveness check without sleeping.
+                worker.connection.socket.shutdown(socket.SHUT_WR)
+
+        with patch.object(runner, "_check_worker", disconnect_after_check):
+            response = runner.run(b"{}", None)
+        self.assertEqual(response.status, "ok")
+        self.assertNotEqual(int(response.image), pid)
+        self.assert_reaped(pid)
+        self.assertEqual(runner.run(b"{}", None).image, response.image)
+
+    def test_crash_after_accepting_request_is_not_retried(self):
+        runner = self.runner()
+        self.assertEqual(runner.run(b"{}", None).status, "ok")
+        with patch.object(runner, "_start_worker", wraps=runner._start_worker) as start:
+            response = runner.run(b'{"crash":true}', None)
+        self.assertTrue(response.fallback_needed)
+        start.assert_not_called()
 
     def test_timeout_kills_running_native_work_and_releases_capacity(self):
         runner = self.runner(timeout_seconds=1.5)
