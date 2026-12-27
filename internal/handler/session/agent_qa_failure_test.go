@@ -4,8 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/agent"
@@ -39,6 +43,10 @@ func (s agentFailureSessions) GetSession(_ context.Context, id string) (*types.S
 	return &types.Session{ID: id, TenantID: 1}, nil
 }
 
+func (s agentFailureSessions) GetOwnedSession(ctx context.Context, id string) (*types.Session, error) {
+	return s.GetSession(ctx, id)
+}
+
 func (s agentFailureSessions) AgentQA(ctx context.Context, req *types.QARequest, bus *event.EventBus) error {
 	if s.run != nil {
 		return s.run(ctx, req, bus)
@@ -48,13 +56,16 @@ func (s agentFailureSessions) AgentQA(ctx context.Context, req *types.QARequest,
 
 // A configured model is enough to reach the rerank configuration check.
 // No engine or model request should happen.
-type agentFailureModels struct{ interfaces.ModelService }
-type agentFailureChatInterface = chat.Chat
-type agentFailureChat struct{ agentFailureChatInterface }
+type (
+	agentFailureModels        struct{ interfaces.ModelService }
+	agentFailureChatInterface = chat.Chat
+	agentFailureChat          struct{ agentFailureChatInterface }
+)
 
 func (agentFailureModels) GetModelByID(context.Context, string) (*types.Model, error) {
 	return &types.Model{ID: "chat", Type: types.ModelTypeKnowledgeQA}, nil
 }
+
 func (agentFailureModels) GetChatModel(context.Context, string) (chat.Chat, error) {
 	return agentFailureChat{}, nil
 }
@@ -88,6 +99,7 @@ type agentFailureMessages struct {
 	interfaces.MessageService
 	mu         sync.Mutex
 	saved      *types.Message
+	initial    *types.Message
 	persistErr error
 	updates    int
 	indexes    int
@@ -103,12 +115,16 @@ func (m *agentFailureMessages) UpdateMessage(ctx context.Context, msg *types.Mes
 	if m.persistErr != nil {
 		return m.persistErr
 	}
-	copy := *msg
-	m.saved = &copy
+	snapshot := *msg
+	m.saved = &snapshot
 	return nil
 }
+
 func (m *agentFailureMessages) GetMessage(_ context.Context, _, _ string) (*types.Message, error) {
 	saved, _, _ := m.snapshot()
+	if saved == nil {
+		return m.initial, nil
+	}
 	return saved, nil
 }
 
@@ -117,6 +133,7 @@ func (m *agentFailureMessages) IndexMessageToKB(context.Context, string, string,
 	defer m.mu.Unlock()
 	m.indexes++
 }
+
 func (m *agentFailureMessages) snapshot() (*types.Message, int, int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -362,38 +379,43 @@ func TestAgentQAServiceFailurePreservesSuspendedAndDetachedRuns(t *testing.T) {
 }
 
 func TestAgentQAUserStopIsNotAServiceFailure(t *testing.T) {
-	runner := agentFailureSessions{run: func(
-		ctx context.Context, req *types.QARequest, bus *event.EventBus,
-	) error {
-		if err := bus.Emit(ctx, event.Event{
-			Type: event.EventStop,
-			Data: event.StopData{SessionID: req.Session.ID, MessageID: req.AssistantMessageID},
-		}); err != nil {
-			return err
+	synctest.Test(t, func(t *testing.T) {
+		runner := agentFailureSessions{run: func(
+			ctx context.Context, req *types.QARequest, bus *event.EventBus,
+		) error {
+			if err := bus.Emit(ctx, event.Event{
+				Type: event.EventStop,
+				Data: event.StopData{SessionID: req.Session.ID, MessageID: req.AssistantMessageID},
+			}); err != nil {
+				return err
+			}
+			return ctx.Err()
+		}}
+		h, req, messages, streams := newAgentFailureHarness(t, runner, "")
+		req.assistantMessage.Content = "partial answer"
+		h.executeQA(req, qaModeAgent, false)
+		saved, updates, indexes := messages.snapshot()
+		require.NotNil(t, saved)
+		require.True(t, saved.IsCompleted)
+		require.Equal(t, "partial answer", saved.Content)
+		require.Equal(t, 1, updates)
+		require.Zero(t, indexes)
+		for _, e := range agentFailureEvents(t, streams) {
+			require.NotEqual(t, types.ResponseTypeError, e.Type)
 		}
-		return ctx.Err()
-	}}
-	h, req, messages, streams := newAgentFailureHarness(t, runner, "")
-	req.assistantMessage.Content = "partial answer"
-	h.executeQA(req, qaModeAgent, false)
-	saved, updates, _ := messages.snapshot()
-	require.NotNil(t, saved)
-	require.True(t, saved.IsCompleted)
-	require.Equal(t, "partial answer", saved.Content)
-	for _, e := range agentFailureEvents(t, streams) {
-		require.NotEqual(t, types.ResponseTypeError, e.Type)
-	}
-	require.Empty(t, streams.completions())
-	// The real stop watcher runs independently of executeQA. Let it observe
-	// a stop marker now that this synchronous stop path has finished.
-	require.NoError(t, streams.AppendEvent(t.Context(), "session", "assistant", interfaces.StreamEvent{
-		Type: types.ResponseType(event.EventStop),
-		Done: true,
-	}))
-	require.Eventually(t, func() bool {
-		_, count, _ := messages.snapshot()
-		return count > updates
-	}, time.Second, time.Millisecond)
+		require.Empty(t, streams.completions())
+		// StopSession's marker may be observed again by either poller.
+		// The watcher must exit without saving or indexing a second time.
+		require.NoError(t, streams.AppendEvent(t.Context(), "session", "assistant", interfaces.StreamEvent{
+			Type: types.ResponseType(event.EventStop),
+			Done: true,
+		}))
+		time.Sleep(300 * time.Millisecond)
+		synctest.Wait()
+		_, updates, indexes = messages.snapshot()
+		require.Equal(t, 1, updates)
+		require.Zero(t, indexes)
+	})
 }
 
 // A resumed state can decode correctly yet fail the engine's consistency
@@ -420,7 +442,8 @@ func TestAgentQAExecutionErrorEventWithoutCompletion(t *testing.T) {
 			return errors.New("unexpected resume preflight result")
 		}
 		// Preserve the service's real error-event/return contract.
-		_ = bus.Emit(ctx, event.Event{Type: event.EventError,
+		_ = bus.Emit(ctx, event.Event{
+			Type: event.EventError,
 			Data: event.ErrorData{Stage: "agent_execution", Error: err.Error()},
 		})
 		return nil
@@ -489,7 +512,8 @@ func TestAgentQAWithoutExecutionErrorDoesNotSynthesizeCompletion(t *testing.T) {
 				ctx context.Context, _ *types.QARequest, bus *event.EventBus,
 			) error {
 				if stage != "" {
-					return bus.Emit(ctx, event.Event{Type: event.EventError,
+					return bus.Emit(ctx, event.Event{
+						Type: event.EventError,
 						Data: event.ErrorData{Stage: stage, Error: "non-execution error"},
 					})
 				}
@@ -508,4 +532,182 @@ func TestAgentQAWithoutExecutionErrorDoesNotSynthesizeCompletion(t *testing.T) {
 			}))
 		})
 	}
+}
+
+// The actual HTTP handler accepts a stop by appending a marker, without
+// directly cancelling the worker's context. Keep the test's ownership and
+// message checks on the real StopSession path.
+func acceptAgentFailureStop(ctx context.Context, t *testing.T, h *Handler) {
+	t.Helper()
+	c, recorder := newTestGinContext(t, "")
+	c.Request = httptest.NewRequest(http.MethodPost, "/sessions/session/stop",
+		strings.NewReader(`{"message_id":"assistant"}`)).WithContext(ctx)
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Params = gin.Params{{Key: "session_id", Value: "session"}}
+	c.Set(types.TenantIDContextKey.String(), uint64(1))
+	h.StopSession(c)
+	assert.Equal(t, http.StatusOK, recorder.Code)
+	assert.Contains(t, recorder.Body.String(), "Generation stopped")
+	assert.Empty(t, c.Errors)
+}
+
+func TestAgentQAHTTPStopWinsOverExecutionFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name, modelID                              string
+		errorEvent, stopAfterError, engineComplete bool
+	}{
+		{name: "missing chat model"},
+		{name: "missing rerank model", modelID: "chat"},
+		{name: "stop before execution error event", modelID: "chat", errorEvent: true},
+		{name: "stop after execution error event", modelID: "chat", errorEvent: true, stopAfterError: true},
+		{
+			name: "stop after engine completion and execution error", modelID: "chat",
+			errorEvent: true, stopAfterError: true, engineComplete: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				const partial = "partial answer"
+				const failure = "agent failed before completion"
+				var h *Handler
+				runner := agentFailureSessions{SessionService: newAgentFailureService()}
+				runner.run = func(ctx context.Context, req *types.QARequest, bus *event.EventBus) error {
+					emitError := func() error {
+						return bus.Emit(ctx, event.Event{
+							Type: event.EventError,
+							Data: event.ErrorData{Stage: "agent_execution", Error: failure},
+						})
+					}
+					if tc.errorEvent {
+						// Some real AgentQA failures are emitted through the event
+						// bus before the service returns nil. Include a live chunk.
+						if err := bus.Emit(ctx, event.Event{
+							Type: event.EventAgentFinalAnswer,
+							Data: event.AgentFinalAnswerData{Content: " streamed"},
+						}); err != nil {
+							return err
+						}
+					}
+					if tc.engineComplete {
+						// The engine loop can produce its final event before Execute/
+						// Resume reports an error that AgentQA emits before returning nil.
+						if err := bus.Emit(ctx, event.Event{
+							Type: event.EventAgentComplete,
+							Data: event.AgentCompleteData{
+								MessageID: req.AssistantMessageID, FinalAnswer: " streamed",
+							},
+						}); err != nil {
+							return err
+						}
+					}
+					if tc.stopAfterError {
+						if err := emitError(); err != nil {
+							return err
+						}
+					}
+					acceptAgentFailureStop(ctx, t, h)
+					// Before the first watcher poll the HTTP stop is accepted,
+					// but does not affect the service's context yet.
+					assert.NoError(t, ctx.Err())
+					if !tc.errorEvent {
+						return runner.SessionService.AgentQA(ctx, req, bus)
+					}
+					if !tc.stopAfterError {
+						return emitError()
+					}
+					return nil
+				}
+				var req *qaRequestContext
+				var messages *agentFailureMessages
+				var streams *agentFailureStream
+				h, req, messages, streams = newAgentFailureHarness(t, runner, tc.modelID)
+				req.assistantMessage.Content = partial
+				initial := *req.assistantMessage
+				messages.initial = &initial
+				started := time.Now()
+				h.executeQA(req, qaModeAgent, false)
+				// synctest only advances time once every goroutine is blocked;
+				// the QA call must finish before the 300ms stop watcher can run.
+				assert.Equal(t, started, time.Now())
+				saved, updates, indexes := messages.snapshot()
+				require.NotNil(t, saved)
+				want := partial
+				if tc.errorEvent {
+					want += " streamed"
+				}
+				assert.Equal(t, want, saved.Content)
+				assert.True(t, saved.IsCompleted)
+				assert.Equal(t, 1, updates)
+				assert.Zero(t, indexes)
+				assert.Empty(t, streams.completions())
+				events := agentFailureEvents(t, streams)
+				stopSeen, errorCount := false, 0
+				for _, evt := range events {
+					if evt.Type == types.ResponseType(event.EventStop) {
+						assert.False(t, stopSeen, "one accepted stop marker")
+						stopSeen = true
+						assert.True(t, evt.Done)
+					}
+					if evt.Type == types.ResponseTypeError {
+						errorCount++
+						assert.False(t, stopSeen, "no execution error after accepted stop")
+					}
+					assert.NotEqual(t, types.ResponseTypeComplete, evt.Type)
+				}
+				assert.True(t, stopSeen)
+				if tc.stopAfterError {
+					assert.Equal(t, 1, errorCount, "the error emitted before stop is not replayed twice")
+				} else {
+					assert.Zero(t, errorCount)
+				}
+				c, recorder := newTestGinContext(t, "?message_id=assistant")
+				c.Params = gin.Params{{Key: "session_id", Value: "session"}}
+				httpCtx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
+				defer cancel()
+				c.Request = c.Request.WithContext(httpCtx)
+				h.ContinueStream(c)
+				assert.NoError(t, httpCtx.Err(), "stop ends replay without waiting for complete")
+				assert.Contains(t, recorder.Body.String(), `"response_type":"stop"`)
+				assert.NotContains(t, recorder.Body.String(), `"response_type":"complete"`)
+				// The watcher's eventual observation of the same stop must not
+				// rewrite the assistant row or index a stopped answer.
+				time.Sleep(300 * time.Millisecond)
+				synctest.Wait()
+				saved, updates, indexes = messages.snapshot()
+				assert.Equal(t, 1, updates)
+				assert.Zero(t, indexes)
+				assert.Equal(t, want, saved.Content)
+			})
+		})
+	}
+}
+
+func TestContinueStreamStopsOnLiveHTTPMarker(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h, req, messages, streams := newAgentFailureHarness(t, agentFailureSessions{}, "")
+		initial := *req.assistantMessage
+		messages.initial = &initial
+		require.NoError(t, streams.AppendEvent(t.Context(), req.sessionID, initial.ID, interfaces.StreamEvent{
+			Type: types.ResponseTypeAnswer, Content: "partial answer",
+		}))
+		c, recorder := newTestGinContext(t, "?message_id=assistant")
+		c.Params = gin.Params{{Key: "session_id", Value: "session"}}
+		httpCtx, cancel := context.WithTimeout(c.Request.Context(), time.Second)
+		defer cancel()
+		c.Request = c.Request.WithContext(httpCtx)
+		done := make(chan struct{})
+		go func() {
+			h.ContinueStream(c)
+			close(done)
+		}()
+		// Wait until ContinueStream has replayed the initial answer and is
+		// blocked in its poll loop before the real stop endpoint runs.
+		synctest.Wait()
+		acceptAgentFailureStop(req.ctx, t, h)
+		<-done
+		assert.NoError(t, httpCtx.Err())
+		assert.Contains(t, recorder.Body.String(), "partial answer")
+		assert.Contains(t, recorder.Body.String(), `"response_type":"stop"`)
+		assert.NotContains(t, recorder.Body.String(), `"response_type":"complete"`)
+	})
 }

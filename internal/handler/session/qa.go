@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
@@ -786,6 +787,9 @@ type sseStreamContext struct {
 	// error and no engine completion. Persist that error as history, not a
 	// generated answer.
 	agentServiceFailed bool
+	// AgentQA owns final persistence once it returns. The watcher and SSE
+	// poller may both observe the same user stop and must only cancel it.
+	agentStopped atomic.Bool
 }
 
 // setupSSEStream sets up the SSE streaming context
@@ -897,8 +901,20 @@ func (h *Handler) setupSSEStream(reqCtx *qaRequestContext, generateTitle bool, m
 		h.writeRunResumedEvent(reqCtx.ctx, reqCtx.sessionID, reqCtx.assistantMessage.ID, reqCtx.resume.Prompt.ID)
 	}
 
-	// Setup stop event handler
-	h.setupStopEventHandler(eventBus, reqCtx.sessionID, reqCtx.session.TenantID, reqCtx.assistantMessage, cancel)
+	// AgentQA blocks until the run exits, and its defer owns persistence.
+	// Cancel it on stop without racing that defer to save the same row.
+	// KnowledgeQA instead streams asynchronously and keeps its stop handler.
+	if mode == qaModeAgent {
+		sessionID := reqCtx.sessionID
+		eventBus.On(event.EventStop, func(ctx context.Context, _ event.Event) error {
+			logger.Infof(ctx, "Received stop event, cancelling async operations for session: %s", sessionID)
+			streamCtx.agentStopped.Store(true)
+			cancel()
+			return nil
+		})
+	} else {
+		h.setupStopEventHandler(eventBus, reqCtx.sessionID, reqCtx.session.TenantID, reqCtx.assistantMessage, cancel)
+	}
 
 	// Watch for stop events independently of the client SSE connection so a
 	// user-requested stop reliably cancels generation even when the client
@@ -1595,7 +1611,14 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 				// treats a completed assistant as idle and would ClearLiveRun
 				// the old marker — exactly the new_run window. The follow-up
 				// SetLiveRun's first; this run's CAS ClearLiveRun then no-ops.
-				if streamCtx.asyncCtx.Err() != nil {
+				// AgentQA can emit an execution error and return nil, even
+				// after an engine completion. Check for stop before deciding
+				// whether a new completion is needed or starting persistence.
+				if streamCtx.streamHandler != nil {
+					streamCtx.streamHandler.observeStopAfterExecutionError()
+					streamCtx.agentServiceFailed = streamCtx.streamHandler.prepareServiceFailure()
+				}
+				if streamCtx.agentStopped.Load() || streamCtx.asyncCtx.Err() != nil {
 					// The turn was cancelled — a user stop. Stopping means
 					// stopping: queued follow-ups are dropped rather than
 					// fired off as a brand-new run the user did not ask for.
@@ -1608,12 +1631,6 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 						updateCtx, streamCtx, reqCtx.query, reqCtx.userMessageID,
 					)
 				} else {
-					// AgentQA blocks until it exits, but may report a setup or
-					// resume failure only through EventError. Complete only if
-					// an execution error never received an engine completion.
-					if streamCtx.streamHandler != nil {
-						streamCtx.agentServiceFailed = streamCtx.streamHandler.prepareServiceFailure()
-					}
 					kicked := h.kickNextRunFromSteerBacklog(updateCtx, reqCtx, streamCtx)
 					h.completeStreamAssistantMessage(
 						updateCtx, streamCtx, reqCtx.query, reqCtx.userMessageID,
@@ -1672,7 +1689,9 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 			// context cancellation. That is an expected outcome, not a failure:
 			// the stop event already notifies the client, so don't emit a
 			// spurious error event (which would otherwise show an error toast).
-			if streamCtx.asyncCtx.Err() != nil {
+			stopped := mode == qaModeAgent && streamCtx.streamHandler != nil &&
+				streamCtx.streamHandler.observeAcceptedStop()
+			if stopped || streamCtx.asyncCtx.Err() != nil {
 				logger.Infof(streamCtx.asyncCtx, "QA cancelled by user stop for session: %s", sessionID)
 			} else {
 				logger.ErrorWithFields(streamCtx.asyncCtx, serviceErr, nil)
@@ -2282,27 +2301,34 @@ func (h *Handler) sessionTenantInfoContext(ctx context.Context) (context.Context
 func (h *Handler) completeStreamAssistantMessage(
 	ctx context.Context, streamCtx *sseStreamContext, query, userMessageID string,
 ) {
+	var suspension *types.PromptSuspension
 	if streamCtx.streamHandler != nil {
-		if suspension := streamCtx.streamHandler.Suspension(); suspension != nil && suspension.Detached {
+		suspension = streamCtx.streamHandler.Suspension()
+		if suspension != nil && suspension.Detached {
 			return
 		}
+	}
+	// A suspension already has a persisted pending prompt. Preserve its
+	// incomplete row and engine completion; the stop marker ends this SSE.
+	stopped := streamCtx.agentStopped.Load() && suspension == nil
+	if stopped && streamCtx.streamHandler != nil {
+		streamCtx.streamHandler.prepareStoppedMessage()
 	}
 	persist := func() error {
 		return h.completeAssistantMessage(ctx, streamCtx.assistantMessage, query, userMessageID)
 	}
-	if streamCtx.agentServiceFailed || (streamCtx.streamHandler != nil && streamCtx.streamHandler.Suspension() != nil) {
-		// Persist an early failure only as a visible error. A suspended run
-		// likewise has no finished answer yet; neither should be indexed
-		// or trigger memory writes and follow-up suggestions.
+	if stopped || streamCtx.agentServiceFailed || suspension != nil {
+		// A stopped or failed turn has no finished answer. A suspended run
+		// likewise must not be indexed or trigger memory and follow-up writes.
 		persist = func() error {
-			if streamCtx.agentServiceFailed {
+			if stopped || streamCtx.agentServiceFailed {
 				streamCtx.assistantMessage.IsCompleted = true
 			}
 			streamCtx.assistantMessage.UpdatedAt = time.Now()
 			if err := h.messageService.UpdateMessage(ctx, streamCtx.assistantMessage); err != nil {
 				return err
 			}
-			if streamCtx.agentServiceFailed {
+			if stopped || streamCtx.agentServiceFailed {
 				// A resumed message can already carry delivered background notices.
 				// Retain the existing successful-save acknowledgement.
 				h.ackBackgroundNotices(ctx, streamCtx.assistantMessage)
@@ -2319,7 +2345,8 @@ func (h *Handler) completeStreamAssistantMessage(
 		}
 		return
 	}
-	if streamCtx.streamHandler != nil {
+	// The accepted stop marker already terminates the stream.
+	if streamCtx.streamHandler != nil && !stopped {
 		if err := streamCtx.streamHandler.publishCompletion(ctx); err != nil {
 			logger.Errorf(ctx, "Append persisted message completion failed: %v", err)
 		}

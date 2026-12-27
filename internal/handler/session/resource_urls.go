@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/errors"
+	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/storageurl"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -91,8 +92,9 @@ var deltaResponseTypes = map[types.ResponseType]bool{
 // event a run produces, and a completion may or may not follow it; flushing an
 // already-empty buffer is a no-op, so covering both is safe.
 var terminalResponseTypes = map[types.ResponseType]bool{
-	types.ResponseTypeComplete: true,
-	types.ResponseTypeError:    true,
+	types.ResponseTypeComplete:          true,
+	types.ResponseTypeError:             true,
+	types.ResponseType(event.EventStop): true,
 }
 
 // holdbackKey identifies one delta stream. The event id is the key clients
