@@ -82,6 +82,7 @@ function fixture(
     sessionActivity: { detach() {}, update() {} },
     activitySessionId: ref('A'),
     stopStream() {},
+    promptFollow: { isFollowing: ref(false) },
     referencesDrawer: { close() {} },
     fullContent: ref(''),
     recoverPollTimer: null,
@@ -406,6 +407,18 @@ test('embedded disposal prevents its pending history from resuming a stream', as
   })
   await old
   assert.deepEqual(f.rows, [])
+  assert.deepEqual(f.streams, [])
+})
+
+test('history cannot replace a prompt-specific replay with a generic stream', async () => {
+  const f = fixture({
+    messages: async () => ({
+      data: [{ id: 'reply-A', role: 'assistant', is_completed: false, created_at: 'now' }],
+    }),
+  })
+  f.context.promptFollow.isFollowing.value = true
+  await f.page.getmsgList({ session_id: 'A' })
+  assert.deepEqual(f.errors, [])
   assert.deepEqual(f.streams, [])
 })
 

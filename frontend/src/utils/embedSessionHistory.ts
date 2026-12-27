@@ -15,6 +15,16 @@ export interface EmbedHistoryEntry {
 export const EMBED_HISTORY_LIMIT = 30
 type HistoryStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
+export function httpStatusOf(error: unknown): number | undefined {
+  const failure = error as { $httpStatus?: number; status?: number; response?: { status?: number } } | null
+  return failure?.$httpStatus ?? failure?.response?.status ?? failure?.status
+}
+
+export function isUnavailableSession(error: unknown): boolean {
+  const status = httpStatusOf(error)
+  return status === 403 || status === 404 || status === 410
+}
+
 export function embedHistoryStorageKey(scope: EmbedHistoryScope): string {
   return `weknora-embed-history:${JSON.stringify([scope.channelId, scope.agentId, scope.visitorId])}`
 }

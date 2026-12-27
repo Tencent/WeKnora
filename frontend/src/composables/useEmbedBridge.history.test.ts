@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import test, { type TestContext } from 'node:test'
 import * as vue from 'vue'
 import { fixture, flush } from '../test-utils/vueFixture'
+import * as suspendedRun from '../utils/suspendedRun'
 import type { useEmbedBridge } from './useEmbedBridge'
 import type { useEmbedChatSession } from './useEmbedChatSession'
 
@@ -114,7 +115,8 @@ test('a secure widget can rotate its token without replacing the signed chat', a
         startStream: async (request: Record<string, string>) => { streams.push(request) } }) },
       '@/api/embed': { getEmbedMessageList: async () => ({ data: [] }), postEmbedMessageSent() {}, relayEmbedWebhookEvent() {} },
       '@/utils/embedToast': {}, '@/utils/embedFile': {}, '@/utils/embedContext': { buildQueryWithHostContext: (q: string) => q },
-      '@/utils/historyPagination': { historyHasMoreAfterAttempt: () => false }, '@/utils/suspendedRun': { resumeSuspendedRunKey: Symbol() },
+      '@/utils/historyPagination': { historyHasMoreAfterAttempt: () => false }, '@/utils/suspendedRun': suspendedRun,
+      '@/utils/steerStreamFork': {}, '@/utils/embedSessionHistory': f.history,
       '@/composables/useChatStreamHandler': { useChatStreamHandler: () => ({ prepareForNewOutgoingMessage() {} }) },
       '@/composables/useStickyBottomOnResize': { useStickyBottomOnResize() {} },
     })

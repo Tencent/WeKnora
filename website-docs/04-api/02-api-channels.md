@@ -319,6 +319,17 @@ curl -N -X POST $BASE/api/v1/embed/ec-1/agent-chat/s-1 \
   -H 'Content-Type: application/json' -d '{"query":"帮我下单"}'
 ```
 
+### GET /api/v1/embed/:channel_id/continue-stream/:session_id
+
+通过创建会话时返回的 `X-Embed-Session` 签名接续访客回复的 SSE。查询参数 `message_id` 必填，使用原助手消息 ID。提交提问答案或工具审批后，若返回 `resumed: true`，同时传入该提问或审批的 `resume_pending_id`。若返回 `resumed: false`，原事件流会继续发送后续事件。
+
+```bash
+curl -N "$BASE/api/v1/embed/ec-1/continue-stream/s-1?message_id=m-1&resume_pending_id=p-1" \
+  -H "Authorization: Embed $EMBED_TOKEN" -H "X-Embed-Session: $SIG"
+```
+
+成功返回 `200 text/event-stream`。缓冲区仍属于旧提问或已切换到其他恢复段时返回 409，没有事件时返回 404。客户端可读取该会话的消息历史，确认回复是否已经完成或停在新的提问。
+
 ### GET /api/v1/embed/:channel_id/messages/:session_id/load
 
 用途：加载访客会话消息（委托 `LoadMessages`，查询参数 `limit/before_time`）。需 `X-Embed-Session`。

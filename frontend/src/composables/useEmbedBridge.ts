@@ -24,7 +24,7 @@ import {
   type EmbedVisitorSessionItem,
 } from '@/api/embed'
 import {
-  EMBED_HISTORY_LIMIT,
+  EMBED_HISTORY_LIMIT, httpStatusOf, isUnavailableSession,
   readEmbedHistory, saveEmbedHistory, rememberEmbedSession, clearEmbedHistory,
   embedHistoryStorageKey, embedHistoryRevisionKey, readEmbedHistoryRevision, type EmbedHistoryEntry,
 } from '@/utils/embedSessionHistory'
@@ -91,16 +91,6 @@ async function isStoredSessionValid(
     // A temporary outage is not evidence that the signed handle is invalid.
     throw error
   }
-}
-
-function httpStatusOf(error: unknown): number | undefined {
-  const failure = error as { $httpStatus?: number; status?: number; response?: { status?: number } } | null
-  return failure?.$httpStatus ?? failure?.response?.status ?? failure?.status
-}
-
-function isUnavailableSession(error: unknown): boolean {
-  const status = httpStatusOf(error)
-  return status === 403 || status === 404 || status === 410
 }
 
 function mergeInMemoryHistory(entries: EmbedHistoryEntry[], entry: EmbedHistoryEntry): EmbedHistoryEntry[] {
