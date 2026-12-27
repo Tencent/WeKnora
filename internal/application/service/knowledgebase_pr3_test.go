@@ -184,6 +184,33 @@ func ctxWithTenantStorage(tenantID uint64, defaultProvider string) context.Conte
 	return context.WithValue(ctx, types.TenantInfoContextKey, tenant)
 }
 
+func TestCreateKnowledgeBase_CreatorFromContext(t *testing.T) {
+	for _, tc := range []struct {
+		name, userID, suppliedCreator, wantCreator string
+	}{
+		{"workspace API key", "system-42", "", ""},
+		{"workspace API key with supplied creator", "system-42", "other-user", ""},
+		{"signed-in user", "user-1", "", "user-1"},
+		{"signed-in user with supplied creator", "user-1", "other-user", "user-1"},
+		{"no user with supplied creator", "", "other-user", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newFakeKBRepo()
+			svc := newPR3KBService(repo, &fakeRegistry{}, &fakeOwnership{})
+			ctx := ctxWithTenant(42)
+			if tc.userID != "" {
+				ctx = context.WithValue(ctx, types.UserIDContextKey, tc.userID)
+			}
+			kb, err := svc.CreateKnowledgeBase(ctx, &types.KnowledgeBase{
+				Name: "kb", CreatorID: tc.suppliedCreator,
+			})
+			require.NoError(t, err)
+			require.NotNil(t, repo.rows[kb.ID])
+			assert.Equal(t, tc.wantCreator, repo.rows[kb.ID].CreatorID)
+		})
+	}
+}
+
 func TestCreateKnowledgeBase_DefaultStorageProviderFromTenant(t *testing.T) {
 	repo := newFakeKBRepo()
 	svc := newPR3KBService(repo, &fakeRegistry{registered: map[string]struct{}{}}, &fakeOwnership{})

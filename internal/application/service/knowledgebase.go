@@ -158,7 +158,8 @@ func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 	// stays tenant-owned (CreatorID == ""), which matches the original
 	// API-key semantics (any human Admin can manage it) and prevents a
 	// later "list KBs by creator" feature from surfacing rows nobody can
-	// re-attribute.
+	// re-attribute. Discard any creator_id supplied in the request first.
+	kb.CreatorID = ""
 	if uid, ok := types.UserIDFromContext(ctx); ok && !types.IsSyntheticUserID(uid) {
 		kb.CreatorID = uid
 	}
