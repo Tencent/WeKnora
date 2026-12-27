@@ -73,8 +73,9 @@ prepare_patched_anydoc() {
   if [ -z "$src" ]; then
     local tarball="$crate_dir/.anydoc-$anydoc_version.crate"
     echo "Fetching anydoc $anydoc_version to patch document_to_markdown into the public API"
-    if ! curl -fsSL "https://rsproxy.cn/api/v1/crates/anydoc/$anydoc_version/download" -o "$tarball"; then
-      curl -fsSL "https://static.crates.io/crates/anydoc/anydoc-$anydoc_version.crate" -o "$tarball"
+    # Bounded, so an unreachable mirror falls through to crates.io instead of hanging the build.
+    if ! curl -fsSL --connect-timeout 15 --max-time 300 "https://rsproxy.cn/api/v1/crates/anydoc/$anydoc_version/download" -o "$tarball"; then
+      curl -fsSL --connect-timeout 15 --max-time 300 --retry 2 "https://static.crates.io/crates/anydoc/anydoc-$anydoc_version.crate" -o "$tarball"
     fi
     local unpack="$crate_dir/.anydoc-unpack"
     rm -rf "$unpack"

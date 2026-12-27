@@ -82,3 +82,16 @@ func TestConfigValidate(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadConfigFromEnv_PlaceholderKeysDoNotEnable(t *testing.T) {
+	t.Setenv("LANGFUSE_PUBLIC_KEY", "pk-lf-xxxxxxxx")
+	t.Setenv("LANGFUSE_SECRET_KEY", "sk-lf-xxxxxxxx")
+	t.Setenv("LANGFUSE_ENABLED", "")
+	if cfg := LoadConfigFromEnv(); cfg.Enabled {
+		t.Fatalf("the placeholder keys of .env.example must not enable tracing")
+	}
+	t.Setenv("LANGFUSE_ENABLED", "true")
+	if cfg := LoadConfigFromEnv(); !cfg.Enabled {
+		t.Fatalf("an explicit LANGFUSE_ENABLED=true still wins")
+	}
+}
