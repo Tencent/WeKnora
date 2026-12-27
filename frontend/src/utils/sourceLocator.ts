@@ -42,6 +42,8 @@ export type SourceLocateRequest = {
   scope?: string
   /** Original Markdown, before stripping markup; code may contain literal tags. */
   sourceMarkdown?: string
+  /** Per-chunk raw Markdown contents when multiple chunks are highlighted together. */
+  sourceMarkdowns?: string[]
   unavailable?: boolean
   /** Neighboring source paragraphs bracketing one embedded OCR image. */
   imageContext?: { before: string; after: string }
