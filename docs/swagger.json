@@ -30526,7 +30526,7 @@
                     "type": "string"
                 },
                 "data_analysis_enabled": {
-                    "description": "===== Data Analysis Settings =====\nWhether to run the legacy in-pipeline DuckDB SQL data-analysis stage when\nthe retrieved chunks include CSV/Excel files. This issues an extra LLM\ncall to generate a SQL query and is disabled by default because most\nquick-answer / RAG-style agents do not want the added latency.",
+                    "description": "===== Data Analysis Settings =====\nWhether to run the in-pipeline structured data-analysis stage when\nthe retrieved chunks include CSV/Excel files. This issues an extra LLM\ncall to plan a table query and is disabled by default because most\nquick-answer / RAG-style agents do not want the added latency.",
                     "type": "boolean"
                 },
                 "embedding_top_k": {

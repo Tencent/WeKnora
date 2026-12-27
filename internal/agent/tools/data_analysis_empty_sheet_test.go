@@ -26,14 +26,14 @@ func TestLoadFromExcelSkipsStyleOnlySheet(t *testing.T) {
 	require.NoError(t, wb.SetSheetDimension("Empty", "A1:B2"))
 	require.NoError(t, wb.Save())
 	require.NoError(t, wb.Close())
-	tool := &DataAnalysisTool{BaseTool: dataAnalysisTool, db: newTestDuckDB(t), sessionID: "empty-sheet"}
-	schema, err := tool.LoadFromExcel(context.Background(), file, "data")
+	tool := &TableLoader{db: newTestDuckDB(t), sessionID: "empty-sheet"}
+	schema, err := tool.loadFromExcel(context.Background(), file, "data")
 	require.NoError(t, err)
 	require.EqualValues(t, 1, schema.RowCount)
 	require.Equal(t, 3, len(schema.Columns), "formatting must not add columns to the data sheet")
-	rows, err := tool.executeSingleQuery(context.Background(), `SELECT * FROM dataset`, "data")
+	result, err := tool.Query(context.Background(), schema, TableQuery{})
 	require.NoError(t, err)
-	require.Equal(t, []map[string]string{{"id": "1", "amount": "100", "__sheet_name": "Data"}}, rows)
+	require.Equal(t, []map[string]string{{"id": "1", "amount": "100", "__sheet_name": "Data"}}, result.Data["rows"])
 	require.Less(t, len(schema.Description()), 200)
 }
 
@@ -50,8 +50,8 @@ func TestLoadFromExcelPreservesHeaderOnlyAndFormulaSheets(t *testing.T) {
 	require.NoError(t, wb.SetCellFormula("Formula", "A2", "1+1"))
 	require.NoError(t, wb.Save())
 	require.NoError(t, wb.Close())
-	tool := &DataAnalysisTool{BaseTool: dataAnalysisTool, db: newTestDuckDB(t), sessionID: "content"}
-	schema, err := tool.LoadFromExcel(context.Background(), file, "content")
+	tool := &TableLoader{db: newTestDuckDB(t), sessionID: "content"}
+	schema, err := tool.loadFromExcel(context.Background(), file, "content")
 	require.NoError(t, err)
 	names := make([]string, 0, len(schema.Columns))
 	for _, col := range schema.Columns {
@@ -70,8 +70,8 @@ func TestLoadFromExcelRejectsAllStyleOnlySheets(t *testing.T) {
 	require.NoError(t, wb.SetCellStyle("Sheet1", "A1", "B2", style))
 	require.NoError(t, wb.SaveAs(file))
 	require.NoError(t, wb.Close())
-	tool := &DataAnalysisTool{BaseTool: dataAnalysisTool, db: newTestDuckDB(t), sessionID: "all-empty"}
-	_, err = tool.LoadFromExcel(context.Background(), file, "empty")
+	tool := &TableLoader{db: newTestDuckDB(t), sessionID: "all-empty"}
+	_, err = tool.loadFromExcel(context.Background(), file, "empty")
 	require.ErrorContains(t, err, "no non-empty worksheets")
 }
 
@@ -113,7 +113,7 @@ func TestFilterExcelMalformedSheetIsNotSkipped(t *testing.T) {
 		return name, data
 	})
 	// Exercise the preflight directly too: GDAL may reject/omit malformed sheets
-	// before LoadFromExcel receives their names.
+	// before loadFromExcel receives their names.
 	_, err := filterEmptyExcelSheets(context.Background(), file, []string{"Data", "Broken"})
 	require.Error(t, err)
 }

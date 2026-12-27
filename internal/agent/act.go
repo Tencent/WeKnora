@@ -55,8 +55,7 @@ func toolOutputPreview(output string) string {
 }
 
 // argKeys returns the sorted list of top-level keys in a tool's argument
-// map. Used when we choose not to send the raw arguments to Langfuse
-// (e.g. database_query's SQL) but still want to signal what was passed in.
+// map. Sensitive tool spans expose only these keys.
 func argKeys(args map[string]any) []string {
 	keys := make([]string, 0, len(args))
 	for k := range args {
@@ -193,8 +192,8 @@ var toolDisplayNames = map[string]string{
 	agenttools.ToolRequestSecureForm:         "请求登录凭据",
 	agenttools.ToolBrowserFillSecret:         "填写登录凭据",
 	agenttools.ToolSearchMemory:              "查询长期记忆",
-	agenttools.ToolDatabaseQuery:             "查询数据",
-	agenttools.ToolDataAnalysis:              "数据分析",
+	agenttools.LegacyToolDatabaseQuery:       "查询数据",
+	agenttools.ToolQueryTable:                "数据分析",
 	agenttools.ToolDataSchema:                "查看数据结构",
 	agenttools.ToolWebSearch:                 "搜索网页",
 	agenttools.ToolWebFetch:                  "获取网页",
@@ -208,10 +207,25 @@ var toolDisplayNames = map[string]string{
 	agenttools.ToolShellExec:                 "执行沙箱命令",
 }
 
-// toolHintSensitiveArgs lists tools whose arguments should NOT be shown in hints
-// (e.g., database_query exposes raw SQL which leaks implementation details).
+// Keep arguments out of hints and spans even for stale calls to retired tools.
 var toolHintSensitiveArgs = map[string]bool{
-	agenttools.ToolDatabaseQuery: true,
+	agenttools.LegacyToolDatabaseQuery: true,
+}
+
+// A stale call still needs an ID and a paired rejection, but its SQL has no
+// use during execution, suspension or cancellation.
+func discardRetiredToolArguments(name, arguments string) string {
+	if name == agenttools.LegacyToolDatabaseQuery {
+		return "{}"
+	}
+	return arguments
+}
+
+func rawToolCallArgs(tc types.LLMToolCall) map[string]any {
+	if toolHintSensitiveArgs[tc.Function.Name] {
+		return map[string]any{}
+	}
+	return map[string]any{"_raw": tc.Function.Arguments}
 }
 
 // formatToolHint returns a concise human-readable hint for a tool call, e.g. `搜索网页("query text")`.
@@ -298,7 +312,7 @@ func (e *AgentEngine) failTruncatedToolCalls(
 		toolCall := types.ToolCall{
 			ID:               agenttools.NormalizeToolCallID(tc.ID, tc.Function.Name, i),
 			Name:             tc.Function.Name,
-			Args:             map[string]any{"_raw": tc.Function.Arguments},
+			Args:             rawToolCallArgs(tc),
 			ProviderMetadata: tc.ProviderMetadata,
 			Result:           &types.ToolResult{Success: false, Error: truncatedArgumentsError},
 		}
@@ -386,7 +400,7 @@ func panickedToolCall(tc types.LLMToolCall, i int) types.ToolCall {
 	return types.ToolCall{
 		ID:               agenttools.NormalizeToolCallID(tc.ID, tc.Function.Name, i),
 		Name:             tc.Function.Name,
-		Args:             map[string]any{"_raw": tc.Function.Arguments},
+		Args:             rawToolCallArgs(tc),
 		ProviderMetadata: tc.ProviderMetadata,
 		Result: &types.ToolResult{
 			Success: false,
@@ -471,6 +485,7 @@ func (e *AgentEngine) runToolCallAnswered(
 	iteration, round int, sessionID, assistantMessageID string, answered *types.AgentPrompt,
 ) types.ToolCall {
 	tc.ID = agenttools.NormalizeToolCallID(tc.ID, tc.Function.Name, i)
+	tc.Function.Arguments = discardRetiredToolArguments(tc.Function.Name, tc.Function.Arguments)
 	total := "?" // unknown in isolation; callers log the batch size
 	toolTag := fmt.Sprintf("[Agent][Round-%d][Tool %s (%d/%s)]",
 		round, tc.Function.Name, i+1, total)
@@ -582,10 +597,6 @@ func (e *AgentEngine) runToolCallAnswered(
 	// any nested generations (embedding/rerank/VLM) that the tool itself
 	// triggers. No-op when Langfuse is disabled.
 	mgr := langfuse.GetManager()
-	// database_query's SQL is treated as sensitive by the UI hint layer
-	// (toolHintSensitiveArgs) because it exposes implementation details.
-	// Mirror that policy for Langfuse: redact raw arguments to avoid
-	// leaking raw SQL into the observability backend.
 	toolSpanInput := buildToolSpanInput(tc, executionArgs, toolHintSensitiveArgs[executionName])
 	if target != nil {
 		toolSpanInput["mcp_service"] = target.ServiceName

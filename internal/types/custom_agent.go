@@ -88,9 +88,9 @@ const (
 	AgentTypeWikiQA = "wiki-qa"
 	// AgentTypeHybridRAGWiki orchestrates Wiki + RAG on KBs where both are enabled.
 	AgentTypeHybridRAGWiki = "hybrid-rag-wiki"
-	// AgentTypeDataAnalysis runs SQL / statistics over tabular files (CSV, Excel)
+	// AgentTypeDataAnalysis runs structured queries and statistics over tabular files (CSV, Excel)
 	// uploaded into the KB. Retrieval semantics (vector/wiki/…) are largely
-	// irrelevant — this type is about data_schema + data_analysis tools.
+	// irrelevant — this type is about data_schema + query_table tools.
 	AgentTypeDataAnalysis = "data-analysis"
 	// AgentTypeCustom is the "no preset" option; user-configured end to end.
 	AgentTypeCustom = "custom"
@@ -292,9 +292,9 @@ type CustomAgentConfig struct {
 	AttachmentParseWaitTimeoutSec int `yaml:"attachment_parse_wait_timeout_sec" json:"attachment_parse_wait_timeout_sec,omitempty"`
 
 	// ===== Data Analysis Settings =====
-	// Whether to run the legacy in-pipeline DuckDB SQL data-analysis stage when
+	// Whether to run the in-pipeline structured data-analysis stage when
 	// the retrieved chunks include CSV/Excel files. This issues an extra LLM
-	// call to generate a SQL query and is disabled by default because most
+	// call to plan a table query and is disabled by default because most
 	// quick-answer / RAG-style agents do not want the added latency.
 	DataAnalysisEnabled bool `yaml:"data_analysis_enabled" json:"data_analysis_enabled"`
 

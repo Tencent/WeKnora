@@ -1784,10 +1784,8 @@ export default {
       queryGraphDesc: 'ナレッジグラフからリレーションを照会します',
       getDocInfo: 'ドキュメント情報を取得',
       getDocInfoDesc: 'ドキュメントのメタデータを表示します',
-      dbQuery: 'データベースを照会',
-      dbQueryDesc: 'データベースから情報を照会します',
       dataAnalysis: 'データ分析',
-      dataAnalysisDesc: 'データファイルを理解し、データ分析を実行します',
+      dataAnalysisDesc: 'CSV または Excel ファイルの行を絞り込み、グループ化して集計します',
       dataSchema: 'データスキーマを表示',
       dataSchemaDesc: '表形式ファイルのメタデータを取得します',
       requiresKb: '（ナレッジベースの設定が必要）',
@@ -1833,7 +1831,7 @@ export default {
       switchManagedDesc: 'このリストではなくエージェントの他の設定で制御されるため、ここでチェックしても有効になりません。チェックを外すと削除されます。',
       unrecognizedDesc: 'このバージョンにはないツールのため、エージェントは呼び出せません。チェックを外すと削除されます。',
       keptUnknownWarning: '保存しました。次の保存済みツールはこのバージョンにはないため残しましたが、エージェントは呼び出せません：{names}',
-      droppedWarning: '保存しました。次のツールはエージェントの他の設定で制御されるため、ツールリストから削除しました：{names}',
+      droppedWarning: '保存しました。{names} は提供終了または他の設定で管理されているため、ツールリストから削除しました。',
       effectiveLabel: '有効なツール',
       effectiveDesc: '現在の設定から算出された、エージェントが実際に呼び出せるツールです',
       effectiveEmpty: '利用可能なツールがありません。エージェントは通常のモデル対話にフォールバックします'
@@ -2023,7 +2021,7 @@ export default {
     },
     dataAnalysis: {
       enableLabel: '表形式データ分析を有効化',
-      enableDesc: '検索されたチャンクがCSV/Excelファイル由来の場合、回答前にLLMにDuckDB SQLクエリを生成させます。LLMの呼び出しが1回増え、数秒の遅延が発生するため、SQLによる分析が本当に必要な場合のみ有効にしてください。'
+      enableDesc: 'CSV または Excel ファイルが見つかると、構造化クエリでデータの絞り込みや集計を行ってから回答します。モデルの呼び出しが増え、回答に時間がかかる場合があります。'
     },
     fallback: {
       fixed: '固定応答',

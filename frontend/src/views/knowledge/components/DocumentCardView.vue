@@ -93,22 +93,35 @@ const cardSummaries = computed(() => new Map(props.items.map(item => [item.id, f
 // the "move to knowledge base" sub-menu next to it.
 const folderPickerItemId = ref<string | null>(null);
 
-// --- Menu index tracking ---
-const activeMenuIndex = ref(-1);
-const onMenuVisibleChange = (visible: boolean, item: KnowledgeCard, index: number) => {
-  // Let the popup own the trigger click. Opening it in the button's click
-  // handler makes the popup interpret that same click as a request to close.
-  if (visible) {
-    dismissCardPopover();
-    if (activeMenuIndex.value !== index) folderPickerItemId.value = null;
-    activeMenuIndex.value = index;
-  } else {
-    // Closing the previous card must not dismiss a newly opened card's menu.
-    if (activeMenuIndex.value !== index) return;
-    activeMenuIndex.value = -1;
-    folderPickerItemId.value = null;
-  }
-  emit('menu-visible-change', visible, item);
+// --- Menu document tracking ---
+const activeMenuId = ref<string | null>(null);
+const menuAnchor = computed(() => {
+  const id = activeMenuId.value;
+  if (id === null || props.batchMode || !props.canEdit) return null;
+  const index = props.items.findIndex(item => item.id === id);
+  return index < 0 ? null : { index, item: props.items[index] };
+});
+
+const closeMenu = (item = menuAnchor.value?.item) => {
+  // A late close from a previous card must not dismiss the current menu.
+  if (!item || activeMenuId.value !== item.id) return;
+  activeMenuId.value = null;
+  folderPickerItemId.value = null;
+  emit('menu-visible-change', false, item);
+};
+
+// A keyed popup can retain its old screen position after a refresh. Close it
+// and reset the parent's move flow if its trigger moves or disappears.
+watch(menuAnchor, (current, previous) => {
+  if (previous && previous.index !== current?.index) closeMenu(previous.item);
+});
+
+const onMenuVisibleChange = (visible: boolean, item: KnowledgeCard) => {
+  if (!visible) return closeMenu(item);
+  dismissCardPopover();
+  if (activeMenuId.value !== item.id) closeMenu();
+  activeMenuId.value = item.id;
+  emit('menu-visible-change', true, item);
 };
 
 // --- Parse status helpers ---
@@ -263,7 +276,7 @@ const calculatePopoverPositionFromCard = (cardElement: HTMLElement): { x: number
 };
 
 const onCardMouseEnter = (ev: MouseEvent, item: KnowledgeCard) => {
-  if (props.batchMode || activeMenuIndex.value !== -1) return;
+  if (props.batchMode || activeMenuId.value !== null) return;
   if (cardHoverTimer) {
     clearTimeout(cardHoverTimer);
     cardHoverTimer = null;
@@ -296,7 +309,10 @@ const onCardMouseLeave = () => {
 // Browsing to another folder swaps the item collection without necessarily
 // dispatching mouseleave on a card that Vue removes.
 watch(() => props.items, dismissCardPopover);
-onBeforeUnmount(dismissCardPopover);
+onBeforeUnmount(() => {
+  dismissCardPopover();
+  closeMenu();
+});
 
 const onOpenFolder = (path: string) => {
   dismissCardPopover();
@@ -304,17 +320,15 @@ const onOpenFolder = (path: string) => {
 };
 
 const onFolderPicked = (item: KnowledgeCard, path: string) => {
-  folderPickerItemId.value = null;
   if (item.isMore !== undefined) item.isMore = false;
-  activeMenuIndex.value = -1;
+  closeMenu(item);
   emit('move-to-folder', item, path);
 };
 
 const editTags = (item: KnowledgeCard) => {
   dismissCardPopover();
-  activeMenuIndex.value = -1;
   item.isMore = false;
-  emit('menu-visible-change', false, item);
+  closeMenu(item);
   tagEditorId.value = item.id;
 };
 
@@ -328,7 +342,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
   // Don't close menu for move — it triggers the sub-flow
   if (action !== 'move') {
     if (item.isMore !== undefined) item.isMore = false;
-    activeMenuIndex.value = -1;
+    closeMenu(item);
   }
   emit('action', action, item);
 };
@@ -371,7 +385,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
       class="knowledge-card"
       :class="{ 'is-selected': selectedIds.has(item.id), 'batch-mode': batchMode }"
       :data-select-id="item.id"
-      v-for="(item, index) in items"
+      v-for="item in items"
       :key="item.id"
       @click="onCardClick(item)"
     >
@@ -395,9 +409,9 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
           </div>
           <t-popup
             v-else-if="canEdit"
-            :visible="activeMenuIndex === index"
+            :visible="activeMenuId === item.id"
             overlayClassName="card-more"
-            :on-visible-change="(v: boolean) => onMenuVisibleChange(v, item, index)"
+            @update:visible="(v: boolean) => onMenuVisibleChange(v, item)"
             trigger="click"
             destroy-on-close
             placement="bottom-right"
@@ -405,10 +419,10 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
             <button
               type="button"
               :aria-label="`${item.file_name} · ${t('knowledgeBase.columnActions')}`"
-              :aria-expanded="activeMenuIndex === index"
+              :aria-expanded="activeMenuId === item.id"
               class="more-wrap"
               @click.stop
-              :class="[activeMenuIndex === index ? 'active-more' : '']"
+              :class="[activeMenuId === item.id ? 'active-more' : '']"
             >
               <t-icon name="more" size="16px" />
             </button>

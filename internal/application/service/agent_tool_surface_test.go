@@ -170,6 +170,25 @@ func TestRegisterToolsCombinesOnlyResolvedTargets(t *testing.T) {
 	}, registry.ListTools())
 }
 
+func TestRegisterToolsReplacesSavedTableTool(t *testing.T) {
+	kb := &types.KnowledgeBase{ID: "kb"}
+	kb.IndexingStrategy.KeywordEnabled = true
+	svc := newToolSurfaceService(kb)
+	for _, cfg := range []*types.AgentConfig{
+		toolSurfaceConfig("data_analysis"),
+		toolSurfaceConfig("query_table"),
+		toolSurfaceConfig("data_analysis", "query_table"),
+	} {
+		registry := tools.NewToolRegistry()
+		require.NoError(t, svc.registerTools(t.Context(), registry, cfg, nil, nil, "table", nil))
+		require.Equal(t, []string{"query_table"}, registry.ListTools())
+		tool, err := registry.GetTool("query_table")
+		require.NoError(t, err)
+		require.Contains(t, string(tool.Parameters()), `"aggregates"`)
+		require.NotContains(t, string(tool.Parameters()), `"sql"`)
+	}
+}
+
 func TestRegisterToolsWithoutUsableTargets(t *testing.T) {
 	kb := &types.KnowledgeBase{ID: "kb"}
 	kb.IndexingStrategy.VectorEnabled = true
@@ -177,7 +196,7 @@ func TestRegisterToolsWithoutUsableTargets(t *testing.T) {
 	svc := newToolSurfaceService(kb)
 	cfg := &types.AgentConfig{AllowedTools: []string{
 		tools.ToolThinking, tools.ToolTodoWrite,
-		tools.ToolSearchKnowledge, tools.ToolDataAnalysis, tools.ToolWikiSearch,
+		tools.ToolSearchKnowledge, tools.ToolQueryTable, tools.ToolWikiSearch,
 	}}
 	registry := tools.NewToolRegistry()
 	require.NoError(t, svc.registerTools(t.Context(), registry, cfg, nil, nil, "s", nil))

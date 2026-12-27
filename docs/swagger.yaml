@@ -3353,9 +3353,9 @@ definitions:
       data_analysis_enabled:
         description: |-
           ===== Data Analysis Settings =====
-          Whether to run the legacy in-pipeline DuckDB SQL data-analysis stage when
+          Whether to run the in-pipeline structured data-analysis stage when
           the retrieved chunks include CSV/Excel files. This issues an extra LLM
-          call to generate a SQL query and is disabled by default because most
+          call to plan a table query and is disabled by default because most
           quick-answer / RAG-style agents do not want the added latency.
         type: boolean
       embedding_top_k:
