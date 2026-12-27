@@ -130,7 +130,7 @@ func TestProtocolDiscoveryRetry(t *testing.T) {
 			require.Zero(t, probeInitializes, "the probe must not open a second legacy session")
 			_, err = c.ListTools(ctx)
 			require.NoError(t, err)
-			call, err := c.CallTool(ctx, "echo", map[string]interface{}{"x": "value"})
+			call, err := c.CallTool(ctx, "echo", map[string]interface{}{"x": "value"}, nil)
 			require.NoError(t, err)
 			require.Equal(t, "ok", call.Content[0].Text)
 		})
@@ -557,7 +557,7 @@ func TestOutboundProtocolNegotiation(t *testing.T) {
 			// The SDK emits a cursor for a full page, including the last one;
 			// the third request reads the empty terminal page.
 			require.Equal(t, 3, listCount, "all raw directory pages use the negotiated protocol")
-			call, err := c.CallTool(ctx, "first", map[string]interface{}{"x": "value"})
+			call, err := c.CallTool(ctx, "first", map[string]interface{}{"x": "value"}, nil)
 			require.NoError(t, err)
 			require.False(t, call.IsError)
 			require.Equal(t, "ok", call.Content[0].Text)
@@ -661,7 +661,7 @@ func TestOutboundSSEProtocolNegotiation(t *testing.T) {
 			tools, err := c.ListTools(ctx)
 			require.NoError(t, err)
 			require.Len(t, tools, 1)
-			call, err := c.CallTool(ctx, "echo", map[string]interface{}{"x": "value"})
+			call, err := c.CallTool(ctx, "echo", map[string]interface{}{"x": "value"}, nil)
 			require.NoError(t, err)
 			require.False(t, call.IsError)
 			require.Equal(t, "ok", call.Content[0].Text)

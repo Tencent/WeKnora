@@ -119,8 +119,12 @@ type MemoryRepository interface {
 	ListItems(ctx context.Context, scope MemoryScope, status string, limit, offset int) ([]*types.MemoryItem, int64, error)
 	// FindActiveByKey returns the active item occupying a topic key, if any.
 	FindActiveByKey(ctx context.Context, scope MemoryScope, normalizedKey string) (*types.MemoryItem, error)
-	// UpdateItemContent rewrites an item edited in the memory manager.
-	UpdateItemContent(ctx context.Context, scope MemoryScope, id, content, normalizedKey string, importance int) error
+	// UpdateItemContent rewrites an item and records the provenance of the new
+	// wording. User edits pass MemoryOriginManual; automatic maintenance passes
+	// the item's current origin so it is not misreported as user-authored.
+	UpdateItemContent(
+		ctx context.Context, scope MemoryScope, id, content, normalizedKey string, importance int, origin string,
+	) error
 	// SupersedeItem marks an outdated item as replaced by another one.
 	SupersedeItem(ctx context.Context, scope MemoryScope, id, supersededBy string) error
 	// DeleteItem physically removes one item. Forgetting means forgetting.
@@ -269,6 +273,8 @@ type MemorySearchResult struct {
 	// Available is false when memory is off at any level — workspace, user or
 	// the agent handling this request.
 	Available bool
+	// ReadFailed reports that the candidate query failed after memory was enabled.
+	ReadFailed bool
 	// Items are the matches, most relevant first.
 	Items []*types.MemoryItem
 }
@@ -318,7 +324,7 @@ type MemoryService interface {
 	Recall(ctx context.Context, query string) MemoryRecall
 	// SearchMemory ranks the user's stored memories against an arbitrary
 	// query, for callers that need to reach past what Recall's per-turn budget
-	// admitted. Like Recall it performs no LLM call and never errors.
+	// admitted. Candidate read failures are reported in the result.
 	SearchMemory(ctx context.Context, query string, limit int) MemorySearchResult
 	// MemoryAvailable reports whether this request may read memory at all:
 	// the workspace switch, the user's own opt out and the agent's preference

@@ -2,15 +2,142 @@ package service
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/sandbox"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/moby/moby/api/types/container"
 	"github.com/stretchr/testify/require"
 )
+
+func TestSkillMaintenanceReclaimsIdleDockerSandboxes(t *testing.T) {
+	sandbox.ClearDockerBackendEnabledOverride()
+	t.Setenv(sandbox.DockerBackendEnabledEnv, "true")
+	t.Setenv("WEKNORA_SANDBOX_ALLOW_PRIVATE_ENDPOINTS", "true")
+	// t.TempDir includes the full test name, exceeding macOS's Unix socket path limit.
+	dir, err := os.MkdirTemp("", "wk-")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "engine.sock")
+	listener, err := net.Listen("unix", socket)
+	require.NoError(t, err)
+	now := time.Now()
+	const managed = "com.weknora.sandbox.managed"
+	const idleTTL = "com.weknora.sandbox.idle-ttl-seconds"
+	containers := []container.Summary{
+		{
+			ID: "idle-skill", Image: "weknora-skill/example", State: "running",
+			Created: now.Add(-time.Hour).Unix(), Labels: map[string]string{managed: "true", idleTTL: "1800"},
+		},
+		{
+			ID: "idle-legacy", State: "running",
+			Created: now.Add(-3 * time.Hour).Unix(), Labels: map[string]string{managed: "true"},
+		},
+		{
+			ID: "legacy-within-longer-ttl", State: "running",
+			Created: now.Add(-time.Hour).Unix(), Labels: map[string]string{managed: "true"},
+		},
+		{
+			ID: "stat-error", State: "running",
+			Created: now.Add(-3 * time.Hour).Unix(), Labels: map[string]string{managed: "true"},
+		},
+		{
+			ID: "recently-used", State: "running",
+			Created: now.Add(-time.Hour).Unix(), Labels: map[string]string{managed: "true", idleTTL: "1800"},
+		},
+		{
+			ID: "longer-ttl", State: "running",
+			Created: now.Add(-time.Hour).Unix(), Labels: map[string]string{managed: "true", idleTTL: "7200"},
+		},
+	}
+	var mu sync.Mutex
+	var removed []string
+	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/_ping"):
+			w.Header().Set("API-Version", "1.55")
+		case strings.HasSuffix(r.URL.Path, "/containers/json"):
+			if !strings.Contains(r.URL.Query().Get("filters"), managed+"=true") {
+				t.Error("Docker list is missing the managed-container filter")
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if err := json.NewEncoder(w).Encode(containers); err != nil {
+				t.Error(err)
+			}
+		case r.Method == http.MethodHead && strings.HasSuffix(r.URL.Path, "/recently-used/archive"):
+			stat, err := json.Marshal(container.PathStat{Mtime: now.Add(-time.Minute)})
+			if err != nil {
+				t.Error(err)
+			}
+			w.Header().Set("X-Docker-Container-Path-Stat", base64.StdEncoding.EncodeToString(stat))
+		case strings.HasSuffix(r.URL.Path, "/stat-error/archive"):
+			w.WriteHeader(http.StatusInternalServerError)
+		case strings.HasSuffix(r.URL.Path, "/json"):
+			id := filepath.Base(filepath.Dir(r.URL.Path))
+			if err := json.NewEncoder(w).Encode(container.InspectResponse{
+				ID: id, State: &container.State{Status: "running", Running: true},
+			}); err != nil {
+				t.Error(err)
+			}
+		case r.Method == http.MethodHead && strings.HasSuffix(r.URL.Path, "/archive"):
+			w.WriteHeader(http.StatusNotFound)
+		case r.Method == http.MethodDelete:
+			mu.Lock()
+			id := filepath.Base(r.URL.Path)
+			removed = append(removed, id)
+			containers = slices.DeleteFunc(containers, func(c container.Summary) bool { return c.ID == id })
+			mu.Unlock()
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	})}
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(func() { _ = server.Close() })
+
+	fx := newReaperFixture(t)
+	fx.configs.entity.SandboxType = "docker"
+	fx.configs.entity.Config = &types.TenantSandboxConfig{
+		SandboxType: "docker",
+		Docker: &types.DockerSandboxConfig{
+			Host: "unix://" + socket, Image: "weknora/sandbox:base", IdleTTLSeconds: 1800,
+		},
+	}
+	// Different connection policies on the same daemon must agree on the
+	// fallback TTL. A labeled container still follows its own shorter TTL.
+	fx.configs.extra = &types.TenantSandboxConfigEntity{
+		SandboxType: "docker", Config: &types.TenantSandboxConfig{
+			SandboxType: "docker", AllowPrivateEndpoints: true,
+			Docker: &types.DockerSandboxConfig{
+				Host: "unix://" + dir + "/./engine.sock", Image: "weknora/sandbox:base", IdleTTLSeconds: 7200,
+			},
+		},
+	}
+	// Run the registered maintenance jobs without waiting for the next
+	// five-minute tick. No sandbox request has used this daemon since startup.
+	require.NoError(t, fx.svc.Start(t.Context()))
+	fx.svc.Stop()
+	for _, entry := range fx.svc.cron.Entries() {
+		entry.WrappedJob.Run()
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.ElementsMatch(t, []string{"idle-skill", "idle-legacy"}, removed,
+		"background maintenance should reclaim expired Docker sandboxes without a sandbox request")
+}
 
 func TestReapStuckRunsFailsAbandonedInstalls(t *testing.T) {
 	fx := newReaperFixture(t)
@@ -975,6 +1102,7 @@ func (r *reaperSkillStore) ListSkillsByCatalog(context.Context, uint64, string) 
 
 type reaperConfigStore struct {
 	entity *types.TenantSandboxConfigEntity
+	extra  *types.TenantSandboxConfigEntity
 }
 
 func (r *reaperConfigStore) GetByID(
@@ -992,6 +1120,9 @@ func (r *reaperConfigStore) ListAll(_ context.Context) ([]*types.TenantSandboxCo
 		return nil, nil
 	}
 	cp := *r.entity
+	if r.extra != nil {
+		return []*types.TenantSandboxConfigEntity{&cp, r.extra}, nil
+	}
 	return []*types.TenantSandboxConfigEntity{&cp}, nil
 }
 

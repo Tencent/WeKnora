@@ -187,7 +187,11 @@ weknora profile use prod                                              # switch b
 Credentials are persisted to your OS keyring (Keychain on macOS, libsecret on
 Linux, Wincred on Windows) when available, otherwise to a 0600-mode file
 under `$XDG_CONFIG_HOME/weknora/secrets/`. The active profile lives in
-`~/.config/weknora/config.yaml`.
+`~/.config/weknora/config.yaml`. The diagnostic commands `config view` and
+`doctor` stop waiting after two seconds and report unknown keyring availability
+rather than switching stores. Normal credential commands keep waiting for the
+keyring unlock dialog so you can enter your password. Unlock or restart the
+keyring and retry if diagnostics time out.
 
 To remove a profile's stored credentials:
 

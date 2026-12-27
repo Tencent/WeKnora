@@ -80,6 +80,12 @@ jobs:
       - name: Download Go modules
         run: go mod download
 
+      - name: Configure a per-run DocReader credential
+        run: |
+          token=$(openssl rand -hex 32)
+          echo "::add-mask::$token"
+          echo "GRPC_AUTH_TOKEN=$token" >> "$GITHUB_ENV"
+
       - name: Start DocReader gRPC server
         run: |
           uv run --project docreader --python ${{ env.PYTHON_VERSION }} python -m docreader.main &
@@ -95,7 +101,9 @@ jobs:
           exit 1
 
       - name: Run Go client tests
-        run: go test ./docreader/client ./docreader/proto
+        env:
+          DOCREADER_REQUIRE_LIVE_TESTS: "true"
+        run: go test -count=1 ./docreader/client ./docreader/proto
 
       - name: Stop DocReader gRPC server
         if: always()

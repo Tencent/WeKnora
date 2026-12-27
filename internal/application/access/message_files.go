@@ -99,6 +99,9 @@ func (a MessageKBShareAuthorizer) resourceAccessibleViaSharedKB(
 		if kb == nil || kb.TenantID != resource.TenantID {
 			continue
 		}
+		if types.AuthorizeTenantAPIKeyKnowledgeBases(ctx, kb.ID) != nil {
+			continue
+		}
 		shared, err := permissions.Check(kb.ID, types.OrgRoleViewer)
 		if err == nil && shared {
 			bound, bindingErr := a.Bindings.IsReferencedByKnowledgeBase(
@@ -134,15 +137,28 @@ func (a MessageKBShareAuthorizer) collectSharedKBEvidenceIDs(
 		knowledgeIDs = append(knowledgeIDs, id)
 	}
 
+	want := types.BuildResourcePath(handle)
 	for _, ref := range message.KnowledgeReferences {
-		if !searchResultHasResourceHandle(ref, handle) {
+		if ref == nil {
 			continue
 		}
-		if ref.KnowledgeBaseID != "" {
-			addKB(ref.KnowledgeBaseID)
-			continue
+		if searchResultHasResourceHandle(ref, handle) {
+			if ref.KnowledgeBaseID != "" {
+				addKB(ref.KnowledgeBaseID)
+			} else {
+				addKnowledge(ref.KnowledgeID)
+			}
 		}
-		addKnowledge(ref.KnowledgeID)
+		for _, img := range ref.MatchedImages {
+			if img.URL != want {
+				continue
+			}
+			if kbID := firstNonEmptyString(img.KnowledgeBaseID, ref.KnowledgeBaseID); kbID != "" {
+				addKB(kbID)
+			} else {
+				addKnowledge(ref.KnowledgeID)
+			}
+		}
 	}
 	collectKBEvidenceFromValue(message.AgentSteps, handle, "", "", addKB, addKnowledge)
 
@@ -233,11 +249,25 @@ func collectKBEvidenceFromValue(
 		for _, nested := range val {
 			collectKBEvidenceFromValue(nested, handle, nextKB, nextKnowledge, addKB, addKnowledge)
 		}
+	case map[string]string:
+		nextKB := firstNonEmptyString(val["knowledge_base_id"], val["knowledge_base"], kbID)
+		nextKnowledge := firstNonEmptyString(val["knowledge_id"], knowledgeID)
+		for _, nested := range val {
+			collectKBEvidenceFromValue(nested, handle, nextKB, nextKnowledge, addKB, addKnowledge)
+		}
 	case []interface{}:
 		for _, item := range val {
 			collectKBEvidenceFromValue(item, handle, kbID, knowledgeID, addKB, addKnowledge)
 		}
+	case []string:
+		for _, item := range val {
+			collectKBEvidenceFromValue(item, handle, kbID, knowledgeID, addKB, addKnowledge)
+		}
 	case []map[string]interface{}:
+		for _, item := range val {
+			collectKBEvidenceFromValue(item, handle, kbID, knowledgeID, addKB, addKnowledge)
+		}
+	case []map[string]string:
 		for _, item := range val {
 			collectKBEvidenceFromValue(item, handle, kbID, knowledgeID, addKB, addKnowledge)
 		}

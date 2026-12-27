@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/utils"
 	"gorm.io/gorm"
 )
 
@@ -16,15 +17,7 @@ func BuildStorageBackendPath(backendID, providerPath string) string {
 }
 
 func ParseStorageBackendPath(path string) (backendID, providerPath string, ok bool) {
-	if !strings.HasPrefix(path, storageBackendScheme) {
-		return "", "", false
-	}
-	rest := strings.TrimPrefix(path, storageBackendScheme)
-	parts := strings.SplitN(rest, "/", 2)
-	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-		return "", "", false
-	}
-	return parts[0], parts[1], true
+	return utils.SplitStorageBackendPath(path)
 }
 
 // KnowledgeBaseType represents the type of the knowledge base
@@ -312,6 +305,7 @@ type ChunkingConfig struct {
 var defaultParserEngineByType = map[string]string{
 	"ppt":  "markitdown",
 	"pptx": "markitdown",
+	"dps":  "markitdown",
 }
 
 // preferParserEngine, if set, may override DefaultParserEngine. The

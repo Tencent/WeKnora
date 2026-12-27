@@ -32,6 +32,8 @@ def _serve(control):
     os.environ["DOCREADER_PDF_RENDER_PARALLELISM"] = "1"
     # The 64 MiB fixture must fit both the raw-file and transport budgets.
     os.environ["DOCREADER_GRPC_MAX_FILE_SIZE_MB"] = "80"
+    os.environ["DOCREADER_ALLOW_UNAUTHENTICATED"] = "true"
+    os.environ["DOCREADER_TOKEN_FILE"] = ""
     os.environ["GRPC_AUTH_TOKEN"] = ""
     os.environ["GRPC_TLS_ENABLED"] = "false"
     from docreader import main
@@ -40,7 +42,7 @@ def _serve(control):
     real_server = grpc.server
 
     def create_server(pool, **kwargs):
-        kwargs["options"] = [("grpc.max_receive_message_length", 80 * 1024 * 1024)]
+        # Keep the production transport options, including the read-ahead cap.
         server = real_server(pool, **kwargs)
         add_port = server.add_insecure_port
         port = None

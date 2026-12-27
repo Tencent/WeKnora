@@ -6,7 +6,9 @@ import (
 	"testing"
 
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
+	"github.com/Tencent/WeKnora/internal/models/providers"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -72,7 +74,7 @@ func TestCopyModel_CopiesCredentialsAndKeepsName(t *testing.T) {
 		},
 	}
 	repo := &stubCopyModelRepo{source: source}
-	svc := NewModelService(repo, &stubKBRepoForModelDelete{}, &stubAgentRepoForModelDelete{}, nil, nil, nil)
+	svc := NewModelService(nil, repo, &stubKBRepoForModelDelete{}, &stubAgentRepoForModelDelete{}, nil, nil, nil)
 	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(7))
 
 	copied, err := svc.CopyModel(ctx, "src", "  生产 GPT 副本\n")
@@ -110,7 +112,7 @@ func TestCopyModel_ActiveLocalModelSkipsDownload(t *testing.T) {
 		Source: types.ModelSourceLocal,
 		Status: types.ModelStatusActive,
 	}}
-	svc := NewModelService(repo, &stubKBRepoForModelDelete{}, &stubAgentRepoForModelDelete{}, nil, nil, nil)
+	svc := NewModelService(nil, repo, &stubKBRepoForModelDelete{}, &stubAgentRepoForModelDelete{}, nil, nil, nil)
 	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(7))
 
 	copied, err := svc.CopyModel(ctx, "local-src", "qwen3:8b 副本")
@@ -129,7 +131,7 @@ func TestCopyModel_RejectsBuiltinMissingAndOverlongDisplayName(t *testing.T) {
 		Source:    types.ModelSourceRemote,
 		Status:    types.ModelStatusActive,
 	}}
-	svc := NewModelService(repo, &stubKBRepoForModelDelete{}, &stubAgentRepoForModelDelete{}, nil, nil, nil)
+	svc := NewModelService(nil, repo, &stubKBRepoForModelDelete{}, &stubAgentRepoForModelDelete{}, nil, nil, nil)
 	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(7))
 
 	_, err := svc.CopyModel(ctx, "builtin", "副本")
@@ -152,4 +154,30 @@ func TestCopyModel_RejectsBuiltinMissingAndOverlongDisplayName(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, apperrors.ErrBadRequest, appErr.Code)
 	assert.Contains(t, appErr.Message, "too long")
+}
+
+type embeddingTenantProbe struct {
+	interfaces.TenantService
+	tenant, caller uint64
+}
+
+func (p *embeddingTenantProbe) GetWeKnoraCloudCredentials(ctx context.Context) *types.WeKnoraCloudCredentials {
+	p.tenant, _ = types.TenantIDFromContext(ctx)
+	p.caller = types.CallerFromContext(ctx).TenantID
+	return nil
+}
+
+func TestSharedEmbeddingLooksUpOwnerCredentials(t *testing.T) {
+	tenant := &embeddingTenantProbe{}
+	model := &types.Model{
+		ID: "model", Name: "embedding", TenantID: 1, Type: types.ModelTypeEmbedding,
+		Source: types.ModelSourceRemote, Status: types.ModelStatusActive,
+		Parameters: types.ModelParameters{Provider: providers.WeKnoraCloudID},
+	}
+	svc := &modelService{repo: &stubCopyModelRepo{source: model}, tenantService: tenant}
+	ctx := context.WithValue(t.Context(), types.TenantIDContextKey, uint64(2))
+	// Credential lookup precedes construction, which may fail without a configured key.
+	_, _ = svc.GetEmbeddingModelForTenant(ctx, model.ID, 1)
+	require.Equal(t, uint64(1), tenant.tenant)
+	require.Equal(t, uint64(2), tenant.caller)
 }

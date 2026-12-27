@@ -18,18 +18,29 @@ func TestCompactionHTTPStreamCheckpoint(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		failures  int32
+		reason    string
 		wantCalls int32
 		degraded  bool
 	}{
 		{name: "complete", wantCalls: 2},
 		{name: "retry after EOF", failures: 1, wantCalls: 3},
+		{name: "retry after content filter", failures: 1, reason: "content_filter", wantCalls: 3},
+		{name: "persistent content filter", failures: 4, reason: "content_filter", wantCalls: 4, degraded: true},
+		{name: "retry after GLM sensitive", failures: 1, reason: "sensitive", wantCalls: 3},
+		{name: "persistent GLM network error", failures: 4, reason: "network_error", wantCalls: 4, degraded: true},
 		{name: "persistent EOF", failures: 4, wantCalls: 4, degraded: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("SSRF_WHITELIST", "127.0.0.1")
 			var calls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				writeSummarySSE(w, calls.Add(1) <= tc.failures)
+				failed := calls.Add(1) <= tc.failures
+				writeSummarySSE(w, failed)
+				if failed && tc.reason != "" {
+					// The provider can stop after already streaming a prefix.
+					_, _ = fmt.Fprintf(w, `data: {"choices":[{"index":0,"delta":{},`+
+						`"finish_reason":%q}]}`+"\n\n", tc.reason)
+				}
 			}))
 			defer server.Close()
 			model := openaicompletions.New(openaicompletions.Config{Endpoint: api.Endpoint{

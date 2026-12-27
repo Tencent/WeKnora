@@ -53,6 +53,9 @@ const (
 // Raw payloads and results are deliberately excluded because they may contain
 // document content, signed object URLs, or connector credentials.
 type RuntimeTaskInfo struct {
+	// ParseAttempt is used only when re-reading a selected task for cancellation.
+	ParseAttempt   int  `json:"-"`
+	SummaryRefresh bool `json:"-"`
 	// ErrorCategory is a heuristic summary; raw upstream errors are not sent to the assistant.
 	ErrorCategory   string              `json:"error_category,omitempty" extensions:"x-agent"`
 	ID              string              `json:"id" extensions:"x-agent"`

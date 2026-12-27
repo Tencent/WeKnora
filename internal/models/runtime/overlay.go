@@ -218,10 +218,13 @@ func applyOverlayProvider(v *Provider, p OverlayProvider, baseDir string) error 
 	}
 	if len(p.Headers) > 0 {
 		headers := make(map[string]string, len(p.Headers))
+		overlayKeys := make(map[string]bool, len(p.Headers))
 		for k, val := range p.Headers {
 			headers[k] = interpolateEnv(val)
+			overlayKeys[k] = true
 		}
 		v.Headers = headers
+		v.OverlayHeaderKeys = overlayKeys
 	}
 	if p.Auth != "" {
 		v.Auth = p.Auth

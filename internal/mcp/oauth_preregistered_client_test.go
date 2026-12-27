@@ -27,7 +27,7 @@ func TestAuthorizationCodeFlowUsesThePreRegisteredClient(t *testing.T) {
 	principal := types.Principal{Type: types.PrincipalWebUser, ID: "42"}
 
 	authURL, state, err := manager.StartAuthorization(
-		context.Background(), service, 7, principal, "http://localhost/callback", "/",
+		context.Background(), service, 7, principal, "https://app.example.com/api/v1/mcp-oauth/callback", "/",
 	)
 	require.NoError(t, err)
 	parsed, err := url.Parse(authURL)

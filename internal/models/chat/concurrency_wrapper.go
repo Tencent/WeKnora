@@ -28,20 +28,42 @@ type concurrencyChat struct {
 	inner Chat
 	// limit is this model's configured per-model background cap; 0 falls back
 	// to the process-wide default (see limiter.GateN).
-	limit int
+	limit    int
+	acquired bool
 }
 
 func (w *concurrencyChat) GetModelName() string { return w.inner.GetModelName() }
 func (w *concurrencyChat) GetModelID() string   { return w.inner.GetModelID() }
 
+func (w *concurrencyChat) acquire(ctx context.Context) func() {
+	if w.acquired {
+		return func() {}
+	}
+	return limiter.GateNamedN(ctx, w.inner.GetModelID(), w.inner.GetModelName(), w.limit)
+}
+
+// AcquireForCall waits for a background slot before starting a metered
+// provider attempt. The returned client is scoped to this attempt and keeps
+// the stream cancellation/drain behavior without acquiring a second slot.
+func AcquireForCall(ctx context.Context, c Chat) (Chat, func()) {
+	w, ok := c.(*concurrencyChat)
+	if !ok || !types.IsBackgroundTask(ctx) {
+		return c, func() {}
+	}
+	release := w.acquire(ctx)
+	ready := *w
+	ready.acquired = true
+	return &ready, release
+}
+
 func (w *concurrencyChat) Chat(ctx context.Context, messages []Message, opts *ChatOptions) (*types.ChatResponse, error) {
-	release := limiter.GateNamedN(ctx, w.inner.GetModelID(), w.inner.GetModelName(), w.limit)
+	release := w.acquire(ctx)
 	defer release()
 	return w.inner.Chat(ctx, messages, opts)
 }
 
 func (w *concurrencyChat) ChatStream(ctx context.Context, messages []Message, opts *ChatOptions) (<-chan types.StreamResponse, error) {
-	release := limiter.GateNamedN(ctx, w.inner.GetModelID(), w.inner.GetModelName(), w.limit)
+	release := w.acquire(ctx)
 	ch, err := w.inner.ChatStream(ctx, messages, opts)
 	if err != nil || ch == nil {
 		release()

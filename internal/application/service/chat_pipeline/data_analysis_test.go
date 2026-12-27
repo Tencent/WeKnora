@@ -3,7 +3,6 @@ package chatpipeline
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -43,22 +42,21 @@ func (c *scriptedChat) ChatStream(
 func (c *scriptedChat) GetModelName() string { return "scripted" }
 func (c *scriptedChat) GetModelID() string   { return "scripted" }
 
-// scriptedExecutor fails for every SQL listed in rejects and records inputs.
+// scriptedExecutor records the selected table and the typed plan on each attempt.
 type scriptedExecutor struct {
-	rejects map[string]string // sql -> error text
-	inputs  []tools.DataAnalysisInput
+	inputs []tools.TableQuery
+	schema *tools.TableSchema
 }
 
-func (e *scriptedExecutor) Execute(_ context.Context, args json.RawMessage) (*types.ToolResult, error) {
-	var input tools.DataAnalysisInput
-	if err := json.Unmarshal(args, &input); err != nil {
-		return nil, err
+func (e *scriptedExecutor) Query(
+	_ context.Context, schema *tools.TableSchema, query tools.TableQuery,
+) (*types.ToolResult, error) {
+	e.inputs = append(e.inputs, query)
+	e.schema = schema
+	if len(query.Fields) > 0 && query.Fields[0] == "nope" {
+		return nil, errors.New(`unknown field "nope"`)
 	}
-	e.inputs = append(e.inputs, input)
-	if msg, rejected := e.rejects[input.SQL]; rejected {
-		return &types.ToolResult{Success: false, Error: msg}, errors.New(msg)
-	}
-	return &types.ToolResult{Success: true, Output: "rows for " + input.SQL}, nil
+	return &types.ToolResult{Success: true, Output: "rows"}, nil
 }
 
 const testKnowledgeID = "3f1c2a8e-0000-4000-8000-000000000001"
@@ -70,49 +68,48 @@ var testSchema = &tools.TableSchema{
 }
 
 func TestRunDataAnalysisNotNeededReturnsNothing(t *testing.T) {
-	model := &scriptedChat{replies: []string{`{"needs_analysis": false, "sql": ""}`}}
+	model := &scriptedChat{replies: []string{`{"needs_analysis": false}`}}
 	executor := &scriptedExecutor{}
-	result, err := runDataAnalysis(context.Background(), model, executor, testKnowledgeID, "hello", testSchema)
+	result, err := runDataAnalysis(context.Background(), model, executor, "hello", testSchema)
 	if err != nil || result != nil {
 		t.Fatalf("not-needed plan must yield (nil, nil), got (%v, %v)", result, err)
 	}
 	if len(executor.inputs) != 0 {
-		t.Fatal("executor must not run without SQL")
+		t.Fatal("executor must not run without a plan")
 	}
 }
 
 func TestRunDataAnalysisPipelineOwnsDocumentSelection(t *testing.T) {
 	model := &scriptedChat{replies: []string{
-		"```json\n{\"needs_analysis\": true, \"sql\": \"SELECT COUNT(*) FROM dataset\"}\n```",
+		"```json\n{\"needs_analysis\": true, \"query\":{\"aggregates\":[{\"fn\":\"count\"}]}}\n```",
 	}}
 	executor := &scriptedExecutor{}
-	result, err := runDataAnalysis(context.Background(), model, executor, testKnowledgeID, "how many rows", testSchema)
+	result, err := runDataAnalysis(context.Background(), model, executor, "how many rows", testSchema)
 	if err != nil || result == nil || !result.Success {
 		t.Fatalf("expected success, got (%+v, %v)", result, err)
 	}
-	if len(executor.inputs) != 1 || executor.inputs[0].KnowledgeID != testKnowledgeID ||
-		executor.inputs[0].SQL != "SELECT COUNT(*) FROM dataset" {
-		t.Fatalf("executor input = %+v", executor.inputs)
-	}
+	require.Same(t, testSchema, executor.schema)
+	require.Len(t, executor.inputs, 1)
+	require.Equal(t, []tools.TableAggregate{{Fn: "count"}}, executor.inputs[0].Aggregates)
 	prompt := model.calls[0][0].Content
-	if !strings.Contains(prompt, `"dataset"`) {
-		t.Fatalf("prompt must name the fixed table:\n%s", prompt)
-	}
+	require.Contains(t, prompt, "amount")
+	// Some providers ignore structured output hints. Include the plan envelope
+	// and filter syntax in the text prompt as well.
+	require.Contains(t, prompt, `"needs_analysis":true`)
+	require.Contains(t, prompt, `"where"`)
+	require.Contains(t, prompt, `"aggregates"`)
 	if strings.Contains(prompt, testKnowledgeID) || strings.Contains(prompt, testSchema.TableName) {
 		t.Fatalf("prompt must not expose the knowledge ID or physical table:\n%s", prompt)
 	}
 }
 
-func TestRunDataAnalysisRepairsRejectedSQLOnce(t *testing.T) {
+func TestRunDataAnalysisRepairsRejectedQueryOnce(t *testing.T) {
 	model := &scriptedChat{replies: []string{
-		`{"needs_analysis": true, "sql": "SELECT * FROM k_3f1c2a8e_0000_4000_8000_000000000001"}`,
-		`{"needs_analysis": true, "sql": "SELECT * FROM dataset"}`,
+		`{"needs_analysis":true,"query":{"fields":["nope"]}}`,
+		`{"needs_analysis":true,"query":{"fields":["amount"]}}`,
 	}}
-	executor := &scriptedExecutor{rejects: map[string]string{
-		"SELECT * FROM k_3f1c2a8e_0000_4000_8000_000000000001": "Table 'k_...' is not in the allowed list. " +
-			`Use "dataset"`,
-	}}
-	result, err := runDataAnalysis(context.Background(), model, executor, testKnowledgeID, "show all", testSchema)
+	executor := &scriptedExecutor{}
+	result, err := runDataAnalysis(context.Background(), model, executor, "show all", testSchema)
 	if err != nil || result == nil || !result.Success {
 		t.Fatalf("repaired query must succeed, got (%+v, %v)", result, err)
 	}
@@ -123,21 +120,18 @@ func TestRunDataAnalysisRepairsRejectedSQLOnce(t *testing.T) {
 	if len(repair) != 3 || repair[1].Role != "assistant" || repair[2].Role != "user" {
 		t.Fatalf("repair turn must replay the failed plan then the error: %+v", repair)
 	}
-	if !strings.Contains(repair[2].Content, "not in the allowed list") ||
-		!strings.Contains(repair[2].Content, `"dataset"`) {
-		t.Fatalf("repair prompt must carry the tool error and the table name:\n%s", repair[2].Content)
-	}
+	require.Contains(t, repair[2].Content, "unknown field")
+	require.Equal(t, []string{"amount"}, executor.inputs[1].Fields)
+	require.Same(t, testSchema, executor.schema)
 }
 
 func TestRunDataAnalysisSurfacesPersistentFailure(t *testing.T) {
 	model := &scriptedChat{replies: []string{
-		`{"needs_analysis": true, "sql": "SELECT nope FROM dataset"}`,
-		`{"needs_analysis": true, "sql": "SELECT nope FROM dataset"}`,
+		`{"needs_analysis":true,"query":{"fields":["nope"]}}`,
+		`{"needs_analysis":true,"query":{"fields":["nope"]}}`,
 	}}
-	executor := &scriptedExecutor{rejects: map[string]string{
-		"SELECT nope FROM dataset": `Referenced column "nope" not found`,
-	}}
-	result, err := runDataAnalysis(context.Background(), model, executor, testKnowledgeID, "q", testSchema)
+	executor := &scriptedExecutor{}
+	result, err := runDataAnalysis(context.Background(), model, executor, "q", testSchema)
 	if err == nil || result != nil {
 		t.Fatalf("a query that fails twice must be reported, got (%v, %v)", result, err)
 	}
@@ -152,7 +146,7 @@ func TestRunDataAnalysisSurfacesPersistentFailure(t *testing.T) {
 func TestRunDataAnalysisRejectsUnparseablePlan(t *testing.T) {
 	model := &scriptedChat{replies: []string{"I think you should look at the data"}}
 	executor := &scriptedExecutor{}
-	if _, err := runDataAnalysis(context.Background(), model, executor, testKnowledgeID, "q", testSchema); err == nil {
+	if _, err := runDataAnalysis(context.Background(), model, executor, "q", testSchema); err == nil {
 		t.Fatal("prose instead of JSON must be an error, not silence")
 	}
 	if len(executor.inputs) != 0 {
@@ -200,8 +194,8 @@ func TestPluginDataAnalysis_MergedTitleExcelEndToEnd(t *testing.T) {
 		FileType: "xlsx", FileName: "sales.xlsx", FilePath: xlsxPath,
 	}
 	model := &scriptedChat{replies: []string{
-		`{"needs_analysis":true,"sql":"SELECT \"地区\", SUM(CAST(\"销售额\" AS DOUBLE PRECISION)) AS \"总额\" ` +
-			`FROM dataset GROUP BY \"地区\" ORDER BY \"地区\""}`,
+		`{"needs_analysis":true,"query":{"group_by":[{"field":"地区"}],` +
+			`"aggregates":[{"fn":"sum","field":"销售额","as":"总额"}],"order_by":[{"field":"地区"}]}}`,
 	}}
 	plugin := NewPluginDataAnalysis(
 		NewEventManager(), &stubModelService{model: model},
@@ -252,10 +246,10 @@ func TestPluginDataAnalysis_SurfacesFailureNoticeToAnswerPrompt(t *testing.T) {
 		FileType: "csv", FileName: "sales.csv", FilePath: savedPath,
 	}
 
-	t.Run("SQL failure warns answer model without polluting citations or leaking UUIDs", func(t *testing.T) {
+	t.Run("Query failure warns answer model without polluting citations or leaking UUIDs", func(t *testing.T) {
 		model := &scriptedChat{replies: []string{
-			`{"needs_analysis":true,"sql":"SELECT missing_col FROM dataset"}`,
-			`{"needs_analysis":true,"sql":"SELECT missing_col FROM dataset"}`,
+			`{"needs_analysis":true,"query":{"fields":["missing_col"]}}`,
+			`{"needs_analysis":true,"query":{"fields":["missing_col"]}}`,
 		}}
 		plugin := NewPluginDataAnalysis(
 			NewEventManager(), &stubModelService{model: model},
@@ -296,8 +290,8 @@ func TestPluginDataAnalysis_SurfacesFailureNoticeToAnswerPrompt(t *testing.T) {
 
 	t.Run("failure notice still reaches model when MergeResult has only table chunks", func(t *testing.T) {
 		model := &scriptedChat{replies: []string{
-			`{"needs_analysis":true,"sql":"SELECT missing_col FROM dataset"}`,
-			`{"needs_analysis":true,"sql":"SELECT missing_col FROM dataset"}`,
+			`{"needs_analysis":true,"query":{"fields":["missing_col"]}}`,
+			`{"needs_analysis":true,"query":{"fields":["missing_col"]}}`,
 		}}
 		plugin := NewPluginDataAnalysis(
 			NewEventManager(), &stubModelService{model: model},
@@ -323,7 +317,7 @@ func TestPluginDataAnalysis_SurfacesFailureNoticeToAnswerPrompt(t *testing.T) {
 	})
 
 	t.Run("not-needed plan produces no failure notice", func(t *testing.T) {
-		model := &scriptedChat{replies: []string{`{"needs_analysis":false,"sql":""}`}}
+		model := &scriptedChat{replies: []string{`{"needs_analysis":false}`}}
 		plugin := NewPluginDataAnalysis(
 			NewEventManager(), &stubModelService{model: model},
 			&analysisStorageKBService{kb: &types.KnowledgeBase{ID: "kb", TenantID: 7}},

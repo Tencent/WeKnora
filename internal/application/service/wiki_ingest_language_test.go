@@ -103,6 +103,8 @@ func TestWikiPromptsNeverRenderAnEmptyLanguage(t *testing.T) {
 	prompts := map[string]string{
 		"WikiPageModifyUserPrompt":   agent.WikiPageModifyUserPrompt,
 		"WikiSummaryPrompt":          agent.WikiSummaryPrompt,
+		"WikiSummarySegmentPrompt":   agent.WikiSummarySegmentPrompt,
+		"WikiSummaryMergePrompt":     agent.WikiSummaryMergePrompt,
 		"WikiIndexIntroPrompt":       agent.WikiIndexIntroPrompt,
 		"WikiIndexIntroUpdatePrompt": agent.WikiIndexIntroUpdatePrompt,
 		"WikiKnowledgeExtractPrompt": agent.WikiKnowledgeExtractPrompt,

@@ -150,7 +150,7 @@ async function removeTag(tag: Tag) {
   busy.value = true;
   try {
     // Do not force deletion: force also deletes the associated knowledge content.
-    await deleteKnowledgeBaseTag(props.kbId, tag.seq_id);
+    await deleteKnowledgeBaseTag(props.kbId, tag.id);
     emit('update:selectedIds', props.selectedIds.filter(id => id !== tag.id));
     menuTagId.value = '';
     emit('changed', { deletedTagId: tag.id });

@@ -209,19 +209,24 @@ func ValidateKBTransferCompatibility(
 	if (operation == KBTransferClone || mode == "reuse_vectors") && !source.SharesStoreWith(target) {
 		return fmt.Errorf("source and target knowledge bases use different vector stores; use reparse mode for moves")
 	}
-	// A move retains file paths too, so resolving them through another storage
-	// instance would make the document unreadable, even when vectors are reparsed.
-	defaultID, defaultProvider := "", ""
-	if tenant != nil {
-		if tenant.DefaultStorageBackendID != nil {
-			defaultID = *tenant.DefaultStorageBackendID
+	// A move retains file paths in place, so resolving them through another
+	// storage instance would make the document unreadable, even when vectors
+	// are reparsed. A clone deep-copies both source files and extracted images
+	// from source storage into destination storage, so cross-backend clones are
+	// supported.
+	if operation == KBTransferMove {
+		defaultID, defaultProvider := "", ""
+		if tenant != nil {
+			if tenant.DefaultStorageBackendID != nil {
+				defaultID = *tenant.DefaultStorageBackendID
+			}
+			if tenant.StorageEngineConfig != nil {
+				defaultProvider = tenant.StorageEngineConfig.DefaultProvider
+			}
 		}
-		if tenant.StorageEngineConfig != nil {
-			defaultProvider = tenant.StorageEngineConfig.DefaultProvider
+		if !source.SharesStorageBackendWith(target, defaultID, defaultProvider) {
+			return fmt.Errorf("source and target knowledge bases use different storage instances")
 		}
-	}
-	if !source.SharesStorageBackendWith(target, defaultID, defaultProvider) {
-		return fmt.Errorf("source and target knowledge bases use different storage instances")
 	}
 	return nil
 }

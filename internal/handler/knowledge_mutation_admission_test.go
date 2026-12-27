@@ -123,6 +123,23 @@ func TestMovingDocumentAdmissionRejectsBeforeEnqueue(t *testing.T) {
 	}
 }
 
+func TestBatchReparseRejectsInvalidChunkSizeBeforeEnqueue(t *testing.T) {
+	queue := &documentDeleteEnqueuer{}
+	h := &KnowledgeHandler{
+		cfg:         transferHandlerConfig(),
+		kbService:   admissionKB("user"),
+		kgService:   &mutationAdmissionKnowledge{rows: []*types.Knowledge{admissionKnowledge(false)}},
+		asynqClient: queue,
+	}
+	r := transferHandlerRouter(nil)
+	r.POST("/batch", h.BatchReparseKnowledge)
+	body := `{"kb_id":"kb","ids":["doc"],"process_config":{"chunking_config":{"chunk_size":1}}}`
+	w := mutationRequest(r, http.MethodPost, "/batch", body)
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	require.Contains(t, w.Body.String(), "chunk_size")
+	require.Nil(t, queue.task)
+}
+
 func TestBatchMutationRequiresCreatorOrAdminAndWriteGrant(t *testing.T) {
 	for _, route := range []string{"reparse", "tags explicit", "tags inferred"} {
 		for _, creator := range []string{"user", "colleague"} {
