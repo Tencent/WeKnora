@@ -192,6 +192,8 @@ curl -X POST $BASE/api/v1/auth/logout -H "Authorization: Bearer $TOKEN"
 
 响应：200 `{"success":true,"data":{"user":{UserInfo},"tenant":{TenantResponse},"memberships":[...],"tenant_required":bool,"capabilities":{"can_create_tenant":bool,"auto_accept_invitation":bool}}}`
 
+登录响应的 `memberships[]` 和本接口的 `data.memberships[]` 在有记录时返回当前用户加入各空间的时间 `joined_at`（RFC 3339）。缺少加入时间时省略该字段。客户端无需为查询自己的加入时间而逐个读取空间成员列表。访问权限仍由服务端按当前成员关系校验。
+
 ```bash
 curl $BASE/api/v1/auth/me -H "X-API-Key: $API_KEY"
 ```

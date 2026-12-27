@@ -439,6 +439,7 @@ func (s *userService) buildMembershipsForUser(
 			TenantID:   m.TenantID,
 			TenantName: name,
 			Role:       m.Role,
+			JoinedAt:   m.JoinedAt,
 		})
 	}
 	return out

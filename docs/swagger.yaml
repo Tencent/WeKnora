@@ -6296,6 +6296,8 @@ definitions:
     type: object
   github_com_Tencent_WeKnora_internal_types.Membership:
     properties:
+      joined_at:
+        type: string
       role:
         $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.TenantRole'
       tenant_id:

@@ -118,6 +118,7 @@ type Membership struct {
 	TenantID   uint64     `json:"tenant_id"`
 	TenantName string     `json:"tenant_name"`
 	Role       TenantRole `json:"role"`
+	JoinedAt   time.Time  `json:"joined_at,omitzero"`
 }
 
 // TenantMemberResponse is the API projection of a TenantMember row joined

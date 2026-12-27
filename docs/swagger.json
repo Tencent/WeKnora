@@ -34243,6 +34243,9 @@
         "github_com_Tencent_WeKnora_internal_types.Membership": {
             "type": "object",
             "properties": {
+                "joined_at": {
+                    "type": "string"
+                },
                 "role": {
                     "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.TenantRole"
                 },
