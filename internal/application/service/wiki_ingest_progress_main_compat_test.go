@@ -33,7 +33,8 @@ func TestWikiProgressManualModeDiscardsRecoveryWithoutPublishing(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, before, after, "手动模式不能修改草稿、引用或更新时间")
 			for _, model := range []interface{}{
-				&types.TaskPendingOp{}, &types.WikiIngestPlan{}, &types.WikiIngestPageProgress{},
+				&types.TaskPendingOp{}, &types.WikiIngestMapStep{},
+				&types.WikiIngestPlan{}, &types.WikiIngestPageProgress{},
 			} {
 				var remaining int64
 				require.NoError(t, db.Model(model).Count(&remaining).Error)

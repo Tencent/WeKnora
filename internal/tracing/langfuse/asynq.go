@@ -22,18 +22,22 @@ import (
 // processing. This also makes a sop3 run's traceparent propagate through to
 // any asynq jobs WeKnora enqueues while serving sop3's agent-chat call.
 //
-// Safe to call unconditionally: when Langfuse is disabled or no span is
-// present on ctx, it writes a zero-valued TracingContext — which round-trips
-// through JSON as absent fields and costs nothing.
+// Propagate model attribution even if optional tracing is switched off.
 func InjectTracing(ctx context.Context, carrier types.LangfuseTracingCarrier) {
 	if carrier == nil {
 		return
 	}
+	tc := types.TracingContext{}
+	if activity := types.ModelActivityForTask(ctx); activity != (types.ModelActivity{}) {
+		tc.ModelActivity = &activity
+	}
 	mgr := GetManager()
 	if !mgr.Enabled() {
+		if tc.ModelActivity != nil {
+			carrier.SetLangfuseTracing(tc)
+		}
 		return
 	}
-	tc := types.TracingContext{}
 	c := propagation.MapCarrier{}
 	propagator.Inject(ctx, c)
 	tc.LangfuseTraceparent = c["traceparent"]

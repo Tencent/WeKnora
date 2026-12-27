@@ -1,0 +1,48 @@
+name: PR Rate Limit
+
+# Enforces contributor PR submission limits (max 3 PRs per 24h, max 20 open PRs
+# per contributor; maintainers and trusted bots are exempt).
+#
+# Security: this workflow uses `pull_request_target` so GITHUB_TOKEN can close
+# and comment on fork PRs. It checks out ONLY `.github/scripts` from the trusted
+# base branch (never the PR head) and never executes untrusted PR code.
+
+on:
+  pull_request_target:
+    types: [opened, reopened]
+
+concurrency:
+  group: pr-rate-limit-${{ github.event.pull_request.user.login || github.event.pull_request.number }}
+  cancel-in-progress: false
+  queue: max
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  rate-limit:
+    name: Enforce contributor PR limits
+    runs-on: ubuntu-latest
+    env:
+      MAX_PRS_PER_WINDOW: "3"
+      WINDOW_HOURS: "24"
+      MAX_OPEN_PRS: "20"
+      RATE_LIMIT_LABEL: "rate-limited"
+    steps:
+      - name: Checkout rate-limit script from base branch
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Check contributor PR quota
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const path = require('node:path');
+            const { enforcePrRateLimit } = require(
+              path.resolve(process.env.GITHUB_WORKSPACE, '.github/scripts/pr-rate-limit.cjs'),
+            );
+            await enforcePrRateLimit({ github, context, core });

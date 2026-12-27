@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
@@ -52,7 +53,7 @@ func orderedWikiClaims(claims []types.WikiProgressClaim) ([]types.WikiProgressCl
 
 // wikiProgressRowLock 在 PostgreSQL 上串行化提交；SQLite 依赖事务写锁及冲突时回滚。
 func wikiProgressRowLock(db *gorm.DB, strength string) *gorm.DB {
-	if db.Name() == "postgres" {
+	if dialect.IsPostgres(db) {
 		return db.Clauses(clause.Locking{Strength: strength})
 	}
 	return db
@@ -146,7 +147,7 @@ func wikiProgressOwnersActive(tx *gorm.DB, claims []types.WikiProgressClaim) err
 // Acquire it before owner/claim locks: a newer INSERT must either commit before
 // the following READ COMMITTED snapshot or wait until this authorized write ends.
 func lockWikiSourceAttempts(tx *gorm.DB, claims []types.WikiProgressClaim) error {
-	if tx.Name() != "postgres" {
+	if !dialect.IsPostgres(tx) {
 		return nil
 	}
 	ids := make(map[string]struct{})
@@ -434,7 +435,7 @@ func (r *taskPendingOpsRepository) SaveWikiIngestPlan(
 		plan := &types.WikiIngestPlan{
 			PendingOpID: claim.PendingOpID, TenantID: claim.TenantID, KnowledgeBaseID: claim.KnowledgeBaseID,
 			KnowledgeID: claim.KnowledgeID, Op: claim.Op, Attempt: claim.Attempt, SourceAttempt: claim.SourceAttempt,
-			Payload: append(json.RawMessage(nil), payload...), CreatedAt: time.Now(),
+			Payload: append(json.RawMessage(nil), payload...), CreatedAt: time.Now().UTC(),
 		}
 		if err := tx.Create(plan).Error; err != nil {
 			return err
@@ -442,7 +443,7 @@ func (r *taskPendingOpsRepository) SaveWikiIngestPlan(
 		for _, slug := range orderedSlugs {
 			page := &types.WikiIngestPageProgress{
 				PendingOpID: claim.PendingOpID, Slug: slug,
-				OldOutLinks: types.StringArray{}, NewOutLinks: types.StringArray{}, UpdatedAt: time.Now(),
+				OldOutLinks: types.StringArray{}, NewOutLinks: types.StringArray{}, UpdatedAt: time.Now().UTC(),
 			}
 			if err := tx.Create(page).Error; err != nil {
 				return err
@@ -527,7 +528,7 @@ func markWikiPagesApplied(
 		Updates(map[string]interface{}{
 			"applied": true, "effects_done": receipt.EffectsDone, "page_id": receipt.PageID,
 			"page_version": receipt.PageVersion, "changed": receipt.Changed,
-			"old_out_links": oldLinks, "new_out_links": newLinks, "updated_at": time.Now(),
+			"old_out_links": oldLinks, "new_out_links": newLinks, "updated_at": time.Now().UTC(),
 		})
 	if result.Error != nil {
 		return result.Error
@@ -553,6 +554,7 @@ func (r *wikiPageRepository) withWikiPageProgressWrite(
 		return types.ErrWikiProgressClaimLost
 	}
 	originalVersion := page.Version
+	originalContributionVersion := page.ContributionVersion
 	originalSnapshot := page.ProgressSnapshot
 	originalInLinks := page.InLinks
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -591,7 +593,16 @@ func (r *wikiPageRepository) withWikiPageProgressWrite(
 			page.InLinks = append(types.StringArray{}, previous.InLinks...)
 			oldLinks = append(types.StringArray{}, previous.OutLinks...)
 		}
+		if len(commit.Contributions) > 0 {
+			if err := prepareWikiContributions(tx, page, claims, commit.Contributions); err != nil {
+				return err
+			}
+			page.ContributionVersion++
+		}
 		if err := write(tx); err != nil {
+			return err
+		}
+		if err := writeWikiContributions(tx, page.ID, commit.Contributions); err != nil {
 			return err
 		}
 		if err := markWikiPagesApplied(tx, claims, commit.Slug, types.WikiIngestPageProgress{
@@ -604,6 +615,7 @@ func (r *wikiPageRepository) withWikiPageProgressWrite(
 	})
 	if err != nil {
 		page.Version = originalVersion
+		page.ContributionVersion = originalContributionVersion
 		page.ProgressSnapshot = originalSnapshot
 		page.InLinks = originalInLinks
 	}
@@ -678,7 +690,7 @@ func (r *wikiPageRepository) ReconcileWikiPageProgressInLink(
 		result := tx.Model(&types.WikiPage{}).
 			Where("id = ? AND tenant_id = ? AND knowledge_base_id = ? AND slug = ?",
 				targetID, tenantID, kbID, targetSlug).
-			Updates(map[string]interface{}{"in_links": links, "updated_at": time.Now()})
+			Updates(map[string]interface{}{"in_links": links, "updated_at": time.Now().UTC()})
 		if result.Error != nil {
 			return result.Error
 		}
@@ -745,7 +757,7 @@ func (r *taskPendingOpsRepository) FinishWikiPageEffects(
 		}
 		return tx.Model(&types.WikiIngestPageProgress{}).
 			Where("pending_op_id IN ? AND slug = ?", ids, commit.Slug).
-			Updates(map[string]interface{}{"effects_done": true, "updated_at": time.Now()}).Error
+			Updates(map[string]interface{}{"effects_done": true, "updated_at": time.Now().UTC()}).Error
 	})
 }
 

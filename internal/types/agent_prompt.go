@@ -195,6 +195,7 @@ type ResumableAgentRequest struct {
 
 // ToolApprovalPromptRequest is the Request of an AgentPromptKindToolApproval.
 type ToolApprovalPromptRequest struct {
+	MCPBinding         string          `json:"mcp_binding,omitempty"`
 	ServiceID          string          `json:"service_id"`
 	ServiceName        string          `json:"service_name"`
 	MCPToolName        string          `json:"mcp_tool_name"`

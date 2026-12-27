@@ -1550,40 +1550,34 @@ function formatParserRulesForCurrentFile(
 const processConfigLines = computed<string[]>(() => {
   const o = processOverrides.value
   if (!o) return [t('knowledgeStages.processConfig.kbDefault')]
-  const k = (s: string) => `knowledgeStages.processConfig.${s}`
-  const onOff = (v: boolean) => (v ? t(k('on')) : t(k('off')))
   const lines: string[] = []
+  const flag = (label: string, enabled?: boolean) => {
+    if (enabled == null) return
+    lines.push(`${label} · ${enabled ? t('uploadConfirm.statusOn') : t('uploadConfirm.statusOff')}`)
+  }
 
   const cc = o.chunking_config
-  if (cc) {
-    const parts: string[] = []
-    if (cc.chunk_size != null) parts.push(t(k('chunkSize'), { n: cc.chunk_size }))
-    if (cc.enable_parent_child != null) {
-      parts.push(cc.enable_parent_child ? t(k('parentChildOn')) : t(k('parentChildOff')))
-    }
-    if (parts.length) lines.push(`${t(k('chunking'))}: ${parts.join(' · ')}`)
+  if (cc?.chunk_size != null) lines.push(t('uploadConfirm.navChunkingSummary', { size: cc.chunk_size }))
+  if (cc?.chunk_overlap != null) lines.push(`${t('knowledgeEditor.chunking.overlapLabel')} · ${cc.chunk_overlap}`)
+  flag(t('uploadConfirm.summaryParentChildShort'), cc?.enable_parent_child)
+  const rules = o.parser_engine_rules ?? cc?.parser_engine_rules
+  if (rules) {
+    const engine = rules.length ? formatParserRulesForCurrentFile(rules) : t('uploadConfirm.navParserDefault')
+    lines.push(`${t('settings.parserEngine')} · ${engine}`)
   }
-
-  const rules = o.parser_engine_rules || cc?.parser_engine_rules
-  if (rules?.length) {
-    lines.push(`${t(k('parser'))}: ${formatParserRulesForCurrentFile(rules)}`)
-  }
-
-  const mm = o.vlm_config?.enabled ?? o.enable_multimodel
-  if (mm != null) lines.push(`${t(k('multimodal'))}: ${onOff(mm)}`)
-
-  if (o.asr_config?.enabled != null) lines.push(`${t(k('asr'))}: ${onOff(o.asr_config.enabled)}`)
-
+  if (o.parser_engine_overrides?.pdf_force_scanned === 'true') lines.push(t('uploadConfirm.summaryParserForceScanned'))
+  flag(t('knowledgeEditor.sidebar.multimodal'), o.enable_multimodel ?? o.vlm_config?.enabled)
+  flag(t('uploadConfirm.imageVectorIndex'), o.image_vector_enabled)
+  flag(t('knowledgeEditor.sidebar.asr'), o.asr_config?.enabled)
+  flag(t('uploadConfirm.documentSummary'), o.summary_enabled)
   const qg = o.question_generation_config
-  if (o.summary_enabled != null) {
-    lines.push(`${t('uploadConfirm.documentSummary')}: ${onOff(o.summary_enabled)}`)
+  const question = t('knowledgeEditor.advanced.questionGeneration.label')
+  if (qg?.enabled !== false && qg?.question_count != null) {
+    lines.push(`${question} · ${t('uploadConfirm.summaryQuestionCountValue', { count: qg.question_count })}`)
+  } else {
+    flag(question, qg?.enabled)
   }
-  if (qg?.enabled != null) {
-    lines.push(`${t(k('question'))}: ${qg.enabled ? t(k('questionOn'), { n: qg.question_count ?? 3 }) : t(k('off'))}`)
-  }
-
-  const graph = o.graph_enabled ?? o.extract_config?.enabled
-  if (graph != null) lines.push(`${t(k('graph'))}: ${onOff(graph)}`)
+  flag(t('knowledgeStages.processConfig.graph'), o.graph_enabled ?? o.extract_config?.enabled)
 
   return lines.length ? lines : [t('knowledgeStages.processConfig.kbDefault')]
 })

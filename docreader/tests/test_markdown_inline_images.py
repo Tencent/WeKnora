@@ -42,6 +42,22 @@ class MarkdownInlineImageTests(unittest.TestCase):
             self.assertIn(f"![example]({path})", doc.content)
             self.assertEqual(payload, PNG_B64)
 
+    def test_preceding_image_does_not_supply_the_embedded_images_opener(self):
+        literal = f"`{IMAGE}`"
+        for preceding in ("![linked](logo.png)", "![reference][logo]"):
+            with self.subTest(preceding=preceding):
+                raw = f"{preceding} and {literal}"
+                doc = self.parse(raw)
+                self.assertEqual(doc.content, raw)
+                self.assertEqual(doc.images, {})
+
+                raw = f"\\{preceding} and {IMAGE}"
+                doc = self.parse(raw)
+                self.assertEqual(len(doc.images), 1)
+                path, payload = next(iter(doc.images.items()))
+                self.assertEqual(payload, PNG_B64)
+                self.assertEqual(doc.content, f"\\{preceding} and ![example]({path})")
+
     def test_unmatched_and_escaped_openers_do_not_hide_images(self):
         for raw in (
             f"`{IMAGE}",

@@ -90,8 +90,12 @@ type AutomationService struct {
 	wake     chan struct{}
 	slots    chan struct{}
 
-	mu      sync.Mutex
-	running map[string]context.CancelFunc
+	mu          sync.Mutex
+	running     map[string]context.CancelFunc
+	schedCancel context.CancelFunc
+	schedDone   chan struct{}
+	draining    bool
+	runWG       sync.WaitGroup
 }
 
 // NewAutomationService builds the service. Bind it before Start.

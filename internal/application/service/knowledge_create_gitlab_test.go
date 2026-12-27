@@ -79,6 +79,15 @@ func TestCreateKnowledgeFromFileGitLabPreservesSourcePaths(t *testing.T) {
 }
 
 func TestCreateKnowledgeFromFileConfluencePreservesCopiedPages(t *testing.T) {
+	testCreateKnowledgeFromFilePreservesCopiedPages(t, types.ChannelConfluence)
+}
+
+func TestCreateKnowledgeFromFileWecomDrivePreservesCopiedPages(t *testing.T) {
+	testCreateKnowledgeFromFilePreservesCopiedPages(t, types.ChannelWecomDrive)
+}
+
+func testCreateKnowledgeFromFilePreservesCopiedPages(t *testing.T, channel string) {
+	t.Helper()
 	db := setupKnowledgeSharedAccessDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
@@ -95,14 +104,18 @@ func TestCreateKnowledgeFromFileConfluencePreservesCopiedPages(t *testing.T) {
 		t.Helper()
 		return svc.CreateKnowledgeFromFile(ctx, "kb-1", newMultipartFileHeader(t, "Overview.md", "# same body"),
 			map[string]string{"datasource_id": source, "external_id": pageID},
-			nil, "Overview-"+pageID+".md", nil, types.ChannelConfluence, nil)
+			nil, "Overview-"+pageID+".md", nil, channel, nil)
 	}
 
 	first, err := create("ds-1", "p1")
 	require.NoError(t, err)
 	second, err := create("ds-1", "p2")
-	require.NoError(t, err, "copied Confluence pages with identical bodies must still be imported")
+	require.NoError(t, err, "copied pages with identical bodies must still be imported")
 	require.NotEqual(t, first.ID, second.ID)
+
+	other, err := create("ds-2", "p1")
+	require.NoError(t, err)
+	require.NotEqual(t, first.ID, other.ID, "the same document can be imported from another source")
 
 	duplicate, err := create("ds-1", "p2")
 	var dupErr *types.DuplicateKnowledgeError

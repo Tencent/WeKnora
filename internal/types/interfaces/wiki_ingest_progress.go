@@ -12,6 +12,9 @@ import (
 type WikiIngestProgressRepository interface {
 	// DrainWikiIngest preserves resumable work before disabling automatic generation.
 	DrainWikiIngest(context.Context, string, time.Time) ([]string, error)
+	// Map steps are scoped to the active claim and source generation.
+	LoadWikiMapSteps(context.Context, types.WikiProgressClaim) ([]types.WikiIngestMapStep, error)
+	SaveWikiMapStep(context.Context, types.WikiProgressClaim, string, []byte) error
 	// LoadWikiIngestPlan 验证领取代次和归属，再读取冻结计划及页面回执。
 	LoadWikiIngestPlan(ctx context.Context, claim types.WikiProgressClaim) (*types.WikiIngestPlanState, error)
 	// SaveWikiIngestPlan 首次原子保存计划与全部 slug；并发调用返回首次成功写入的版本。

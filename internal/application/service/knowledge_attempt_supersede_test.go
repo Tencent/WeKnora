@@ -47,7 +47,7 @@ func (t *attemptTracker) LatestAttempt(context.Context, string) int {
 	return t.latest[i]
 }
 
-func (t *attemptTracker) OpenAttempt(context.Context, string, string) (*Span, int, error) {
+func (t *attemptTracker) OpenAttempt(context.Context, string, string, ...*types.Knowledge) (*Span, int, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.opened++
@@ -259,7 +259,7 @@ func TestProcessChunksSkipsCompletionWhenSupersededWhileIndexing(t *testing.T) {
 		[]types.ParsedChunk{{Content: "body", Seq: 0, Start: 0, End: 4, ParentIndex: -1}})
 
 	require.NoError(t, err)
-	assert.Equal(t, 1, svc.chunkRepo.(*chunkWriteCountingRepo).deletes, "the run passed the entry guard")
+	assert.Zero(t, svc.chunkRepo.(*chunkWriteCountingRepo).deletes)
 	assert.Empty(t, repo.updates, "the superseded run must not save its final state")
 	assert.Zero(t, enqueuer.postProcess)
 }

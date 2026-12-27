@@ -103,6 +103,43 @@ func TestQueryKnowledgeGraph_QueriesTheGraph(t *testing.T) {
 	assert.Contains(t, result.Output, "Kubernetes --[orchestrates]--> Docker")
 }
 
+// Graph examples are optional prompt data. They can be cleared on an
+// enabled KB, or retained when graph indexing is switched off.
+func TestQueryKnowledgeGraph_ChecksTargetCapability(t *testing.T) {
+	targets := types.SearchTargets{
+		{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "kb-1"},
+		{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "kb-2"},
+	}
+	kb := &types.KnowledgeBase{
+		ID:               "kb-1",
+		IndexingStrategy: types.IndexingStrategy{GraphEnabled: true},
+		ExtractConfig:    &types.ExtractConfig{Enabled: true},
+	}
+	repo := &stubGraphRepo{graph: &types.GraphData{
+		Node: []*types.GraphNode{{Name: "Acme", Chunks: []string{"c1"}}},
+	}}
+	chunks := &stubGraphChunkRepo{chunks: map[string]*types.Chunk{
+		"c1": {ID: "c1", KnowledgeBaseID: kb.ID, KnowledgeID: "doc", IsEnabled: true, Content: "Acme 图谱证据"},
+	}}
+	tool := NewQueryKnowledgeGraphTool(&stubKnowledgeBaseService{kb: kb}, targets).
+		WithGraph(repo, chunks).WithKnowledgeScope(liveGraphEvidenceDocuments())
+
+	t.Run("enabled without examples", func(t *testing.T) {
+		result := executeGraphEvidenceTool(t, tool)
+		require.Contains(t, result.Output, "Acme 图谱证据")
+	})
+
+	t.Run("disabled after registration", func(t *testing.T) {
+		kb.IndexingStrategy = types.IndexingStrategy{KeywordEnabled: true}
+		kb.ExtractConfig = &types.ExtractConfig{Nodes: []*types.GraphNode{{Name: "Company"}}}
+		repo.terms = nil
+		result := executeGraphEvidenceTool(t, tool)
+		require.Empty(t, repo.terms)
+		require.Empty(t, result.Data["results"])
+		require.NotEmpty(t, result.Data["errors"])
+	})
+}
+
 // The graph namespace is the whole knowledge base. Under a document scope,
 // relations between entities from out-of-scope documents must not reach the
 // model, and a failed text search is reported next to the graph evidence.

@@ -215,3 +215,54 @@ func TestWikiPageModifyUserPrompt_SharedSourceContextPrecedesPageVariables(t *te
 		t.Fatalf("shared source context is not part of the cacheable prefix: %s", a[:ia])
 	}
 }
+
+func TestWikiSummarySegmentPrompt_StablePrefixAcrossSegments(t *testing.T) {
+	tmpl, err := template.New("segment").Parse(WikiSummarySegmentPrompt)
+	if err != nil {
+		t.Fatalf("parse template: %v", err)
+	}
+	render := func(part, content string) string {
+		var b strings.Builder
+		if err := tmpl.Execute(&b, map[string]string{
+			"Language":       "Chinese",
+			"ExtractedSlugs": "- [[entity/order-svc]] = 订单服务\n",
+			"PartIndex":      part,
+			"TotalParts":     "4",
+			"Content":        content,
+		}); err != nil {
+			t.Fatalf("execute template: %v", err)
+		}
+		return b.String()
+	}
+
+	a := render("1", "四月故障记录")
+	b := render("4", "六月故障记录")
+	const marker = "\n<document_segment "
+	ia, ib := strings.Index(a, marker), strings.Index(b, marker)
+	if ia < 0 || ib < 0 {
+		t.Fatalf("rendered prompt missing %q marker", marker)
+	}
+	if a[:ia] != b[:ib] {
+		t.Errorf("segment summary prompt prefix differs across parts — provider prefix cache will miss")
+	}
+	for _, must := range []string{"<instructions>", "\n<available_wiki_pages>\n"} {
+		if idx := strings.Index(a, must); idx < 0 || idx > ia {
+			t.Errorf("%q must appear before <document_segment> for prefix caching", must)
+		}
+	}
+}
+
+func TestWikiSummaryMergePrompt_PreservesContract(t *testing.T) {
+	for _, field := range []string{
+		"{{.TotalParts}}",
+		"{{.SegmentSummaries}}",
+		"{{.ExtractedSlugs}}",
+		"{{.Language}}",
+		"SUMMARY:",
+		"## Key Takeaways",
+	} {
+		if !strings.Contains(WikiSummaryMergePrompt, field) {
+			t.Errorf("WikiSummaryMergePrompt missing required token %q", field)
+		}
+	}
+}

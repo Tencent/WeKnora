@@ -306,8 +306,9 @@
             <div class="action-card">
               <div class="action-header no-results">
                 <div class="action-title">
-                  <ChatTimelineIcon class="action-title-icon" name="check-circle" />
-                  <span class="action-name">{{ t(wasUserStopped ? 'input.messages.stopSuccess' : 'common.finish') }}</span>
+                  <ChatTimelineIcon class="action-title-icon" :name="truncatedAnswer ? 'minus-circle' : 'check-circle'" />
+                  <span v-if="truncatedAnswer" class="action-name">{{ t('chat.truncatedLabel') }}</span>
+                  <span v-else class="action-name">{{ t(wasUserStopped ? 'input.messages.stopSuccess' : 'common.finish') }}</span>
                 </div>
               </div>
             </div>
@@ -516,6 +517,14 @@
                 <PageEditCard v-for="edit in pinnedPageEdits" :key="edit.tool_call_id" :fill="edit.tool_data"
                   :tool-call-id="edit.tool_call_id" />
               </div>
+              <details v-if="answerFullyRendered && event === truncatedAnswer" class="answer-limit">
+                <summary>
+                  <t-icon name="error-circle" aria-hidden="true" />
+                  {{ t('chat.truncatedSummary') }}
+                  <t-icon name="chevron-down" aria-hidden="true" />
+                </summary>
+                <p>{{ t('chat.truncatedHint') }}</p>
+              </details>
               <div v-if="answerFullyRendered && event.done && event.content && event.content.trim()"
                 class="answer-toolbar" :class="{ 'answer-toolbar--persistent': hasArtifacts || artifactsCollecting }">
                 <t-tooltip v-if="canFork" :content="forkTooltip">
@@ -567,11 +576,6 @@
                   <span v-if="hasArtifacts" class="answer-toolbar__artifact-count" aria-hidden="true">{{ artifactCount }}</span>
                 </span>
                 <t-tooltip v-if="!embeddedMode && event.is_fallback" :content="$t('chat.fallbackHint')" placement="top">
-                  <t-button size="small" variant="outline" shape="round" class="fallback-icon-btn">
-                    <ChatActionIcon name="info-circle" />
-                  </t-button>
-                </t-tooltip>
-                <t-tooltip v-if="!embeddedMode && event.truncated" :content="$t('chat.truncatedHint')" placement="top">
                   <t-button size="small" variant="outline" shape="round" class="fallback-icon-btn">
                     <ChatActionIcon name="info-circle" />
                   </t-button>
@@ -770,6 +774,7 @@
       </div>
       <div ref="wikiDrawerBodyRef" class="wiki-reader-body" v-html="wikiDrawerContent" @click="handleWikiDrawerClick">
       </div>
+      <WikiSourceNotes :page="wikiDrawerPage" />
     </template>
   </t-drawer>
   <ChatArtifactsDrawer
@@ -779,6 +784,7 @@
     :message-id="messageIdForArtifacts"
     :artifacts="liveArtifacts"
     :preview-index="artifactPreviewIndex"
+    :embed="embedArtifactAccess"
   />
 </template>
 
@@ -832,8 +838,9 @@ import { useChatReferencesDrawer } from '@/composables/useChatReferencesDrawer';
 import { mergeDocumentReferences, type KnowledgeReferenceLike, type ReferenceHighlightTarget } from '@/utils/referenceSources';
 import { resolveCitationChunkId } from '@/utils/citationMarkdown';
 import { citationAnchorText } from '@/utils/citationAnchor';
+import WikiSourceNotes from '@/views/knowledge/wiki/WikiSourceNotes.vue';
 import { getWikiPage, type WikiPage } from '@/api/wiki';
-import { MessagePlugin } from 'tdesign-vue-next';
+import { MessagePlugin } from 'tdesign-vue-next/es/message';
 import { useUIStore } from '@/stores/ui';
 import { useSettingsStore } from '@/stores/settings';
 import { useAuthStore } from '@/stores/auth';
@@ -848,6 +855,7 @@ import {
   installArtifactLinkRenderer,
 } from '@/utils/sandboxArtifactRefs';
 import type { ProtectedFileAccessContext } from '@/utils/protectedFileAccess';
+import type { EmbedArtifactAccess } from '@/utils/artifactDownloadRequest';
 import { unwrapFinalAnswerWrappers, thinkingEqualsAnswer } from '@/utils/finalAnswer';
 import { getAgentToolIconName } from '@/utils/agent-tool-icons';
 import { getMcpToolDisplayType, getMcpToolTitle, mcpToolResultOutput } from '@/utils/mcpToolDisplay';
@@ -889,7 +897,6 @@ import { WEKNORA_ENTITY_LINK_CLASS, type WeKnoraEntityKind } from '@/utils/wekno
 import {
   appendMermaidSvgCache,
   createMermaidCodeRenderer,
-  ensureMermaidInitialized,
   enhanceMarkdownContainer,
 } from '@/utils/mermaidShared';
 import { attachMarkdownEnhancementListeners, refreshMarkdownEnhancements } from '@/utils/markdownEnhancements';
@@ -907,8 +914,6 @@ const uiStore = useUIStore();
 const settingsStore = useSettingsStore();
 const authStore = useAuthStore();
 const { t } = useI18n();
-
-ensureMermaidInitialized();
 
 const TOOL_NAME_KEYS: Record<string, string> = {
   discover_mcp_tools: 'agentStream.mcp.discoverTools',
@@ -955,7 +960,8 @@ const TOOL_NAME_KEYS: Record<string, string> = {
   shell_exec: 'agentStream.tools.shellExec',
   shell_exec_async: 'agentStream.tools.shellExec',
   local_browser: 'localBrowser.local',
-  data_analysis: 'agentStream.tools.dataAnalysis',
+  query_table: 'agentStream.tools.dataAnalysis',
+  data_analysis: 'agentStream.tools.dataAnalysis', // Historical calls.
   data_schema: 'agentStream.tools.dataSchema',
   database_query: 'agentStream.tools.databaseQuery',
   find_operations: 'agentStream.tools.findOperations',
@@ -1233,13 +1239,13 @@ const handleWikiDrawerClick = (e: MouseEvent) => {
   }
 };
 
-// Import icons
+import type { ChatRequestDebugInfo } from '@/utils/chatRequestDebug';
 
 interface SessionData {
   id?: string;
   assistant_message_id?: string;
   request_id?: string;
-  debugRequest?: Record<string, unknown>;
+  debugRequest?: ChatRequestDebugInfo | Record<string, unknown>;
   isAgentMode?: boolean;
   agentEventStream?: any[];
   knowledge_references?: any[];
@@ -1395,11 +1401,29 @@ function openArtifactDrawer(previewIndex: number | null = null) {
   showArtifactDrawer.value = true;
 }
 
+// Embed visitors have no Bearer login state, so every artifact fetch
+// (drawer download, preview document, inline image hydration) must stay on the
+// channel-scoped embed endpoint. Only web embed sessions carry channel+token;
+// other "embedded" UI modes remain on the normal authenticated API.
+const embedArtifactAccess = computed<EmbedArtifactAccess | undefined>(() => {
+  const channelId = String(props.embedChannelId || '').trim();
+  const token = String(props.embedToken || '').trim();
+  if (!props.embeddedMode || !channelId || !token) return undefined;
+  return {
+    channelId,
+    token,
+    sessionSig: String(props.embedSessionSig || '').trim(),
+    visitorId: String(props.embedVisitorId || '').trim(),
+  };
+});
+
 const artifactRefContext = computed(() => {
   const sessionId = sessionIdForArtifacts.value;
   const messageId = messageIdForArtifacts.value;
   if (!sessionId || !messageId) return null;
-  return { sessionId, messageId };
+  return embedArtifactAccess.value
+    ? { sessionId, messageId, embed: embedArtifactAccess.value }
+    : { sessionId, messageId };
 });
 
 const artifactRefLabels = computed(() => ({
@@ -2454,6 +2478,13 @@ const pinnedAnswerEvent = computed(() => {
     if (events[i]?.type === 'answer') return events[i];
   }
   return null;
+});
+
+// Use the same terminal answer for the timeline and the limit notice.
+const truncatedAnswer = computed(() => {
+  const answer = pinnedAnswerEvent.value;
+  if (wasUserStopped.value || !answer?.done || answer.superseded || answer.intermediate_answer) return null;
+  return answer.truncated === true && answer.content?.trim() ? answer : null;
 });
 
 const pinnedPageLinks = computed(() => {
@@ -3741,6 +3772,33 @@ const handleAddToKnowledge = (answerEvent: any) => {
 
   .answer-toolbar {
     margin-top: 10px;
+  }
+
+  .answer-limit {
+    margin-top: 12px;
+    color: var(--td-text-color-secondary);
+    font-size: var(--app-text-md);
+    line-height: 1.6;
+
+    summary {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: fit-content;
+      min-height: 32px;
+      border-radius: var(--app-radius-sm);
+      list-style: none;
+      cursor: pointer;
+
+      &::-webkit-details-marker { display: none; }
+      &:hover { color: var(--td-text-color-primary); }
+      &:focus-visible { outline: 2px solid var(--td-brand-color); outline-offset: 2px; }
+    }
+
+    .t-icon { flex-shrink: 0; }
+    .t-icon:first-child { color: var(--td-warning-color-7); font-size: var(--app-text-xl); }
+    &[open] .t-icon:last-child { transform: rotate(180deg); }
+    p { margin: 4px 0 0 22px; }
   }
 
   .answer-page-links {

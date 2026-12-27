@@ -94,6 +94,11 @@ docreader:
 - `DOCREADER_ODL_HYBRID_MODE`: 混合模式的工作模式（默认：`auto`）
 - `DOCREADER_ODL_HYBRID_FALLBACK`: 混合模式失败时是否回退（默认：`false`）
 - `DOCREADER_ODL_MARKDOWN_WITH_HTML`: OpenDataLoader 输出的 Markdown 是否保留 HTML（默认：`false`）
+- `DOCREADER_ODL_MAX_IMAGES`: OpenDataLoader 单文档最多保留的图片数量（正整数，默认：`500`）
+- `DOCREADER_ODL_MAX_IMAGE_MB`: OpenDataLoader 单张图片体积上限，单位 MiB（正整数，默认：`10`）
+- `DOCREADER_ODL_MAX_TOTAL_IMAGE_MB`: OpenDataLoader 单文档图片总体积上限，单位 MiB（正整数，默认：`100`）
+- `DOCREADER_ODL_REPEAT_IMAGE_THRESHOLD`: OpenDataLoader 相同字节图片出现次数达到此阈值时视为页眉/页脚/水印自动剔除并移除 Markdown 引用（默认：`10`，设为 `0` 仅去重不剔除）
+- `DOCREADER_ODL_MAX_CONTENT_CHARS`: OpenDataLoader 输出 Markdown 字符数上限（默认：`0` 不截断；启用后按边界截断并同步裁剪孤儿图片）
 - `DOCREADER_PDF_RENDER_PARALLELISM`: 单个 PDF 内多页并行渲染的进程数（默认：随 CPU 数量变化，上限 4；pdfium 非线程安全，按进程扇出）
 - `DOCREADER_PDF_RENDER_MAX_EDGE`: 渲染 / 提取页图的最长边上限，单位 px（默认：2000）
 - `DOCREADER_IMAGE_OUTPUT_DIR`: 临时图片输出目录（默认：`/tmp/docreader`；与 Go 应用通过共享卷配合）

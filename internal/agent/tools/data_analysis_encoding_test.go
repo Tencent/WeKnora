@@ -57,11 +57,11 @@ func TestLoadFromCSVTextEncodings(t *testing.T) {
 				t.Fatal(err)
 			}
 			ctx := context.Background()
-			tool := &DataAnalysisTool{db: newPlainDuckDB(t), sessionID: "encoding-test"}
+			tool := &TableLoader{db: newPlainDuckDB(t), sessionID: "encoding-test"}
 			t.Cleanup(func() { tool.Cleanup(ctx) })
-			schema, err := tool.LoadFromCSV(ctx, path, "encoded")
+			schema, err := tool.loadFromCSV(ctx, path, "encoded")
 			if err != nil {
-				t.Fatalf("LoadFromCSV: %v", err)
+				t.Fatalf("loadFromCSV: %v", err)
 			}
 			if schema.RowCount != 2 {
 				t.Fatalf("row count=%d, want 2", schema.RowCount)
@@ -92,21 +92,22 @@ func TestDataAnalysisRegistryLoadsGBKKnowledge(t *testing.T) {
 	}
 	doc := &types.Knowledge{ID: "gbk-doc", FileType: "csv", FilePath: "source.csv"}
 	files := &csvFileService{files: map[string]string{doc.FilePath: string(data)}}
-	tool := NewDataAnalysisTool(nil,
-		&mapKnowledgeService{docs: map[string]*types.Knowledge{doc.ID: doc}},
-		nil, files, newPlainDuckDB(t), "gbk-registry-test")
+	tool := testTableTool(doc, files, newPlainDuckDB(t), "gbk-registry-test")
 	ctx := context.Background()
 	t.Cleanup(func() { tool.Cleanup(ctx) })
 	registry := NewToolRegistry()
 	registry.RegisterTool(tool)
-	args, err := json.Marshal(DataAnalysisInput{
+	args, err := json.Marshal(QueryTableInput{
 		KnowledgeID: doc.ID,
-		SQL:         `SELECT id,name FROM dataset WHERE name='苹果'`,
+		Query: &TableQuery{
+			Fields: []string{"id", "name"},
+			Where:  []TableFilter{{Field: "name", Op: "eq", Value: new("苹果")}},
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := registry.ExecuteTool(ctx, ToolDataAnalysis, args)
+	result, err := registry.ExecuteTool(ctx, ToolQueryTable, args)
 	if err != nil || result == nil || !result.Success {
 		t.Fatalf("ExecuteTool: result=%+v err=%v", result, err)
 	}
@@ -152,12 +153,12 @@ func TestCSVPreparationLifecycle(t *testing.T) {
 	}
 	// A rejected CREATE must release the converted copy too.
 	ctx := context.Background()
-	tool := &DataAnalysisTool{db: newPlainDuckDB(t), sessionID: "encoding-failure-test"}
+	tool := &TableLoader{db: newPlainDuckDB(t), sessionID: "encoding-failure-test"}
 	t.Cleanup(func() { tool.Cleanup(ctx) })
 	if _, err := tool.db.ExecContext(ctx, "CREATE TABLE occupied (id VARCHAR)"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tool.LoadFromCSV(ctx, path, "occupied"); err == nil {
+	if _, err := tool.loadFromCSV(ctx, path, "occupied"); err == nil {
 		t.Fatal("CREATE unexpectedly replaced an existing table")
 	}
 	canceled, cancel := context.WithCancel(ctx)

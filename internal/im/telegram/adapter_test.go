@@ -19,6 +19,7 @@ func TestParseTelegramMessage_ForumTopicThread(t *testing.T) {
 	msg := &telegramMsg{
 		MessageID:       100,
 		MessageThreadID: 42, // Forum topic ID
+		IsTopicMessage:  true,
 		From:            &telegramUser{ID: 1001, FirstName: "Alice"},
 		Chat:            telegramChat{ID: -9999, Type: "supergroup"},
 		Text:            "hello",
@@ -54,6 +55,34 @@ func TestParseTelegramMessage_NonForumGroup(t *testing.T) {
 	}
 }
 
+// A reply in a supergroup without topics carries message_thread_id too: the
+// id of the reply chain. It is not a topic, and Telegram answers a send to it
+// with "Bad Request: message thread not found".
+func TestParseUpdate_ReplyChainIsNotATopic(t *testing.T) {
+	parse := func(payload string) *im.IncomingMessage {
+		t.Helper()
+		var update telegramUpdate
+		if err := json.Unmarshal([]byte(payload), &update); err != nil {
+			t.Fatalf("unmarshal update: %v", err)
+		}
+		return parseUpdate(&update)
+	}
+
+	reply := parse(`{"update_id":1,"message":{"message_id":210,"message_thread_id":205,
+		"from":{"id":1002,"first_name":"Bob"},"chat":{"id":-1008888,"type":"supergroup"},
+		"reply_to_message":{"message_id":205},"text":"@weknora_bot and this one?"}}`)
+	if reply.ThreadID != "" {
+		t.Errorf("ThreadID = %q, want empty for a reply outside a forum topic", reply.ThreadID)
+	}
+
+	topic := parse(`{"update_id":2,"message":{"message_id":310,"message_thread_id":42,
+		"is_topic_message":true,"from":{"id":1002,"first_name":"Bob"},
+		"chat":{"id":-1009999,"type":"supergroup","is_forum":true},"text":"hello"}}`)
+	if topic.ThreadID != "42" {
+		t.Errorf("ThreadID = %q, want %q for a forum topic", topic.ThreadID, "42")
+	}
+}
+
 func TestParseTelegramMessage_DirectMessage(t *testing.T) {
 	msg := &telegramMsg{
 		MessageID: 300,
@@ -75,6 +104,80 @@ func TestParseTelegramMessage_DirectMessage(t *testing.T) {
 	}
 }
 
+// In a group, Telegram clients send a command picked from the bot's menu as
+// "/command@botname". The command has to survive; only the address goes.
+func TestParseTelegramMessage_GroupCommandAddressedToBot(t *testing.T) {
+	tests := []struct {
+		text string
+		want string
+	}{
+		{"/help@weknora_bot", "/help"},
+		{"/search@weknora_bot 报销流程", "/search 报销流程"},
+		{"/search@weknora_bot\n报销流程", "/search 报销流程"},
+		{"  /stop@weknora_bot  ", "/stop"},
+		{"/stop", "/stop"},
+		{"/search 报销流程", "/search 报销流程"},
+		{"@weknora_bot 报销流程是什么", "报销流程是什么"},
+		{"@weknora_bot\n报销流程是什么", "报销流程是什么"},
+		{"报销流程是什么", "报销流程是什么"},
+		{"报销找 @alice 还是 @bob", "报销找 @alice 还是 @bob"},
+	}
+	for _, tt := range tests {
+		incoming := parseTelegramMessage(&telegramMsg{
+			MessageID: 500,
+			From:      &telegramUser{ID: 1005, FirstName: "Erin"},
+			Chat:      telegramChat{ID: -6666, Type: "supergroup"},
+			Text:      tt.text,
+		})
+		if incoming.Content != tt.want {
+			t.Errorf("Content for %q = %q, want %q", tt.text, incoming.Content, tt.want)
+		}
+	}
+}
+
+// The question sent along with a photo or a document arrives as "caption",
+// not "text".
+func TestParseUpdate_CaptionIsTheQuestion(t *testing.T) {
+	parse := func(payload string) *im.IncomingMessage {
+		t.Helper()
+		var update telegramUpdate
+		if err := json.Unmarshal([]byte(payload), &update); err != nil {
+			t.Fatalf("unmarshal update: %v", err)
+		}
+		return parseUpdate(&update)
+	}
+
+	photo := parse(`{"update_id":1,"message":{"message_id":600,
+		"from":{"id":1006,"first_name":"Frank"},"chat":{"id":1006,"type":"private"},
+		"photo":[{"file_id":"small","file_size":900,"width":90,"height":60},
+			{"file_id":"large","file_size":90000,"width":1280,"height":853}],
+		"caption":"这张发票能报销吗？"}}`)
+	if photo.MessageType != im.MessageTypeImage || photo.FileKey != "large" {
+		t.Errorf("photo parsed as %q with file %q", photo.MessageType, photo.FileKey)
+	}
+	if photo.Content != "这张发票能报销吗？" {
+		t.Errorf("photo Content = %q, want the caption", photo.Content)
+	}
+
+	document := parse(`{"update_id":2,"message":{"message_id":601,
+		"from":{"id":1006,"first_name":"Frank"},"chat":{"id":-1005555,"type":"supergroup"},
+		"document":{"file_id":"doc-9","file_name":"合同.pdf","file_size":4096},
+		"caption":"@weknora_bot 总结一下这份合同"}}`)
+	if document.MessageType != im.MessageTypeFile {
+		t.Errorf("document MessageType = %q, want %q", document.MessageType, im.MessageTypeFile)
+	}
+	if document.Content != "总结一下这份合同" {
+		t.Errorf("document Content = %q, want the caption without the mention", document.Content)
+	}
+
+	bare := parse(`{"update_id":3,"message":{"message_id":602,
+		"from":{"id":1006,"first_name":"Frank"},"chat":{"id":1006,"type":"private"},
+		"document":{"file_id":"doc-10","file_name":"a.pdf","file_size":1}}}`)
+	if bare.Content != "" {
+		t.Errorf("Content = %q, want empty without a caption", bare.Content)
+	}
+}
+
 func TestParseTelegramMessage_NilMessage(t *testing.T) {
 	incoming := parseTelegramMessage(nil)
 	if incoming != nil {
@@ -86,6 +189,7 @@ func TestParseTelegramMessage_Document(t *testing.T) {
 	msg := &telegramMsg{
 		MessageID:       400,
 		MessageThreadID: 7, // in a Forum topic
+		IsTopicMessage:  true,
 		From:            &telegramUser{ID: 1004, FirstName: "Dave"},
 		Chat:            telegramChat{ID: -7777, Type: "supergroup"},
 		Document: &telegramDoc{
