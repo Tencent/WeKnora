@@ -364,8 +364,9 @@ func TestBatchIndexStopsRetryOnDeterministicOllamaSizeError(t *testing.T) {
 		repo:     repo,
 		failCall: 1,
 		err: fmt.Errorf("ollama: %w", ollamaapi.StatusError{
-			StatusCode:   http.StatusInternalServerError,
-			ErrorMessage: "input (2196 tokens) is too large to process. increase the physical batch size (current batch size: 2048)",
+			StatusCode: http.StatusInternalServerError,
+			ErrorMessage: "input (2196 tokens) is too large to process. " +
+				"increase the physical batch size (current batch size: 2048)",
 		}),
 	}
 	service := &KeywordsVectorHybridRetrieveEngineService{indexRepository: repo}
