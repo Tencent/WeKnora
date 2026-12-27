@@ -683,12 +683,18 @@ func (s *DataSourceService) GetSyncLog(ctx context.Context, syncLogID string) (*
 	return log, nil
 }
 
+// syncRoundCompletedOnSource reports whether the data-source completion write
+// belongs to this sync-log round.
+func syncRoundCompletedOnSource(ds *types.DataSource, syncLog *types.SyncLog) bool {
+	return ds != nil && syncLog != nil && ds.LastSyncAt != nil && !ds.LastSyncAt.Before(syncLog.StartedAt)
+}
+
 // syncCompletionPersisted reports whether the data-source completion write for
 // this round finished. updateSyncRunResult writes the terminal log first, so the
 // log alone cannot prove completion. LastSyncAt must belong to this round, and
 // a pending resync marker still requires the post-completion cleanup write.
 func syncCompletionPersisted(ds *types.DataSource, syncLog *types.SyncLog) bool {
-	if ds.LastSyncAt == nil || ds.LastSyncAt.Before(syncLog.StartedAt) {
+	if !syncRoundCompletedOnSource(ds, syncLog) {
 		return false
 	}
 	config, err := ds.ParseConfig()
@@ -787,6 +793,14 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 	}
 	wasPaused := ds.Status == types.DataSourceStatusPaused
 
+	// The source completion write can land while the final log update fails.
+	// Retrying that round must finish the log from the persisted source result
+	// instead of fetching from the advanced cursor and overwriting its counts.
+	if syncLog.Status == types.SyncLogStatusRunning && syncLog.FinishedAt == nil &&
+		syncRoundCompletedOnSource(ds, syncLog) {
+		return s.finalizeRunningSyncLogFromDataSource(ctx, ds, syncLog, wasPaused)
+	}
+
 	// Get connector
 	connector, err := s.connectorRegistry.Get(ds.Type)
 	if err != nil {
@@ -801,6 +815,20 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 		ds.ErrorMessage = syncLog.ErrorMessage
 		_ = s.dsRepo.UpdateSyncState(ctx, ds)
 		return err
+	}
+
+	// Streaming checkpoints advance the source cursor before the terminal log
+	// is written. If the source completion write then fails, replaying from the
+	// advanced cursor would fetch nothing and zero out the terminal log counts;
+	// finish the source write from the terminal log instead. Batch syncs keep
+	// their cursor only in the final source write, so they still need the replay.
+	if terminalResult && len(syncLog.Result) > 0 {
+		if _, ok := connector.(datasource.StreamingConnector); ok {
+			if syncLog.DataSourceID != ds.ID || syncLog.TenantID != ds.TenantID {
+				return fmt.Errorf("sync log does not belong to data source: %w", asynq.SkipRetry)
+			}
+			return s.finalizeStreamingSourceFromTerminalLog(ctx, ds, syncLog, wasPaused)
+		}
 	}
 
 	// Parse configuration
@@ -1360,6 +1388,12 @@ func resyncRequired(cfg *types.DataSourceConfig) bool {
 	}
 }
 
+func (s *DataSourceService) clearResyncMarkerIfRequired(ctx context.Context, ds *types.DataSource) {
+	if cfg, err := ds.ParseConfig(); err == nil && resyncRequired(cfg) {
+		s.clearResyncMarker(ctx, ds)
+	}
+}
+
 // clearResyncMarker removes the one-shot upgrade marker after the upgraded sync
 // succeeded so it never fires again. Streaming path only: the feishu/lark
 // connectors the migration tags all implement StreamingConnector.
@@ -1735,6 +1769,90 @@ func mergeDeletedItems(cur, prev []types.SyncDeletedItem) []types.SyncDeletedIte
 		}
 	}
 	return out
+}
+
+func syncResultFromSyncLog(syncLog *types.SyncLog) *types.SyncResult {
+	if syncLog == nil {
+		return &types.SyncResult{}
+	}
+	return &types.SyncResult{
+		Total:   syncLog.ItemsTotal,
+		Created: syncLog.ItemsCreated,
+		Updated: syncLog.ItemsUpdated,
+		Deleted: syncLog.ItemsDeleted,
+		Skipped: syncLog.ItemsSkipped,
+		Failed:  syncLog.ItemsFailed,
+	}
+}
+
+// finalizeRunningSyncLogFromDataSource completes a run whose source update
+// succeeded but whose final sync-log update failed. It reuses the source's
+// persisted result so the retry does not re-fetch from the advanced cursor.
+func (s *DataSourceService) finalizeRunningSyncLogFromDataSource(
+	ctx context.Context,
+	ds *types.DataSource,
+	syncLog *types.SyncLog,
+	wasPaused bool,
+) error {
+	result, err := ds.ParseSyncResult()
+	if err != nil {
+		return fmt.Errorf("parse persisted sync result: %w", err)
+	}
+	resultJSON := ds.LastSyncResult
+	if result == nil {
+		result = syncResultFromSyncLog(syncLog)
+		resultJSON, _ = result.ToJSON()
+	}
+	status := types.SyncLogStatusSuccess
+	if ds.ErrorMessage != "" {
+		status = types.SyncLogStatusPartial
+	}
+	if err := s.updateSyncRunResult(
+		ctx, ds, syncLog, result, resultJSON, status, ds.ErrorMessage, wasPaused,
+	); err != nil {
+		return err
+	}
+	s.clearResyncMarkerIfRequired(ctx, ds)
+	logger.Infof(ctx, "finalized sync log from persisted data source completion: ds=%s syncLog=%s status=%s created=%d",
+		ds.ID, syncLog.ID, status, result.Created)
+	return nil
+}
+
+// finalizeStreamingSourceFromTerminalLog repairs a streaming run whose
+// terminal log was persisted but whose source completion write failed. The
+// checkpointed cursor already belongs to this run; reusing the terminal log
+// result preserves its counts and avoids a zero-item replay.
+func (s *DataSourceService) finalizeStreamingSourceFromTerminalLog(
+	ctx context.Context,
+	ds *types.DataSource,
+	syncLog *types.SyncLog,
+	wasPaused bool,
+) error {
+	result, err := syncLog.ParseResult()
+	if err != nil {
+		return fmt.Errorf("parse terminal sync log result: %w", err)
+	}
+	resultJSON := syncLog.Result
+	if result == nil {
+		result = syncResultFromSyncLog(syncLog)
+		resultJSON, _ = result.ToJSON()
+	}
+	if syncLog.FinishedAt != nil {
+		finishedAt := *syncLog.FinishedAt
+		ds.LastSyncAt = &finishedAt
+	} else {
+		ds.LastSyncAt = timePtr(time.Now().UTC())
+	}
+	if err := s.updateSyncRunResult(
+		ctx, ds, syncLog, result, resultJSON, syncLog.Status, syncLog.ErrorMessage, wasPaused,
+	); err != nil {
+		return err
+	}
+	s.clearResyncMarkerIfRequired(ctx, ds)
+	logger.Infof(ctx,
+		"finalized streaming source completion from terminal sync log: ds=%s syncLog=%s status=%s created=%d",
+		ds.ID, syncLog.ID, syncLog.Status, result.Created)
+	return nil
 }
 
 func (s *DataSourceService) updateSyncRunResult(
