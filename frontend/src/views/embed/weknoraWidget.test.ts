@@ -161,6 +161,25 @@ const flushMicrotasks = async () => {
   }
 }
 
+test('built-in iframe sandboxes allow artifact downloads without overriding host policies', (t) => {
+  const h = createWidgetHarness()
+  t.after(() => h.WeKnora.destroy())
+  const options = { channel: 'ch-1', token: 'em_static_tok', baseUrl: 'https://embed.example' }
+
+  h.WeKnora.init(options)
+  assert.ok(h.getIframe().getAttribute('sandbox')?.split(/\s+/).includes('allow-downloads'))
+
+  const sameOrigin = { ...options, baseUrl: 'https://host.example' }
+  h.WeKnora.init(sameOrigin)
+  assert.equal(h.getIframe().getAttribute('sandbox'), null)
+  h.WeKnora.init({ ...sameOrigin, sandbox: true })
+  assert.ok(h.getIframe().getAttribute('sandbox')?.split(/\s+/).includes('allow-downloads'))
+
+  const custom = 'allow-scripts allow-same-origin'
+  h.WeKnora.init({ ...options, sandbox: custom })
+  assert.equal(h.getIframe().getAttribute('sandbox'), custom)
+})
+
 test('weak-network cold start (>2.5s before ready) delivers setLocale, setContext, and openWithQuery in FIFO order without dropping', async (t) => {
   const h = createWidgetHarness()
   t.after(() => h.WeKnora.destroy())

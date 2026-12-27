@@ -129,7 +129,11 @@ A 网站嵌入 B 的 WeKnora 时，白名单填 A。标准 Nginx 使用 `/api/v1
 
 独立 Nginx server 只提供 `/embed/*`、`/weknora-widget.js`、`/assets/*` 和必要的后端代理，不挂管理端 `index.html`。保留标准 `frontend/nginx.conf` 中 `/embed/` 的 `auth_request`、内部 `/_embed-frame-policy` 和 CSP 响应头：获取策略失败时必须拒绝返回页面，网关/CDN 不应缓存或丢弃该策略。
 
-白名单仍填写实际业务宿主 `https://shop.example.com`，安全模式 exchange 声明相同 Origin；不需要为正常同源聊天请求额外加入 embed 源站。Widget 在宿主与 embed 不同源时自动添加 iframe sandbox。验证时从实际宿主打开页面，检查 iframe、API、CSP 和生成代码，不能只在管理端预览。
+白名单仍填写实际业务宿主 `https://shop.example.com`，安全模式 exchange 声明相同 Origin。正常的同源聊天请求无需额外加入 embed 源站。
+
+Widget 在跨域嵌入时自动启用 iframe 沙箱，默认包含 `allow-downloads`，支持下载智能体生成的文件。如果通过 `sandbox` 或 `data-sandbox` 自定义权限列表，Widget 会保留该列表。需要下载时，请在列表中加入 `allow-downloads`。
+
+验证时请从实际宿主页面检查 iframe、API、CSP 和生成代码，并下载文件确认保存成功。仅在管理端预览无法覆盖跨域场景。
 
 ### Token 交换（安全模式核心）
 
