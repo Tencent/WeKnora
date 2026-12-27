@@ -8,7 +8,7 @@ WeKnora 使用版本化迁移维护数据库结构，PostgreSQL 与 SQLite 分�
 
 | `DB_DRIVER` | 说明 |
 | --- | --- |
-| `postgres` | 标准模式。既支持原生 PostgreSQL（+pgvector），也支持 **ParadeDB**（PostgreSQL 分支，内置 `pg_search`/BM25，官方 compose 默认镜像 `paradedb/paradedb:v0.25.11-pg17`）。GORM DSN 由 `DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME` 拼装，`DB_SSLMODE` 默认 `disable`，时区为 `UTC` |
+| `postgres` | 标准模式。既支持原生 PostgreSQL（+pgvector），也支持 **ParadeDB**（PostgreSQL 分支，内置 `pg_search`/BM25，官方 compose 默认镜像 `paradedb/paradedb:v0.26.1-pg17`）。GORM DSN 由 `DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME` 拼装，`DB_SSLMODE` 默认 `disable`，时区为 `UTC` |
 | `sqlite` | Lite 模式。路径取 `DB_PATH`（默认 `./data/weknora.db`），DSN 附加 `_journal_mode=WAL&_busy_timeout=5000&_foreign_keys=on`，并加载 `sqlite-vec` 扩展（`sqlite_vec.Auto()`）做向量检索 |
 | 其他值 | 直接报错 `unsupported database driver` |
 
@@ -20,13 +20,13 @@ WeKnora 使用版本化迁移维护数据库结构，PostgreSQL 与 SQLite 分�
 
 ```text
 migrations/
-├── versioned/     # PostgreSQL/ParadeDB 版本化迁移：000000-000147 共 148 版（296 个 .up/.down.sql 文件）
+├── versioned/     # PostgreSQL/ParadeDB 版本化迁移：000000-000148 共 149 版（298 个 .up/.down.sql 文件）
 ├── sqlite/        # SQLite 迁移：000000_init（压平的全量 schema）+ 000001-000061 增量版本
 ├── paradedb/      # ParadeDB 附加脚本：00-init-db.sql、01-migrate-to-paradedb.sql（存量库切换）
 └── mysql/         # 00-init-db.sql，遗留的一次性 MySQL 建表脚本（未接入代码）
 ```
 
-- PostgreSQL 的 `versioned/` 从 `000000_init` 到 `000147_wiki_page_contributions`；
+- PostgreSQL 的 `versioned/` 从 `000000_init` 到 `000148_pg_search_0261`；
 - `sqlite/` 以 `000000_init` 作为压平后的全量初始化（JSONB→TEXT、SERIAL→AUTOINCREMENT 等方言差异已适配），其后追加增量版本（当前到 `000061_wiki_page_contributions`），同样由 golang-migrate 顺序执行；
 - `uuid-ossp`、`vector`、`pg_trgm`、`pg_search` 等扩展由 `versioned/` 迁移自行创建（000000、000002）；BM25 索引使用中文 Lindera 分词器建在 `embeddings.content` 上；
 - `paradedb/00-init-db.sql` 除扩展外还含一份旧版建表语句，**没有被 compose 或代码引用**。不要把它挂成数据库 initdb 脚本：它先建出的旧表会让 `000000_init` 失败。
@@ -115,6 +115,7 @@ migrations/
 | 000144 | `session_secrets` 记录供 MCP 动态请求头使用的加密会话密钥 |
 | 000145 | 模型治理配置、调用明细、按日汇总与故障切换状态 |
 | 000146–000147 | Wiki 分段抽取进度、按来源维护的页面说明和版本号 |
+| 000148 | 将适用版本的 pg_search / vector 扩展升级到 0.26.1 / 0.8.6，需先切换配套数据库镜像 |
 
 SQLite 版本号独立演进，不能与 PostgreSQL 数字一一对应：
 
@@ -154,7 +155,7 @@ SQLite 版本号独立演进，不能与 PostgreSQL 数字一一对应：
 | 000057–000059 | 清理 Wiki 索引、增加会话密钥和模型治理表（对应 PostgreSQL 000143–000145） |
 | 000060–000061 | Wiki 分段抽取进度与按来源维护的页面说明（对应 PostgreSQL 000146–000147） |
 
-PostgreSQL 的 000099、000112、000115、000118、000123、000135、000138、000140、000141 没有 SQLite 对应版本。
+PostgreSQL 的 000099、000112、000115、000118、000123、000135、000138、000140、000141、000148 没有 SQLite 对应版本。
 
 基线 schema 与后续增量共同决定新建库和已有库的最终结果；不能只看新增迁移文件名判断 Lite 是否有某张表。
 
@@ -457,7 +458,7 @@ make migrate-up
 
 BM25 索引（`USING bm25`、Lindera 中文分词）只在 ParadeDB 可用；原生 Postgres 部署需保证相应迁移的条件分支生效或改用 Elasticsearch 等外部检索引擎。存量原生 Postgres 库切到 ParadeDB 可参考 `migrations/paradedb/01-migrate-to-paradedb.sql`。
 
-官方镜像为 `paradedb/paradedb:v0.25.11-pg17`（v0.8.2 起曾为 `v0.22.6-pg17`）。迁移 000115 在服务器提供对应扩展包时，把已安装的 pg_search 0.22.0–0.25.10 升级到 0.25.11、pgvector 0.8.0–0.8.3 升级到 0.8.4；历史迁移 000099 仅在仍使用 `v0.22.6-pg17` 镜像时生效。其他版本线不会被自动升级或降级。扩展 catalog 必须与镜像版本一致，否则调用部分扩展函数会使数据库崩溃；手工升级见《ParadeDB 存量库升级》，在新镜像上不要执行 `ALTER EXTENSION pg_search UPDATE TO '0.22.6'`。
+官方镜像为 `paradedb/paradedb:v0.26.1-pg17`（v0.8.2 起曾为 `v0.22.6-pg17`，v0.8.3 起为 `v0.25.11-pg17`）。迁移 000148 在服务器提供对应扩展包时，把已安装的 pg_search 0.22.0–0.26.0 升级到 0.26.1、pgvector 0.8.0–0.8.5 升级到 0.8.6；历史迁移 000115 仅在服务器提供 0.25.11 扩展包（即仍使用 `v0.25.11-pg17` 镜像）时生效，000099 仅在仍使用 `v0.22.6-pg17` 镜像时生效，新镜像上会跳过并交给 000148。其他版本线不会被自动升级或降级。扩展 catalog 必须与镜像版本一致，否则调用部分扩展函数会使数据库崩溃；手工升级见《ParadeDB 存量库升级》，在新镜像上不要执行 `ALTER EXTENSION pg_search UPDATE TO '0.22.6'` 或 `'0.25.11'`。
 
 ### 版本文件冲突 {#_7-5-版本文件冲突}
 
