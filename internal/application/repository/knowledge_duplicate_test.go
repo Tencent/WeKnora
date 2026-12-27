@@ -132,6 +132,42 @@ func TestCheckKnowledgeExists_DeduplicatesURLAndFileURL(t *testing.T) {
 	}
 }
 
+func TestCheckKnowledgeExists_URLSourceFallback(t *testing.T) {
+	db := setupKnowledgeTestDB(t)
+	repo := NewKnowledgeRepository(db)
+	const source = "https://example.com/sample.html"
+	// Editing image metadata changes the stored hash without changing the source URL.
+	require.NoError(t, db.Exec(`
+		INSERT INTO knowledges (id, tenant_id, knowledge_base_id, type, source, file_hash, parse_status)
+		VALUES
+			('other-tenant', 2, 'kb-1', 'file_url', @source, 'edited', 'completed'),
+			('other-kb',     1, 'kb-2', 'file_url', @source, 'edited', 'completed'),
+			('upload',       1, 'kb-1', 'file',     @source, 'edited', 'completed'),
+			('failed',       1, 'kb-1', 'url',      @source, 'edited', 'failed'),
+			('deleting',     1, 'kb-1', 'file_url', @source, 'edited', 'deleting'),
+			('current',      1, 'kb-1', 'file_url', @source, 'edited', 'completed'),
+			('other-url',    1, 'kb-1', 'file_url', 'https://example.com/other', 'edited', 'completed')
+	`, map[string]any{"source": source}).Error)
+
+	for _, lookupType := range []string{"file_url", "url"} {
+		t.Run(lookupType, func(t *testing.T) {
+			params := &types.KnowledgeCheckParams{Type: lookupType, FileHash: "url-hash", URL: source}
+			exists, knowledge, err := repo.CheckKnowledgeExists(context.Background(), 1, "kb-1", params)
+			require.NoError(t, err)
+			require.True(t, exists)
+			require.NotNil(t, knowledge)
+			require.Equal(t, "current", knowledge.ID)
+
+			// A datasource replacement excludes its own row even on a source match.
+			params.ExcludeKnowledgeID = "current"
+			exists, knowledge, err = repo.CheckKnowledgeExists(context.Background(), 1, "kb-1", params)
+			require.NoError(t, err)
+			require.False(t, exists)
+			require.Nil(t, knowledge)
+		})
+	}
+}
+
 func TestCheckKnowledgeExists_ParseStatusMatrix(t *testing.T) {
 	// Pins the duplicate-check status policy (issue #3338): failed and
 	// deleting rows must not block an upload — a deleting row is on its way
