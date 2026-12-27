@@ -115,3 +115,29 @@ func TestPrepareSyncCursorsPreservesFullSyncBaseline(t *testing.T) {
 		t.Fatalf("resume baseline=%#v next=%#v", resumeBaseline, resumeNext)
 	}
 }
+
+func TestScopedCloudTokenUsesGatewayOnlyForRequests(t *testing.T) {
+	const id = "11111111-2222-4333-8444-555555555555"
+	const gateway = "https://api.atlassian.com/ex/confluence/" + id + "/wiki"
+	ds := cloudStreamConfig()
+	ds.Credentials["base_url"] = "https://team.atlassian.net"
+	ds.Credentials["cloud_id"] = id
+	cfg, err := parseConfig(ds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := client{cfg: cfg}
+	for _, path := range []string{"/api/v2/pages", "/wiki/api/v2/pages?cursor=next"} {
+		got, err := c.resolveEndpoint(path)
+		if err != nil || got != gateway+strings.TrimPrefix(path, "/wiki") {
+			t.Fatalf("resolveEndpoint(%q) = %s, %v", path, got, err)
+		}
+	}
+	if got := c.resourceURL("/spaces/ENG/pages/42"); got != "https://team.atlassian.net/wiki/spaces/ENG/pages/42" {
+		t.Fatalf("unexpected web URL %s", got)
+	}
+	ds.Credentials["cloud_id"] = "invalid"
+	if _, err := parseConfig(ds); err == nil {
+		t.Fatal("invalid cloud ID accepted")
+	}
+}

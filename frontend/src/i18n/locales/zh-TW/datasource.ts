@@ -851,6 +851,7 @@ export default {
       confluencePat: 'Server/DC 個人存取權杖（PAT）',
       confluencePatHint: '選填。填寫後使用 Bearer 驗證，無需使用者名稱和密碼。',
       confluencePassword: 'Server/DC 密碼',
+      confluenceCloudId: 'Cloud ID（限定範圍的 API 權杖）',
       confluenceApiToken: 'Cloud API 權杖',
       clientId: 'Client ID',
       clientSecret: 'Client Secret',

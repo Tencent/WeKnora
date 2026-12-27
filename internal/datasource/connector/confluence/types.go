@@ -9,6 +9,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/google/uuid"
 )
 
 const (
@@ -17,8 +18,8 @@ const (
 )
 
 type config struct {
-	edition, baseURL, username, secret string
-	usePAT                             bool
+	edition, baseURL, siteURL, username, secret string
+	usePAT                                      bool
 }
 
 func (c config) cloud() bool { return c.edition == editionCloud }
@@ -67,6 +68,15 @@ func parseConfig(ds *types.DataSourceConfig) (config, error) {
 	cfg.baseURL = normalized
 	if cfg.cloud() {
 		cfg.secret = configValue(ds, "api_token")
+		// Scoped API tokens use the Atlassian gateway. Web links still belong to the tenant.
+		if id := configValue(ds, "cloud_id"); id != "" {
+			cloudID, err := uuid.Parse(id)
+			if err != nil {
+				return config{}, fmt.Errorf("%w: invalid Confluence Cloud ID", datasource.ErrInvalidCredentials)
+			}
+			cfg.siteURL = cfg.baseURL
+			cfg.baseURL = "https://api.atlassian.com/ex/confluence/" + cloudID.String() + "/wiki"
+		}
 	} else if !cfg.usePAT {
 		cfg.secret = configValue(ds, "password")
 	}
@@ -202,14 +212,8 @@ type cloudPage struct {
 // ancestors. Non-page items are intentionally retained by the API model so we
 // can filter them explicitly at the navigation/import boundary.
 type cloudHierarchyItem struct {
-	ID      string `json:"id"`
-	Type    string `json:"type"`
-	Title   string `json:"title"`
-	SpaceID string `json:"spaceId"`
-	Status  string `json:"status"`
-	Links   struct {
-		WebUI string `json:"webui"`
-	} `json:"_links"`
+	page
+	Type string `json:"type"`
 }
 
 type cloudHierarchyList struct {

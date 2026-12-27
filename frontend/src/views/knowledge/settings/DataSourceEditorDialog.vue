@@ -172,6 +172,7 @@ function hydrateConfluenceCredentialsFromSettings() {
   form.value.config.credentials = {
     ...creds,
     edition: creds.edition || settings.edition || 'server',
+    cloud_id: creds.cloud_id ?? settings.cloud_id ?? '',
     base_url: creds.base_url || settings.base_url || '',
     username: creds.username || settings.username || '',
   }
@@ -183,6 +184,7 @@ function syncConfluencePublicFieldsToSettings() {
   form.value.config.settings = {
     ...(form.value.config.settings || {}),
     ...(creds.edition ? { edition: creds.edition } : {}),
+    cloud_id: creds.edition === 'cloud' ? creds.cloud_id || '' : '',
     ...(creds.base_url ? { base_url: creds.base_url } : {}),
     ...(creds.username ? { username: creds.username } : {}),
   }
@@ -862,6 +864,7 @@ const connectorDefs = computed<ConnectorDef[]>(() => [
       { key: 'username', labelKey: 'datasource.field.confluenceUsername', placeholder: 'name or email' },
       { key: 'token', labelKey: 'datasource.field.confluencePat', placeholder: 'Server/DC PAT', secret: true, optional: true, hintKey: 'datasource.field.confluencePatHint' },
       { key: 'password', labelKey: 'datasource.field.confluencePassword', placeholder: 'Server/DC password', secret: true },
+      { key: 'cloud_id', labelKey: 'datasource.field.confluenceCloudId', placeholder: 'https://team.atlassian.net/_edge/tenant_info → cloudId', optional: true },
       { key: 'api_token', labelKey: 'datasource.field.confluenceApiToken', placeholder: 'Cloud API token', secret: true },
     ],
   },
@@ -969,7 +972,7 @@ const displayedCredentialFields = computed(() => {
 
   return fields.filter((field) => {
     if (field.key === "password" || field.key === "token") return form.value.config.credentials.edition !== "cloud"
-    if (field.key === "api_token") return form.value.config.credentials.edition === "cloud"
+    if (field.key === "api_token" || field.key === "cloud_id") return form.value.config.credentials.edition === "cloud"
     return true
   }).map((field) => {
     const hasPAT = form.value.config.credentials.edition !== "cloud" &&

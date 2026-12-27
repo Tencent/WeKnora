@@ -588,6 +588,7 @@ export default {
       confluencePat: 'Server/DC 個人アクセストークン（PAT）',
       confluencePatHint: '任意。指定すると Bearer 認証を使用し、ユーザー名とパスワードは不要です。',
       confluencePassword: 'Server/DC パスワード',
+      confluenceCloudId: 'Cloud ID（スコープ付き API トークン）',
       confluenceApiToken: 'Cloud API トークン',
       imaClientId: 'IMA ClientID',
       imaApiKey: 'IMA APIKey',

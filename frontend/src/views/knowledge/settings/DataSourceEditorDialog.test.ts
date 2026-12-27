@@ -921,7 +921,13 @@ test('Confluence requires Basic credentials without a PAT and hides PAT in Cloud
     f.vm.form.config.credentials.edition = 'cloud'
     f.vm.form.config.credentials.token = 'stale-server-token'
     await nextTick()
-    assert.deepEqual(Array.from(f.vm.displayedCredentialFields, (field: any) => field.key), ['base_url', 'username', 'api_token'])
+    assert.deepEqual(Array.from(f.vm.displayedCredentialFields, (field: any) => field.key), ['base_url', 'username', 'cloud_id', 'api_token'])
+    assert.equal(f.vm.displayedCredentialFields.find((field: any) => field.key === 'cloud_id').optional, true)
+    f.vm.form.config.credentials.cloud_id = '11111111-2222-4333-8444-555555555555'
+    f.vm.form.config.credentials.username = 'reader@example.com'
+    f.vm.form.config.credentials.api_token = 'scoped-token'
+    await f.vm.testConnection()
+    assert.equal(f.calls.find(c => c.method === 'validateCredentials')?.args[1].cloud_id, f.vm.form.config.credentials.cloud_id)
     assert.equal(f.vm.displayedCredentialFields.find((field: any) => field.key === 'username').optional, false)
   } finally { f.close() }
 })

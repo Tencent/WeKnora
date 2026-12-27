@@ -851,6 +851,7 @@ export default {
       confluencePat: 'Server/DC 개인 액세스 토큰(PAT)',
       confluencePatHint: '선택 사항입니다. 입력하면 Bearer 인증을 사용하며 사용자 이름과 비밀번호가 필요하지 않습니다.',
       confluencePassword: 'Server/DC 비밀번호',
+      confluenceCloudId: 'Cloud ID (범위가 지정된 API 토큰)',
       confluenceApiToken: 'Cloud API 토큰',
       clientId: 'Client ID',
       clientSecret: 'Client Secret',
