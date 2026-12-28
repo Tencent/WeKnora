@@ -59,11 +59,13 @@ func (r *loggerResponseBodyWriter) Write(b []byte) (int, error) {
 // 复数计数字段（max_tokens、total_tokens）与非后缀键（api_key_id、api_key_header）不受影响。
 // 后缀形态之外的键单独列出。
 // $1 捕获原始字段名（包括两侧引号），保持日志中的字段名不变，仅将值替换为 "***"。
+// 值按完整 JSON 字符串匹配（非引号反斜杠字符，或反斜杠转义对），转义引号不会提前结束：
+// "ab\"cd" 这类含引号的凭据值整段脱敏，也不会吞掉紧随其后的字段。
 var sensitiveFieldRegex = regexp.MustCompile(
 	`(?i)("(?:[^"]*(?:secret|token|password|passwd|` +
 		`api[_-]?key|secret[_-]?key|private[_-]?key|secret[_-]?access[_-]?key)|` +
 		`ticket|pairing[_-]?link|authorization|authorization[_-]?url|authorization[_-]?attempt|` +
-		`assertion|auth[_-]?headers)")\s*:\s*"[^"]*"`,
+		`assertion|auth[_-]?headers)")\s*:\s*"(?:[^"\\]|\\.)*"`,
 )
 
 // dataURIRegex matches an inline data URI whose payload is base64. Request logs
@@ -195,8 +197,8 @@ func RequestID() gin.HandlerFunc {
 
 // skipsBodyLogging reports routes whose bodies carry credentials, page
 // content or screenshots. Their access metadata is still logged; their
-// bodies are never read or buffered. sanitizeBody is no substitute: it only
-// knows fixed key names, and a value containing \" ends its match early.
+// bodies are never read or buffered. sanitizeBody is no substitute: these
+// routes carry secrets under key names that no key pattern classifies.
 func skipsBodyLogging(path string) bool {
 	return strings.HasPrefix(path, "/api/v1/local-browser/") ||
 		path == "/api/v1/me/browser" || strings.HasSuffix(path, "/local-browser") ||

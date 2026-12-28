@@ -117,6 +117,30 @@ func TestSanitizeBody(t *testing.T) {
 			want: `{"authorization":"***","private_key":"***","ticket":"***"}`,
 		},
 		{
+			// An escaped quote used to end the value match early and leak the
+			// rest of the credential after it.
+			name: "escaped quote inside a credential value is masked whole",
+			in:   `{"password":"ab\"cd","bot_secret":"s3cr3t\"tail"}`,
+			want: `{"password":"***","bot_secret":"***"}`,
+		},
+		{
+			// The value matcher must stop at the real closing quote, not at
+			// the escape, and must not swallow the field that follows.
+			name: "field after an escaped-quote value survives",
+			in:   `{"apiKey":"sk\"leak","model":"gpt"}`,
+			want: `{"apiKey":"***","model":"gpt"}`,
+		},
+		{
+			name: "other escape pairs inside a credential value",
+			in:   `{"token":"a\\b","api_key":"\u0041BC"}`,
+			want: `{"token":"***","api_key":"***"}`,
+		},
+		{
+			name: "escaped quotes in a non-sensitive value are untouched",
+			in:   `{"note":"say \"hi\" twice"}`,
+			want: `{"note":"say \"hi\" twice"}`,
+		},
+		{
 			// String values keep the key match under test: a number would never
 			// match the value pattern regardless of how the key is classified.
 			name: "plural token counters and non-secret secret/token compounds are untouched",
@@ -235,6 +259,14 @@ func TestReadRequestBodyRedactsConnectorCredentials(t *testing.T) {
 			payload: `{"type":"nextcloud","credentials":{"base_url":"http://127.0.0.1:9","username":"u",` +
 				`"app_password":"NC-APP-PW-LITERAL-123"}}`,
 			leak: "NC-APP-PW-LITERAL-123",
+		},
+		{
+			// A token with a quote in it is a legal credential value; the
+			// part after the first escaped quote used to reach the log.
+			name: "Seafile api_token containing a quote",
+			payload: `{"type":"seafile","credentials":{"base_url":"http://127.0.0.1:9",` +
+				`"api_token":"SF\"QUOTE-TAIL-LEAK-123"}}`,
+			leak: `QUOTE-TAIL-LEAK-123`,
 		},
 	}
 
