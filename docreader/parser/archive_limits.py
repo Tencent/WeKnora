@@ -1,15 +1,34 @@
 """Bound ZIP work before any parser (including format sniffers) sees the bytes."""
 
 import io
+import os
 import struct
 import zipfile
 from copy import copy
 
+from docreader import config as docreader_config
+from docreader.config import (
+    ARCHIVE_MAX_ENTRY_BYTES_ENV,
+    DEFAULT_ARCHIVE_MAX_ENTRY_BYTES,
+    MAX_ARCHIVE_TOTAL_BYTES,
+    resolve_archive_max_entry_bytes,
+)
+
 MAX_ENTRIES = 8192
 MAX_DIRECTORY = 4 << 20
-MAX_ENTRY = 64 << 20
-MAX_TOTAL = 256 << 20
+MAX_ENTRY = DEFAULT_ARCHIVE_MAX_ENTRY_BYTES
+MAX_TOTAL = MAX_ARCHIVE_TOTAL_BYTES
 MAX_CONVERTED = 128 << 20
+
+
+def _effective_max_entry() -> int:
+    if ARCHIVE_MAX_ENTRY_BYTES_ENV in os.environ:
+        return resolve_archive_max_entry_bytes(
+            default=MAX_ENTRY, max_total=MAX_TOTAL
+        )
+    if MAX_ENTRY != DEFAULT_ARCHIVE_MAX_ENTRY_BYTES:
+        return min(MAX_ENTRY, MAX_TOTAL)
+    return min(docreader_config.CONFIG.archive_max_entry_bytes, MAX_TOTAL)
 
 
 def validate_archive(content: bytes) -> None:
@@ -39,12 +58,20 @@ def validate_archive(content: bytes) -> None:
         entries = archive.infolist()
         if len(entries) != count or sum(e.file_size for e in entries) > MAX_TOTAL:
             raise ValueError("ZIP entry count or expanded size exceeds limit")
-        if any(
-            e.file_size > MAX_ENTRY
-            or e.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
-            for e in entries
-        ):
-            raise ValueError("Oversized ZIP entry or unsupported compression")
+        for entry in entries:
+            if entry.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                raise ValueError(
+                    f"Unsupported ZIP compression method ({entry.compress_type}); "
+                    "only stored and deflated entries are supported"
+                )
+        max_entry = _effective_max_entry()
+        for entry in entries:
+            if entry.file_size > max_entry:
+                raise ValueError(
+                    f"ZIP entry uncompressed size ({entry.file_size} bytes) exceeds "
+                    f"limit ({max_entry} bytes); set {ARCHIVE_MAX_ENTRY_BYTES_ENV} "
+                    f"to raise it (up to {MAX_TOTAL} bytes)"
+                )
         total = 0
         for entry in entries:
             # ZipExtFile normally stops at the *claimed* size. Probe one byte

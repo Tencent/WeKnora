@@ -77,6 +77,34 @@ class DocReaderConfigTest(unittest.TestCase):
                 self.assertEqual(getattr(config.load_config(), f"preprocess_{name.lower()}"), 7)
             self.assertIn(key, config.dump_config())
 
+    def test_archive_max_entry_bytes_default_override_fallback_and_clamp(self):
+        key = config.ARCHIVE_MAX_ENTRY_BYTES_ENV
+        with patch.dict(os.environ, {}, clear=True):
+            cfg = config.load_config()
+        self.assertEqual(cfg.archive_max_entry_bytes, 64 << 20)
+        with patch.object(config, "CONFIG", cfg):
+            self.assertEqual(config.dump_config()[key], 64 << 20)
+
+        custom = 100 << 20
+        with patch.dict(os.environ, {key: str(custom)}, clear=True):
+            cfg = config.load_config()
+        self.assertEqual(cfg.archive_max_entry_bytes, custom)
+
+        for bad in ("0", "-10", "invalid", "1_000", "+100", "\u0661\u0662\u0663"):
+            with (
+                self.subTest(bad=bad),
+                patch.dict(os.environ, {key: bad}, clear=True),
+                self.assertLogs(config.logger, level="WARNING"),
+            ):
+                self.assertEqual(config.load_config().archive_max_entry_bytes, 64 << 20)
+
+        over_total = (256 << 20) + 1
+        with (
+            patch.dict(os.environ, {key: str(over_total)}, clear=True),
+            self.assertLogs(config.logger, level="WARNING"),
+        ):
+            self.assertEqual(config.load_config().archive_max_entry_bytes, 256 << 20)
+
 
 class FileSizeConfigTest(unittest.TestCase):
     def _load_file_size(self, env, expected_mb):

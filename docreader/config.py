@@ -46,6 +46,65 @@ def _positive_int(key: str, default: int) -> int:
     return value
 
 
+ARCHIVE_MAX_ENTRY_BYTES_ENV = "DOCREADER_ARCHIVE_MAX_ENTRY_BYTES"
+DEFAULT_ARCHIVE_MAX_ENTRY_BYTES = 64 << 20
+MAX_ARCHIVE_TOTAL_BYTES = 256 << 20
+
+
+def resolve_archive_max_entry_bytes(
+    raw: Optional[str] = None,
+    *,
+    default: int = DEFAULT_ARCHIVE_MAX_ENTRY_BYTES,
+    max_total: int = MAX_ARCHIVE_TOTAL_BYTES,
+    warn: bool = False,
+) -> int:
+    """Parse and clamp the per-entry ZIP uncompressed size limit."""
+    if raw is None:
+        raw = os.environ.get(ARCHIVE_MAX_ENTRY_BYTES_ENV)
+    if raw is None or str(raw).strip() == "":
+        return min(default, max_total)
+    text = str(raw).strip()
+    if not (text.isascii() and text.isdigit()):
+        if warn:
+            logger.warning(
+                "%s=%r must be a positive decimal integer; using %d",
+                ARCHIVE_MAX_ENTRY_BYTES_ENV,
+                text,
+                default,
+            )
+        return min(default, max_total)
+    try:
+        value = int(text)
+    except ValueError:
+        if warn:
+            logger.warning(
+                "%s=%r is too large to parse; using %d",
+                ARCHIVE_MAX_ENTRY_BYTES_ENV,
+                text,
+                default,
+            )
+        return min(default, max_total)
+    if value <= 0:
+        if warn:
+            logger.warning(
+                "%s must be positive; using %d",
+                ARCHIVE_MAX_ENTRY_BYTES_ENV,
+                default,
+            )
+        return min(default, max_total)
+    if value > max_total:
+        if warn:
+            logger.warning(
+                "%s=%d exceeds archive total limit %d; clamping to %d",
+                ARCHIVE_MAX_ENTRY_BYTES_ENV,
+                value,
+                max_total,
+                max_total,
+            )
+        return max_total
+    return value
+
+
 def _mask_secret(v: str) -> str:
     if not v:
         return ""
@@ -94,6 +153,7 @@ class DocReaderConfig:
     grpc_port: int
 
     # Parser
+    archive_max_entry_bytes: int
     docx_max_pages: int
     markitdown_max_workers: int
     odl_max_workers: int
@@ -147,6 +207,7 @@ def load_config() -> DocReaderConfig:
         * 1024
     )
     grpc_port = _get_int(["DOCREADER_GRPC_PORT", "PORT"], 50051)
+    archive_max_entry_bytes = resolve_archive_max_entry_bytes(warn=True)
     docx_max_pages = _get_int(["DOCREADER_DOCX_MAX_PAGES"], 0)
     markitdown_max_workers = _get_int(["DOCREADER_MARKITDOWN_MAX_WORKERS"], 1)
     odl_max_workers = _get_int(["DOCREADER_ODL_MAX_WORKERS"], 1)
@@ -214,6 +275,7 @@ def load_config() -> DocReaderConfig:
         grpc_max_workers=grpc_max_workers,
         grpc_max_file_size_mb=grpc_max_file_size_mb,
         grpc_port=grpc_port,
+        archive_max_entry_bytes=archive_max_entry_bytes,
         docx_max_pages=docx_max_pages,
         markitdown_max_workers=markitdown_max_workers,
         odl_max_workers=odl_max_workers,
@@ -260,6 +322,7 @@ def dump_config(mask_secrets: bool = True) -> Dict[str, Any]:
         "DOCREADER_GRPC_MAX_WORKERS": cfg.grpc_max_workers,
         "DOCREADER_GRPC_MAX_FILE_SIZE_MB": cfg.grpc_max_file_size_mb // (1024 * 1024),
         "DOCREADER_GRPC_PORT": cfg.grpc_port,
+        "DOCREADER_ARCHIVE_MAX_ENTRY_BYTES": cfg.archive_max_entry_bytes,
         "DOCREADER_DOCX_MAX_PAGES": cfg.docx_max_pages,
         "DOCREADER_MARKITDOWN_MAX_WORKERS": cfg.markitdown_max_workers,
         "DOCREADER_ODL_MAX_WORKERS": cfg.odl_max_workers,

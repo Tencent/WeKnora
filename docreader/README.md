@@ -4,7 +4,8 @@ DocReader 是 WeKnora 项目中负责文档解析和处理的 gRPC 服务。它�
 
 ## 文档归档限制
 
-- ZIP 文件最多 8192 项，中央目录最多 4 MiB，单项解压最多 64 MiB，总计最多 256 MiB。仅支持存储和 Deflate，拒绝分卷和 ZIP64 目录。原生转换结果最多 128 MiB。大文件可拆分后重试。
+- ZIP 文件最多 8192 项，中央目录最多 4 MiB，单项解压默认最多 64 MiB（可通过 `DOCREADER_ARCHIVE_MAX_ENTRY_BYTES` 调高，上限受总计 256 MiB 钳制），总计最多 256 MiB。仅支持存储和 Deflate，拒绝分卷和 ZIP64 目录。原生转换结果最多 128 MiB。大文件可拆分后重试。
+- 调高 `DOCREADER_ARCHIVE_MAX_ENTRY_BYTES` 会作用于所有经 docreader 校验的 ZIP 归档（不仅限 Office 文档），并允许单条目消耗更多内存与处理时间。
 
 ## Docker Compose 环境变量配置
 
@@ -87,6 +88,7 @@ docreader:
 - `DOCREADER_PDF_RENDER_MAX_WORKERS`: 扫描 PDF 渲染为图片的最大并发数（默认：1，设为 0 可关闭限流）
 - `DOCREADER_PDF_RENDER_DPI`: 扫描 PDF 渲染 DPI（默认：200）
 - `DOCREADER_PDF_JPEG_QUALITY`: 扫描 PDF 输出 JPEG 质量（默认：85，范围会自动限制在 1-95）
+- `DOCREADER_ARCHIVE_MAX_ENTRY_BYTES`: ZIP 归档单个条目的最大解压字节数（正整数，默认：`67108864` 即 64 MiB；无效或非正值回退默认，超过总解压上限 256 MiB 时自动钳制至 256 MiB；作用于所有经 docreader 归档校验的文件，调大将增加单条目内存与处理时间开销）
 - `DOCREADER_DOCX_MAX_PAGES`: DOCX 解析的最大页数（默认：0）
 - `DOCREADER_ODL_MAX_WORKERS`: OpenDataLoader 解析的最大并发数（默认：1；每次转换会启动一个 JVM）
 - `DOCREADER_ODL_HYBRID`: OpenDataLoader 混合模式引擎（如 `docling-fast`；默认：`off`，关闭混合模式）
