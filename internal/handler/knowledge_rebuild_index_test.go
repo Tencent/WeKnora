@@ -154,6 +154,57 @@ func TestRebuildKnowledgeBaseIndexReembedModeEnqueuesReembedTasks(t *testing.T) 
 	require.Len(t, payload.KnowledgeIDs, 50)
 }
 
+func TestRebuildKnowledgeBaseIndexReembedReportsSkippedDocuments(t *testing.T) {
+	rows := rebuildIndexDocs(3)
+	rows[0].ParseStatus = types.ParseStatusCompleted
+	rows[1].ParseStatus = types.ParseStatusCompleted
+	rows[2].ParseStatus = types.ParseStatusProcessing
+	kg := &rebuildIndexKnowledge{rows: rows}
+	q := &rebuildIndexEnqueuer{}
+	code, body := serveRebuildIndex(t, rebuildIndexTestHandler(kg, q), `{"mode":"reembed"}`)
+
+	require.Equal(t, http.StatusOK, code, body)
+	data := body["data"].(map[string]any)
+	require.Equal(t, float64(3), data["document_count"], "every document is still submitted")
+	require.Equal(t, float64(1), data["skipped_document_count"],
+		"the processing document is reported; the task will skip it")
+
+	// The task keeps the full list: a document that finishes parsing before
+	// the task runs is still picked up.
+	require.Len(t, q.tasks, 1)
+	var payload types.KnowledgeListReembedPayload
+	require.NoError(t, json.Unmarshal(q.tasks[0].Payload(), &payload))
+	require.Equal(t, []string{"doc-000", "doc-001", "doc-002"}, payload.KnowledgeIDs)
+}
+
+func TestRebuildKnowledgeBaseIndexReembedAllCompletedReportsZeroSkipped(t *testing.T) {
+	rows := rebuildIndexDocs(2)
+	rows[0].ParseStatus = types.ParseStatusCompleted
+	rows[1].ParseStatus = types.ParseStatusCompleted
+	kg := &rebuildIndexKnowledge{rows: rows}
+	q := &rebuildIndexEnqueuer{}
+	code, body := serveRebuildIndex(t, rebuildIndexTestHandler(kg, q), `{"mode":"reembed"}`)
+
+	require.Equal(t, http.StatusOK, code, body)
+	data := body["data"].(map[string]any)
+	require.Equal(t, float64(0), data["skipped_document_count"])
+}
+
+// Reparse does not skip by parse status, so the field stays out of that
+// response instead of promising a count it does not compute.
+func TestRebuildKnowledgeBaseIndexReparseOmitsSkippedCount(t *testing.T) {
+	rows := rebuildIndexDocs(1)
+	rows[0].ParseStatus = types.ParseStatusProcessing
+	kg := &rebuildIndexKnowledge{rows: rows}
+	q := &rebuildIndexEnqueuer{}
+	code, body := serveRebuildIndex(t, rebuildIndexTestHandler(kg, q))
+
+	require.Equal(t, http.StatusOK, code, body)
+	data := body["data"].(map[string]any)
+	require.NotContains(t, data, "skipped_document_count")
+	require.Equal(t, float64(1), data["document_count"])
+}
+
 func TestRebuildKnowledgeBaseIndexReparseBodies(t *testing.T) {
 	// "{}" is what the KB settings modal sends.
 	for _, reqBody := range []string{`{}`, `{"mode":"reparse"}`} {
