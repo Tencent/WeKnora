@@ -211,6 +211,15 @@ func (s *knowledgeTagService) UpdateTag(
 		if newName == "" {
 			return nil, werrors.NewBadRequestError("标签名称不能为空")
 		}
+		if newName != tag.Name {
+			existingTag, err := s.repo.GetByName(ctx, tag.TenantID, tag.KnowledgeBaseID, newName)
+			if err == nil && existingTag != nil {
+				return nil, werrors.NewConflictError("标签名称已存在")
+			}
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil, err
+			}
+		}
 		tag.Name = newName
 	}
 	if color != nil {
