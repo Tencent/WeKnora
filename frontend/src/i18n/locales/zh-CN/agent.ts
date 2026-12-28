@@ -904,8 +904,6 @@ export default {
       queryGraphDesc: '从知识图谱中查询关系',
       getDocInfo: '获取文档信息',
       getDocInfoDesc: '查看文档元数据',
-      dbQuery: '查询数据库',
-      dbQueryDesc: '查询数据库中的信息',
       dataAnalysis: '数据分析',
       dataAnalysisDesc: '筛选、分组和汇总 CSV 或 Excel 表格中的数据',
       dataSchema: '查看数据元信息',
@@ -953,7 +951,7 @@ export default {
       switchManagedDesc: '由智能体的其他设置控制，而不是由此列表决定，在此勾选不会启用它。取消勾选即可移除。',
       unrecognizedDesc: '当前版本不提供该工具，智能体无法调用它。取消勾选即可移除。',
       keptUnknownWarning: '已保存。以下已保存的工具在当前版本中不提供，已保留，但智能体无法调用：{names}',
-      droppedWarning: '已保存。以下工具由智能体的其他设置控制，已从工具列表中移除：{names}',
+      droppedWarning: '已保存。工具 {names} 已下线或由其他设置控制，已从工具列表中移除。',
       effectiveLabel: '最终启用的工具',
       effectiveDesc: '根据当前配置计算，这是智能体保存后实际能调用的工具集合',
       effectiveEmpty: '当前没有可用工具，智能体将退化为纯模型问答'

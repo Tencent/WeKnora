@@ -35,6 +35,20 @@ func (e *imageEditEmbedding) Embed(_ context.Context, text string) ([]float32, e
 	return []float32{1, 0}, nil
 }
 
+func (e *imageEditEmbedding) BatchEmbedWithPool(
+	ctx context.Context, _ embedding.Embedder, texts []string,
+) ([][]float32, error) {
+	vectors := make([][]float32, len(texts))
+	for i, text := range texts {
+		vec, err := e.Embed(ctx, text)
+		if err != nil {
+			return nil, err
+		}
+		vectors[i] = vec
+	}
+	return vectors, nil
+}
+
 func (*imageEditEmbedding) GetDimensions() int { return 2 }
 
 type imageEditModels struct {

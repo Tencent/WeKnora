@@ -171,8 +171,5 @@ func (s *knowledgeService) reembedFAQChunks(
 		ids = append(ids, chunk.ID)
 		infos = append(infos, entries...)
 	}
-	if err := engine.DeleteByChunkIDList(ctx, ids, embedder.GetDimensions(), types.KnowledgeTypeFAQ); err != nil {
-		return err
-	}
-	return engine.BatchIndex(ctx, embedder, infos)
+	return engine.ReplaceByChunkIDList(ctx, embedder, ids, embedder.GetDimensions(), types.KnowledgeTypeFAQ, infos)
 }

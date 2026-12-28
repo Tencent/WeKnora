@@ -1571,7 +1571,11 @@ func fetchedBinaryDocument(
 // "Employee-Handbook.docx.docx".
 func binaryDocumentFileName(document node) string {
 	extension := strings.ToLower(strings.TrimSpace(document.Extension))
-	name := strings.TrimSpace(document.title())
+	return sanitizeBinaryFilename(document.title(), extension)
+}
+
+func sanitizeBinaryFilename(name, extension string) string {
+	name = strings.TrimSpace(name)
 	if extension == "" {
 		return sanitizeFilename(name)
 	}
@@ -1591,20 +1595,31 @@ func trimSuffixFold(value, suffix string) (string, bool) {
 
 const rateLimitedMessage = "DingTalk API rate limit reached; retry later"
 
+func documentFailureReason(err error) (string, string) {
+	switch {
+	case errors.Is(err, datasource.ErrRateLimited):
+		return "dingtalk_rate_limited", rateLimitedMessage
+	case isSSRFBlocked(err):
+		return "dingtalk_ssrf_blocked", "The DingTalk download URL was blocked by the SSRF policy"
+	case errors.Is(err, errDocumentTooLarge):
+		return "dingtalk_document_too_large",
+			"DingTalk file exceeds the 64 MiB download limit; skipped for this sync. Compress or split the file."
+	default:
+		return "dingtalk_document_failed", "DingTalk document could not be read; retry on the next sync"
+	}
+}
+
 func failedDocument(
 	sourceResourceID string,
 	workspaceID string,
 	document node,
 	err error,
 ) types.FetchedItem {
-	reasonCode := "dingtalk_document_failed"
-	reason := "DingTalk document could not be read; retry on the next sync"
+	reasonCode, reason := documentFailureReason(err)
 	reasonValue := ""
 	limitBytes := ""
 	var sizeErr *documentTooLargeError
-	switch {
-	case errors.Is(err, errDocumentTooLarge):
-		reasonCode = "dingtalk_document_too_large"
+	if reasonCode == "dingtalk_document_too_large" {
 		limit := int64(maxDocumentBytes)
 		if errors.As(err, &sizeErr) {
 			limit = sizeErr.limit
@@ -1613,9 +1628,6 @@ func failedDocument(
 		// Keep the original MiB interpolation parameter for existing clients.
 		reasonValue = strconv.FormatFloat(float64(limit)/(1<<20), 'f', -1, 64)
 		reason = "DingTalk file exceeds WeKnora's " + reasonValue + " MiB sync download limit. Compress or split it."
-	case errors.Is(err, datasource.ErrRateLimited):
-		reasonCode = "dingtalk_rate_limited"
-		reason = rateLimitedMessage
 	}
 	return types.FetchedItem{
 		ExternalID:       document.ID,

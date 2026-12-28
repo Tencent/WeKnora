@@ -2555,7 +2555,6 @@ const toolTexts = computed<Record<string, ToolText>>(() => ({
   read_document: { label: t('agentEditor.tools.readDocument'), description: t('agentEditor.tools.readDocumentDesc') },
   list_documents: { label: t('agentEditor.tools.listDocuments'), description: t('agentEditor.tools.listDocumentsDesc') },
   query_knowledge_graph: { label: t('agentEditor.tools.queryGraph'), description: t('agentEditor.tools.queryGraphDesc') },
-  database_query: { label: t('agentEditor.tools.dbQuery'), description: t('agentEditor.tools.dbQueryDesc') },
   wiki_search: { label: t('agentEditor.tools.wikiSearch'), description: t('agentEditor.tools.wikiSearchDesc') },
   wiki_read_page: { label: t('agentEditor.tools.wikiReadPage'), description: t('agentEditor.tools.wikiReadPageDesc') },
   wiki_flag_issue: { label: t('agentEditor.tools.wikiFlagIssue'), description: t('agentEditor.tools.wikiFlagIssueDesc') },
@@ -3679,9 +3678,7 @@ watch(() => props.visible, async (val) => {
       };
       // 确保数组字段存在
       if (!agentData.config.knowledge_bases) agentData.config.knowledge_bases = [];
-      // 旧配置里可能还带着已合并的工具名（knowledge_search / grep_chunks /
-      // list_knowledge_chunks / get_document_info / wiki_read_source_doc），
-      // 映射到新名字并去重，否则复选框对不上工具目录。
+      // 替换或移除已下线的工具，保留原列表用于推断旧智能体的模式。
       const storedAllowedTools = agentData.config.allowed_tools;
       agentData.config.allowed_tools = normalizeLegacyToolNames(storedAllowedTools);
       if (!agentData.config.mcp_services) agentData.config.mcp_services = [];
@@ -3703,7 +3700,7 @@ watch(() => props.visible, async (val) => {
 
       // 兼容旧数据：如果没有 agent_mode 字段，根据 allowed_tools 推断
       if (!agentData.config.agent_mode) {
-        const isAgent = agentData.config.max_iterations < 0 || agentData.config.max_iterations > 1 || (agentData.config.allowed_tools && agentData.config.allowed_tools.length > 0);
+        const isAgent = agentData.config.max_iterations < 0 || agentData.config.max_iterations > 1 || (storedAllowedTools?.length ?? 0) > 0;
         agentData.config.agent_mode = isAgent ? 'smart-reasoning' : 'quick-answer';
       }
       // 从未设置工具列表（null）的智能推理智能体使用后端默认工具：把默认工具显式写入并勾选，

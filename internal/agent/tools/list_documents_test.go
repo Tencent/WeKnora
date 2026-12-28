@@ -164,3 +164,25 @@ func TestListDocumentsUnionOfPinnedDocumentsAndTags(t *testing.T) {
 		t.Fatalf("union total = %+v", res.Data)
 	}
 }
+
+func TestListDocumentsEmptyKeywordPageKeepsScopedTotals(t *testing.T) {
+	tool := newListDocumentsFixture()
+	res, err := tool.Execute(context.Background(),
+		json.RawMessage(`{"knowledge_base_id":"kb-1","keyword":"alpha","page":2,"page_size":2}`))
+	if err != nil || !res.Success {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	rows, _ := res.Data["documents"].([]map[string]interface{})
+	if len(rows) != 0 || res.Data["total_docs"] != int64(2) || res.Data["page"] != 2 {
+		t.Fatalf("empty page must keep the scoped totals: data=%+v", res.Data)
+	}
+	if strings.Contains(res.Output, "No documents matching") {
+		t.Fatalf("empty page must not claim the search found nothing: %s", res.Output)
+	}
+	if !strings.Contains(res.Output, `Page 2 is empty`) ||
+		!strings.Contains(res.Output, `all 2 matches for "alpha"`) ||
+		!strings.Contains(res.Output, `page_size=2`) ||
+		!strings.Contains(res.Output, `last page 1`) {
+		t.Fatalf("empty page output must keep the scoped totals and filter: %s", res.Output)
+	}
+}
