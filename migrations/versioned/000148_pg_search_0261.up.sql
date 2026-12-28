@@ -18,7 +18,7 @@ BEGIN
     -- Do not downgrade a newer extension or upgrade an external server to its
     -- potentially incompatible default version.
     SELECT extversion INTO search_version FROM pg_extension WHERE extname = 'pg_search';
-    IF search_version ~ '^0\.(22|23|24|25|26)\.[0-9]+$' AND search_version <> '0.26.1'
+    IF (search_version ~ '^0\.(22|23|24|25)\.[0-9]+$' OR search_version = '0.26.0')
         AND EXISTS (
             SELECT 1 FROM pg_available_extension_versions
             WHERE name = 'pg_search' AND version = '0.26.1'
