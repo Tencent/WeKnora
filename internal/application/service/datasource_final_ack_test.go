@@ -62,7 +62,8 @@ func TestProcessSyncRetriesFinalPersistenceFailure(t *testing.T) {
 				log, err := logs.FindByID(ctx, h.syncLogID)
 				require.NoError(t, err)
 				require.Equal(t, types.SyncLogStatusSuccess, log.Status)
-				require.Equal(t, 3, log.ItemsCreated, "retry must preserve the counts of items ingested by the original attempt")
+				require.Equal(t, 3, log.ItemsCreated,
+					"retry must preserve the counts of items ingested by the original attempt")
 				if streaming || stage == "log" {
 					require.Equal(t, []int{0}, h.connector.starts,
 						"retry must finalize from the persisted completion instead of replaying the connector")
