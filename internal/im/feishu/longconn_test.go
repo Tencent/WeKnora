@@ -214,3 +214,62 @@ func TestConvertPostEventKeepsTextOnlyPostsAsText(t *testing.T) {
 		t.Fatalf("FileKey = %q, want empty", got.FileKey)
 	}
 }
+
+func TestConvertEventThreadID(t *testing.T) {
+	tests := []struct {
+		name     string
+		msgType  string
+		content  string
+		threadID *string
+		want     string
+	}{
+		{
+			name: "text uses the feishu topic id", msgType: "text",
+			content: `{"text":"hello"}`, threadID: stringPtr("omt_topic"), want: "omt_topic",
+		},
+		{
+			name: "file uses the feishu topic id", msgType: "file",
+			content: `{"file_key":"file-key","file_name":"a.txt"}`, threadID: stringPtr("omt_topic"), want: "omt_topic",
+		},
+		{
+			name: "image uses the feishu topic id", msgType: "image",
+			content: `{"image_key":"image-key"}`, threadID: stringPtr("omt_topic"), want: "omt_topic",
+		},
+		{
+			name: "post uses the feishu topic id", msgType: "post",
+			content:  `{"title":"hello","content":[[{"tag":"text","text":"body"}]]}`,
+			threadID: stringPtr("omt_topic"), want: "omt_topic",
+		},
+		{
+			name: "missing topic id falls back to the message id", msgType: "text",
+			content: `{"text":"hello"}`, want: "om_message",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			event := &larkim.P2MessageReceiveV1{
+				Event: &larkim.P2MessageReceiveV1Data{
+					Message: &larkim.EventMessage{
+						MessageType: stringPtr(tt.msgType),
+						ChatType:    stringPtr("p2p"),
+						ChatId:      stringPtr("oc_chat"),
+						MessageId:   stringPtr("om_message"),
+						ThreadId:    tt.threadID,
+						Content:     stringPtr(tt.content),
+					},
+					Sender: &larkim.EventSender{
+						SenderId: &larkim.UserId{OpenId: stringPtr("ou_sender")},
+					},
+				},
+			}
+			got := convertEvent(RegionFeishu, "ou_bot", event)
+			if got == nil {
+				t.Fatal("convertEvent() returned nil")
+			}
+			if got.ThreadID != tt.want {
+				t.Fatalf("ThreadID = %q, want %q", got.ThreadID, tt.want)
+			}
+		})
+	}
+}

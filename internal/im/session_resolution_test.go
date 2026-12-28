@@ -127,3 +127,20 @@ func TestSessionResolutionRecoversConcurrentCreation(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveThreadSessionFeishuTopicIDs(t *testing.T) {
+	s := newResolutionService(t)
+
+	first := resolveTestMessage(t, s, "alice", "omt_topic_a", "agent", "thread")
+	second := resolveTestMessage(t, s, "alice", "omt_topic_b", "agent", "thread")
+	require.NotEqual(t, first.SessionID, second.SessionID, "distinct Feishu topics must not share context")
+	require.Equal(t, first.SessionID,
+		resolveTestMessage(t, s, "alice", "omt_topic_a", "agent", "thread").SessionID,
+		"messages in one topic must reuse its session")
+
+	userFirst := resolveTestMessage(t, s, "alice", "omt_topic_a", "agent", "user")
+	userSecond := resolveTestMessage(t, s, "alice", "omt_topic_b", "agent", "user")
+	require.Empty(t, userFirst.ThreadID)
+	require.Equal(t, userFirst.SessionID, userSecond.SessionID,
+		"user mode must stay independent of the topic id")
+}

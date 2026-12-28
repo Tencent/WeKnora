@@ -203,18 +203,30 @@ func convertEvent(region Region, botOpenID string, event *larkim.P2MessageReceiv
 		messageID = *msg.MessageId
 	}
 
+	var incoming *im.IncomingMessage
 	switch msgType {
 	case "text":
-		return convertTextEvent(region, msg, openID, chatID, chatType, messageID, botOpenID)
+		incoming = convertTextEvent(region, msg, openID, chatID, chatType, messageID, botOpenID)
 	case "file":
-		return convertFileEvent(region, msg, openID, chatID, chatType, messageID)
+		incoming = convertFileEvent(region, msg, openID, chatID, chatType, messageID)
 	case "image":
-		return convertImageEvent(region, msg, openID, chatID, chatType, messageID)
+		incoming = convertImageEvent(region, msg, openID, chatID, chatType, messageID)
 	case "post":
-		return convertPostEvent(region, msg, openID, chatID, chatType, messageID, botOpenID)
+		incoming = convertPostEvent(region, msg, openID, chatID, chatType, messageID, botOpenID)
 	default:
 		return nil
 	}
+	if incoming != nil {
+		// Feishu topics have their own ID ("omt_..."). Use it so each topic
+		// maps to one session on the long-connection path; non-topic events
+		// fall back to the message ID and remain non-empty.
+		threadID := ptrStr(msg.ThreadId)
+		if threadID == "" {
+			threadID = messageID
+		}
+		incoming.ThreadID = threadID
+	}
+	return incoming
 }
 
 // mentionsBot reports whether a Feishu group event explicitly @-mentions this
