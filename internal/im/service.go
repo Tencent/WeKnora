@@ -309,6 +309,10 @@ type Service struct {
 	tenantService  interfaces.TenantService
 	agentService   interfaces.CustomAgentService
 
+	// directMessagePolicies gates IM direct messages per tenant. A nil store
+	// (tests, partial builds) is fail-closed: every direct message is dropped.
+	directMessagePolicies DirectMessagePolicyStore
+
 	// knowledgeService is used for saving IM file messages to knowledge bases.
 	knowledgeService interfaces.KnowledgeService
 
@@ -880,6 +884,7 @@ func NewService(
 	storageResolver interfaces.StorageBackendResolver,
 	resourceCatalog interfaces.ResourceCatalog,
 	kbShareService interfaces.KBShareService,
+	policies DirectMessagePolicyStore,
 ) *Service {
 	// Resolve IM configuration with defaults.
 	workers, maxQueue, maxPerUser, globalMaxWorkers, rlWindow, rlMax := resolveIMConfig(appCfg)
@@ -894,29 +899,30 @@ func NewService(
 
 	instanceID := uuid.New().String()
 	s := &Service{
-		db:               db,
-		sessionService:   sessionService,
-		messageService:   messageService,
-		tenantService:    tenantService,
-		agentService:     agentService,
-		knowledgeService: knowledgeService,
-		kbService:        kbService,
-		streamManager:    streamManager,
-		defaultFileSvc:   defaultFileSvc,
-		documentReader:   documentReader,
-		storageResolver:  storageResolver,
-		resourceCatalog:  resourceCatalog,
-		kbShareService:   kbShareService,
-		oauthManager:     oauthManager,
-		cmdRegistry:      registry,
-		channels:         make(map[string]*channelState),
-		leaderRetries:    make(map[string]*leaderRetryState),
-		adapterFactories: make(map[string]AdapterFactory),
-		rateLimiter:      ratelimit.New(redisClient, RedisKeyRateLimit, rlWindow, instanceID),
-		rateLimitMax:     rlMax,
-		redis:            redisClient,
-		instanceID:       instanceID,
-		stopCh:           make(chan struct{}),
+		db:                    db,
+		sessionService:        sessionService,
+		messageService:        messageService,
+		tenantService:         tenantService,
+		agentService:          agentService,
+		knowledgeService:      knowledgeService,
+		kbService:             kbService,
+		streamManager:         streamManager,
+		defaultFileSvc:        defaultFileSvc,
+		documentReader:        documentReader,
+		storageResolver:       storageResolver,
+		resourceCatalog:       resourceCatalog,
+		kbShareService:        kbShareService,
+		directMessagePolicies: policies,
+		oauthManager:          oauthManager,
+		cmdRegistry:           registry,
+		channels:              make(map[string]*channelState),
+		leaderRetries:         make(map[string]*leaderRetryState),
+		adapterFactories:      make(map[string]AdapterFactory),
+		rateLimiter:           ratelimit.New(redisClient, RedisKeyRateLimit, rlWindow, instanceID),
+		rateLimitMax:          rlMax,
+		redis:                 redisClient,
+		instanceID:            instanceID,
+		stopCh:                make(chan struct{}),
 	}
 
 	// Initialize the QA worker pool and bounded queue.
@@ -1733,6 +1739,15 @@ func (s *Service) HandleMessage(ctx context.Context, msg *IncomingMessage, chann
 		if !ok {
 			return fmt.Errorf("channel adapter not available after start: %s", channelID)
 		}
+	}
+
+	// Direct-message policy: fail-closed per tenant. Checked after the channel
+	// is resolved (tenant_id comes from it) and before rate limiting so a denied
+	// sender does not consume the window. Group messages bypass this entirely.
+	if !AllowDirectMessage(ctx, s.directMessagePolicies, msg, channel.TenantID) {
+		logger.Infof(ctx, "[IM] Dropped direct message: tenant=%d user=%s union_id=%s msgid=%s (policy disabled or sender not allowed)",
+			channel.TenantID, msg.UserID, msg.Extra[UnionIDExtraKey], msg.MessageID)
+		return nil
 	}
 
 	// Resolve threadID for key building — only include in thread mode to avoid

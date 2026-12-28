@@ -194,6 +194,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewGraphSearchEvidenceRepository))
 	must(container.Provide(repository.NewMCPServiceRepository))
 	must(container.Provide(repository.NewMCPToolApprovalRepository))
+	must(container.Provide(repository.NewIMDirectMessagePolicyRepository))
 	must(container.Provide(repository.NewAgentPromptRepository))
 	must(container.Provide(repository.NewAgentGrantRepository))
 	must(container.Provide(repository.NewCredentialVaultRepository))
@@ -395,6 +396,11 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		return hitl.NewBroker(prompts, rdb, opts...)
 	}))
 	must(container.Provide(service.NewSuspendedRunService))
+	// Direct-message policy is consumed through an IM-local port so the message
+	// layer does not depend on the repository package.
+	must(container.Provide(func(p *repository.IMDirectMessagePolicyRepository) imPkg.DirectMessagePolicyStore {
+		return p
+	}))
 	must(container.Provide(func(
 		cfg *config.Config, s interfaces.MCPToolApprovalService, broker *hitl.Broker,
 		grants interfaces.AgentGrantRepository,
@@ -757,6 +763,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 			s.SetSecretHandles(handles)
 		}
 	}))
+	must(container.Provide(handler.NewIMDirectMessagePolicyHandler))
 	must(container.Invoke(func(
 		sessions *session.Handler, mcp *handler.MCPServiceHandler,
 		broker *hitl.Broker, runs *service.SuspendedRunService, rewind *service.SessionRewindService,

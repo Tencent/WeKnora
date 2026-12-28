@@ -366,11 +366,26 @@ type feishuSender struct {
 }
 
 type feishuSenderID struct {
-	OpenID string `json:"open_id"`
+	OpenID  string `json:"open_id"`
+	UnionID string `json:"union_id"`
 }
 
 // ParseCallback parses a Feishu event callback into a unified IncomingMessage.
-func (a *Adapter) ParseCallback(c *gin.Context) (*im.IncomingMessage, error) {
+func (a *Adapter) ParseCallback(c *gin.Context) (incoming *im.IncomingMessage, err error) {
+	// Carry the platform-wide union_id alongside the app-scoped open_id when
+	// Feishu delivers it, regardless of which message-type branch built the
+	// message. It is optional and never blocks the message pipeline.
+	var unionID string
+	defer func() {
+		if incoming == nil || unionID == "" {
+			return
+		}
+		if incoming.Extra == nil {
+			incoming.Extra = make(map[string]string, 2)
+		}
+		incoming.Extra[im.UnionIDExtraKey] = unionID
+	}()
+
 	im.LimitWebhookBody(c)
 	bodyBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
@@ -450,6 +465,7 @@ func (a *Adapter) ParseCallback(c *gin.Context) (*im.IncomingMessage, error) {
 	openID := ""
 	if eventBody.Event.Sender != nil && eventBody.Event.Sender.SenderID != nil {
 		openID = eventBody.Event.Sender.SenderID.OpenID
+		unionID = eventBody.Event.Sender.SenderID.UnionID
 	}
 
 	switch msg.MessageType {
