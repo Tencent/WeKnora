@@ -27,6 +27,15 @@ func (s *capturingStreamManager) AppendEvent(
 	return nil
 }
 
+func (s *capturingStreamManager) GetEvents(
+	_ context.Context, _, _ string, fromOffset int,
+) ([]interfaces.StreamEvent, int, error) {
+	if fromOffset >= len(s.events) {
+		return nil, len(s.events), nil
+	}
+	return s.events[fromOffset:], len(s.events), nil
+}
+
 // A failed tool execution is still a tool result: the SSE event must keep
 // response_type=tool_result with success=false in its metadata, because
 // response_type=error is reserved for internal agent failures (handleError).

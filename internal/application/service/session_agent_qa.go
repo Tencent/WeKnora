@@ -440,7 +440,7 @@ func (s *sessionService) AgentQA(
 				errCode = code
 				errMsg = msg
 			}
-			eventBus.Emit(ctx, event.Event{
+			_ = eventBus.Emit(ctx, event.Event{
 				Type:      event.EventError,
 				SessionID: sessionID,
 				Data: event.ErrorData{

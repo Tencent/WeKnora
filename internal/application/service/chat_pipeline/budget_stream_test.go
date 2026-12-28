@@ -1,3 +1,4 @@
+// Package chatpipeline tests budget error propagation across chat streaming.
 package chatpipeline
 
 import (
