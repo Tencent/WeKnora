@@ -46,8 +46,8 @@ _INLINE_BLOCK_START = re.compile(
 # CommonMark HTML block type 1: <pre>, <script>, <style> and <textarea> run to
 # their closing tag, so anything between them is literal text, not Markdown.
 _HTML_RAW_BLOCK_START = re.compile(
-	r"^ {0,3}(?:>[ \t]{0,4})*<(?P<tag>pre|script|style|textarea)(?=[\s>])",
-	re.IGNORECASE,
+    r"^ {0,3}(?:(?:[-+*]|\d{1,9}[.)])[ \t]+)?<(?P<tag>pre|script|style|textarea)(?=[\s>]|$)",
+    re.IGNORECASE,
 )
 
 
@@ -59,6 +59,7 @@ def _transform_outside_fences(content: str, transform: Callable[[str], str]) -> 
     fence: Optional[str] = None
     fence_depth = 0
     raw_end: Optional[str] = None
+    raw_depth = 0
 
     def flush_pending() -> None:
         if pending:
@@ -74,10 +75,17 @@ def _transform_outside_fences(content: str, transform: Callable[[str], str]) -> 
         marker = _CODE_FENCE.fullmatch(line[prefix_end:].removesuffix("\r"))
 
         if raw_end is not None:
-            out.append(line)
-            if raw_end in line[prefix_end:].lower():
+            # Like an unclosed fence, an unterminated raw block ends when its
+            # block quote ends; otherwise keep consuming until the closing tag.
+            if quote_depth < raw_depth:
                 raw_end = None
-            continue
+                raw_depth = 0
+            else:
+                out.append(line)
+                if raw_end in line[prefix_end:].lower():
+                    raw_end = None
+                    raw_depth = 0
+                continue
 
         # An unclosed fence ends when its block quote ends.
         if fence is not None and quote_depth < fence_depth:
@@ -92,12 +100,13 @@ def _transform_outside_fences(content: str, transform: Callable[[str], str]) -> 
                 and not marker[2].strip(" \t")
             ):
                 fence = None
-        elif raw := _HTML_RAW_BLOCK_START.match(line):
+        elif raw := _HTML_RAW_BLOCK_START.match(line[prefix_end:]):
             flush_pending()
             out.append(line)
             closing = "</{}>".format(raw["tag"].lower())
             if closing not in line[prefix_end:].lower():
                 raw_end = closing
+                raw_depth = quote_depth
         elif marker and (marker[1][0] != "`" or "`" not in marker[2]):
             flush_pending()
             fence = marker[1]

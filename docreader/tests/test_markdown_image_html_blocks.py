@@ -1,5 +1,6 @@
 """Base64 image extraction must preserve literal examples in HTML raw-text blocks."""
 
+import base64
 import unittest
 
 from docreader.parser.markdown_parser import MarkdownImageUtil, MarkdownParser
@@ -45,6 +46,24 @@ class MarkdownImageHtmlBlockTest(unittest.TestCase):
             raw = f"{opening}\n{IMAGE}\n</pre>\n"
             with self.subTest(opening=opening):
                 self.assertEqual(MarkdownImageUtil().extract_base64(raw), (raw, {}))
+
+    def test_nested_and_split_raw_blocks_do_not_hide_real_images(self):
+        real = IMAGE.replace("![probe]", "![real]")
+        cases = {
+            "block quote": f"> <pre>\n> {IMAGE}\n\n{real}",
+            "split tag": f'<pre\n  class="example">\n{IMAGE}\n</pre>\n\n{real}',
+            "list marker": f"- <pre>\n  {IMAGE}\n  </pre>\n\n{real}",
+            "split tag CRLF": f'<pre\r\n  class="example">\r\n{IMAGE}\r\n</pre>\r\n\r\n{real}',
+        }
+        for name, raw in cases.items():
+            with self.subTest(case=name):
+                text, images = MarkdownImageUtil().extract_base64(raw)
+                self.assertIn(IMAGE, text)
+                self.assertNotIn(real, text)
+                self.assertEqual(len(images), 1)
+                path, payload = next(iter(images.items()))
+                self.assertIn(f"![real]({path})", text)
+                self.assertEqual(payload, base64.b64decode(PNG_B64))
 
 
 if __name__ == '__main__':
