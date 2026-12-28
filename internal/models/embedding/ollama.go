@@ -157,7 +157,7 @@ func (e *OllamaEmbedder) BatchEmbed(ctx context.Context, texts []string) ([][]fl
 		// Send request. Sub-batches are sent serially; BatchEmbedWithPool and
 		// the per-model concurrency gate already bound how many pool calls run
 		// at once, and fanning out again here would multiply that concurrency.
-		resp, err := api.RunBatch(ctx, "", batch.Items, 0, func(sub context.Context) (*ollamaapi.EmbedResponse, error) {
+		resp, err := runEmbedBatch(ctx, batch, budget, 0, func(sub context.Context) (*ollamaapi.EmbedResponse, error) {
 			answer, err := e.ollamaService.Embeddings(sub, req)
 			if answer != nil {
 				api.EmbeddingUsage{Prompt: answer.PromptEvalCount}.Record(sub)

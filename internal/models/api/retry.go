@@ -69,6 +69,9 @@ func withRetry(ctx context.Context, policy RetryPolicy, label string, send func(
 	var lastErr error
 	for attempt := 0; attempt <= policy.MaxRetries; attempt++ {
 		if attempt > 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			wait := policy.delay(attempt)
 			logger.Infof(ctx, "[%s] retrying (%d/%d) after %v: %v",
 				label, attempt, policy.MaxRetries, wait, lastErr)

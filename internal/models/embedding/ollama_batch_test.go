@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/models/utils/ollama"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -413,6 +415,84 @@ func newOpenAIEmbeddingStub(t *testing.T) (*openAIEmbeddingStub, string) {
 	}))
 	t.Cleanup(server.Close)
 	return stub, server.URL
+}
+
+func TestOllamaEndpointDetection(t *testing.T) {
+	t.Setenv("OLLAMA_BASE_URL", "https://gateway.example/team-a/")
+	assert.True(t, isOllamaEndpoint("http://ollama:11434/v1"))
+	assert.True(t, isOllamaEndpoint("http://localhost:11434/v1"))
+	assert.True(t, isOllamaEndpoint("http://ollama/v1"))
+	assert.True(t, isOllamaEndpoint("https://gateway.example/team-a/v1/"))
+	assert.False(t, isOllamaEndpoint("https://gateway.example/team-b/v1"))
+	assert.False(t, isOllamaEndpoint("https://api.example/ollama:11434/v1"))
+}
+
+func TestRemoteEmbeddingPreservesVendorBatchesByDefault(t *testing.T) {
+	allowLoopback(t)
+	t.Setenv("OLLAMA_BASE_URL", "")
+	t.Setenv("BATCH_EMBED_SIZE", "8")
+	pool, err := ants.NewPool(1)
+	require.NoError(t, err)
+	t.Cleanup(pool.Release)
+	stub, url := newOpenAIEmbeddingStub(t)
+	model, err := NewEmbedder(Config{
+		Source: types.ModelSourceRemote, Provider: "openai", BaseURL: url + "/v1",
+		ModelName: "text-embedding-3-small", APIKey: "test-key",
+	}, NewBatchEmbedder(pool), nil)
+	require.NoError(t, err)
+	texts := make([]string, 8)
+	for i := range texts {
+		texts[i] = strings.Repeat("plain English. ", 70)
+	}
+	got, err := model.BatchEmbedWithPool(t.Context(), model, texts)
+	require.NoError(t, err)
+	require.Len(t, got, len(texts))
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
+	require.Len(t, stub.requests, 1)
+	require.Equal(t, texts, stub.requests[0])
+}
+
+func TestOverBudgetRequestHonorsCallerDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		batch := planEmbedBatches([]string{strings.Repeat("中", 2200)}, defaultEmbedBatchTokens, 0)[0]
+		stall := func(ctx context.Context) (int, error) {
+			<-ctx.Done()
+			return 0, ctx.Err()
+		}
+		start := time.Now()
+		_, err := runEmbedBatch(t.Context(), batch, defaultEmbedBatchTokens, 0, stall)
+		require.ErrorIs(t, err, ErrOverBudgetTimeout)
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.Equal(t, overBudgetTimeout, time.Since(start))
+
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		_, err = runEmbedBatch(ctx, batch, defaultEmbedBatchTokens, 0, stall)
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.NotErrorIs(t, err, ErrOverBudgetTimeout)
+	})
+}
+
+func TestRemoteOllamaDoesNotRelyOnGatewayTruncation(t *testing.T) {
+	allowLoopback(t)
+	stub, url := newOpenAIEmbeddingStub(t)
+	t.Setenv("OLLAMA_BASE_URL", url)
+	// The generic gateway can send a vLLM truncation hint which the
+	// OpenAI-compatible endpoint need not implement.
+	model, err := newEmbedder(Config{
+		Source: types.ModelSourceRemote, Provider: "generic", BaseURL: url + "/v1",
+		ModelName: "bge-m3", TruncatePromptTokens: 511,
+	}, nil, nil)
+	require.NoError(t, err)
+	long := strings.Repeat("中", 2200)
+	got, err := model.BatchEmbed(t.Context(), []string{"first", long, "last"})
+	require.NoError(t, err)
+	require.Equal(t, [][]float32{{5, 'f'}, {2200, '中'}, {4, 'l'}}, got)
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
+	require.Len(t, stub.requests, 3)
+	require.Equal(t, []string{long}, stub.requests[1])
 }
 
 func TestOpenAICompatibleEmbeddingPoolHonorsTokenBudget(t *testing.T) {

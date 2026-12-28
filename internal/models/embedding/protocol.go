@@ -60,9 +60,11 @@ func newRemoteEmbedder(config Config, pooler EmbedderPooler) (Embedder, error) {
 		}
 	}
 	settings := resolved.Embeddings
-	batchTokens, err := parseEmbedBatchTokens(
-		config.ExtraConfig["max_batch_tokens"], defaultEmbedBatchTokens,
-	)
+	defaultBudget := 0
+	if resolved.EmbeddingAPI == api.EmbeddingOpenAI && isOllamaEndpoint(resolved.BaseURL) {
+		defaultBudget = defaultEmbedBatchTokens
+	}
+	batchTokens, err := parseEmbedBatchTokens(config.ExtraConfig["max_batch_tokens"], defaultBudget)
 	if err != nil {
 		return nil, err
 	}
@@ -157,17 +159,13 @@ func (e *protocolEmbedder) BatchEmbed(ctx context.Context, texts []string) ([][]
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s embedding: %w", ErrEmbeddingInputTooLarge, e.modelName, err)
 	}
-	truncateTokens := 0
-	if e.settings.AcceptsTruncatePromptTokens {
-		truncateTokens = e.settings.TruncatePromptTokens
-	}
-	batches := make([]api.Batch, 0, len(vendorBatches))
+	// An OpenAI-compatible gateway can ignore the vLLM truncation hint.
+	// Budget the full text without changing what the protocol sends.
+	batches := make([]embedBatch, 0, len(vendorBatches))
 	for _, vendorBatch := range vendorBatches {
-		for _, planned := range planEmbedBatches(vendorBatch.Items, e.batchTokenBudget, truncateTokens) {
-			batches = append(batches, api.Batch{
-				Start: vendorBatch.Start + planned.Start,
-				Items: planned.Items,
-			})
+		for _, planned := range planEmbedBatches(vendorBatch.Items, e.batchTokenBudget, 0) {
+			planned.Start += vendorBatch.Start
+			batches = append(batches, planned)
 		}
 	}
 	out := make([][]float32, len(texts))
@@ -175,10 +173,12 @@ func (e *protocolEmbedder) BatchEmbed(ctx context.Context, texts []string) ([][]
 	// gate already bound how many requests are in flight; fanning out again
 	// here would multiply past both, and a one-text-per-request vendor would
 	// turn every pool chunk into a burst.
+	timeout := time.Duration(e.settings.RequestTimeout) * time.Second
 	for _, batch := range batches {
-		vectors, err := api.RunBatch(ctx, "", batch.Items, 0, func(sub context.Context) ([][]float32, error) {
+		send := func(sub context.Context) ([][]float32, error) {
 			return e.inner.Embed(sub, batch.Items, kind)
-		})
+		}
+		vectors, err := runEmbedBatch(ctx, batch, e.batchTokenBudget, timeout, send)
 		if err != nil {
 			return nil, annotateEmbeddingBatchError(
 				batch.Start, len(batch.Items),

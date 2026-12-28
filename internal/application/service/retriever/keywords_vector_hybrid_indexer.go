@@ -267,6 +267,11 @@ func batchEmbedWithBackoff(ctx context.Context, embedder embedding.Embedder, con
 		if err == nil {
 			return embeddings, nil
 		}
+		// A stalled isolated input already spent its deadline. Replaying
+		// the entire window would also resend previously successful batches.
+		if errors.Is(err, embedding.ErrOverBudgetTimeout) {
+			return nil, err
+		}
 		if isPermanentEmbeddingError(err) {
 			return nil, fmt.Errorf("%w: %w", ErrPermanentEmbedding, err)
 		}

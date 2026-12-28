@@ -53,8 +53,10 @@ builtin_models: []
 #       embedding_parameters:
 #         dimension: 1536
 #         truncate_prompt_tokens: 0
+#       # Remote models keep the provider's batching unless opted in below
+#       # or served by an Ollama endpoint (see the local example).
 #       extra_config:
-#         max_batch_tokens: "1600"  # optional; max estimated tokens per embedding request
+#         max_batch_tokens: "1600"  # optional estimated tokens per request
 #
 #   - id: builtin-rerank-default
 #     type: Rerank
@@ -85,9 +87,10 @@ builtin_models: []
 #     parameters:
 #       embedding_parameters:
 #         dimension: 768
-#       # Optional: max estimated tokens per embedding request (local Ollama or
-#       # remote OpenAI-compatible). The default 1600 stays below Ollama's
-#       # default 2048-token physical batch.
+#       # Defaults to 1600 for local Ollama and OpenAI-compatible endpoints
+#       # on port 11434, host "ollama", or OLLAMA_BASE_URL (optionally /v1).
+#       # An input estimated above the budget is sent alone, unchanged.
+#       # Its request is capped at 15s or the shorter configured deadline.
 #       extra_config:
 #         max_batch_tokens: "1600"
 #

@@ -3,20 +3,27 @@
 package embedding
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net/url"
+	"os"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/Tencent/WeKnora/internal/models/api"
 )
 
 const (
-	// defaultEmbedBatchTokens leaves headroom below common embedding physical
-	// batch limits (Ollama's default is 2048). A request at or below this
-	// estimated budget stays under the runner limit even with special tokens
-	// and small tokenizer differences.
+	// Leave headroom below Ollama's 2048-token physical batch. The estimate
+	// is a packing hint and cannot guarantee that an input fits the model.
 	defaultEmbedBatchTokens = 1600
+	// A runner may log a size error without ever returning HTTP headers.
+	// Bound the whole attempt, including any transport backoff.
+	overBudgetTimeout = 15 * time.Second
 	// Every input can add BOS/EOS and a tokenizer prefix token that are not
 	// present in the text itself; leave a little extra room for tokenizer
 	// differences.
@@ -27,6 +34,26 @@ const (
 // provider or a provider-declared request limit. Retrying the same input
 // cannot succeed, so the indexing retry loop treats it as permanent.
 var ErrEmbeddingInputTooLarge = errors.New("embedding input too large")
+
+// ErrOverBudgetTimeout stops immediate replays of the same batch. A timeout
+// alone cannot establish that the provider rejected the input as too large.
+var ErrOverBudgetTimeout = errors.New("isolated embedding input timed out above the estimated batch budget")
+
+// The OpenAI wire format alone does not identify Ollama. Recognize the
+// standard listener and the configured service, including its /v1 alias.
+// Other gateways can opt in explicitly via max_batch_tokens.
+func isOllamaEndpoint(baseURL string) bool {
+	u, err := url.Parse(baseURL)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	if u.Port() == "11434" || strings.EqualFold(u.Hostname(), "ollama") {
+		return true
+	}
+	configured := strings.TrimRight(strings.TrimSpace(os.Getenv("OLLAMA_BASE_URL")), "/")
+	base := strings.TrimRight(baseURL, "/")
+	return configured != "" && (base == configured || base == configured+"/v1")
+}
 
 // estimateEmbedBatchTokens gives a deliberately conservative token estimate
 // for an embedding input without depending on a model tokenizer.
@@ -75,6 +102,31 @@ type embedBatch struct {
 	Start  int
 	Items  []string
 	Tokens int
+}
+
+// Give a single estimated oversize input one bounded chance to succeed,
+// preserving the text and any shorter provider or caller deadline. Keep the
+// deadline inside the metered request so waiting for a reservation is free.
+func runEmbedBatch[T any](
+	ctx context.Context, batch embedBatch, budget int, timeout time.Duration,
+	send func(context.Context) (T, error),
+) (T, error) {
+	if budget <= 0 || len(batch.Items) != 1 || batch.Tokens <= budget {
+		return api.RunBatch(ctx, "", batch.Items, 0, send)
+	}
+	if timeout <= 0 || timeout > overBudgetTimeout {
+		timeout = overBudgetTimeout
+	}
+	return api.RunBatch(ctx, "", batch.Items, 0, func(sub context.Context) (T, error) {
+		attempt, cancel := context.WithTimeout(sub, timeout)
+		defer cancel()
+		result, err := send(attempt)
+		if errors.Is(err, context.DeadlineExceeded) && sub.Err() == nil && attempt.Err() == context.DeadlineExceeded {
+			return result, fmt.Errorf("%w (estimated %d, budget %d): %w",
+				ErrOverBudgetTimeout, batch.Tokens, budget, err)
+		}
+		return result, err
+	})
 }
 
 // planEmbedBatches groups consecutive inputs while their estimated token
