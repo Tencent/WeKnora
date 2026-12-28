@@ -127,7 +127,7 @@ func TestSearchKnowledge_PassesRetrievalOverridesAndReturnsMeta(t *testing.T) {
 	w := performKnowledgeSearch(t, svc, `{
 		"query":"q","knowledge_base_ids":["kb-1"],
 		"vector_threshold":0.4,"keyword_threshold":0,"match_count":7,"disable_keywords_match":true,
-		"rerank":{"enabled":false}
+		"keep_exact_faq":true,"rerank":{"enabled":false}
 	}`)
 	require.Equal(t, http.StatusOK, w.Code, "body=%s", w.Body.String())
 
@@ -139,6 +139,7 @@ func TestSearchKnowledge_PassesRetrievalOverridesAndReturnsMeta(t *testing.T) {
 	assert.Equal(t, 0.0, *opts.KeywordThreshold)
 	assert.Equal(t, 7, opts.MatchCount)
 	assert.True(t, opts.DisableKeywordsMatch)
+	assert.True(t, opts.KeepExactFAQ)
 	require.NotNil(t, opts.Rerank)
 	assert.False(t, opts.Rerank.IsEnabled())
 
@@ -161,9 +162,11 @@ func TestSearchKnowledge_OmittedOverridesKeepTenantConfig(t *testing.T) {
 
 func TestSearchKnowledge_RejectsInvalidOverrides(t *testing.T) {
 	for name, extra := range map[string]string{
-		"negative match_count":  `"match_count":-1`,
-		"both recall paths off": `"disable_keywords_match":true,"disable_vector_match":true`,
-		"negative rerank top_k": `"rerank":{"top_k":-2}`,
+		"FAQ with default rerank": `"keep_exact_faq":true`,
+		"FAQ with rerank":         `"keep_exact_faq":true,"rerank":{"enabled":true}`,
+		"negative match_count":    `"match_count":-1`,
+		"both recall paths off":   `"disable_keywords_match":true,"disable_vector_match":true`,
+		"negative rerank top_k":   `"rerank":{"top_k":-2}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			svc := &stubSearchSessionService{}

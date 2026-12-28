@@ -1156,7 +1156,11 @@ func knowledgeSearchOptions(request *SearchKnowledgeRequest) (*types.KnowledgeSe
 	if err := request.Rerank.Validate(); err != nil {
 		return nil, err
 	}
+	if request.KeepExactFAQ && (request.Rerank == nil || request.Rerank.IsEnabled()) {
+		return nil, fmt.Errorf("keep_exact_faq requires rerank.enabled=false")
+	}
 	return &types.KnowledgeSearchOptions{
+		KeepExactFAQ:          request.KeepExactFAQ,
 		VectorThreshold:       request.VectorThreshold,
 		KeywordThreshold:      request.KeywordThreshold,
 		MatchCount:            request.MatchCount,

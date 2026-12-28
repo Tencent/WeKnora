@@ -481,6 +481,7 @@ curl -N -X POST $BASE/api/v1/agent-chat/s-1 -H "Authorization: Bearer $TOKEN" \
 | `vector_threshold` / `keyword_threshold` | float | 否 | 召回阈值；省略时用空间检索配置（默认 0.15 / 0.3） |
 | `match_count` | int | 否 | 返回条数，上限 200；省略时用空间配置的 `rerank_top_k`（默认 10）。召回深度会自动加大到不小于它 |
 | `disable_keywords_match` / `disable_vector_match` | bool | 否 | 关闭某一路召回；两个都为 `true` 返回 400 |
+| `keep_exact_faq` | bool | 否 | 默认 `false`。开启时须显式设置 `rerank.enabled=false`。在合并前截取前 K 条时，若其中没有精确匹配的 FAQ，用已召回的最高分精确匹配替换末位。只比较去除首尾空白后的标准问题和查询，区分大小写。保留原分数，不扩大召回范围 |
 | `parent_slot_aggregation` | bool | 否 | 同一父块下的多个子块命中只占 1 个 top-k 名额：返回父块正文，`sub_chunk_id` 保留命中的子块，分数取这组子块的最高分。默认 `false`，不影响普通切片 |
 | `rerank` | object | 否 | 覆盖 rerank 设置；`{"enabled":false}` 关闭 rerank。字段见 [rerank 对象](./01-api-overview.md#retrieval-api)。`rerank.top_k` 同时给出时优先于 `match_count` |
 
