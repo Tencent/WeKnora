@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { computed, nextTick, ref, watch, type ComputedRef } from 'vue'
 import { ScriptTarget, transpileModule } from 'typescript'
 import {
+  bucketHasMore,
   createEmptyBucket,
   removeSessionFromBuckets,
   type SidebarSessionBucket,
@@ -31,6 +32,7 @@ interface FixtureOptions {
   activeBucketKey?: string
   selected?: string[]
   chatid?: string
+  failRefill?: boolean
 }
 
 function fixture(options?: FixtureOptions) {
@@ -50,6 +52,8 @@ function fixture(options?: FixtureOptions) {
     activeBucketKey = ref(options?.activeBucketKey ?? 'web'),
     activeBucket = computed(() => buckets.value[activeBucketKey.value]),
     calls: string[][] = [],
+    refillPages: Array<{ key: string; page?: number }> = [],
+    fillViewportCalls: string[] = [],
     navigation: string[] = [],
     notices: string[] = [],
     updates: Record<string, unknown>[] = []
@@ -96,8 +100,18 @@ function fixture(options?: FixtureOptions) {
       deleteAllCalls++
       return response
     },
+    bucketHasMore,
     removeSessionFromBuckets,
     syncMenuStoreFromBuckets() {},
+    loadBucketPage: async (key: string, page?: number) => {
+      refillPages.push({ key, page })
+      if (options?.failRefill) {
+        throw new Error('Synthetic refill failure')
+      }
+    },
+    ensureBucketFillsViewport: async (key: string) => {
+      fillViewportCalls.push(key)
+    },
   }
   const code = transpileModule(
     source.slice(stateStart, stateEnd) +
@@ -132,6 +146,8 @@ function fixture(options?: FixtureOptions) {
     remaining: (key?: string) =>
       (buckets.value[key ?? activeBucketKey.value]?.items ?? []).map((row) => row.id),
     calls,
+    refillPages,
+    fillViewportCalls,
     deleteAllCalls: () => deleteAllCalls,
     navigation,
     notices,
@@ -309,7 +325,71 @@ test('selecting all in an API-only bucket submits loaded API IDs and uses loaded
   assert.deepEqual(f.calls, [['api-1', 'api-2']])
   assert.equal(f.deleteAllCalls(), 0)
   assert.deepEqual(f.remaining('api'), [])
+  assert.equal(f.buckets.value.api.loaded, false)
+  assert.equal(f.buckets.value.api.page, 0)
   assert.deepEqual(f.navigation, ['/platform/creatChat'])
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(f.refillPages, [{ key: 'api', page: 1 }])
+  assert.deepEqual(f.fillViewportCalls, ['api'])
+})
+
+test('deleting a subset of a paginated bucket refills from page 1 without hiding surviving items', async () => {
+  const f = fixture({
+    activeBucketKey: 'api',
+    selected: ['api-1'],
+    chatid: 'api-2',
+    buckets: {
+      api: {
+        ...createEmptyBucket({ key: 'api', apiSource: 'api', label: 'API', kind: 'api' }),
+        loaded: true,
+        page: 1,
+        items: [
+          { id: 'api-1', title: 'API 1', created_at: '2026-11-04T00:00:00Z' },
+          { id: 'api-2', title: 'API 2', created_at: '2026-11-04T00:00:00Z' },
+        ],
+        total: 5,
+      },
+    },
+  })
+  f.handlers.handleInlineBatchDelete()
+  const pending = f.confirm().onConfirm()
+  f.settle({ success: true })
+  await pending
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(f.remaining('api'), ['api-2'])
+  assert.equal(f.buckets.value.api.loaded, true)
+  assert.deepEqual(f.refillPages, [{ key: 'api', page: 1 }])
+  assert.deepEqual(f.fillViewportCalls, ['api'])
+  assert.deepEqual(f.notices, ['success'])
+})
+
+test('post-delete refill failure does not turn a succeeded delete into an error notice', async () => {
+  const f = fixture({
+    activeBucketKey: 'api',
+    selected: ['api-1', 'api-2'],
+    failRefill: true,
+    buckets: {
+      api: {
+        ...createEmptyBucket({ key: 'api', apiSource: 'api', label: 'API', kind: 'api' }),
+        loaded: true,
+        page: 1,
+        items: [
+          { id: 'api-1', title: 'API 1', created_at: '2026-11-04T00:00:00Z' },
+          { id: 'api-2', title: 'API 2', created_at: '2026-11-04T00:00:00Z' },
+        ],
+        total: 5,
+      },
+    },
+  })
+  f.handlers.handleInlineBatchDelete()
+  const pending = f.confirm().onConfirm()
+  f.settle({ success: true })
+  await pending
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(f.refillPages, [{ key: 'api', page: 1 }])
+  assert.deepEqual(f.fillViewportCalls, [])
+  assert.deepEqual(f.notices, ['success'])
+  assert.equal(f.deleting.value, false)
 })
 
 test('selecting all with web and API buckets only deletes the active bucket', async () => {

@@ -641,6 +641,7 @@ const toggleBatchSelectAll = (checked: boolean) => {
 const handleInlineBatchDelete = () => {
     if (batchDeleting.value || batchSelectedIds.value.length === 0) return;
     const selectedIds = [...batchSelectedIds.value];
+    const targetBucketKey = activeSessionBucketKey.value;
     let submitted = false;
     const confirmDialog = DialogPlugin.confirm({
         header: t('batchManage.deleteConfirmTitle'),
@@ -668,6 +669,16 @@ const handleInlineBatchDelete = () => {
                 if (res && res.success === true) {
                     let next = sessionBuckets.value;
                     for (const id of selectedIds) next = removeSessionFromBuckets(next, id);
+                    const updatedBucket = next[targetBucketKey];
+                    const shouldRefill = Boolean(
+                        updatedBucket && !updatedBucket.loading && bucketHasMore(updatedBucket)
+                    );
+                    if (shouldRefill && updatedBucket && updatedBucket.items.length === 0) {
+                        next = {
+                            ...next,
+                            [targetBucketKey]: { ...updatedBucket, loaded: false, page: 0 },
+                        };
+                    }
                     sessionBuckets.value = next;
                     syncMenuStoreFromBuckets();
                     const currentChatId = route.params.chatid as string;
@@ -676,6 +687,11 @@ const handleInlineBatchDelete = () => {
                     batchSelectedIds.value = [];
                     batchMode.value = false;
                     MessagePlugin.success(t('batchManage.deleteSuccess'));
+                    if (shouldRefill) {
+                        void loadBucketPage(targetBucketKey, 1)
+                            .then(() => ensureBucketFillsViewport(targetBucketKey))
+                            .catch(() => {});
+                    }
                 } else {
                     MessagePlugin.error(t('batchManage.deleteFailed'));
                 }
