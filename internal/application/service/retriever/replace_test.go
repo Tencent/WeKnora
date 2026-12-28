@@ -2,9 +2,11 @@ package retriever
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
+	"sync"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/models/api"
@@ -20,11 +22,12 @@ import (
 // vector recall.
 type replaceEngine struct {
 	interfaces.RetrieveEngineService
-	support []types.RetrieverType
-	calls   []string
-	deleted []string
-	saved   int // rows of the last BatchIndex
-	vectors int // vectors the embedder returned for them
+	support   []types.RetrieverType
+	deleteErr error
+	calls     []string
+	deleted   []string
+	saved     int // rows of the last BatchIndex
+	vectors   int // vectors the embedder returned for them
 }
 
 func (*replaceEngine) EngineType() types.RetrieverEngineType {
@@ -35,6 +38,9 @@ func (e *replaceEngine) Support() []types.RetrieverType { return e.support }
 
 func (e *replaceEngine) DeleteByChunkIDList(_ context.Context, ids []string, _ int, _ string) error {
 	e.calls = append(e.calls, "delete")
+	if e.deleteErr != nil {
+		return e.deleteErr
+	}
 	e.deleted = append(e.deleted, ids...)
 	return nil
 }
@@ -157,4 +163,108 @@ func TestReplaceByChunkIDListWithoutRowsStillDeletes(t *testing.T) {
 	require.Equal(t, []string{"delete", "index"}, engine.calls)
 	require.Equal(t, []string{"c1", "c2"}, engine.deleted)
 	require.Zero(t, engine.saved)
+}
+
+type hybridReplaceRepo struct {
+	interfaces.RetrieveEngineRepository
+	mu        sync.Mutex
+	deleted   []string
+	vectorsBy map[string][]float32
+}
+
+func (*hybridReplaceRepo) Support() []types.RetrieverType {
+	return []types.RetrieverType{types.KeywordsRetrieverType, types.VectorRetrieverType}
+}
+
+func (r *hybridReplaceRepo) DeleteByChunkIDList(_ context.Context, ids []string, _ int, _ string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.deleted = append(r.deleted, ids...)
+	return nil
+}
+
+func (r *hybridReplaceRepo) BatchSave(_ context.Context, list []*types.IndexInfo, params map[string]any) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.vectorsBy == nil {
+		r.vectorsBy = make(map[string][]float32)
+	}
+	embMap, _ := params["embedding"].(map[string][]float32)
+	for _, info := range list {
+		r.vectorsBy[info.SourceID] = embMap[info.SourceID]
+	}
+	return nil
+}
+
+type distinctVectorEmbedder struct {
+	embedding.Embedder
+	calls int
+}
+
+func (e *distinctVectorEmbedder) BatchEmbedWithPool(
+	_ context.Context, _ embedding.Embedder, texts []string,
+) ([][]float32, error) {
+	e.calls++
+	vectors := make([][]float32, len(texts))
+	for i, text := range texts {
+		n, _ := strconv.Atoi(text)
+		vectors[i] = []float32{float32(n)}
+	}
+	return vectors, nil
+}
+
+func (*distinctVectorEmbedder) GetDimensions() int { return 1 }
+
+func TestReplaceByChunkIDListHybridEngineMultiWindowAlignment(t *testing.T) {
+	// Exercise the real KeywordsVectorHybridRetrieveEngineService across more
+	// than replaceEmbedWindow (200) rows with blank rows interspersed so
+	// precomputedEmbedder window slicing stays aligned end to end.
+	rows := make([]*types.IndexInfo, 0, 210)
+	for i := 1; i <= 205; i++ {
+		if i == 50 || i == 201 {
+			rows = append(rows, &types.IndexInfo{
+				Content: "   ", SourceID: "blank-" + strconv.Itoa(i), ChunkID: "c1",
+			})
+		}
+		rows = append(rows, &types.IndexInfo{
+			Content: strconv.Itoa(i), SourceID: "row-" + strconv.Itoa(i), ChunkID: "c1",
+		})
+	}
+	repo := &hybridReplaceRepo{}
+	hybrid := NewKVHybridRetrieveEngine(repo, types.SQLiteRetrieverEngineType)
+	composite := &CompositeRetrieveEngine{engineInfos: []*engineInfo{{
+		retrieveEngine: hybrid,
+		retrieverType:  []types.RetrieverType{types.KeywordsRetrieverType, types.VectorRetrieverType},
+	}}}
+	model := &distinctVectorEmbedder{}
+
+	err := composite.ReplaceByChunkIDList(context.Background(), model, []string{"c1"}, 1, "document", rows)
+	require.NoError(t, err)
+	require.Equal(t, 2, model.calls, "205 non-blank rows span two 200-row embedding windows")
+	require.Equal(t, []string{"c1"}, repo.deleted)
+	require.Len(t, repo.vectorsBy, 205)
+	for i := 1; i <= 205; i++ {
+		require.Equal(t, []float32{float32(i)}, repo.vectorsBy["row-"+strconv.Itoa(i)], "row %d vector mismatch", i)
+	}
+}
+
+func TestReplaceByChunkIDListDeleteFailureOnOneEngineStillWritesHealthyEngine(t *testing.T) {
+	model := &replaceEmbedder{}
+	healthy := &replaceEngine{support: []types.RetrieverType{types.KeywordsRetrieverType}}
+	broken := &replaceEngine{
+		support:   []types.RetrieverType{types.VectorRetrieverType},
+		deleteErr: errors.New("vector store delete failed"),
+	}
+	composite := &CompositeRetrieveEngine{engineInfos: []*engineInfo{
+		{retrieveEngine: healthy, retrieverType: healthy.support},
+		{retrieveEngine: broken, retrieverType: broken.support},
+	}}
+
+	err := composite.ReplaceByChunkIDList(
+		context.Background(), model, []string{"c1"}, 1, "document", replaceRows("alpha"))
+
+	require.ErrorContains(t, err, "vector store delete failed")
+	require.Equal(t, []string{"delete", "index"}, healthy.calls, "healthy engine still completes its replacement")
+	require.Equal(t, 1, healthy.saved)
+	require.Equal(t, []string{"delete"}, broken.calls)
 }

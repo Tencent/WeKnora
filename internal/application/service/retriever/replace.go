@@ -23,7 +23,9 @@ const replaceEmbedWindow = 200
 // while its parse status still read completed.
 //
 // Only the embedding call moves ahead of the delete. The delete and the writes
-// are still separate storage operations, in that order.
+// are still separate storage operations, in that order. Because all vectors
+// for the call are collected before deleting old entries, callers should keep
+// each batch bounded (for example, reembedWindow).
 func (c *CompositeRetrieveEngine) ReplaceByChunkIDList(ctx context.Context,
 	model embedding.Embedder, chunkIDList []string, dimension int, knowledgeType string,
 	indexInfoList []*types.IndexInfo,
@@ -33,7 +35,7 @@ func (c *CompositeRetrieveEngine) ReplaceByChunkIDList(ctx context.Context,
 		embeddable []*types.IndexInfo
 		vectors    [][]float32
 	)
-	if c.servesVectors() {
+	if c.SupportRetriever(types.VectorRetrieverType) {
 		// The blank-input filter and the embedding call BatchIndex would make,
 		// done here so that a provider failure returns before the delete.
 		embeddable = filterEmbeddable(ctx, indexInfoList)
@@ -56,10 +58,14 @@ func (c *CompositeRetrieveEngine) ReplaceByChunkIDList(ctx context.Context,
 		}
 	}
 
-	if err := c.DeleteByChunkIDList(ctx, chunkIDList, dimension, knowledgeType); err != nil {
-		return err
-	}
 	return c.concurrentExecWithError(ctx, func(ctx context.Context, info *engineInfo) error {
+		// Run delete + write per engine once vectors are ready so a delete
+		// failure on one engine cannot leave another healthy engine empty.
+		if err := info.retrieveEngine.DeleteByChunkIDList(ctx, chunkIDList, dimension, knowledgeType); err != nil {
+			logger.GetLogger(ctx).Errorf("Repository %s failed to delete chunk ID list: %v",
+				info.retrieveEngine.EngineType(), err)
+			return err
+		}
 		// A keyword-only engine never embeds, so it still takes the model and
 		// the full row list. Engines that serve vector recall get the rows
 		// that were embedded, paired with their vectors.
@@ -73,17 +79,6 @@ func (c *CompositeRetrieveEngine) ReplaceByChunkIDList(ctx context.Context,
 		}
 		return nil
 	})
-}
-
-// servesVectors reports whether any engine serves vector retrieval. Only then
-// does a row need an embedding.
-func (c *CompositeRetrieveEngine) servesVectors() bool {
-	for _, info := range c.engineInfos {
-		if slices.Contains(info.retrieverType, types.VectorRetrieverType) {
-			return true
-		}
-	}
-	return false
 }
 
 // dedupeBySourceID keeps one row per SourceID, in list order. BatchIndex

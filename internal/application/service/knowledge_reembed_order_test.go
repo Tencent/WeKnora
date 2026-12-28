@@ -216,3 +216,58 @@ func TestReembedFAQChunksKeepsEntriesWhenEmbeddingFails(t *testing.T) {
 	require.Equal(t, []string{"c1"}, engine.deleted)
 	require.Equal(t, 1, engine.vectors)
 }
+
+type reembedOrderKBRepo struct {
+	interfaces.KnowledgeBaseRepository
+	kb *types.KnowledgeBase
+}
+
+func (r reembedOrderKBRepo) GetKnowledgeBaseByID(context.Context, string) (*types.KnowledgeBase, error) {
+	return r.kb, nil
+}
+
+// Single-chunk sync (editing a chunk) shares the same embed-before-delete rule.
+func TestSyncChunkIndexKeepsEntriesWhenEmbeddingFails(t *testing.T) {
+	embedder := &reembedOrderEmbedder{err: &api.HTTPError{StatusCode: http.StatusBadRequest}}
+	ksvc, engine, ctx := newReembedOrderFixture(embedder)
+	kb := &types.KnowledgeBase{
+		ID: "kb", TenantID: 1, Type: types.KnowledgeBaseTypeDocument,
+		EmbeddingModelID: "emb", IndexingStrategy: types.DefaultIndexingStrategy(),
+	}
+	csvc := &chunkService{
+		kbRepository:   reembedOrderKBRepo{kb: kb},
+		knowledgeRepo:  ksvc.repo,
+		modelService:   ksvc.modelService,
+		retrieveEngine: ksvc.retrieveEngine,
+	}
+	chunk := reembedOrderChunks()[0]
+
+	err := csvc.syncChunkIndex(ctx, chunk)
+	require.ErrorIs(t, err, retriever.ErrPermanentEmbedding)
+	require.Empty(t, engine.calls, "nothing was deleted or saved")
+	require.Equal(t, []string{"c1", "c2"}, engine.indexed())
+
+	embedder.err = nil
+	require.NoError(t, csvc.syncChunkIndex(ctx, chunk))
+	require.Equal(t, []string{"delete", "index"}, engine.calls)
+	require.Equal(t, []string{"c1"}, engine.deleted)
+	require.Equal(t, 1, engine.vectors)
+}
+
+// Updating an FAQ entry through indexFAQChunks(faqIndexUpdate) must also keep
+// existing index rows when embedding fails.
+func TestIndexFAQChunksUpdateKeepsEntriesWhenEmbeddingFails(t *testing.T) {
+	embedder := &reembedOrderEmbedder{err: &api.HTTPError{StatusCode: http.StatusBadRequest}}
+	svc, engine, ctx := newReembedOrderFixture(embedder)
+	kb := &types.KnowledgeBase{ID: "kb", TenantID: 1, Type: types.KnowledgeBaseTypeFAQ}
+	doc := &types.Knowledge{ID: "faq-doc", TenantID: 1, KnowledgeBaseID: "kb"}
+	faq := []*types.Chunk{{
+		ID: "c1", KnowledgeBaseID: "kb", ChunkType: types.ChunkTypeFAQ,
+		Content: "How do I reset a password?", IsEnabled: true,
+	}}
+
+	err := svc.indexFAQChunks(ctx, kb, doc, faq, embedder, faqIndexUpdate)
+	require.ErrorIs(t, err, retriever.ErrPermanentEmbedding)
+	require.Empty(t, engine.calls, "nothing was deleted or saved")
+	require.Equal(t, []string{"c1", "c2"}, engine.indexed())
+}
