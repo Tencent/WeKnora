@@ -338,13 +338,13 @@ pre-existing Service name does not automatically transfer its ownership to Helm.
 | `postgresql.persistence.enabled` | Enable persistence | `true` |
 | `postgresql.persistence.size` | PVC size | `10Gi` |
 
-### Redis
+### Redis-compatible queue (Valkey by default)
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
-| `redis.enabled` | Enable Redis | `true` |
-| `redis.image.repository` | Image repository | `redis` |
-| `redis.image.tag` | Image tag | `7-alpine` |
+| `redis.enabled` | Enable the built-in queue and stream server | `true` |
+| `redis.image.repository` | Image repository | `valkey/valkey` |
+| `redis.image.tag` | Image tag | `9.2.1-alpine` |
 | `redis.persistence.enabled` | Enable persistence | `true` |
 | `redis.persistence.size` | PVC size | `1Gi` |
 
@@ -410,6 +410,29 @@ The chart follows CNCF security best practices:
 - Uses seccomp profiles
 
 ## Upgrading
+
+**Before upgrading an existing Redis-backed release**, check its exact Redis
+version and back up its PVC while writes are stopped. Valkey can load Redis OSS
+7.2 and earlier data, but Redis CE 7.4 and later write incompatible persistence
+files. The former default `redis:7-alpine` tag can resolve to Redis 7.4.
+
+Keep your currently deployed Redis image when upgrading the chart with an
+existing Redis 7.4+ PVC. For example, if your release uses `redis:7-alpine`:
+
+```bash
+helm upgrade weknora ./helm \
+  --namespace weknora \
+  --reuse-values \
+  --set redis.image.repository=redis \
+  --set-string redis.image.tag=7-alpine
+```
+
+To switch to Valkey later, validate the migration on a separate PVC before
+cutover. For Redis 7.4+ use a logical migration tool that supports your data
+types. For rollback, restore the pre-migration backup with the original image.
+See the [Valkey migration guide](https://github.com/valkey-io/valkey-doc/blob/main/topics/migration.md).
+
+For regular upgrades, carry forward the release's existing settings:
 
 ```bash
 helm upgrade weknora ./helm \

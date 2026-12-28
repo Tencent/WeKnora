@@ -114,11 +114,11 @@ jobs:
           --health-retries=15
           --health-start-period=15s
       redis:
-        image: redis:7.0-alpine
+        image: valkey/valkey:9.2.1-alpine
         ports:
           - 6379:6379
         options: >-
-          --health-cmd="redis-cli ping"
+          --health-cmd="valkey-cli ping"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=10
@@ -138,6 +138,14 @@ jobs:
 
       - name: Test Docker entrypoint permissions
         run: bash scripts/docker-entrypoint_test.sh
+      - name: Check Compose queue data mounts
+        run: |
+          check_mount() {
+            docker compose --env-file .env.example -f "$1" config --no-env-resolution --format json |
+              jq -e --arg source "$2" '.services.redis.volumes | any(.type == "volume" and .target == "/data" and (.source // "") == $source)'
+          }
+          check_mount docker-compose.yml ""
+          check_mount docker-compose.dev.yml redis_data_dev
       - name: Verify third-party notices and source bundle
         run: |
           bash ./scripts/check-license-bundle.sh

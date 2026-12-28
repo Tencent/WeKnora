@@ -2,10 +2,12 @@
 Copyright 2025 Tencent
 SPDX-License-Identifier: MIT
 
-Redis Deployment and Service.
-Redis is used for stream management and async task queuing.
+Redis-compatible Deployment and Service for stream management and task queuing.
 */}}
 {{- if .Values.redis.enabled }}
+{{- $ping := `export VALKEYCLI_AUTH="$REDIS_PASSWORD" REDISCLI_AUTH="$REDIS_PASSWORD"
+cli=$(command -v valkey-cli || command -v redis-cli) || exit 1
+"$cli" ping | grep -Fxq PONG` }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -40,8 +42,7 @@ spec:
           securityContext:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          command:
-            - redis-server
+          args:
             - --requirepass
             - $(REDIS_PASSWORD)
             - --appendonly
@@ -68,7 +69,8 @@ spec:
               command:
                 - sh
                 - -c
-                - redis-cli -a $REDIS_PASSWORD ping | grep PONG
+                - |-
+                  {{- $ping | nindent 18 }}
             initialDelaySeconds: 10
             periodSeconds: 10
             timeoutSeconds: 5
@@ -78,7 +80,8 @@ spec:
               command:
                 - sh
                 - -c
-                - redis-cli -a $REDIS_PASSWORD ping | grep PONG
+                - |-
+                  {{- $ping | nindent 18 }}
             initialDelaySeconds: 5
             periodSeconds: 5
             timeoutSeconds: 3

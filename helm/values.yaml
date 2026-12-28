@@ -345,10 +345,10 @@ postgresql:
   affinity: {}
 
 # -----------------------------------------------------------------------------
-# Redis (Stream & Task Queue)
+# Valkey (Redis-compatible stream and task queue)
 # -----------------------------------------------------------------------------
 redis:
-  # -- Enable Redis
+  # -- Enable the built-in Redis-compatible server
   enabled: true
 
   service:
@@ -357,9 +357,9 @@ redis:
 
   image:
     # -- Image repository
-    repository: redis
+    repository: valkey/valkey
     # -- Image tag
-    tag: 7-alpine
+    tag: 9.2.1-alpine
 
   # -- Resource requests and limits
   resources:
