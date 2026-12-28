@@ -53,14 +53,17 @@ func (r *loggerResponseBodyWriter) Write(b []byte) (int, error) {
 }
 
 // sensitiveFieldRegex 匹配 JSON 中的敏感字段（不区分大小写，兼容 snake_case / camelCase / PascalCase）。
-// 键名按后缀判定：以 secret / token / password / passwd 结尾的一律视为凭据，各连接器自带的
-// 凭据键（bot_secret、api_token、app_password、app_secret …）无需逐个登记；复数计数字段
-// （max_tokens、total_tokens）不以 token 结尾，不受影响。后缀形态之外的键单独列出。
+// 键名按后缀判定：以 secret / token / password / passwd / api_key / secret_key / private_key /
+// secret_access_key 结尾的一律视为凭据，各连接器、解析器与对象存储后端自带的凭据键（bot_secret、
+// api_token、app_password、app_secret、mineru_api_key、secret_access_key …）无需逐个登记；
+// 复数计数字段（max_tokens、total_tokens）与非后缀键（api_key_id、api_key_header）不受影响。
+// 后缀形态之外的键单独列出。
 // $1 捕获原始字段名（包括两侧引号），保持日志中的字段名不变，仅将值替换为 "***"。
 var sensitiveFieldRegex = regexp.MustCompile(
-	`(?i)("(?:[^"]*(?:secret|token|password|passwd)|` +
+	`(?i)("(?:[^"]*(?:secret|token|password|passwd|` +
+		`api[_-]?key|secret[_-]?key|private[_-]?key|secret[_-]?access[_-]?key)|` +
 		`ticket|pairing[_-]?link|authorization|authorization[_-]?url|authorization[_-]?attempt|` +
-		`assertion|api[_-]?key|secret[_-]?key|private[_-]?key|auth[_-]?headers)")\s*:\s*"[^"]*"`,
+		`assertion|auth[_-]?headers)")\s*:\s*"[^"]*"`,
 )
 
 // dataURIRegex matches an inline data URI whose payload is base64. Request logs

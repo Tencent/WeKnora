@@ -105,6 +105,13 @@ func TestSanitizeBody(t *testing.T) {
 			want: `{"credentials":{"auth_headers":"***"}}`,
 		},
 		{
+			name: "prefixed parser and storage backend keys",
+			in: `{"mineru_api_key":"mk-1","mineru_server_api_key":"mk-2",` +
+				`"secret_access_key":"sak-3","ssh_private_key":"-----BEGIN"}`,
+			want: `{"mineru_api_key":"***","mineru_server_api_key":"***",` +
+				`"secret_access_key":"***","ssh_private_key":"***"}`,
+		},
+		{
 			name: "explicit list keys that have no credential suffix",
 			in:   `{"authorization":"Bearer x","private_key":"-----BEGIN","ticket":"t"}`,
 			want: `{"authorization":"***","private_key":"***","ticket":"***"}`,
@@ -114,9 +121,11 @@ func TestSanitizeBody(t *testing.T) {
 			// match the value pattern regardless of how the key is classified.
 			name: "plural token counters and non-secret secret/token compounds are untouched",
 			in: `{"max_tokens":"4096","total_tokens":"12","token_count":"3",` +
-				`"password_policy":"8+ chars","secret_name":"prod"}`,
+				`"password_policy":"8+ chars","secret_name":"prod",` +
+				`"api_key_id":"kid-1","api_key_header":"X-API-Key"}`,
 			want: `{"max_tokens":"4096","total_tokens":"12","token_count":"3",` +
-				`"password_policy":"8+ chars","secret_name":"prod"}`,
+				`"password_policy":"8+ chars","secret_name":"prod",` +
+				`"api_key_id":"kid-1","api_key_header":"X-API-Key"}`,
 		},
 		{
 			// GET /api/v1/models/:id reports credential state this way. The
