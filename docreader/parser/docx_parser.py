@@ -1095,7 +1095,7 @@ class Docx:
                 final_text = "\n\n".join(part for part in combined_parts if part)
                 processed_lines.append(
                     LineData(
-                        text=final_text, page_num=page_num, images=line_data.images
+                        text=final_text, page_num=page_num, images=line_data.images, extra_info=line_data.extra_info
                     )
                 )
         else:
