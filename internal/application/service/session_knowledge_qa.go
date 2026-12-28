@@ -1290,6 +1290,25 @@ func (s *sessionService) consumeFallbackStream(
 
 	for response := range responseChan {
 		// Emit event for each answer chunk
+
+		if response.ResponseType == types.ResponseTypeError {
+			if code, msg, ok := modelgov.ClassifyUserError(response.StreamCause); ok {
+				_ = eventBus.Emit(ctx, types.Event{
+					ID:        generateEventID("error"),
+					Type:      types.EventType(event.EventError),
+					SessionID: chatManage.SessionID,
+					Data: event.ErrorData{
+						Error:     msg,
+						ErrorCode: code,
+						Stage:     "model_fallback",
+						SessionID: chatManage.SessionID,
+					},
+				})
+				return
+
+			}
+			continue
+		}
 		if response.ResponseType == types.ResponseTypeAnswer {
 			if response.Usage != nil {
 				turnUsage = response.Usage

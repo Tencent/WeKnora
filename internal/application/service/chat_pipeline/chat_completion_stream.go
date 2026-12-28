@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/event"
+	"github.com/Tencent/WeKnora/internal/modelgov"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/google/uuid"
@@ -242,12 +243,19 @@ func (p *PluginChatCompletionStream) OnEvent(ctx context.Context,
 						"session_id": chatManage.SessionID,
 						"error":      response.Content,
 					})
+					errMsg := response.Content
+					errCode := ""
+					if code, msg, ok := modelgov.ClassifyUserError(response.StreamCause); ok {
+						errCode = code
+						errMsg = msg
+					}
 					eventBus.Emit(ctx, types.Event{
 						ID:        fmt.Sprintf("%s-error", uuid.New().String()[:8]),
 						Type:      types.EventType(event.EventError),
 						SessionID: chatManage.SessionID,
 						Data: event.ErrorData{
-							Error:     response.Content,
+							Error:     errMsg,
+							ErrorCode: errCode,
 							Stage:     "chat_completion_stream",
 							SessionID: chatManage.SessionID,
 						},

@@ -1402,6 +1402,9 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
             console.warn('[Tool Result] No pending tool call found for', toolCallId || toolName)
           }
           if (data.response_type === 'error' && !toolName) {
+            const isBudgetError =
+              dataPayload.error_code === 'MODEL_BUDGET_EXCEEDED' ||
+              dataPayload.error_code === 'MODEL_UNPRICED'
             const errorMsg =
               dataPayload.error_code === 'MODEL_BUDGET_EXCEEDED'
                 ? t('chat.modelBudgetExceeded')
@@ -1409,6 +1412,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
                   ? t('chat.modelUnpriced')
                   : String(data.content || t('chat.processError'))
             message.content = errorMsg
+            if (isBudgetError) message._budgetBlocked = true
             if (message.isAgentMode) {
               if (!message.agentEventStream) message.agentEventStream = []
               message.agentEventStream.push({ type: 'answer', content: errorMsg, done: true })
@@ -1595,8 +1599,10 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         loading.value = false
         isReplying.value = false
         message.is_completed = true
-        onReplyComplete?.(String(message.content || ''))
-        onTurnComplete?.(message)
+        if (!message._budgetBlocked) {
+          onReplyComplete?.(String(message.content || ''))
+          onTurnComplete?.(message)
+        }
         fullContent.value = ''
         currentAssistantMessageId.value = ''
         // Hydrate skill-generated artifacts as soon as the SSE completion
@@ -1787,12 +1793,15 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
       data.response_type === 'answer' && (isAgentStreamSession() || targetsActiveAgentRequest)
     const isAgentCompleteChunk =
       data.response_type === 'complete' && (isAgentStreamSession() || targetsActiveAgentRequest)
+    const isAgentErrorChunk =
+      data.response_type === 'error' && (isAgentStreamSession() || targetsActiveAgentRequest)
 
     const shouldHandleAsAgent =
       isAgentOnlyResponse ||
       isCurrentlyAgentMode ||
       isAgentAnswerChunk ||
-      isAgentCompleteChunk
+      isAgentCompleteChunk ||
+      isAgentErrorChunk
 
     if (data.response_type === 'references') {
       applyKnowledgeReferences(data)
