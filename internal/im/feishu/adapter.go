@@ -945,6 +945,41 @@ func buildStreamingCardJSON(region Region) string {
 	return string(b)
 }
 
+// buildFinalCardJSON builds the static (non-streaming) card that replaces
+// the streaming card at EndStream. Streaming element updates are applied
+// asynchronously by the client, so closing streaming_mode can race the last
+// content frame and freeze the card on its create-time placeholder even
+// though every CardKit call returned code=0. A full-card replacement after
+// streaming is off renders deterministically, independent of that timing.
+func buildFinalCardJSON(region Region, content, summary string) string {
+	config := map[string]interface{}{
+		"streaming_mode": false,
+	}
+	if summary != "" {
+		config["summary"] = map[string]string{"content": summary}
+	}
+	card := map[string]interface{}{
+		"schema": "2.0",
+		"config": config,
+		"header": map[string]interface{}{
+			"template": "blue",
+			"title":    map[string]string{"tag": "plain_text", "content": "WeKnora"},
+		},
+		"body": map[string]interface{}{
+			"elements": []map[string]interface{}{
+				{
+					"tag":        "markdown",
+					"content":    content,
+					"text_size":  "normal",
+					"element_id": streamingElementID,
+				},
+			},
+		},
+	}
+	b, _ := json.Marshal(card)
+	return string(b)
+}
+
 // StartStream creates a CardKit card entity, sends it as a message, and returns the card_id.
 func (a *Adapter) StartStream(ctx context.Context, incoming *im.IncomingMessage) (string, error) {
 	accessToken, err := a.getTenantAccessToken(ctx)
@@ -1037,7 +1072,9 @@ func (a *Adapter) EndStream(ctx context.Context, incoming *im.IncomingMessage, s
 	var finalSummary *string
 	state.mu.Lock()
 	seq := state.nextSeq()
-	preview := cardSummaryPreview(state.content.String())
+	finalSeq := state.nextSeq()
+	finalContent := state.content.String()
+	preview := cardSummaryPreview(finalContent)
 	if preview != "" {
 		finalSummary = &preview
 	}
@@ -1049,6 +1086,20 @@ func (a *Adapter) EndStream(ctx context.Context, incoming *im.IncomingMessage, s
 	// or blank the chat list unexpectedly.
 	if err := a.cardkitSetStreaming(ctx, accessToken, streamID, false, finalSummary, seq); err != nil {
 		return fmt.Errorf("disable streaming_mode: %w", err)
+	}
+
+	// The client applies streaming element updates asynchronously, so the
+	// close above can win the race against the last content frame and leave
+	// the card frozen on its placeholder. Replace the whole card with a
+	// static copy of the final content (sequence after the close) so the
+	// answer renders regardless of frame timing. Non-fatal: the streamed
+	// content may already have landed.
+	if strings.TrimSpace(finalContent) != "" {
+		resolved := a.resolveMarkdownImages(ctx, accessToken, finalContent)
+		cardJSON := buildFinalCardJSON(a.region, resolved, preview)
+		if err := a.cardkitUpdateCard(ctx, accessToken, streamID, cardJSON, finalSeq); err != nil {
+			logger.Warnf(ctx, "[%s] final card replacement failed (streamed content may already be visible): card_id=%s err=%v", a.region.Label, streamID, err)
+		}
 	}
 	feishuStreamsMu.Lock()
 	if feishuStreams[streamID] == state {
@@ -1367,6 +1418,44 @@ func (a *Adapter) uploadImageFromURL(ctx context.Context, accessToken, rawURL st
 		return "", fmt.Errorf("upload image: empty image_key")
 	}
 	return result.Data.ImageKey, nil
+}
+
+// cardkitUpdateCard replaces the whole card entity with new card JSON.
+// PUT /open-apis/cardkit/v1/cards/:card_id
+func (a *Adapter) cardkitUpdateCard(ctx context.Context, accessToken, cardID, cardJSON string, sequence int) error {
+	payload, _ := json.Marshal(map[string]interface{}{
+		"card": map[string]interface{}{
+			"type": "card_json",
+			"data": cardJSON,
+		},
+		"sequence": sequence,
+	})
+
+	apiURL := a.api("/open-apis/cardkit/v1/cards/%s", cardID)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, apiURL, bytes.NewReader(payload))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json; charset=utf-8")
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	var result struct {
+		Code int    `json:"code"`
+		Msg  string `json:"msg"`
+	}
+	if err := im.DecodeIMResponse(resp.Body, &result); err != nil {
+		return fmt.Errorf("decode: %w", err)
+	}
+	if result.Code != 0 {
+		return fmt.Errorf("update card error: code=%d msg=%s", result.Code, result.Msg)
+	}
+	return nil
 }
 
 // cardkitSetStreaming updates streaming_mode and, when available, the final summary.
