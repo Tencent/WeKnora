@@ -170,7 +170,7 @@ func (h *Handler) ContinueStream(c *gin.Context) {
 	logger.Debugf(ctx, "Replaying %d existing events as %d frames", len(events), len(replay))
 	for _, evt := range replay {
 		emitStreamEvent(ctx, c, evt, message.RequestID, resourceRewriter)
-		if isFinalPersistenceError(evt) {
+		if evt.Type == types.ResponseType(event.EventStop) || isFinalPersistenceError(evt) {
 			return
 		}
 	}
@@ -216,7 +216,7 @@ func (h *Handler) ContinueStream(c *gin.Context) {
 				}
 
 				emitStreamEvent(ctx, c, evt, message.RequestID, resourceRewriter)
-				if isFinalPersistenceError(evt) {
+				if evt.Type == types.ResponseType(event.EventStop) || isFinalPersistenceError(evt) {
 					return
 				}
 			}
