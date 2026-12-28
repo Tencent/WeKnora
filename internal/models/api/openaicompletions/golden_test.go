@@ -3,6 +3,7 @@ package openaicompletions
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -690,9 +691,8 @@ func TestChat_NonStreamSSEEmptyResponse(t *testing.T) {
 		{name: "empty body", body: ""},
 		{name: "comment and done", body: ": ping\n\ndata: [DONE]\n\n"},
 		{
-			name: "finish without content",
-			body: "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n" +
-				"data: [DONE]\n\n",
+			name: "unfinished stream",
+			body: "data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\"}}]}\n\n",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -708,6 +708,35 @@ func TestChat_NonStreamSSEEmptyResponse(t *testing.T) {
 			resp, err := c.Chat(context.Background(), []api.Message{{Role: "user", Content: "hi"}}, nil)
 			assert.Nil(t, resp)
 			require.EqualError(t, err, "no response from API")
+		})
+	}
+}
+
+func TestChat_NonStreamSSEEmptyCompletedResponse(t *testing.T) {
+	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
+	for _, reason := range []string{"stop", "length"} {
+		t.Run(reason, func(t *testing.T) {
+			body := fmt.Sprintf(
+				"data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":%q}]}\n\n"+
+					"data: [DONE]\n\n",
+				reason,
+			)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = w.Write([]byte(body))
+			}))
+			defer server.Close()
+
+			c := New(Config{
+				Endpoint: api.Endpoint{BaseURL: server.URL, Model: "m"}, Settings: api.DefaultOpenAICompletions(),
+			})
+			resp, err := c.Chat(context.Background(), []api.Message{{Role: "user", Content: "hi"}}, nil)
+			require.NoError(t, err)
+			require.NotNil(t, resp)
+			assert.Empty(t, resp.Content)
+			assert.Empty(t, resp.ReasoningContent)
+			assert.Empty(t, resp.ToolCalls)
+			assert.Equal(t, reason, resp.FinishReason)
 		})
 	}
 }
