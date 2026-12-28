@@ -2173,22 +2173,17 @@ func (s *knowledgeService) indexFAQChunks(ctx context.Context,
 		}
 	}
 
-	// 删除旧向量
+	// 批量索引（更新场景下先算向量再删旧条目，避免 embedding 失败清掉旧索引）
 	var deleteDuration time.Duration
-	if operation == faqIndexUpdate {
-		deleteStartTime := time.Now()
-		if err := retrieveEngine.DeleteByChunkIDList(ctx, chunkIDs, embeddingModel.GetDimensions(), types.KnowledgeTypeFAQ); err != nil {
-			logger.Warnf(ctx, "Delete FAQ vectors failed: %v", err)
-		}
-		deleteDuration = time.Since(deleteStartTime)
-		if deleteDuration > 100*time.Millisecond {
-			logger.Debugf(ctx, "indexFAQChunks: deleted old vectors for %d chunks in %v", len(chunkIDs), deleteDuration)
-		}
-	}
-
-	// 批量索引（这里可能是性能瓶颈）
 	batchIndexStartTime := time.Now()
-	if err := retrieveEngine.BatchIndex(ctx, embeddingModel, indexInfo); err != nil {
+	if operation == faqIndexUpdate {
+		err = retrieveEngine.ReplaceByChunkIDList(
+			ctx, embeddingModel, chunkIDs, embeddingModel.GetDimensions(), types.KnowledgeTypeFAQ, indexInfo,
+		)
+	} else {
+		err = retrieveEngine.BatchIndex(ctx, embeddingModel, indexInfo)
+	}
+	if err != nil {
 		return err
 	}
 	batchIndexDuration := time.Since(batchIndexStartTime)

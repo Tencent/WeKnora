@@ -241,7 +241,7 @@ type AgentEngine struct {
 1. **引擎跨轮无状态（stateless across turns）**。引擎源码注释明确写道：会话历史每轮由调用方通过 `service.LoadAgentHistory` 从 DB 重建，作为 `llmContext` 传入 `Execute`；引擎自身不维护缓存、system prompt 存储或跨轮缓冲。
 2. **事件驱动输出**。引擎不直接写 SSE，所有输出（思考、工具调用、工具结果、最终答案、完成事件）都通过 `event.EventBus` 发射，由 Handler 层的订阅者转成 SSE 流并落库。相关事件类型包括 `EventAgentThought`、`EventAgentFinalAnswer`、`EventAgentToolCall`、`EventAgentToolResult`、`EventAgentTool`、`EventAgentComplete`、`EventError`。
 3. **引用/资源别名**。`modelContext`（`modelcontext.Registry`，见 `internal/modelcontext/`）在每次 LLM 调用前对消息做 `EncodeMessages`，把持久化 ID（chunk/document/web 的 UUID）替换为短别名（`cN`/`dN`/`bN`/`wN`、`res://NNNN`），流式返回时再 Decode。这样模型永远看不到真实 UUID。编码顺序（资源句柄先于来源别名）固定在 `Registry` 内部、调用方无法反转（见 `registry.go` 的类型注释）：否则 wiki summary 页 slug 中内嵌的文档 UUID 会被 citation 压缩误替换为 `d1` 之类的别名，形成死链。
-4. **可观测性**。每次执行会开启 Langfuse span 层级：`agent.execute` → `agent.round.N` → `agent.tool.<name>`，内含轮次、token 用量、工具输出预览（截断至 4000 rune）等。`database_query` 的 SQL 参数在 Langfuse 与 UI hint 中均被脱敏（`toolHintSensitiveArgs`）。
+4. **可观测性**。每次执行会开启 Langfuse span 层级：`agent.execute` → `agent.round.N` → `agent.tool.<name>`，内含轮次、token 用量、工具输出预览（截断至 4000 rune）等。
 
 #### 组件关系图 {#_1-2-组件关系图}
 
@@ -434,7 +434,6 @@ flowchart TD
 | `read_document` | `id`\*（`dN` 文档句柄或 `cN` 分块句柄）、`offset`（阅读顺序中的位置，从 0 开始，不是 chunk 下标；翻页用返回的 `next_offset`）、`limit`（默认 20，上限 100）、`query`（文档内查找：按空白拆成多个词，分块须包含全部词，顺序不限、大小写不敏感）、`regex`（把整个 `query` 当一条正则，大小写不敏感）、`context`（`cN` 前后各带几个相邻分块，上限 5） | 始终先返回文档元数据头（标题、类型、parse_status、分块数、metadata），再按需返回分块：`dN` 从 `offset` 起分页遍历；`cN` 读取该分块并可带前后 `context`（邻居按 chunk_index 顺序取，不受父分块、摘要、图片分块占用的下标影响）；带 `query` 时即使 `id` 是 `cN` 也在其所属文档内查找，返回命中分块及前后各一块上下文（最多 20 处命中），被截断时返回 `next_offset`（第一处未返回命中的位置），带上 `offset` 重复同一查询即可继续；无命中时附提示；单页或单次查找结果不超过工具输出预算的 80%，超出部分用 `next_offset` 续读；FAQ 条目按同样方式读取；校验 KB 在 searchTargets 内及 @mention 范围 |
 | `list_documents` | `knowledge_base_id`\*（`bN`）、`keyword`（按标题或文件名子串过滤）、`page`（默认 1）、`page_size`（默认 20，上限 100） | 分页列出单个知识库的文档，返回可直接交给 `read_document` 的 `dN` 句柄 |
 | `query_knowledge_graph` | `knowledge_base_ids[]`\*（1–10 个 `bN`）、`query`\*（实体名或包含实体名的问题） | 并发查询各 KB 知识图谱：用查询本身及其分词后的较长词条在图存储中按名称匹配实体，返回实体间关系（`relations`，模型视图中为 `<relation>`）与实体来源分块（排在最前），再附上文本检索命中；各 KB 的失败以 `<error>` 告知模型；只有当作用域内存在启用图谱的 KB 时才会提供给模型（`agent_service.go` 装配白名单时移除），能力要求 `all_of: [graph]` |
-| `database_query` | `sql`\*（仅 SELECT） | 只读查询白名单表（`knowledge_bases`/`knowledges`/`chunks`），自动注入 tenant_id 过滤与 `deleted_at IS NULL`；SQL 参数在 UI/Langfuse 中脱敏 |
 | `data_schema` | `knowledge_id`\*（`doc://N`） | 获取 CSV/Excel 的表格摘要和列说明。启用 `query_table` 时，同时返回当前文件的实际列名和行数 |
 | `query_table` | `knowledge_id`\*、`query`\* | 对指定文档执行结构化筛选、分组、统计和排序。仅允许访问本轮授权的文档。Excel 的工作表名称可通过 `__sheet_name` 查询 |
 | `web_search` | `query`\*，可选 `count`（不超过配置上限，最多 20）、`country`（两位国家码或 `ALL`）、`freshness`（`pd`/`pw`/`pm`/`py`，Brave 另支持日期区间）、`content` | 联网搜索，直接返回提供商的标题、摘要和 `wN` 页面短 ID；按任务需要选择知识库或联网检索，Agent 搜索不再自动进行 RAG 压缩；`country`/`freshness` 仅出现在 Brave、Serply 与 SearchApi 的 schema 中；`content=true` 在 15 秒内并行抓取前 3 条结果、各取 5000 字符正文摘录（DeepSeek 经其 Fetch API 读取） |
@@ -463,6 +462,8 @@ flowchart TD
 默认工具白名单 `DefaultAllowedTools()`（Agent 未配置 `allowed_tools` 时的回退）：`search_knowledge`、`read_document`、`list_documents`、`search_conversations`。`web_search` / `web_fetch` 与 `search_memory` 不由白名单决定：注册时先从白名单中剔除，再分别按联网开关、记忆开关（空间、用户、智能体三方都允许）注入。
 
 **显式空工具列表**：`allowed_tools: []` 表示不选内置工具；未设置或 `null` 才使用默认列表。联网、记忆、MCP、沙箱及会话附件仍按各自开关和能力注册。v0.8.3 的迁移 `000116`（SQLite `000035`）会把旧智能推理配置中的空列表写成原默认工具，保留其行为。编辑器从 `GET /agents/tools` 获取工具目录和能力要求；新加入未知工具名会返回 400，历史未知项保留并返回警告，受其他开关管理的工具名从白名单移除。
+
+**已下线的数据库查询工具**。旧配置中的 `database_query` 在运行和保存时都会被移除，不自动授予其他工具。若原来只选了这个工具，保存后仍为显式空列表。历史消息保留查询结果供用户查看，后续对话不会向模型回放这组调用和结果。浏览、检索和阅读文档可分别选用 `list_documents`、`search_knowledge` 和 `read_document`。
 
 **旧工具名的兼容**：`knowledge_search`、`grep_chunks` 已合并为 `search_knowledge`；`list_knowledge_chunks`、`get_document_info`、`wiki_read_source_doc` 已合并为 `read_document`。`definitions.go` 的 `legacyToolSuccessors` 记录这组映射，`NormalizeAllowedTools` 在注册工具时把已保存 Agent 配置、预设与 API 调用里的旧名字自动改写为新工具，无需数据迁移；历史消息中记录的旧工具名仍能正常渲染。
 
@@ -534,7 +535,7 @@ var ToolCapabilityRequirements = map[string]ToolRequirement{
 1. 起点是 `config.AllowedTools`（用户可编辑的白名单，preset 只做初始填充），经 `EffectiveAllowedTools` 解析：未设置/null 回退 `DefaultAllowedTools()`，显式空数组不回退；旧工具名自动映射；共享智能体的只读调用、或作用域内没有可写 Wiki 库时，移除 Wiki 写工具（`wiki_write_page`、`wiki_replace_text`、`wiki_rename_page`、`wiki_delete_page`、`wiki_flag_issue`、`wiki_update_issue`）；
 2. 若本轮**没有任何知识检索 scope**（Pure Agent 模式），过滤掉全部 KB/Wiki/数据工具；若同时未开 Web 搜索，连 `todo_write` 也一并去掉；
 3. 按运行时开关注入：开启联网搜索时追加 `web_search` + `web_fetch`，记忆可用时追加 `search_memory`（白名单里写了也会先剔除）；
-4. 从本轮 `SearchTargets` 中成功解析的知识库汇总能力，按工具目录中的声明筛选工具。仅启用图谱的库可使用 `query_knowledge_graph`。`search_knowledge`、`database_query`、`query_table` 和 `data_schema` 需要向量或关键词索引。仅启用 Wiki 的库仍支持 `read_document` 和 `list_documents`。工具执行时仍须遵守具体的知识库、文档和标签范围。
+4. 从本轮 `SearchTargets` 中成功解析的知识库汇总能力，按工具目录中的声明筛选工具。仅启用图谱的库可使用 `query_knowledge_graph`。`search_knowledge`、`query_table` 和 `data_schema` 需要向量或关键词索引。仅启用 Wiki 的库仍支持 `read_document` 和 `list_documents`。工具执行时仍须遵守具体的知识库、文档和标签范围。
 5. 去重后逐个实例化并注册；MCP 工具按 `MCPSelectionMode`（all/selected/none）另行注册；沙箱 shell/文件工具按会话能力注册（有 `shell_exec` 时不再注册 `list_sandbox_files`），`read_file` 再叠加技能、网页和会话附件数据源（附件读取不要求沙箱）；`local_browser` 与技能安装器的文件工具走各自的注册条件；旧技能工具名仅作兼容识别，不再注册。
 
 ### 记忆与上下文压缩 {#_4-记忆与上下文压缩}
@@ -685,7 +686,7 @@ const (
 | 维度 | 普通 RAG（qaModeNormal） | Agent（qaModeAgent） |
 | --- | --- | --- |
 | 执行体 | KnowledgeQA chat pipeline（意图识别→改写→检索→rerank→拼 context→单次生成） | `AgentEngine.Execute` 的 ReAct 多轮循环 |
-| 检索方式 | 管道固定的向量/关键词混合检索 | LLM 自主选择工具（语义/正则/图谱/Wiki/Web/SQL…），可多轮迭代 |
+| 检索方式 | 管道固定的向量/关键词混合检索 | LLM 自主选择工具（语义/关键词/图谱/Wiki/Web/表格分析…），可多轮迭代 |
 | 服务入口 | `sessionService.KnowledgeQA` | `sessionService.AgentQA`（**强制要求** `req.CustomAgent != nil`） |
 | 历史 | 管道自身的多轮改写与历史拼装 | `LoadAgentHistory` 重建 assistant+tool 消息级历史 |
 | 结果持久化 | 单条回答 | 回答 + `AgentSteps`（思考/工具调用树），SSE 可回放 |

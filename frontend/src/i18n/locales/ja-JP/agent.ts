@@ -1784,8 +1784,6 @@ export default {
       queryGraphDesc: 'ナレッジグラフからリレーションを照会します',
       getDocInfo: 'ドキュメント情報を取得',
       getDocInfoDesc: 'ドキュメントのメタデータを表示します',
-      dbQuery: 'データベースを照会',
-      dbQueryDesc: 'データベースから情報を照会します',
       dataAnalysis: 'データ分析',
       dataAnalysisDesc: 'CSV または Excel ファイルの行を絞り込み、グループ化して集計します',
       dataSchema: 'データスキーマを表示',
@@ -1833,7 +1831,7 @@ export default {
       switchManagedDesc: 'このリストではなくエージェントの他の設定で制御されるため、ここでチェックしても有効になりません。チェックを外すと削除されます。',
       unrecognizedDesc: 'このバージョンにはないツールのため、エージェントは呼び出せません。チェックを外すと削除されます。',
       keptUnknownWarning: '保存しました。次の保存済みツールはこのバージョンにはないため残しましたが、エージェントは呼び出せません：{names}',
-      droppedWarning: '保存しました。次のツールはエージェントの他の設定で制御されるため、ツールリストから削除しました：{names}',
+      droppedWarning: '保存しました。{names} は提供終了または他の設定で管理されているため、ツールリストから削除しました。',
       effectiveLabel: '有効なツール',
       effectiveDesc: '現在の設定から算出された、エージェントが実際に呼び出せるツールです',
       effectiveEmpty: '利用可能なツールがありません。エージェントは通常のモデル対話にフォールバックします'
