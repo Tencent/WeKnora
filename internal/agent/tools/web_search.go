@@ -368,6 +368,11 @@ func (t *WebSearchTool) fetchLeadingPages(ctx context.Context, results []*types.
 		waitGroup.Add(1)
 		go func(index int) {
 			defer waitGroup.Done()
+			// Registered after Done so it runs first: the failed page is
+			// recorded before the wait group is released.
+			defer RecoverGoroutine(fetchCtx, "web_search page fetch", func() {
+				pages[index] = panickedWebFetchResult(results[index].URL)
+			})
 			pages[index] = t.pages.fetchItem(fetchCtx, WebFetchItem{
 				URL: results[index].URL, Limit: webSearchContentChars,
 			}, webSearchContentChars)
