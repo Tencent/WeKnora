@@ -163,20 +163,6 @@ func (r *sourceRegistry) DecodeDurableText(text string) string {
 	})
 }
 
-// DecodeBareText restores registered handles to their raw durable values.
-// Structured expressions such as SQL need the bare ID, not a URI.
-func (r *sourceRegistry) DecodeBareText(text string) string {
-	if r == nil {
-		return text
-	}
-	return r.rewriteHandleTokens(text, func(token, handle string) string {
-		if durable := r.durableForHandle(handle); durable != "" {
-			return durable
-		}
-		return token
-	})
-}
-
 // UnresolvedTextHandles reports handle-shaped tokens that no table backs.
 func (r *sourceRegistry) UnresolvedTextHandles(text string) []string {
 	var unresolved []string

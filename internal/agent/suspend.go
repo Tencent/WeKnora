@@ -107,6 +107,7 @@ func (s *RunSnapshot) ClosedSteps(reason string) []types.AgentStep {
 	step.ToolCalls = append([]types.ToolCall(nil), p.Step.ToolCalls...)
 	for i := len(step.ToolCalls); i < len(p.Calls); i++ {
 		c := p.Calls[i]
+		c.Arguments = discardRetiredToolArguments(c.Name, c.Arguments)
 		var args map[string]any
 		if err := json.Unmarshal([]byte(c.Arguments), &args); err != nil {
 			args = map[string]any{"_raw": c.Arguments}
@@ -261,7 +262,7 @@ func (e *AgentEngine) snapshot(blocked int) (*RunSnapshot, error) {
 		calls[i] = PendingCall{
 			ID:                agenttools.NormalizeToolCallID(tc.ID, tc.Function.Name, i),
 			Name:              tc.Function.Name,
-			Arguments:         tc.Function.Arguments,
+			Arguments:         discardRetiredToolArguments(tc.Function.Name, tc.Function.Arguments),
 			UnresolvedHandles: tc.UnresolvedHandles,
 			ProviderMetadata:  tc.ProviderMetadata,
 		}
