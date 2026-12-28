@@ -2643,30 +2643,26 @@ func (s *knowledgeService) ProcessFAQImport(ctx context.Context, t *asynq.Task) 
 		}
 	}
 
-	// 如果已经处理了一部分有效条目，从该位置继续
+	// 如果已经处理了一部分有效条目，从该位置继续。
+	// Replace 模式的 Processed 起点包含 skippedCount（未变条目），不再是
+	// validEntries 的下标；重试时重跑全量列表，由 calculateReplaceOperations
+	// 按 hash/tag 跳过已导入的批次，避免把尚未导入的条目永久漏掉。
 	entriesToImport := validEntries
-	importMode := payload.Mode
-	if processedCount > 0 && processedCount < len(validEntries) {
+	importOffset := 0
+	if payload.Mode != types.FAQBatchModeReplace && processedCount > 0 && processedCount < len(validEntries) {
 		entriesToImport = validEntries[processedCount:]
-		// 重试场景下，如果之前已经处理了一部分数据，需要切换到 Append 模式
-		// 因为 Replace 模式的删除操作在第一次运行时已经执行过了
-		// 如果继续使用 Replace 模式，calculateReplaceOperations 会将之前成功导入的数据标记为删除
-		// 导致数据丢失
-		if payload.Mode == types.FAQBatchModeReplace {
-			importMode = types.FAQBatchModeAppend
-			logger.Infof(ctx, "Switching to Append mode for retry, original mode was Replace")
-		}
+		importOffset = processedCount
 		logger.Infof(ctx, "Continuing FAQ import from entry %d, remaining: %d entries", processedCount, len(entriesToImport))
 	}
 
 	// 构建FAQBatchUpsertPayload（使用验证通过的有效条目）
 	faqPayload := &types.FAQBatchUpsertPayload{
 		Entries: entriesToImport,
-		Mode:    importMode,
+		Mode:    payload.Mode,
 	}
 
 	// 执行FAQ导入（传入已处理的偏移量，用于进度计算）
-	if err := s.executeFAQImport(ctx, payload.TaskID, payload.KBID, faqPayload, payload.TenantID, progress.FailedCount+processedCount, progress); err != nil {
+	if err := s.executeFAQImport(ctx, payload.TaskID, payload.KBID, faqPayload, payload.TenantID, progress.FailedCount+importOffset, progress); err != nil {
 		logger.Errorf(ctx, "FAQ import task failed: %s, error: %v", payload.TaskID, err)
 		// 最后一次重试或不可重试的永久性错误时，更新状态为失败并清理临时文件
 		// The FAQ document can disappear after the initial scope check.
