@@ -121,12 +121,9 @@ func findHeuristicBoundaries(text string, langs []string) []boundary {
 	lines := strings.Split(text, "\n")
 	chapterPatterns := ChapterPatternsForLangs(langs)
 	pos := 0
-	inFence := false
+	var fence markdownFence
 	for i, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "```") {
-			inFence = !inFence
-		} else if !inFence {
+		if code, _ := fence.consume(line); !code {
 			runeStart := pos
 			added := false
 			for _, pat := range chapterPatterns {

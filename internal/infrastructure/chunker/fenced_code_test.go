@@ -143,3 +143,107 @@ func TestSplitByHeadings_FencedSubHeadingContext(t *testing.T) {
 		}
 	}
 }
+
+func TestHeuristicScansRespectFences(t *testing.T) {
+	cases := []struct {
+		name, open, body, close string
+	}{
+		{"backticks", "```go", "1. Fake section\nChapter 9 Fake\n---", "```"},
+		{"tildes", "~~~markdown", "1. Fake section\nChapter 9 Fake\n---", "~~~"},
+		{"long backticks", "````markdown", "```\n1. Fake section\nChapter 9 Fake\n---", "````"},
+		{"long tildes", "~~~~", "~~~\n1. Fake section\nChapter 9 Fake\n---", "~~~~~"},
+		{"mismatched closer", "```", "~~~\n1. Fake section\nChapter 9 Fake", "```"},
+		{"closer with text", "```", "``` trailing\n1. Fake section\nChapter 9 Fake", "```"},
+		{"indented closer", "```", "    ```\n1. Fake section\nChapter 9 Fake", "```"},
+		{"tab indented closer", "```", "\t```\n1. Fake section\nChapter 9 Fake", "```"},
+		{"indented fences", "   ~~~go", "1. Fake section\nChapter 9 Fake", "  ~~~~ \t"},
+		{"backtick info", "```go title=example", "1. Fake section\nChapter 9 Fake", "```"},
+		{"tilde info with backtick", "~~~go `example`", "1. Fake section\nChapter 9 Fake", "~~~"},
+		{"unclosed", "~~~", "1. Fake section\nChapter 9 Fake", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := "Chapter 1 Real\n" + tc.open + "\n" + tc.body
+			wantOffsets := []int{0}
+			if tc.close != "" {
+				doc += "\n" + tc.close + "\nChapter 2 Real\n2. Real section"
+				wantOffsets = append(
+					wantOffsets,
+					utf8.RuneCountInString(doc[:strings.Index(doc, "Chapter 2 Real")]),
+					utf8.RuneCountInString(doc[:strings.Index(doc, "2. Real section")]),
+				)
+			}
+
+			bounds := findHeuristicBoundaries(doc, nil)
+			if len(bounds) != len(wantOffsets) {
+				t.Fatalf("got %d boundaries %+v, want %d offsets %v", len(bounds), bounds, len(wantOffsets), wantOffsets)
+			}
+			for i, want := range wantOffsets {
+				if bounds[i].runeStart != want {
+					t.Errorf("bounds[%d].runeStart = %d, want %d", i, bounds[i].runeStart, want)
+				}
+			}
+		})
+	}
+}
+
+func TestHeuristicScansRejectInvalidFenceOpeners(t *testing.T) {
+	for _, open := range []string{"``", "~~", "    ```", "\t~~~", "```go `example`", "`~`"} {
+		t.Run(open, func(t *testing.T) {
+			doc := open + "\nChapter 1 Real\n2. Real section"
+			wantOffsets := []int{
+				utf8.RuneCountInString(doc[:strings.Index(doc, "Chapter 1 Real")]),
+				utf8.RuneCountInString(doc[:strings.Index(doc, "2. Real section")]),
+			}
+			bounds := findHeuristicBoundaries(doc, nil)
+			if len(bounds) != len(wantOffsets) {
+				t.Fatalf("invalid opener hid heuristic boundaries: got %+v, want offsets %v", bounds, wantOffsets)
+			}
+			for i, want := range wantOffsets {
+				if bounds[i].runeStart != want {
+					t.Errorf("bounds[%d].runeStart = %d, want %d", i, bounds[i].runeStart, want)
+				}
+			}
+		})
+	}
+}
+
+func TestSplitByHeuristics_FencedCodeBlocks(t *testing.T) {
+	for _, fence := range []string{"~~~", "````"} {
+		for _, newline := range []string{"\n", "\r\n"} {
+			t.Run(fence+newline, func(t *testing.T) {
+				body := strings.Repeat("Plain narrative paragraph text. ", 8)
+				codeBlock := fence + "markdown\n```\n1. Fake Step\n" +
+					"Example code body.\nChapter 9 Fake\n" + fence
+				doc := "Chapter 1 Intro\n" + body + "\n" + codeBlock + "\n" +
+					"Chapter 2 Details\n" + body + "\n" +
+					"Chapter 3 Summary\n" + body
+				doc = strings.ReplaceAll(doc, "\n", newline)
+				codeBlockNorm := strings.ReplaceAll(codeBlock, "\n", newline)
+
+				cfg := SplitterConfig{ChunkSize: 400, ChunkOverlap: 0, Strategy: StrategyHeuristic}
+				chunks := splitByHeuristicsImpl(doc, cfg, nil)
+				if len(chunks) < 3 {
+					t.Fatalf("expected at least 3 chunks, got %d", len(chunks))
+				}
+
+				foundCodeBlock := false
+				foundChapter2Start := false
+				for _, c := range chunks {
+					if strings.Contains(c.Content, codeBlockNorm) {
+						foundCodeBlock = true
+					}
+					if strings.HasPrefix(c.Content, "Chapter 2 Details") {
+						foundChapter2Start = true
+					}
+				}
+				if !foundCodeBlock {
+					t.Errorf("fenced code block was split across chunks: %+v", chunks)
+				}
+				if !foundChapter2Start {
+					t.Errorf("expected a chunk starting at 'Chapter 2 Details', got: %+v", chunks)
+				}
+			})
+		}
+	}
+}
