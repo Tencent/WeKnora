@@ -696,6 +696,18 @@ func (w *weaviateRepository) KeywordsRetrieve(ctx context.Context,
 		allResults = append(allResults, results...)
 	}
 
+	// Each collection is ranked independently. Merge by BM25 score before
+	// applying the global TopK so collection-list order cannot hide better hits.
+	slices.SortStableFunc(allResults, func(a, b *types.IndexWithScore) int {
+		if a.Score > b.Score {
+			return -1
+		}
+		if a.Score < b.Score {
+			return 1
+		}
+		return strings.Compare(a.ChunkID, b.ChunkID)
+	})
+
 	// Limit results to topK
 	if len(allResults) > params.TopK {
 		allResults = allResults[:params.TopK]
