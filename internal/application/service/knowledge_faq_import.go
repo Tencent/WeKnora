@@ -2662,7 +2662,9 @@ func (s *knowledgeService) ProcessFAQImport(ctx context.Context, t *asynq.Task) 
 	}
 
 	// 执行FAQ导入（传入已处理的偏移量，用于进度计算）
-	if err := s.executeFAQImport(ctx, payload.TaskID, payload.KBID, faqPayload, payload.TenantID, progress.FailedCount+importOffset, progress); err != nil {
+	offset := progress.FailedCount + importOffset
+	if err := s.executeFAQImport(ctx, payload.TaskID, payload.KBID, faqPayload,
+		payload.TenantID, offset, progress); err != nil {
 		logger.Errorf(ctx, "FAQ import task failed: %s, error: %v", payload.TaskID, err)
 		// 最后一次重试或不可重试的永久性错误时，更新状态为失败并清理临时文件
 		// The FAQ document can disappear after the initial scope check.
