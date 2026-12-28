@@ -1561,7 +1561,11 @@ func fetchedBinaryDocument(
 // "Employee-Handbook.docx.docx".
 func binaryDocumentFileName(document node) string {
 	extension := strings.ToLower(strings.TrimSpace(document.Extension))
-	name := strings.TrimSpace(document.title())
+	return sanitizeBinaryFilename(document.title(), extension)
+}
+
+func sanitizeBinaryFilename(name, extension string) string {
+	name = strings.TrimSpace(name)
 	if extension == "" {
 		return sanitizeFilename(name)
 	}
@@ -1579,24 +1583,29 @@ func trimSuffixFold(value, suffix string) (string, bool) {
 	return value[:len(value)-len(suffix)], true
 }
 
+func documentFailureReason(err error) (string, string) {
+	switch {
+	case isSSRFBlocked(err):
+		return "dingtalk_ssrf_blocked", "The DingTalk download URL was blocked by the SSRF policy"
+	case errors.Is(err, errDocumentTooLarge):
+		// This is WeKnora's own configurable sync limit. Quote the failed
+		// transfer instead of presenting a fixed size as a DingTalk limit.
+		return "dingtalk_document_too_large", fmt.Sprintf(
+			"File exceeds WeKnora's sync download limit and was skipped for this sync (%v). Compress or split the file.",
+			err,
+		)
+	default:
+		return "dingtalk_document_failed", "DingTalk document could not be read; retry on the next sync"
+	}
+}
+
 func failedDocument(
 	sourceResourceID string,
 	workspaceID string,
 	document node,
 	err error,
 ) types.FetchedItem {
-	reasonCode := "dingtalk_document_failed"
-	reason := "DingTalk document could not be read; retry on the next sync"
-	if errors.Is(err, errDocumentTooLarge) {
-		reasonCode = "dingtalk_document_too_large"
-		// The limit is WeKnora's own sync download cap, and it is configurable,
-		// so the reason quotes the numbers from the failed transfer instead of
-		// a fixed size that would read like a DingTalk platform restriction.
-		reason = fmt.Sprintf(
-			"File exceeds WeKnora's sync download limit and was skipped for this sync (%v). Compress or split the file.",
-			err,
-		)
-	}
+	reasonCode, reason := documentFailureReason(err)
 	return types.FetchedItem{
 		ExternalID:       document.ID,
 		Title:            document.title(),
