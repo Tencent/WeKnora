@@ -904,8 +904,6 @@ export default {
       queryGraphDesc: '지식 그래프에서 관계 조회',
       getDocInfo: '문서 정보 조회',
       getDocInfoDesc: '문서 메타데이터 보기',
-      dbQuery: '데이터베이스 쿼리',
-      dbQueryDesc: '데이터베이스에서 정보 조회',
       dataAnalysis: '데이터 분석',
       dataAnalysisDesc: 'CSV 또는 Excel 파일의 행을 필터링하고 그룹화하여 집계합니다',
       dataSchema: '데이터 스키마 보기',
@@ -953,7 +951,7 @@ export default {
       switchManagedDesc: '이 목록이 아니라 에이전트의 다른 설정으로 제어되는 도구라, 여기서 체크해도 켜지지 않습니다. 체크를 해제하면 삭제됩니다.',
       unrecognizedDesc: '이 버전에 없는 도구라 에이전트가 호출할 수 없습니다. 체크를 해제하면 삭제됩니다.',
       keptUnknownWarning: '저장했습니다. 다음 도구는 이 버전에 없어 그대로 남겨 두었지만, 에이전트가 호출할 수 없습니다: {names}',
-      droppedWarning: '저장했습니다. 다음 도구는 에이전트의 다른 설정으로 제어되므로 도구 목록에서 뺐습니다: {names}',
+      droppedWarning: '저장했습니다. {names} 도구는 지원이 종료되었거나 다른 설정으로 관리되므로 도구 목록에서 삭제했습니다.',
       effectiveLabel: '최종 활성 도구',
       effectiveDesc: '현재 설정 기준 저장 시 에이전트가 실제 호출할 수 있는 도구 집합',
       effectiveEmpty: '사용 가능한 도구가 없어 일반 모델 대화로 동작합니다'
