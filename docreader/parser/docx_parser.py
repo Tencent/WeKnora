@@ -1069,10 +1069,12 @@ class Docx:
 
             # Process content in original sequence order
             for line_data in lines:
-                processed_content = []
-                if line_data.content_sequence:  # Check if we have processed_content
-                    processed_content = line_data.content_sequence
-                    page_num = line_data.page_num
+                if not line_data.content_sequence:
+                    processed_lines.append(line_data)
+                    continue
+
+                processed_content = line_data.content_sequence
+                page_num = line_data.page_num
 
                 # Reconstruct text with images in original positions
                 combined_parts = []
