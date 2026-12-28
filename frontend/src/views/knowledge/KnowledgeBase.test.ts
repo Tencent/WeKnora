@@ -96,8 +96,11 @@ test('single-document reparse skips Wiki once without saving the choice in proce
     Object.assign(dialog.$.props, { visible, mode, kbInfo, reparsePreview: reparse })
     await vue.nextTick()
     assert.equal(dialog.generateWiki, true)
-    if (skip) dialog.generateWiki = false
-    else dialog.resetProcessSettings()
+    dialog.generateWiki = false
+    if (!skip) {
+      dialog.resetProcessSettings()
+      assert.equal(dialog.generateWiki, true)
+    }
     dialog.handleConfirm()
     dialog.$.props.visible = false
     await pending
@@ -112,6 +115,8 @@ test('single-document reparse skips Wiki once without saving the choice in proce
   await vue.nextTick()
   assert.equal(dialog.generateWiki, false)
   assert.equal(dialog.canGenerateWiki, false)
+  dialog.resetProcessSettings()
+  assert.equal(dialog.generateWiki, false)
 })
 
 test('batch assistant actions include only explicitly selected IDs and disable single-document comparison', async t => {

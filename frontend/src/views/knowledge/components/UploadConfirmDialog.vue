@@ -1358,6 +1358,9 @@ function initFromKbInfo(kb: any) {
 
 function resetProcessSettings() {
   initFromKbInfo(props.kbInfo)
+  if (props.mode === 'reparse') {
+    generateWiki.value = canGenerateWiki.value
+  }
   resetRequested = true
   activeSection.value = getDefaultSection()
 }
