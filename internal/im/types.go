@@ -179,7 +179,7 @@ func (ch *IMChannel) normalizeAndValidateLocale() error {
 // validateSessionMode checks that SessionMode holds a supported value.
 func (ch *IMChannel) validateSessionMode() error {
 	switch SessionMode(ch.SessionMode) {
-	case SessionModeUser, SessionModeThread:
+	case SessionModeUser, SessionModeThread, SessionModeGroup:
 		return nil
 	default:
 		return fmt.Errorf("invalid session_mode: %s", ch.SessionMode)

@@ -202,6 +202,11 @@
                 :disabled="!platformSupportsThread(formData.platform)" @click="formData.session_mode = 'thread'">
                 {{ $t('agentEditor.im.sessionModeThread') }}
               </button>
+              <button type="button" class="option-chip"
+                :class="{ 'option-chip--active': formData.session_mode === 'group' }"
+                @click="formData.session_mode = 'group'">
+                {{ $t('agentEditor.im.sessionModeGroup') }}
+              </button>
             </div>
             <p class="form-desc">{{ $t('agentEditor.im.sessionModeHint') }}</p>
           </div>
@@ -814,7 +819,7 @@ watch(
         formData.value.credentials.post_to_main = false;
       }
     }
-    if (!platformSupportsThread(p)) {
+    if (!platformSupportsThread(p) && formData.value.session_mode === 'thread') {
       formData.value.session_mode = 'user';
     }
   },
