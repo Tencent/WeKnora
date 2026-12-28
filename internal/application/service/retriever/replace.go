@@ -8,6 +8,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
 
 // replaceEmbedWindow is how many rows are embedded per call, the same window
@@ -29,6 +30,46 @@ const replaceEmbedWindow = 200
 func (c *CompositeRetrieveEngine) ReplaceByChunkIDList(ctx context.Context,
 	model embedding.Embedder, chunkIDList []string, dimension int, knowledgeType string,
 	indexInfoList []*types.IndexInfo,
+) error {
+	return c.replace(ctx, model, indexInfoList, func(
+		ctx context.Context, engine interfaces.RetrieveEngineService,
+	) error {
+		if err := engine.DeleteByChunkIDList(ctx, chunkIDList, dimension, knowledgeType); err != nil {
+			logger.GetLogger(ctx).Errorf("Repository %s failed to delete chunk ID list: %v",
+				engine.EngineType(), err)
+			return err
+		}
+		return nil
+	})
+}
+
+// ReplaceBySourceIDList is ReplaceByChunkIDList for callers that rebuild only
+// some of a chunk's entries, such as an FAQ edit that changed a few of its
+// similar questions: only the entries of sourceIDList are deleted, and the
+// chunk's other entries stay as they are. It embeds before deleting, with the
+// same guarantees and the same bound on the batch size.
+func (c *CompositeRetrieveEngine) ReplaceBySourceIDList(ctx context.Context,
+	model embedding.Embedder, sourceIDList []string, dimension int, knowledgeType string,
+	indexInfoList []*types.IndexInfo,
+) error {
+	return c.replace(ctx, model, indexInfoList, func(
+		ctx context.Context, engine interfaces.RetrieveEngineService,
+	) error {
+		if err := engine.DeleteBySourceIDList(ctx, sourceIDList, dimension, knowledgeType); err != nil {
+			logger.GetLogger(ctx).Errorf("Repository %s failed to delete source ID list: %v",
+				engine.EngineType(), err)
+			return err
+		}
+		return nil
+	})
+}
+
+// replace embeds indexInfoList, then on every engine runs deleteOld followed
+// by the write of the new rows. A failed embedding returns before deleteOld
+// runs on any engine.
+func (c *CompositeRetrieveEngine) replace(ctx context.Context,
+	model embedding.Embedder, indexInfoList []*types.IndexInfo,
+	deleteOld func(ctx context.Context, engine interfaces.RetrieveEngineService) error,
 ) error {
 	indexInfoList = dedupeBySourceID(indexInfoList)
 	var (
@@ -61,9 +102,7 @@ func (c *CompositeRetrieveEngine) ReplaceByChunkIDList(ctx context.Context,
 	return c.concurrentExecWithError(ctx, func(ctx context.Context, info *engineInfo) error {
 		// Run delete + write per engine once vectors are ready so a delete
 		// failure on one engine cannot leave another healthy engine empty.
-		if err := info.retrieveEngine.DeleteByChunkIDList(ctx, chunkIDList, dimension, knowledgeType); err != nil {
-			logger.GetLogger(ctx).Errorf("Repository %s failed to delete chunk ID list: %v",
-				info.retrieveEngine.EngineType(), err)
+		if err := deleteOld(ctx, info.retrieveEngine); err != nil {
 			return err
 		}
 		// A keyword-only engine never embeds, so it still takes the model and

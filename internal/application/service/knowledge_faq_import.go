@@ -2037,12 +2037,10 @@ func (s *knowledgeService) incrementalIndexFAQEntry(
 		logger.Debugf(ctx, "incrementalIndexFAQEntry: updated similar questions (answers changed): %v", updatedQuestions)
 	}
 
-	// 3. 删除不再存在的相似问索引，以及即将重建的旧索引。
-	// 不能依赖 BatchIndex 覆盖同一 SourceID：ES v8、Qdrant 等引擎每次写入
-	// 生成新文档 ID，不先删会留下内容过期的重复条目。
-	for _, info := range indexInfoToUpdate {
-		sourceIDsToDelete = append(sourceIDsToDelete, info.SourceID)
-	}
+	// 3. 删除不再存在的相似问索引。这些行没有替代内容，直接删除即可。
+	// 调用方已经先保存了新的 chunk 元数据，下次编辑会以它为"旧数据"做比较，
+	// 所以即使下面的 embedding 失败，被移除的相似问也必须在这里删掉，否则
+	// 它会一直留在检索结果里。
 	if len(sourceIDsToDelete) > 0 {
 		logger.Debugf(ctx, "incrementalIndexFAQEntry: deleting %d obsolete sourceIDs: %v", len(sourceIDsToDelete), sourceIDsToDelete)
 		if delErr := retrieveEngine.DeleteBySourceIDList(ctx, sourceIDsToDelete, embeddingModel.GetDimensions(), types.KnowledgeTypeFAQ); delErr != nil {
@@ -2050,12 +2048,20 @@ func (s *knowledgeService) incrementalIndexFAQEntry(
 		}
 	}
 
-	// 4. 批量索引需要更新的内容
+	// 4. 重建内容变化的索引：先 embedding，拿到全部向量后再删旧条目、写新条目。
+	// embedding 失败时直接返回，旧条目保持不动，条目仍可被检索到。
+	// 不能依赖 BatchIndex 覆盖同一 SourceID：ES v8、Qdrant 等引擎每次写入
+	// 生成新文档 ID，不先删会留下内容过期的重复条目。
 	newCount := len(normalizedNewMeta.SimilarQuestions)
 	if len(indexInfoToUpdate) > 0 {
 		logger.Debugf(ctx, "incrementalIndexFAQEntry: updating %d index entries (skipped %d unchanged)",
 			len(indexInfoToUpdate), 1+newCount-len(indexInfoToUpdate))
-		if err := retrieveEngine.BatchIndex(ctx, embeddingModel, indexInfoToUpdate); err != nil {
+		sourceIDsToReplace := make([]string, 0, len(indexInfoToUpdate))
+		for _, info := range indexInfoToUpdate {
+			sourceIDsToReplace = append(sourceIDsToReplace, info.SourceID)
+		}
+		if err := retrieveEngine.ReplaceBySourceIDList(ctx, embeddingModel, sourceIDsToReplace,
+			embeddingModel.GetDimensions(), types.KnowledgeTypeFAQ, indexInfoToUpdate); err != nil {
 			return err
 		}
 	} else {
