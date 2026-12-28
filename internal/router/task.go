@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"strconv"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/middleware/asynqdl"
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -182,7 +184,31 @@ func asynqRetryDelayFunc(n int, e error, t *asynq.Task) time.Duration {
 	if errors.Is(e, service.ErrWikiIngestConcurrent) {
 		return wikiIngestRetryDelay
 	}
-	return asynq.DefaultRetryDelayFunc(n, e, t)
+	return ingestionRetryDelay(asynq.DefaultRetryDelayFunc(n, e, t), e, t)
+}
+
+// maxIngestionRetryAfter bounds provider-directed delays. A bad header must
+// not hold Lite's in-process pending task or the Redis retry queue indefinitely.
+// Five minutes also stays well within the stalled-knowledge sweep threshold.
+const maxIngestionRetryAfter = 5 * time.Minute
+
+// ingestionRetryDelay uses a bounded provider delay when a 429 reaches the
+// task executor. The existing backoff remains the floor. Hints longer than
+// maxIngestionRetryAfter are capped; this is not rate pacing within a task.
+// Restrict the policy to background document/manual/FAQ imports, leaving
+// interactive attachments and unrelated tasks on their retry schedules.
+func ingestionRetryDelay(backoff time.Duration, err error, task *asynq.Task) time.Duration {
+	if task == nil {
+		return backoff
+	}
+	switch task.Type() {
+	case types.TypeDocumentProcess, types.TypeManualProcess, types.TypeFAQImport:
+		var httpErr *api.HTTPError
+		if errors.As(err, &httpErr) && httpErr != nil && httpErr.StatusCode == http.StatusTooManyRequests {
+			return max(backoff, min(httpErr.RetryAfter(), maxIngestionRetryAfter))
+		}
+	}
+	return backoff
 }
 
 // Worker defaults live in types so server construction and runtime reporting
