@@ -3,13 +3,16 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/require"
 )
 
 type stubDataSourceService struct {
@@ -253,4 +256,81 @@ func TestDataSource_GetSyncLogs_NegativeLimitRejected(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 for negative limit, got %d body=%s", w.Code, w.Body.String())
 	}
+}
+
+type resourcePageService struct {
+	stubDataSourceService
+	list func(parent, cursor string, size int) ([]types.Resource, string, error)
+}
+
+func (s *resourcePageService) ListAvailableResources(
+	_ context.Context, _ string, parent string,
+) ([]types.Resource, error) {
+	items, _, err := s.list(parent, "", 0)
+	return items, err
+}
+
+func (s *resourcePageService) ListAvailableResourcesPage(
+	_ context.Context, _, parent, cursor string, size int,
+) ([]types.Resource, string, error) {
+	return s.list(parent, cursor, size)
+}
+
+func TestDataSourceResourcePages(t *testing.T) {
+	service := &resourcePageService{}
+	service.getDataSource = func(_ context.Context, id string) (*types.DataSource, error) {
+		return &types.DataSource{ID: id, KnowledgeBaseID: "kb1", Type: types.ConnectorTypeWecomDrive}, nil
+	}
+	kb := &stubKBServiceForDS{getByID: func(_ context.Context, id string) (*types.KnowledgeBase, error) {
+		return &types.KnowledgeBase{ID: id, TenantID: 1}, nil
+	}}
+	h := NewDataSourceHandler(service, kb)
+	r := newDataSourceTestRouter(h)
+	r.GET("/datasource/:id/resources", h.ListAvailableResources)
+	calls := 0
+	service.list = func(parent, cursor string, size int) ([]types.Resource, string, error) {
+		calls++
+		require.Equal(t, "folder:f", parent)
+		switch size {
+		case 0: // Legacy clients still get a top-level array.
+			return nil, "", nil
+		case 25:
+			require.Empty(t, cursor)
+			return nil, "next+/=", nil
+		case 100:
+			if cursor == "limited" {
+				return nil, "", fmt.Errorf("sensitive detail: %w", datasource.ErrRateLimited)
+			}
+			require.Equal(t, "next+/=", cursor)
+			return nil, "", nil
+		default:
+			t.Fatal("unexpected page size")
+			return nil, "", nil
+		}
+	}
+	for _, tc := range []struct {
+		query  string
+		tenant uint64
+		status int
+		want   string
+	}{
+		{"", 1, 200, `[]`},
+		{"&page_size=25", 1, 200, `{"resources":[],"next_cursor":"next+/="}`},
+		{"&cursor=next%2B%2F%3D", 1, 200, `{"resources":[]}`},
+		{"&cursor=limited", 1, 429, ""},
+		{"&page_size=abc", 1, 400, ""},
+		{"&page_size=0", 1, 400, ""},
+		{"&page_size=101", 1, 400, ""},
+		{"&page_size=25", 2, 403, ""},
+	} {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/datasource/ds1/resources?parent_id=folder:f"+tc.query, nil)
+		r.ServeHTTP(w, withDSCtx(req, tc.tenant))
+		require.Equal(t, tc.status, w.Code, tc.query)
+		require.NotContains(t, w.Body.String(), "sensitive detail")
+		if tc.want != "" {
+			require.JSONEq(t, tc.want, w.Body.String())
+		}
+	}
+	require.Equal(t, 4, calls)
 }

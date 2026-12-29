@@ -67,6 +67,7 @@ export default {
     descriptionPlaceholder: '请输入服务描述',
     transportType: '传输类型',
     serviceUrl: '服务 URL',
+    endpointChangeWarning: '更换地址或传输方式会清除已保存的密钥、令牌和请求头。保存后请重新填写。已有 OAuth 授权的服务请新建。',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: '启用服务',
     authConfig: '认证配置',
@@ -118,11 +119,42 @@ export default {
       keyPlaceholder: 'Header 名称',
       valuePlaceholder: 'Header 值'
     },
+    dynamicHeaders: {
+      label: '动态请求头（可选）',
+      desc: '每次调用工具时附加请求头。会话密钥由发起对话的应用通过会话密钥接口写入；内置值由 WeKnora 根据调用者填入。模型始终看不到这些值。',
+      add: '添加映射',
+      headerPlaceholder: '请求头名称，如 X-Scope-Token',
+      secretPlaceholder: '会话密钥名称，如 scope_token',
+      required: '必需',
+      clearedOnMove: '更换地址或传输方式后保存会清除这些映射。请先保存新地址，再重新添加映射并保存。',
+      sources: {
+        sessionSecret: '会话密钥',
+        builtin: '内置值'
+      },
+      builtinValues: {
+        principalType: '调用者类型',
+        principalId: '调用者 ID',
+        actingVia: '代为执行（如自动化）',
+        conversationId: '对话 ID'
+      },
+      builtinNotice: '使用此服务的智能体共享给其他空间后，内置值同样会发送，因此该服务器也会收到那些调用者的 ID。',
+      errors: {
+        incomplete: '每条动态请求头都需要填写请求头名称和值',
+        invalidHeader: '「{header}」不是合法的请求头名称',
+        invalidSecretName: '会话密钥名称「{name}」只能包含 1–64 个小写字母、数字或下划线',
+        duplicate: '请求头「{header}」被重复映射',
+        reserved: '请求头「{header}」为保留请求头，不能用作动态请求头',
+        staticConflict: '请求头「{header}」已被该服务的自定义请求头或 API Key 请求头使用',
+        rejected: '服务器拒绝了动态请求头：{reason}',
+        tooMany: '动态请求头最多 {max} 条'
+      }
+    },
     toasts: {
       created: 'MCP 服务已创建',
       updated: 'MCP 服务已更新',
       createFailed: '创建 MCP 服务失败',
       updateFailed: '更新 MCP 服务失败',
+      conflict: '该 MCP 服务已在别处被修改，已载入最新的动态请求头，请检查后重新保存。',
       oauthRequired: '该服务需要 OAuth 授权，已自动切换为 OAuth 2.0，请保存后点击「去授权」。',
       authorized: '授权成功',
       authorizeFailed: '发起授权失败',
@@ -641,6 +673,26 @@ export default {
       addProject: '添加项目',
       projectRequired: '请至少添加一个 GitLab 项目'
     },
+    wecomDrive: {
+      botId: 'Bot ID',
+      botSecret: 'Secret',
+      setup: '在企微「工作台 → 智能机器人 → 创建机器人 → 手动创建」选择「API 模式 → 使用长连接」，获取 Bot ID 和 Secret。',
+      authorization: '编辑机器人，在「可使用权限 → 去授权」中启用「搜索与获取微盘文件内容」和「搜索与获取文档内容」。部分企业需管理员审批。权限到期后请重新授权。',
+      permissionsGuide: '查看授权说明',
+      replaceHint: '更换机器人凭证后需重新选择同步内容。',
+      scopeHint: '勾选空间或文件夹会同步其下的内容，包括后续新增的文件。点击名称可逐层查看。',
+      searchPlaceholder: '按名称搜索微盘文件和在线文档',
+      rateLimited: '微盘请求过于频繁，请稍后重试。',
+      search: '搜索',
+      spaces: '微盘空间',
+      space: '空间',
+      folder: '文件夹',
+      doc: '在线文档',
+      sheet: '在线表格',
+      smartsheet: '智能表格',
+      selectionRequired: '请至少勾选一项同步内容',
+      syncHint: '同步后按知识库权限控制访问。微盘中的删除和权限变更不会自动移除已同步的内容。'
+    },
     nextcloud: {
       baseUrl: 'Nextcloud 地址',
       baseUrlHint: '填写安装地址，如 https://nextcloud.example.com/cloud，不含 /remote.php/dav。私网部署请使用现有的 SSRF_WHITELIST 配置。',
@@ -721,6 +773,14 @@ export default {
     prereqStep3Brief_dingtalk: '填写操作人 Union ID',
     prereqStep3Desc_dingtalk: '填写有权访问目标知识库的钉钉用户 Union ID',
     prereqOpenConsole_dingtalk: '前往钉钉开放平台配置',
+    prereqBarText_dingtalk_drive: '首次使用？点击查看钉钉应用配置指引',
+    prereqStep1Brief_dingtalk_drive: '创建企业内部应用',
+    prereqStep1Desc_dingtalk_drive: '在钉钉开放平台创建企业内部应用，并获取 Client ID 和 Client Secret',
+    prereqStep2Brief_dingtalk_drive: '开通钉盘读取与下载权限',
+    prereqStep2Desc_dingtalk_drive: '开通 Drive.Space.Read、Storage.File.Read 和 Storage.DownloadInfo.Read，发布应用，并授权操作人访问团队文件。',
+    prereqStep3Brief_dingtalk_drive: '填写操作人 Union ID',
+    prereqStep3Desc_dingtalk_drive: '填写有权查看和下载目标团队文件的用户 Union ID，不是 User ID。',
+    prereqOpenConsole_dingtalk_drive: '前往钉钉开放平台配置',
     prereqBarText_ima: '首次使用？点击查看腾讯 IMA OpenAPI 授权指引',
     prereqStep1Brief_ima: '开通 IMA 智能体接入',
     prereqStep1Desc_ima: '登录 https://ima.qq.com/agent-interface 并申请 OpenAPI 接入',
@@ -804,6 +864,7 @@ export default {
       clientSecret: 'Client Secret',
       operatorId: '操作人 Union ID',
       operatorIdHint: '用于按该用户的权限读取知识库，可通过钉钉“查询用户详情”接口获取',
+      driveOperatorIdHint: '填写有权查看和下载目标团队文件的用户 Union ID，不是 User ID。',
       imaClientId: 'IMA ClientID',
       imaApiKey: 'IMA APIKey',
       baseUrl: 'Base URL（可选）',
@@ -817,6 +878,7 @@ export default {
       cloudFolderLimitation: 'Confluence Cloud 暂不支持在此列出空间顶层文件夹等容器下的页面；选择整个空间仍会同步它们。'
     },
     connectorDesc: {
+      wecom_drive: '同步已有微盘空间、文件夹、文件、在线文档和表格',
       feishu: '同步飞书知识库中的文档、表格、文件',
       lark: '同步 Lark 知识库中的文档、表格、文件（飞书国际版）',
       feishu_drive: '同步飞书云盘文件夹中的文档、表格、文件',
@@ -825,6 +887,7 @@ export default {
       confluence: '将 Confluence 空间和页面同步为 Markdown',
       yuque: '同步语雀知识库中的文档',
       dingtalk: '同步钉钉知识库中的在线文档',
+      dingtalk_drive: '同步钉钉云盘团队空间中的文件',
       ima: '同步腾讯 IMA 知识库中的文档、笔记与文件（暂不支持 AI 会话与视频解析）',
       rss: '同步 RSS / Atom 订阅源中的文章',
       gitlab: '同步 GitLab 项目中的文件',
@@ -832,6 +895,7 @@ export default {
       seafile: '同步 Seafile 资料库中的目录与文件'
     },
     connector: {
+      wecom_drive: '企业微信微盘',
       feishu: '飞书',
       lark: 'Lark（飞书国际版）',
       feishu_drive: '飞书云盘',
@@ -840,6 +904,7 @@ export default {
       confluence: 'Confluence',
       yuque: '语雀',
       dingtalk: '钉钉文档',
+      dingtalk_drive: '钉钉云盘',
       ima: '腾讯 IMA',
       rss: 'RSS / Atom 订阅',
       gitlab: 'GitLab',
@@ -907,7 +972,9 @@ export default {
     },
     syncError: {
       dingtalk_document_failed: '无法读取钉钉文档，请检查访问权限后重试同步。',
+      dingtalk_ssrf_blocked: '钉钉文件下载地址被 SSRF 策略拦截，请检查 SSRF_WHITELIST。',
       dingtalk_document_too_large: '钉钉文件超过 64 MiB 下载上限，本次已跳过，请压缩或拆分后再同步。',
+      dingtalk_drive_file_too_large: '钉钉云盘文件超过 512 MiB 下载上限，请缩小或拆分该文件。',
       dingtalk_resource_failed: '钉钉资源不可用，请检查访问权限和已选资源后重试。',
       deletion_lookup_failed: '删除前查找文档失败，请查看服务器日志',
       deletion_failed: '删除失败，请查看服务器日志',
@@ -918,6 +985,7 @@ export default {
       invalid_url: '链接无效或被安全策略拦截',
       invalid_json_content: 'JSON 文件内容为空或格式无效',
       storage_quota_exceeded: '存储空间配额已满',
+      wecom_drive_file_too_large: '企业微信微盘文件超过 MAX_FILE_SIZE_MB 限制。',
       nextcloud_permission_denied: '无权访问该 Nextcloud 文件，请检查账号权限。',
       nextcloud_not_found: 'Nextcloud 文件在扫描后消失，下次同步将重试。',
       nextcloud_file_too_large: 'Nextcloud 文件超过 MAX_FILE_SIZE_MB 限制。',

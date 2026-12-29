@@ -41,12 +41,12 @@ function listKnowledgeBases() {
   return request("/api/v1/knowledge-bases");
 }
 
-function createKnowledgeFromURL(knowledgeBaseId, url, enableMultimodel = false) {
+function createKnowledgeFromURL(knowledgeBaseId, url, enableMultimodel) {
   return request(`/api/v1/knowledge-bases/${knowledgeBaseId}/knowledge/url`, {
     method: "POST",
     data: {
       url,
-      enable_multimodel: enableMultimodel
+      ...(enableMultimodel == null ? {} : { enable_multimodel: enableMultimodel })
     }
   });
 }

@@ -123,11 +123,13 @@ async function handlePause(ds: DataSource) {
 
 async function handleResume(ds: DataSource) {
   try {
-    await resumeDataSource(ds.id)
+    await resumeDataSource(ds.id, ds.type)
     MessagePlugin.success(t('datasource.resumed'))
     loadList()
   } catch (e: any) {
-    MessagePlugin.error(e?.message || e?.error || t('datasource.resumeFailed'))
+    MessagePlugin.error(ds.type === 'wecom_drive' && e?.$httpStatus === 429
+      ? t('datasource.wecomDrive.rateLimited')
+      : e?.message || e?.error || t('datasource.resumeFailed'))
   }
 }
 
@@ -341,6 +343,7 @@ onBeforeUnmount(stopPolling)
       v-model:visible="editorVisible"
       :kb-id="kbId"
       :data-source="editingDs"
+      @refresh="loadList(true)"
       @saved="onEditorSaved"
     />
 

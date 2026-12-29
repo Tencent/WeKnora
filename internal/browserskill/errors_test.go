@@ -8,11 +8,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
 
-func TestRPCPreservesRecoveryDetails(t *testing.T) {
+func testRPCListener(t *testing.T) (string, net.Listener) {
+	t.Helper()
 	// A short path also works with macOS's Unix socket path limit.
 	home, err := os.MkdirTemp("", "bsk-rpc-")
 	require.NoError(t, err)
@@ -21,6 +23,46 @@ func TestRPCPreservesRecoveryDetails(t *testing.T) {
 	listener, err := net.Listen("unix", filepath.Join(home, "run", "daemon.sock"))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = listener.Close() })
+	return home, listener
+}
+
+func TestRPCDialogCancelsOriginalOperation(t *testing.T) {
+	home, listener := testRPCListener(t)
+	require.NoError(t, listener.(*net.UnixListener).SetDeadline(time.Now().Add(5*time.Second)))
+	done := make(chan error, 1)
+	go func() {
+		_, err := rpc(t.Context(), &device{runtime: &daemon{home: home}}, "tool.click", nil)
+		done <- err
+	}()
+	var original string
+	for _, method := range []string{"tool.click", "cancel"} {
+		conn, err := listener.Accept()
+		require.NoError(t, err)
+		var req struct {
+			ID     string         `json:"id"`
+			Method string         `json:"method"`
+			Params map[string]any `json:"params"`
+		}
+		require.NoError(t, json.NewDecoder(conn).Decode(&req))
+		require.Equal(t, method, req.Method)
+		reply := rpcReply{ID: req.ID}
+		if method == "tool.click" {
+			original = req.ID
+			reply.Error = &RPCError{Code: "dialog_pending"}
+		} else {
+			require.Equal(t, original, req.Params["rpc_id"])
+			reply.Result = json.RawMessage(`{"cancelled":true}`)
+		}
+		require.NoError(t, json.NewEncoder(conn).Encode(reply))
+		require.NoError(t, conn.Close())
+	}
+	err := <-done
+	require.ErrorContains(t, err, "dialog_pending")
+	require.True(t, interruptedCommand(err))
+}
+
+func TestRPCPreservesRecoveryDetails(t *testing.T) {
+	home, listener := testRPCListener(t)
 	done := make(chan error, 1)
 	go func() {
 		conn, err := listener.Accept()
@@ -41,7 +83,8 @@ func TestRPCPreservesRecoveryDetails(t *testing.T) {
 			Data: json.RawMessage(`{"reason":"element_not_visible","effect_state":"none","tab_id":42}`),
 		}})
 	}()
-	_, err = rpc(context.Background(), &device{runtime: &daemon{home: home}}, "tool.click", map[string]any{"ref": "e1"})
+	d := &device{runtime: &daemon{home: home}}
+	_, err := rpc(context.Background(), d, "tool.click", map[string]any{"ref": "e1"})
 	var rpcErr *RPCError
 	require.ErrorAs(t, err, &rpcErr)
 	require.EqualError(t, err, "permission_denied: not visible")

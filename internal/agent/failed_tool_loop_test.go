@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"testing"
 
 	agenttools "github.com/Tencent/WeKnora/internal/agent/tools"
@@ -64,12 +63,8 @@ func TestExecuteLoopPromptsForAlternativeAfterRepeatedFailedToolCall(t *testing.
 	require.Equal(t, 3, tool.calls, "identical failed calls must be bounded before trying again")
 	require.Len(t, model.calls, 4)
 
-	var retryGuidance strings.Builder
-	for _, message := range model.calls[3] {
-		if message.Role == "user" {
-			retryGuidance.WriteString(message.Content)
-		}
-	}
-	require.Contains(t, retryGuidance.String(), "Do not call it again with those arguments")
-	require.Contains(t, retryGuidance.String(), "Switch to a different tool or use another approach")
+	require.True(t, hasRepeatedToolNotice(model.opts[3]))
+	require.Contains(t, model.opts[3].RuntimeNotice, "Try a different approach")
+	require.Empty(t, userMessageContaining(model.calls[3], "different approach"))
+	require.Empty(t, state.ToolLoopStop, "the model recovered after the hint")
 }

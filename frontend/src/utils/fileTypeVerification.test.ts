@@ -24,3 +24,11 @@ test('XMind uploads work before engine discovery and respect discovered capabili
     assert.equal(shouldRejectKnowledgeFileType(filename, ['pdf']), true)
   }
 })
+
+test('Kingsoft WPS Office trio (.wps, .et, .dps) is accepted in default and dynamic whitelists', () => {
+  for (const filename of ['制度汇编.wps', 'CONTRACT.WPS', '预算表.et', '路演.dps']) {
+    assert.equal(shouldRejectKnowledgeFileType(filename), false)
+    assert.equal(shouldRejectKnowledgeFileType(filename, []), false)
+    assert.equal(shouldRejectKnowledgeFileType(filename, ['wps', 'et', 'dps']), false)
+  }
+})

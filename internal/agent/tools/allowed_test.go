@@ -19,6 +19,36 @@ func TestEffectiveAllowedToolsSeparatesUnsetFromEmpty(t *testing.T) {
 		"retired names map to their successors without duplicates")
 }
 
+func TestRetiredDatabaseQueryDoesNotGrantOtherTools(t *testing.T) {
+	const retired = "database_query"
+	only := []string{retired}
+	require.Equal(t, []string{}, EffectiveAllowedTools(only))
+	require.Empty(t, EffectiveAllowedTools(EffectiveAllowedTools(only)))
+	mixed := []string{retired, ToolReadDocument, LegacyToolDataAnalysis, retired}
+	require.Equal(t, []string{ToolReadDocument, ToolQueryTable}, EffectiveAllowedTools(mixed))
+
+	for _, stored := range [][]string{nil, only} {
+		require.Equal(t, AllowedToolsCheck{Tools: []string{}, Dropped: only}, CheckAllowedTools(stored, only))
+	}
+	require.Equal(t, AllowedToolsCheck{
+		Tools: []string{ToolReadDocument, ToolQueryTable}, Dropped: only,
+	}, CheckAllowedTools(only, mixed))
+}
+
+func TestRetiredDatabaseQueryIsAbsentFromCatalog(t *testing.T) {
+	const retired = "database_query"
+	catalog := BuildAgentToolCatalog()
+	require.NotContains(t, catalog.DefaultTools, retired)
+	require.NotContains(t, catalog.SwitchManagedTools, retired)
+	require.NotContains(t, ToolCapabilityRequirements, retired)
+	require.False(t, ToolsConsumeFiles([]string{retired, ToolWikiSearch}))
+	require.True(t, ToolsConsumeFiles([]string{retired, ToolReadDocument}))
+	require.Equal(t, ToolsConsumeFiles([]string{}), ToolsConsumeFiles([]string{retired}))
+	for _, tool := range catalog.Tools {
+		require.NotEqual(t, retired, tool.Name)
+	}
+}
+
 func TestCheckAllowedTools(t *testing.T) {
 	t.Run("an unset list stays unset", func(t *testing.T) {
 		require.Equal(t, AllowedToolsCheck{}, CheckAllowedTools([]string{"none"}, nil))

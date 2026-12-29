@@ -67,17 +67,24 @@ type ScoreComparable interface {
 // K: the type of key used for deduplication
 func DeduplicateWithScore[T ScoreComparable, K comparable](keyFunc func(T) K, items ...T) []T {
 	seen := make(map[K]T)
+	order := make([]K, 0, len(items))
 	for _, item := range items {
 		key := keyFunc(item)
 		if existing, exists := seen[key]; !exists {
 			seen[key] = item
+			order = append(order, key)
 		} else if item.GetScore() > existing.GetScore() {
 			seen[key] = item
 		}
 	}
-	result := slices.Collect(maps.Values(seen))
-	// Sort by score descending
-	slices.SortFunc(result, func(a, b T) int {
+	// Collect in first-appearance order: ranging over the map would make
+	// the order random, and ties would come out differently on every run.
+	var result []T
+	for _, key := range order {
+		result = append(result, seen[key])
+	}
+	// Sort by score descending, keeping first-appearance order for ties.
+	slices.SortStableFunc(result, func(a, b T) int {
 		scoreA := a.GetScore()
 		scoreB := b.GetScore()
 		if scoreA > scoreB {
@@ -290,6 +297,66 @@ func truncatePipelineValue(content string) string {
 
 func TruncateForLog(content string) string {
 	return truncatePipelineValue(content)
+}
+
+// RepairUnescapedQuotes re-escapes ASCII double quotes that a model emitted
+// inside JSON string values without escaping them (for example
+// {"summary": "通过"参数"模块"} ). Such a quote closes the string early and
+// breaks the JSON mid-value; Go's parser then reports the first UTF-8 byte of
+// the following CJK character ('ä', 'å', 'ç') as the offending character.
+//
+// Only repair string values immediately following an object key. Quotes
+// in keys or array elements are ambiguous: a missing comma between two
+// chunk IDs must never turn them into one ID. Callers still validate JSON.
+func RepairUnescapedQuotes(s string) string {
+	if json.Valid([]byte(s)) {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	inString := false
+	objectValue := false
+	escape := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !inString {
+			if c == '"' {
+				inString = true
+				k := i - 1
+				for k >= 0 && (s[k] == ' ' || s[k] == '\n' || s[k] == '\r' || s[k] == '\t') {
+					k--
+				}
+				objectValue = k >= 0 && s[k] == ':'
+			}
+			b.WriteByte(c)
+			continue
+		}
+		if escape {
+			escape = false
+			b.WriteByte(c)
+			continue
+		}
+		switch c {
+		case '\\':
+			escape = true
+		case '"':
+			j := i + 1
+			for j < len(s) && (s[j] == ' ' || s[j] == '\t' || s[j] == '\n' || s[j] == '\r') {
+				j++
+			}
+			if j < len(s) && s[j] != ':' && s[j] != ',' && s[j] != '}' && s[j] != ']' {
+				if !objectValue {
+					return s
+				}
+				// Stray content quote: the model did not escape it.
+				b.WriteString(`\"`)
+				continue
+			}
+			inString = false
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
 }
 
 // TruncateUTF8Bytes shortens s to at most maxBytes bytes without splitting a

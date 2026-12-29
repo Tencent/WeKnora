@@ -1,7 +1,9 @@
 /**
  * Legacy agent tool name normalization.
  *
- * The backend consolidated the knowledge-retrieval tools:
+ * The backend drops database_query without a replacement and maps other
+ * retired tools to their successors:
+ *   - data_analysis                                      → query_table
  *   - knowledge_search / grep_chunks                      → search_knowledge
  *   - list_knowledge_chunks / get_document_info /
  *     wiki_read_source_doc                                → read_document
@@ -13,6 +15,8 @@
  * config-shaped tool lists, never for tool-call events.
  */
 export const LEGACY_TOOL_NAME_MAP: Readonly<Record<string, string>> = Object.freeze({
+  database_query: '',
+  data_analysis: 'query_table',
   knowledge_search: 'search_knowledge',
   grep_chunks: 'search_knowledge',
   list_knowledge_chunks: 'read_document',
@@ -20,7 +24,7 @@ export const LEGACY_TOOL_NAME_MAP: Readonly<Record<string, string>> = Object.fre
   wiki_read_source_doc: 'read_document',
 })
 
-/** Map a single tool name to its current name (identity for non-legacy names). */
+/** An empty name means a retired tool has no successor. */
 export function normalizeLegacyToolName(toolName: string): string {
   return LEGACY_TOOL_NAME_MAP[toolName] ?? toolName
 }
@@ -53,5 +57,6 @@ export function allowedToolsInclude(
 ): boolean {
   if (!tools || tools.length === 0) return false
   const target = normalizeLegacyToolName(toolName)
+  if (!target) return false
   return tools.some(t => normalizeLegacyToolName(t) === target)
 }
