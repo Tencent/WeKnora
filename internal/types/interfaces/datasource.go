@@ -55,6 +55,9 @@ type DataSourceService interface {
 	// ListAvailableResources lists resources available for sync in the external system.
 	// parentID enables lazy loading: "" lists the top level, a resource ExternalID lists its children.
 	ListAvailableResources(ctx context.Context, dsID string, parentID string) ([]types.Resource, error)
+	PreviewAvailableResources(
+		ctx context.Context, dsID string, parentID string, config *types.DataSourceConfig,
+	) ([]types.Resource, error)
 
 	// ListAvailableResourcesPage requests one page on connectors that support cursor pagination.
 	ListAvailableResourcesPage(
@@ -66,6 +69,9 @@ type DataSourceService interface {
 	// resources in a lazily-loaded picker. Used to restore an existing selection
 	// when editing a data source.
 	ResolveResourceAncestors(ctx context.Context, dsID string, resourceIDs []string) ([]string, error)
+	PreviewResourceAncestors(
+		ctx context.Context, dsID string, resourceIDs []string, config *types.DataSourceConfig,
+	) ([]string, error)
 
 	// ManualSync triggers an immediate sync for a data source
 	ManualSync(ctx context.Context, dsID string) (*types.SyncLog, error)
