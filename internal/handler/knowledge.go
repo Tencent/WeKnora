@@ -3544,7 +3544,7 @@ func (h *KnowledgeHandler) RebuildKnowledgeBaseIndex(c *gin.Context) {
 		return
 	}
 
-	_, _, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, kbID)
+	kb, _, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, kbID)
 	if err != nil {
 		_ = c.Error(err)
 		return
@@ -3583,10 +3583,10 @@ func (h *KnowledgeHandler) RebuildKnowledgeBaseIndex(c *gin.Context) {
 			_ = c.Error(err)
 			return
 		}
-		// The re-embed task skips documents that are not completed yet (their
-		// own pipeline indexes them), so the response says how many that is
-		// instead of letting document_count imply they will all run.
-		if mode == types.RebuildIndexModeReembed && k.ParseStatus != types.ParseStatusCompleted {
+		// Mirror reembedKnowledge at submission time. Keep every ID in the
+		// task because the KB strategy or parse status can change before it runs.
+		if mode == types.RebuildIndexModeReembed &&
+			(!kb.NeedsEmbeddingModel() || k.ParseStatus != types.ParseStatusCompleted) {
 			skipped++
 		}
 		ids = append(ids, k.ID)
@@ -3629,8 +3629,8 @@ func (h *KnowledgeHandler) RebuildKnowledgeBaseIndex(c *gin.Context) {
 	}
 	if mode == types.RebuildIndexModeReembed {
 		if skipped > 0 {
-			logger.Infof(ctx, "Rebuild index skipped %d document(s) not in %s status; "+
-				"their own pipeline indexes them", skipped, types.ParseStatusCompleted)
+			logger.Infof(ctx, "Rebuild index: kb_id: %s, documents ineligible for re-embedding at submission: %d",
+				secutils.SanitizeForLog(kbID), skipped)
 		}
 		data["skipped_document_count"] = skipped
 	}
