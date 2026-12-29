@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -105,6 +106,7 @@ func setupFinalizingPendingOpTest(t *testing.T) (*gorm.DB, interfaces.TaskPendin
 	repo := NewTaskPendingOpsRepository(db)
 	seeder, ok := repo.(interfaces.TaskPendingOpsFinalizingSeeder)
 	require.True(t, ok, "task pending repository must support atomic finalizing handoff")
+	require.NoError(t, db.AutoMigrate(&types.KnowledgeProcessingSpan{}))
 	require.NoError(t, db.Exec(taskQueueKnowledgeBaseTestDDL).Error)
 	require.NoError(t, db.Exec(taskQueueKnowledgeTestDDL).Error)
 	require.NoError(t, db.Exec(
@@ -122,7 +124,7 @@ func TestTaskPendingOps_SeedKnowledgeFinalizingWithPendingOpCommitsTogether(t *t
 	op := makePendingOp(types.TypeWikiIngest, types.TaskScopeKnowledgeBase, "kb-1", "ingest", "knowledge-1", []byte(`{}`))
 
 	promoted, err := seeder.SeedKnowledgeFinalizingWithPendingOp(
-		context.Background(), "knowledge-1", 3, op,
+		context.Background(), "knowledge-1", 3, 0, op,
 	)
 
 	require.NoError(t, err)
@@ -142,7 +144,7 @@ func TestTaskPendingOps_SeedKnowledgeFinalizingRollsBackWhenPendingOpInsertFails
 	op := makePendingOp(types.TypeWikiIngest, types.TaskScopeKnowledgeBase, "kb-1", "ingest", "knowledge-1", []byte(`{}`))
 
 	promoted, err := seeder.SeedKnowledgeFinalizingWithPendingOp(
-		context.Background(), "knowledge-1", 3, op,
+		context.Background(), "knowledge-1", 3, 0, op,
 	)
 
 	require.Error(t, err)
@@ -161,7 +163,7 @@ func TestTaskPendingOps_SeedKnowledgeFinalizingSkipsNonProcessingKnowledge(t *te
 	op := makePendingOp(types.TypeWikiIngest, types.TaskScopeKnowledgeBase, "kb-1", "ingest", "knowledge-1", []byte(`{}`))
 
 	promoted, err := seeder.SeedKnowledgeFinalizingWithPendingOp(
-		context.Background(), "knowledge-1", 3, op,
+		context.Background(), "knowledge-1", 3, 0, op,
 	)
 
 	require.NoError(t, err)
@@ -179,7 +181,7 @@ func TestTaskPendingOps_SeedKnowledgeFinalizingSkipsDeletedKnowledgeBase(t *test
 	op := makePendingOp(types.TypeWikiIngest, types.TaskScopeKnowledgeBase, "kb-1", "ingest", "knowledge-1", []byte(`{}`))
 
 	promoted, err := seeder.SeedKnowledgeFinalizingWithPendingOp(
-		context.Background(), "knowledge-1", 3, op,
+		context.Background(), "knowledge-1", 3, 0, op,
 	)
 
 	require.NoError(t, err)
@@ -586,6 +588,79 @@ func TestTaskPendingOps_ClaimBatch_MarksAndReturnsDisjoint(t *testing.T) {
 	third, err := repo.ClaimBatch(ctx, "wiki:ingest", "knowledge_base", "kb", 10, stale)
 	require.NoError(t, err)
 	assert.Len(t, third, 0)
+}
+
+// The second claim can start with an old snapshot and lock the anchor after
+// the first claimant commits. It must continue to the next eligible document.
+func TestTaskPendingOps_ClaimBatch_SkipsAnchorClaimedAfterSnapshot(t *testing.T) {
+	db := wikiProgressTestDB(t, "postgres")
+	repo := NewTaskPendingOpsRepository(db)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	for _, key := range []string{"first", "second"} {
+		require.NoError(t, repo.Enqueue(ctx,
+			makePendingOp("wiki:ingest", "knowledge_base", "kb", "ingest", key, nil)))
+	}
+	writer := db.WithContext(ctx).Begin()
+	require.NoError(t, writer.Error)
+	defer func() { _ = writer.Rollback().Error }()
+	var writerPID int
+	require.NoError(t, writer.Raw("SELECT pg_backend_pid()").Scan(&writerPID).Error)
+	require.NoError(t, writer.Exec("SELECT pg_advisory_xact_lock(?)", writerPID).Error)
+	require.NoError(t, writer.Exec(
+		"UPDATE task_pending_ops SET claimed_at = NOW() WHERE dedup_key = 'first'").Error)
+
+	// Pause the real anchor SELECT after it takes its PostgreSQL snapshot.
+	const callbackName = "test:wait-for-claim-writer"
+	const anchorOrder = "\nORDER BY fail_count ASC, id ASC"
+	callbacks := db.Callback().Row()
+	require.NoError(t, callbacks.Before("gorm:row").Register(callbackName, func(tx *gorm.DB) {
+		where, order, found := strings.Cut(tx.Statement.SQL.String(), anchorOrder)
+		if !found || !strings.Contains(order, "FOR UPDATE SKIP LOCKED") {
+			return
+		}
+		tx.Statement.SQL.Reset()
+		fmt.Fprintf(&tx.Statement.SQL, "%s\nAND (SELECT 1 FROM pg_advisory_xact_lock(%d)) = 1%s%s",
+			where, writerPID, anchorOrder, order)
+	}))
+	t.Cleanup(func() { require.NoError(t, callbacks.Remove(callbackName)) })
+
+	type claimResult struct {
+		rows []*types.TaskPendingOp
+		err  error
+	}
+	result := make(chan claimResult, 1)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		rows, err := repo.ClaimBatch(ctx, "wiki:ingest", "knowledge_base", "kb", 1, time.Now().Add(-time.Hour))
+		result <- claimResult{rows: rows, err: err}
+	}()
+	defer func() {
+		cancel()
+		_ = writer.Rollback().Error
+		<-done
+	}()
+	require.EventuallyWithT(t, func(check *assert.CollectT) {
+		var blocked bool
+		require.NoError(check, db.WithContext(ctx).Raw(
+			"SELECT EXISTS (SELECT 1 FROM pg_stat_activity "+
+				"WHERE wait_event = 'advisory' AND ? = ANY(pg_blocking_pids(pid)))",
+			writerPID,
+		).Scan(&blocked).Error)
+		require.True(check, blocked, "claim has not acquired a snapshot and reached the test gate")
+	}, 5*time.Second, 10*time.Millisecond)
+	require.NoError(t, writer.Commit().Error)
+
+	select {
+	case claim := <-result:
+		require.NoError(t, claim.err)
+		require.Len(t, claim.rows, 1)
+		require.Equal(t, "second", claim.rows[0].DedupKey)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
 }
 
 // TestTaskPendingOps_ClaimBatch_PrefersLeastFailed guards the starvation fix.

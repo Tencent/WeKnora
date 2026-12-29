@@ -165,7 +165,7 @@ func (r *taskPendingOpsRepository) HasActiveTenant(ctx context.Context, tenantID
 func (r *taskPendingOpsRepository) SeedKnowledgeFinalizingWithPendingOp(
 	ctx context.Context,
 	knowledgeID string,
-	expectedSubtasks int,
+	expectedSubtasks, attempt int,
 	op *types.TaskPendingOp,
 ) (bool, error) {
 	if knowledgeID == "" {
@@ -181,8 +181,7 @@ func (r *taskPendingOpsRepository) SeedKnowledgeFinalizingWithPendingOp(
 		return false, errors.New("task pending ops: finalizing seed requires knowledge_base scope")
 	}
 
-	promoted := false
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return commitPostProcess(r.db.WithContext(ctx), knowledgeID, attempt, func(tx *gorm.DB) (bool, error) {
 		query := tx.Model(&types.KnowledgeBase{}).
 			Select("id").
 			Where("id = ? AND tenant_id = ?", op.ScopeID, op.TenantID)
@@ -192,9 +191,9 @@ func (r *taskPendingOpsRepository) SeedKnowledgeFinalizingWithPendingOp(
 		var kb types.KnowledgeBase
 		if err := query.Take(&kb).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return nil
+				return false, nil
 			}
-			return err
+			return false, err
 		}
 
 		res := tx.Model(&types.Knowledge{}).
@@ -208,18 +207,16 @@ func (r *taskPendingOpsRepository) SeedKnowledgeFinalizingWithPendingOp(
 				"updated_at":             time.Now().UTC(),
 			})
 		if res.Error != nil {
-			return res.Error
+			return false, res.Error
 		}
 		if res.RowsAffected == 0 {
-			return nil
+			return false, nil
 		}
 		if err := tx.Create(op).Error; err != nil {
-			return err
+			return false, err
 		}
-		promoted = true
-		return nil
+		return true, nil
 	})
-	return promoted, err
 }
 
 // PeekBatch returns up to `limit` rows for the (task_type, scope, scope_id)
@@ -338,10 +335,12 @@ func (r *taskPendingOpsRepository) claimBatch(
 			// key with SKIP LOCKED so concurrent claimers get disjoint KEY
 			// sets, then map the locked anchors back to their dedup_keys. The
 			// NOT IN subquery drops any key that still has a fresh (non-stale)
-			// claim.
+			// claim. Recheck eligibility on the locked row itself. A concurrent
+			// claim can commit between the anchor scan and the lock, in which
+			// case the old ID alone would still match and consume a LIMIT slot.
 			const anchorSQL = `
 SELECT dedup_key FROM task_pending_ops
-WHERE id IN (
+WHERE (claimed_at IS NULL OR claimed_at < ?) AND id IN (
 	SELECT id FROM (
 		SELECT id, ROW_NUMBER() OVER (PARTITION BY dedup_key ORDER BY fail_count ASC, id ASC) AS rn
 		FROM task_pending_ops
@@ -358,7 +357,7 @@ WHERE id IN (
 ORDER BY fail_count ASC, id ASC
 LIMIT ?
 FOR UPDATE SKIP LOCKED`
-			if err := tx.Raw(anchorSQL,
+			if err := tx.Raw(anchorSQL, staleBefore,
 				taskType, scope, scopeID, knowledgeID, knowledgeID, staleBefore,
 				taskType, scope, scopeID, staleBefore,
 				limit).

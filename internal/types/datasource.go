@@ -36,6 +36,7 @@ const (
 	ConnectorTypeGoogleDrive = "google_drive"
 	ConnectorTypeOneDrive    = "onedrive"
 	ConnectorTypeDingTalk    = "dingtalk"
+	ConnectorTypeWecomDrive  = "wecom_drive"
 	ConnectorTypeWebCrawler  = "web_crawler"
 	ConnectorTypeSlack       = "slack"
 	ConnectorTypeIMAP        = "imap"
@@ -44,6 +45,9 @@ const (
 	ConnectorTypeIMA         = "ima"
 	ConnectorTypeSeafile     = "seafile"
 	ConnectorTypeNextcloud   = "nextcloud"
+
+	// ConnectorTypeDingTalkDrive syncs files from DingTalk Drive team spaces.
+	ConnectorTypeDingTalkDrive = "dingtalk_drive"
 
 	// Sync modes
 	SyncModeIncremental = "incremental"

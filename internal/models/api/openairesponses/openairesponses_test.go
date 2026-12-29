@@ -12,6 +12,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/stretchr/testify/require"
 )
 
 func newTestClient(t *testing.T, server *httptest.Server, reasoning bool) *Client {
@@ -794,5 +795,21 @@ func TestIsolatedReasoningModelOmitsTemperature(t *testing.T) {
 	got := roundTrip(t, body)
 	if _, ok := got["temperature"]; ok {
 		t.Fatalf("temperature = %v, want it omitted", got["temperature"])
+	}
+}
+
+func TestOutputLimitMatchesRequest(t *testing.T) {
+	opts := &api.Options{MaxCompletionTokens: 4}
+	for _, supported := range []bool{false, true} {
+		client := New(Config{Settings: api.OpenAIResponsesSettings{SupportsMaxOutputTokens: supported}})
+		body, err := client.BuildRequestBody(nil, opts, true)
+		require.NoError(t, err)
+		if supported {
+			require.Equal(t, 16, client.OutputLimit(opts))
+			require.Equal(t, client.OutputLimit(opts), body["max_output_tokens"])
+		} else {
+			require.Zero(t, client.OutputLimit(opts))
+			require.NotContains(t, body, "max_output_tokens")
+		}
 	}
 }

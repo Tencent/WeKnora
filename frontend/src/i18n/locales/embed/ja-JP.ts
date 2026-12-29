@@ -807,7 +807,9 @@ export default {
     "summaryLabel": "要約",
     "thinking": "思考中...",
     "thinkingAlt": "思考中",
-    "truncatedHint": "モデルの1回あたりの出力上限で回答が途中で打ち切られました。上記は打ち切り前に生成された内容です。",
+    "truncatedHint": "モデルの出力またはコンテキストの上限に達しました。入力を短くするか、質問を分けてみてください。",
+    "truncatedLabel": "回答が途中で終了しました",
+    "truncatedSummary": "長さの上限に達し、回答が途中で終了しました",
     "unknownLink": "不明なリンク",
     "webFetchContentRange": "文字範囲 {start}–{end} / 全 {total} 文字",
     "webFetchErrorCode": "エラーコード",
@@ -957,6 +959,7 @@ export default {
     "channelWeb": "Web",
     "channelWechat": "WeChat",
     "channelWecom": "WeCom",
+    "channelWecomDrive": "WeCom ドライブ",
     "urlSource": "取得元URL"
   },
   "knowledgeEditor": {
@@ -966,6 +969,7 @@ export default {
       "filterEntity": "エンティティ",
       "filterSummary": "要約",
       "filterSynthesis": "総合",
+      "sources": "出典ドキュメント",
       "version": "v{ver}",
       "viewInGraph": "グラフで表示"
     }
@@ -985,6 +989,7 @@ export default {
     "browserAction": "ブラウザー操作",
     "capabilitiesTitle": "エージェントができること",
     "captureScreenshot": "スクリーンショットを取得",
+    "checkExtension": "拡張機能の更新を確認",
     "clickPage": "要素をクリック",
     "closeTab": "タブを閉じる",
     "commandBusy": "前の操作が実行中です。完了までお待ちください。",

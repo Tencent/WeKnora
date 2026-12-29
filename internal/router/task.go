@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -211,6 +212,53 @@ func newAsynqServer(concurrency int, queues map[string]int) *asynq.Server {
 	)
 }
 
+func taskActivity(ctx context.Context, t *asynq.Task, id string) context.Context {
+	var probe struct {
+		runtimeTaskPayloadProbe
+		Activity *types.ModelActivity `json:"model_activity"`
+	}
+	_ = json.Unmarshal(t.Payload(), &probe)
+	var a types.ModelActivity
+	if probe.Activity != nil {
+		a = *probe.Activity
+	}
+	if probe.KnowledgeBaseID != "" {
+		a.KBID, a.KBOwner = probe.KnowledgeBaseID, probe.TenantID
+	} else if probe.KBID != "" {
+		a.KBID, a.KBOwner = probe.KBID, probe.TenantID
+	}
+	if probe.KnowledgeID != "" {
+		a.DocumentID = probe.KnowledgeID
+	}
+	if probe.DataSourceID != "" {
+		a.DataSourceID = probe.DataSourceID
+	}
+	if a.TaskID == "" {
+		a.TaskID = probe.TaskID
+		if a.TaskID == "" {
+			a.TaskID = id
+		}
+	}
+	if probe.SyncLogID != "" {
+		a.TaskID = probe.SyncLogID
+	}
+	switch t.Type() {
+	case types.TypeWikiIngest, types.TypeWikiFinalize:
+		// These jobs may combine several documents. Do not charge them all
+		// to the initiator of the first item in a batch.
+		a = types.ModelActivity{Source: "wiki", KBID: a.KBID, KBOwner: a.KBOwner, TaskID: id}
+	case types.TypeMemoryExtract:
+		if a.Source != "shared" {
+			a.Source = "memory"
+		}
+	default:
+		if a.Source == "" {
+			a.Source = "ingestion"
+		}
+	}
+	return types.WithModelActivity(types.WithBackgroundTask(ctx), a)
+}
+
 // backgroundTaskMiddleware tags every task's context as a background worker
 // execution (types.WithBackgroundTask) so the per-model chat concurrency
 // governor applies to ingestion/enrichment LLM calls but not to interactive
@@ -218,7 +266,8 @@ func newAsynqServer(concurrency int, queues map[string]int) *asynq.Server {
 func backgroundTaskMiddleware() asynq.MiddlewareFunc {
 	return func(next asynq.Handler) asynq.Handler {
 		return asynq.HandlerFunc(func(ctx context.Context, t *asynq.Task) error {
-			return next.ProcessTask(types.WithBackgroundTask(ctx), t)
+			id, _ := asynq.GetTaskID(ctx)
+			return next.ProcessTask(taskActivity(ctx, t, id), t)
 		})
 	}
 }
@@ -509,7 +558,11 @@ func newDeadLetterKnowledgeFailer(ks interfaces.KnowledgeService, tracker servic
 			return
 		}
 		if _, ok := taskTypesAffectingKnowledgeStatus[t.Type()]; !ok {
-			return
+			// Only exhaustion of the final legacy handoff strands the
+			// parent. An individual model failure still counts as settled.
+			if t.Type() != types.TypeImageMultimodal || !errors.Is(taskErr, service.ErrImagePostProcessHandoff) {
+				return
+			}
 		}
 		var probe deadLetterKnowledgePayload
 		if err := json.Unmarshal(t.Payload(), &probe); err != nil || probe.KnowledgeID == "" ||
@@ -536,10 +589,19 @@ func newDeadLetterKnowledgeFailer(ks interfaces.KnowledgeService, tracker servic
 			return
 		}
 		errMsg := truncateKnowledgeErrorMessage("task " + t.Type() + " exhausted retries: " + taskErr.Error())
-		before, after := *row, *row
-		after.ParseStatus = types.ParseStatusFailed
-		after.ErrorMessage = errMsg
-		if err := repo.UpdateKnowledgeForTransfer(ctx, &before, &after); err != nil {
+		if store, ok := repo.(repository.KnowledgeIndexStore); ok {
+			var failed bool
+			failed, err = store.FailExhaustedParse(ctx, row, probe.Attempt, errMsg)
+			if err == nil && !failed {
+				return
+			}
+		} else {
+			after := *row
+			after.ParseStatus = types.ParseStatusFailed
+			after.ErrorMessage = errMsg
+			err = repo.UpdateKnowledgeForTransfer(ctx, row, &after)
+		}
+		if err != nil {
 			logger.Warnf(
 				ctx,
 				"dead-letter callback: knowledge %s changed or failed to update: %v",

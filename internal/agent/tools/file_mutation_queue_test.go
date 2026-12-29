@@ -94,12 +94,16 @@ func TestConcurrentAppendsToSameFileDoNotLoseContent(t *testing.T) {
 // Different paths must still run concurrently: serializing every mutation
 // would remove the point of executing tool calls in parallel.
 func TestMutationsToDifferentFilesDoNotBlockEachOther(t *testing.T) {
-	release := lockSandboxFile("session-1", "/workspace/a.txt")
+	release, err := lockSandboxFile(context.Background(), "session-1", "/workspace/a.txt")
+	require.NoError(t, err)
 	defer release()
 
 	done := make(chan struct{})
 	go func() {
-		lockSandboxFile("session-1", "/workspace/b.txt")()
+		release, err := lockSandboxFile(context.Background(), "session-1", "/workspace/b.txt")
+		if assert.NoError(t, err) {
+			release()
+		}
 		close(done)
 	}()
 
@@ -114,7 +118,9 @@ func TestMutationsToDifferentFilesDoNotBlockEachOther(t *testing.T) {
 func TestFileMutationQueueReleasesEntries(t *testing.T) {
 	queue := &fileMutationQueue{locks: map[string]*fileMutationLock{}}
 	for i := 0; i < 100; i++ {
-		queue.lockFile(fmt.Sprintf("/workspace/%d.txt", i))()
+		release, err := queue.lockFile(context.Background(), fmt.Sprintf("/workspace/%d.txt", i))
+		require.NoError(t, err)
+		release()
 	}
 	assert.Empty(t, queue.locks)
 }

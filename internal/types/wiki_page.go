@@ -185,6 +185,21 @@ func IsValidWikiPageStatus(status string) bool {
 	}
 }
 
+// WikiPageContribution is a read-only section of a large page. Its source
+// is the authority for its lifetime. Edits and revision restores concern the
+// independent root body and cannot promote this text to manual content.
+type WikiPageContribution struct {
+	PageID      string      `json:"-" gorm:"primaryKey;type:varchar(36)"`
+	KnowledgeID string      `json:"knowledge_id" gorm:"primaryKey;type:varchar(128)"`
+	Title       string      `json:"title,omitempty" gorm:"-"`
+	Content     string      `json:"content" gorm:"type:text;not null"`
+	ChunkRefs   StringArray `json:"-" gorm:"type:json;not null"`
+	Page        *WikiPage   `json:"-" gorm:"foreignKey:PageID;references:ID;constraint:OnDelete:CASCADE"`
+}
+
+// TableName returns the table used for source sections.
+func (WikiPageContribution) TableName() string { return "wiki_page_contributions" }
+
 // WikiPage represents a single wiki page in a wiki knowledge base.
 // Wiki pages are LLM-generated, interlinked markdown documents that form
 // a persistent, compounding knowledge artifact.
@@ -249,6 +264,10 @@ type WikiPage struct {
 	InLinks StringArray `json:"in_links" gorm:"type:json"`
 	// Slugs of pages this page links to (outbound links)
 	OutLinks StringArray `json:"out_links" gorm:"type:json"`
+	// Incremented atomically with the affected source sections. Once a hub,
+	// keep using source updates even when it shrinks below the threshold.
+	ContributionVersion int64                  `json:"contribution_version,omitempty" gorm:"not null;default:0"`
+	Contributions       []WikiPageContribution `json:"contributions,omitempty" gorm:"-"`
 	// Arbitrary metadata (tags, categories, dates, etc.)
 	PageMetadata JSON `json:"page_metadata" gorm:"column:page_metadata;type:json"`
 	// Version number. Incremented only when a user-visible content field
@@ -427,6 +446,14 @@ const WikiFolderRootID = ""
 // out a skeleton and file pages into it later. The tree is an adjacency list
 // (ParentID, "" = root); Path is the materialized "/"-joined name chain kept
 // purely for cheap display/sort. A wiki page's placement is WikiPage.FolderID.
+// Wiki folder column limits, counted in characters as stored by Postgres.
+const (
+	// MaxWikiFolderNameRunes matches wiki_folders.name varchar(255).
+	MaxWikiFolderNameRunes = 255
+	// MaxWikiFolderPathRunes matches wiki_folders.path varchar(1024).
+	MaxWikiFolderPathRunes = 1024
+)
+
 type WikiFolder struct {
 	ID              string         `json:"id" gorm:"type:varchar(36);primaryKey" extensions:"x-agent=folder_id"`
 	TenantID        uint64         `json:"tenant_id" gorm:"index"`

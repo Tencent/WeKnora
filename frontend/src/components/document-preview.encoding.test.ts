@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm'
 import test from 'node:test'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import { DOMParser } from '@xmldom/xmldom'
+import type { Options as DocxOptions } from 'docx-preview'
 import ts from 'typescript'
 import { createRenderer, h, ref } from 'vue'
 import * as filePreview from '../utils/filePreview'
@@ -22,9 +23,16 @@ const compiled = ts.transpileModule(script, {
 
 function fixture(bytes: Uint8Array, fileType: string) {
   const exports: any = {}
+  const docxOptions: Partial<DocxOptions>[] = []
   runInNewContext(compiled, {
     exports,
     require(name: string) {
+      if (name === 'docx-preview') return {
+        renderAsync: (_blob: Blob, _container: HTMLElement, _style: unknown, options: Partial<DocxOptions>) => {
+          docxOptions.push(options)
+        },
+      }
+      if (name === '@/utils/sourceImage') return { indexEmbeddedSourceImages: async () => {} }
       if (name === 'vue' || name === 'xlsx') return require(name)
       if (name === '@/utils/filePreview') return filePreview
       if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
@@ -55,7 +63,7 @@ function fixture(bytes: Uint8Array, fileType: string) {
     }),
   })
   app.mount({})
-  return { vm: instance.value, close: () => app.unmount() }
+  return { vm: instance.value, docxOptions, close: () => app.unmount() }
 }
 
 for (const fileType of ['csv', 'tsv', 'tab']) {
@@ -86,3 +94,16 @@ for (const fileType of ['csv', 'tsv', 'tab']) {
     })
   }
 }
+
+test('DOCX preview disables embedded HTML before rendering the document', async () => {
+  const f = fixture(new Uint8Array(), 'docx')
+  try {
+    f.vm.docxContainer = { innerHTML: '' }
+    await f.vm.loadPreview()
+    assert.equal(f.vm.error, '')
+    assert.equal(f.docxOptions.length, 1)
+    assert.equal(f.docxOptions[0].renderAltChunks, false)
+  } finally {
+    f.close()
+  }
+})

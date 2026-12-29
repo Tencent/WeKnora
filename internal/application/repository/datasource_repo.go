@@ -296,6 +296,56 @@ func (r *SyncLogRepository) Update(ctx context.Context, log *types.SyncLog) erro
 	return nil
 }
 
+// TouchRunningSync linearizes worker acceptance against a lost enqueue response.
+// A worker seeing an already closed log must not start a fetch on that snapshot.
+func (r *SyncLogRepository) TouchRunningSync(ctx context.Context, log *types.SyncLog) (bool, error) {
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	if !now.After(log.CreatedAt) {
+		now = log.CreatedAt.Add(time.Microsecond)
+	}
+	res := r.db.WithContext(ctx).Model(&types.SyncLog{}).
+		Where("id = ? AND tenant_id = ? AND data_source_id = ?", log.ID, log.TenantID, log.DataSourceID).
+		Where("status = ? AND finished_at IS NULL", types.SyncLogStatusRunning).
+		UpdateColumn("updated_at", now)
+	return res.RowsAffected == 1, res.Error
+}
+
+// FinishUnqueuedSync must not replay a pre-enqueue snapshot over settings,
+// pause/resume, sync progress or a run already picked up by a worker.
+func (r *SyncLogRepository) FinishUnqueuedSync(
+	ctx context.Context,
+	log *types.SyncLog,
+	source *types.DataSource,
+) error {
+	if log == nil || log.ID == "" || log.FinishedAt == nil ||
+		(log.Status != types.SyncLogStatusFailed && log.Status != types.SyncLogStatusCanceled) {
+		return errors.New("invalid sync enqueue result")
+	}
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Compare stored timestamps to one another to avoid rounding Go times
+		// to a different precision from the original INSERT on PostgreSQL.
+		result := tx.Model(&types.SyncLog{}).
+			Where("id = ? AND tenant_id = ? AND data_source_id = ?", log.ID, log.TenantID, log.DataSourceID).
+			Where("status = ? AND finished_at IS NULL AND updated_at = created_at", types.SyncLogStatusRunning).
+			Updates(map[string]any{
+				"status": log.Status, "finished_at": log.FinishedAt.UTC(), "error_message": log.ErrorMessage,
+			})
+		if result.Error != nil || result.RowsAffected == 0 || source == nil {
+			return result.Error
+		}
+		status := types.DataSourceStatusError
+		if source.Status == types.DataSourceStatusPaused {
+			status = types.DataSourceStatusPaused
+		}
+		return tx.Model(&types.DataSource{}).
+			Where("id = ? AND tenant_id = ? AND deleted_at IS NULL", log.DataSourceID, log.TenantID).
+			Where("status = ? AND updated_at = ?", source.Status, source.UpdatedAt).
+			Updates(map[string]any{
+				"status": status, "error_message": "Failed to enqueue sync: " + log.ErrorMessage,
+			}).Error
+	})
+}
+
 // UpdateResult updates only fields produced by sync execution. Use an explicit
 // map so empty error messages are written when a later sync succeeds.
 func (r *SyncLogRepository) UpdateResult(ctx context.Context, log *types.SyncLog) error {

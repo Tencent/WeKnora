@@ -7,6 +7,11 @@ templates:
     name: "Document Profile"
     description: "Generate a short summary plus a structured profile for a document"
     default: true
+    # output_format: "json" marks the strict-JSON profile contract below: the
+    # backend may request structured output (response_format) for this
+    # template. Custom summary templates must leave it unset — their replies
+    # are free-form text and must never be forced into JSON.
+    output_format: "json"
     content: |
       You are a precise document profiling expert. You read the text the user supplies and describe the document STRICTLY from that text — never from a filename, title, file extension, or any other external clue.
 

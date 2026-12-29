@@ -210,6 +210,7 @@ export default {
     channelFeishuDrive: 'Feishu Drive',
     channelLarkDrive: 'Lark Drive',
     channelDingtalk: 'DingTalk',
+    channelDingtalkDrive: 'DingTalk ドライブ',
     channelSlack: 'Slack',
     channelIm: 'IMチャネル',
     channelNotion: 'Notion',
@@ -217,6 +218,7 @@ export default {
     channelYuque: 'Yuque',
     channelGitLab: 'GitLab',
     channelNextcloud: 'Nextcloud',
+    channelWecomDrive: 'WeCom ドライブ',
     channelSeafile: 'Seafile',
     channelIma: 'Tencent IMA',
     channelUpload: 'アップロード',
@@ -477,7 +479,8 @@ export default {
     titleReparse: '再解析の確認',
     confirmReparse: '確定して再解析',
     reparseSource: '再解析するドキュメント',
-    reparseHint: '前回の解析設定を引き継ぎます。ここで変更できます',
+    reparseHint: '最新のナレッジベース設定に、この文書の個別設定を適用します。',
+    resetToKb: 'ナレッジベース設定に戻す',
     manualCharCount: '{count}文字'
   },
   knowledgeStages: {
@@ -1380,6 +1383,7 @@ export default {
       answerPlaceholder: '回答内容を入力してください。複数行に対応しています。Ctrl+Enterまたはボタンのクリックで追加します',
       similarPlaceholder: '類似質問を入力し、プラスアイコンをクリックして追加します',
       negativePlaceholder: 'ネガティブ例を入力し、プラスアイコンをクリックして追加します',
+      pendingInput: '保存する前に、重複や件数の上限を確認してください。',
       answerRequired: '回答を1件以上入力してください',
       emptyTitle: 'FAQエントリがありません',
       emptyDesc: '上部の「FAQエントリを作成」をクリックして始めましょう',

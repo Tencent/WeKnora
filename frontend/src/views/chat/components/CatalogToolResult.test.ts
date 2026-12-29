@@ -11,6 +11,7 @@ import zh from '../../../i18n/locales/zh-CN'
 
 const REAL_COMPONENTS = [
   'ToolResultRenderer.vue',
+  'DatabaseQuery.vue',
   'OperationsResult.vue',
   'WeKnoraDocResult.vue',
   'CatalogValue.vue',
@@ -46,6 +47,18 @@ async function render(props: Record<string, unknown>, locale = 'en-US') {
   app.component('t-icon', { render: () => h('span') })
   return renderToString(app)
 }
+
+test('stored database_query results still render as a table without replaying arguments', async () => {
+  const html = await render({
+    displayType: 'database_query',
+    toolData: { columns: ['title', 'count'], rows: [{ title: 'A < B', count: 7 }] },
+    arguments: { sql: 'old statement' },
+  })
+  assert.match(html, /<th[^>]*>title<\/th>/)
+  assert.match(html, /<td[^>]*>A &lt; B<\/td>/)
+  assert.match(html, /<td[^>]*>7<\/td>/)
+  assert.doesNotMatch(html, /old statement/)
+})
 
 test('find_operations renders rows instead of raw JSON', async () => {
   const html = await render({

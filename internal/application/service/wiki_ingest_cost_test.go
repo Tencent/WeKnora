@@ -26,7 +26,8 @@ func newMeteredWikiBatch(
 	t.Helper()
 	s, db, store, m, ch := newWikiPageRetryBatch(t, rdb)
 	require.NoError(t, db.AutoMigrate(&types.TaskDeadLetter{}, &types.WikiIngestResult{},
-		&types.WikiIngestPlan{}, &types.WikiIngestPageProgress{}))
+		&types.WikiPageContribution{},
+		&types.WikiIngestMapStep{}, &types.WikiIngestPlan{}, &types.WikiIngestPageProgress{}))
 	require.NoError(t, db.Exec("PRAGMA foreign_keys=ON").Error)
 	require.NoError(t, db.Exec(housekeepingSpansDDL).Error)
 	s.progressRepo = s.pendingRepo.(interfaces.WikiIngestProgressRepository)
@@ -301,16 +302,9 @@ func TestWikiFinalizeDoesNotRepeatIndex(t *testing.T) {
 		db.AutoMigrate(
 			&types.TaskDeadLetter{},
 			&types.WikiIngestResult{},
-			&types.WikiIngestPlan{},
+			&types.WikiIngestMapStep{}, &types.WikiIngestPlan{},
 			&types.WikiIngestPageProgress{},
 		),
-	)
-	require.NoError(
-		t,
-		db.Exec(
-			"CREATE TABLE knowledge_processing_spans (id VARCHAR(64) PRIMARY KEY,"+
-				" knowledge_id VARCHAR(128), attempt INTEGER)",
-		).Error,
 	)
 	s.progressRepo = s.pendingRepo.(interfaces.WikiIngestProgressRepository)
 	task := seedWikiLookupTask(t, s, db, "kb-1", "k-1")
@@ -363,7 +357,7 @@ func TestWikiHousekeepingCannotResetPlanBudget(t *testing.T) {
 		db.AutoMigrate(
 			&types.TaskDeadLetter{},
 			&types.WikiIngestResult{},
-			&types.WikiIngestPlan{},
+			&types.WikiIngestMapStep{}, &types.WikiIngestPlan{},
 			&types.WikiIngestPageProgress{},
 		),
 	)
@@ -445,7 +439,7 @@ func TestWikiMissingModelCanBeRecovered(t *testing.T) {
 		db.AutoMigrate(
 			&types.TaskDeadLetter{},
 			&types.WikiIngestResult{},
-			&types.WikiIngestPlan{},
+			&types.WikiIngestMapStep{}, &types.WikiIngestPlan{},
 			&types.WikiIngestPageProgress{},
 		),
 	)

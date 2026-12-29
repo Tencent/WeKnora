@@ -109,6 +109,8 @@ const (
 	// concurrency governor uses this to throttle only background LLM traffic,
 	// leaving interactive chat latency untouched. See WithBackgroundTask.
 	BackgroundTaskContextKey ContextKey = "BackgroundTask"
+	// ModelActivityContextKey associates model calls with server-resolved business entities.
+	ModelActivityContextKey ContextKey = "ModelActivity"
 	// LLMCallPurposeContextKey labels the product-level reason for a model
 	// request (for example agent_round or wiki_page_modify).
 	LLMCallPurposeContextKey ContextKey = "LLMCallPurpose"

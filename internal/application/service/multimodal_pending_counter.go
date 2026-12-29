@@ -47,6 +47,11 @@ var decrementMultimodalCounterScript = redis.NewScript(`
 if (redis.call('GET', KEYS[2]) or '') ~= ARGV[1] then
     return {0, 0}
 end
+if ARGV[2] == '0' then
+    local remaining = redis.call('GET', KEYS[1])
+    if not remaining then return {0, 0} end
+    return {1, tonumber(remaining)}
+end
 return {1, redis.call('DECRBY', KEYS[1], ARGV[2])}
 `)
 
@@ -88,6 +93,10 @@ func decrementMultimodalCounter(
 	defer liteMultimodalPending.Unlock()
 	if liteMultimodalPending.batches[key] != batch {
 		return 0, false, nil
+	}
+	if by == 0 {
+		pending, exists := liteMultimodalPending.counts[key]
+		return pending, exists, nil
 	}
 	pending := liteMultimodalPending.counts[key] - by
 	liteMultimodalPending.counts[key] = pending

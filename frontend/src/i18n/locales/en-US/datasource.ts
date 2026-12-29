@@ -139,6 +139,7 @@ export default {
       updated: 'MCP service updated',
       createFailed: 'Failed to create MCP service',
       updateFailed: 'Failed to update MCP service',
+      conflict: 'This MCP service was changed elsewhere. Its latest dynamic headers are now shown; check them and save again.',
       oauthRequired: 'This server requires OAuth. Switched to OAuth 2.0 — save, then click "Authorize".',
       authorized: 'Authorization succeeded',
       authorizeFailed: 'Failed to start authorization',
@@ -151,6 +152,36 @@ export default {
       add: 'Add Header',
       keyPlaceholder: 'Header name',
       valuePlaceholder: 'Header value'
+    },
+    dynamicHeaders: {
+      label: 'Dynamic Headers (optional)',
+      desc: 'Adds a header to each tool call. A session secret is set by the application that starts the conversation, through the session secrets API; a built-in value is filled in by WeKnora from the caller. The model never sees either.',
+      add: 'Add Mapping',
+      headerPlaceholder: 'Header name, e.g. X-Scope-Token',
+      secretPlaceholder: 'Session secret name, e.g. scope_token',
+      required: 'Required',
+      clearedOnMove: 'Changing the URL or transport clears these mappings when you save. Save the new address first, then add the mappings again and save.',
+      sources: {
+        sessionSecret: 'Session secret',
+        builtin: 'Built-in value'
+      },
+      builtinValues: {
+        principalType: 'Caller type',
+        principalId: 'Caller ID',
+        actingVia: 'Acting via (e.g. automation)',
+        conversationId: 'Conversation ID'
+      },
+      builtinNotice: 'If an agent using this service is shared with other workspaces, built-in values are sent for their callers too, so this server also receives their caller IDs.',
+      errors: {
+        incomplete: 'Each dynamic header needs a header name and a value',
+        invalidHeader: '"{header}" is not a valid header name',
+        invalidSecretName: 'Session secret name "{name}" may only use 1-64 lowercase letters, digits or underscores',
+        duplicate: 'Header "{header}" is mapped more than once',
+        reserved: 'Header "{header}" is reserved and cannot be used as a dynamic header',
+        staticConflict: 'Header "{header}" is already used by a custom header or the API key header of this service',
+        rejected: 'The server rejected the dynamic headers: {reason}',
+        tooMany: 'At most {max} dynamic headers are allowed'
+      }
     },
     codeImport: {
       toggle: 'Import from code',
@@ -387,6 +418,26 @@ export default {
       addProject: 'Add project',
       projectRequired: 'Add at least one GitLab project'
     },
+    wecomDrive: {
+      botId: 'Bot ID',
+      botSecret: 'Secret',
+      setup: 'In WeCom, open Workbench → Smart Bots → Create bot → Create manually. Select API mode and use a persistent connection to get the Bot ID and Secret.',
+      authorization: 'Edit the bot and go to Available permissions → Authorize. Enable search and read access for both Drive files and documents. Some organizations require admin approval. Renew access when it expires.',
+      permissionsGuide: 'View authorization guide',
+      replaceHint: 'After replacing bot credentials, select what to sync again.',
+      scopeHint: 'Select a space or folder to sync its contents, including future additions. Click its name to browse.',
+      searchPlaceholder: 'Search Drive files and online documents by name',
+      rateLimited: 'WeCom Drive is rate limiting requests. Please try again later.',
+      search: 'Search',
+      spaces: 'Drive spaces',
+      space: 'Space',
+      folder: 'Folder',
+      doc: 'Document',
+      sheet: 'Spreadsheet',
+      smartsheet: 'Smart sheet',
+      selectionRequired: 'Select at least one item to sync',
+      syncHint: 'Knowledge base permissions govern access after sync. Deleting items or changing permissions in WeCom Drive does not automatically remove synced content.'
+    },
     nextcloud: {
       baseUrl: 'Nextcloud URL',
       baseUrlHint: 'Installation URL, for example https://nextcloud.example.com/cloud, without /remote.php/dav. Private deployments must use the existing SSRF_WHITELIST.',
@@ -476,6 +527,7 @@ export default {
       docsFailedSummary: '{n} document(s) failed to sync'
     },
     connector: {
+      wecom_drive: 'WeCom Drive',
       feishu: 'Feishu',
       lark: 'Lark',
       feishu_drive: 'Feishu Drive',
@@ -484,6 +536,7 @@ export default {
       confluence: 'Confluence',
       yuque: 'Yuque',
       dingtalk: 'DingTalk Docs',
+      dingtalk_drive: 'DingTalk Drive',
       rss: 'RSS / Atom Feed',
       ima: 'Tencent IMA',
       gitlab: 'GitLab',
@@ -491,6 +544,7 @@ export default {
       seafile: 'Seafile'
     },
     connectorDesc: {
+      wecom_drive: 'Sync WeCom Drive spaces, folders, files, online documents, and spreadsheets',
       feishu: 'Sync documents, spreadsheets and files from Feishu Wiki',
       lark: 'Sync documents, spreadsheets and files from Lark Wiki (Feishu international)',
       feishu_drive: 'Sync documents, spreadsheets and files from a Feishu Drive folder',
@@ -499,6 +553,7 @@ export default {
       confluence: 'Sync spaces and pages from Confluence as Markdown',
       yuque: 'Sync documents from Yuque knowledge bases',
       dingtalk: 'Sync online documents from DingTalk knowledge bases',
+      dingtalk_drive: 'Sync files from DingTalk Drive team spaces',
       rss: 'Sync articles from RSS / Atom feeds',
       ima: 'Sync documents, notes and files from Tencent IMA knowledge bases (AI sessions and video parses are not supported)',
       gitlab: 'Sync files from GitLab projects',
@@ -525,6 +580,7 @@ export default {
       clientSecret: 'Client Secret',
       operatorId: 'Operator Union ID',
       operatorIdHint: 'Reads knowledge bases with this user’s permissions. Obtain it from the DingTalk user details API.',
+      driveOperatorIdHint: 'Union ID of a user who can view and download the team files; this is not a User ID.',
       integrationToken: 'Integration Token',
       apiToken: 'API Token',
       confluenceEdition: 'Edition',
@@ -601,6 +657,14 @@ export default {
     prereqStep3Brief_dingtalk: 'Enter the operator Union ID',
     prereqStep3Desc_dingtalk: 'Enter the Union ID of a DingTalk user who can access the target knowledge bases.',
     prereqOpenConsole_dingtalk: 'Open DingTalk Developer Console',
+    prereqBarText_dingtalk_drive: 'First time? Click to see the DingTalk app setup guide',
+    prereqStep1Brief_dingtalk_drive: 'Create an internal enterprise app',
+    prereqStep1Desc_dingtalk_drive: 'Create an internal app in DingTalk Open Platform and copy its Client ID and Client Secret.',
+    prereqStep2Brief_dingtalk_drive: 'Grant Drive read and download permissions',
+    prereqStep2Desc_dingtalk_drive: 'Grant Drive.Space.Read, Storage.File.Read and Storage.DownloadInfo.Read, publish the app, and give the operator access to the team files.',
+    prereqStep3Brief_dingtalk_drive: 'Enter the operator Union ID',
+    prereqStep3Desc_dingtalk_drive: 'Union ID of a user who can view and download the team files; this is not a User ID.',
+    prereqOpenConsole_dingtalk_drive: 'Open DingTalk Developer Console',
     prereqBarText_ima: 'First time? Click to see the Tencent IMA OpenAPI setup guide',
     prereqStep1Brief_ima: 'Enable IMA agent OpenAPI access',
     prereqStep1Desc_ima: 'Sign in to https://ima.qq.com/agent-interface and apply for OpenAPI access',
@@ -644,7 +708,9 @@ export default {
     daysAgo: '{n}d ago',
     syncError: {
       dingtalk_document_failed: 'DingTalk document could not be read; check access and retry the sync.',
+      dingtalk_ssrf_blocked: 'The DingTalk download URL was blocked by the SSRF policy; check SSRF_WHITELIST.',
       dingtalk_document_too_large: 'DingTalk file exceeds the 64 MiB download limit; skipped for this sync. Compress or split the file.',
+      dingtalk_drive_file_too_large: 'DingTalk Drive file exceeds the 512 MiB download limit; reduce or split the file.',
       dingtalk_resource_failed: 'DingTalk resource is unavailable; check access and the saved selection, then retry.',
       deletion_lookup_failed: 'Failed to look up the item before deletion; see server logs',
       deletion_failed: 'Deletion failed; see server logs',
@@ -655,6 +721,7 @@ export default {
       invalid_url: 'Invalid or unsafe URL',
       invalid_json_content: 'Invalid or empty JSON file content',
       storage_quota_exceeded: 'Storage quota exceeded',
+      wecom_drive_file_too_large: 'The WeCom Drive file exceeds MAX_FILE_SIZE_MB.',
       nextcloud_permission_denied: 'Access to the Nextcloud file was denied; check account permissions.',
       nextcloud_not_found: 'The Nextcloud file disappeared after listing; the next sync retries it.',
       nextcloud_file_too_large: 'The Nextcloud file exceeds MAX_FILE_SIZE_MB.',

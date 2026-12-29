@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS knowledges (
     pending_subtasks_count INTEGER NOT NULL DEFAULT 0,
     error_message   TEXT,
     title           TEXT,
+    file_name       TEXT DEFAULT '',
     file_type       TEXT,
     enable_status   TEXT NOT NULL DEFAULT 'enabled',
     type            TEXT NOT NULL DEFAULT 'document',

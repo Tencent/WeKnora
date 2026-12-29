@@ -52,6 +52,11 @@ func TestKeywordsRetrieveWithQuestionGenerationOff(t *testing.T) {
 		('on-body', 0, 'on-body', 'kb-on', 'ubuntu quick notes', true),
 		('on-body-q1', 0, 'on-body', 'kb-on', 'ubuntu ubuntu', true)`).Error)
 
+	require.NoError(t, tx.Exec(`CREATE TABLE chunks (id VARCHAR(64) PRIMARY KEY, deleted_at TIMESTAMPTZ)`).Error)
+	require.NoError(t, tx.Exec(`INSERT INTO chunks (id) VALUES ('off-body'), ('on-body')`).Error)
+	require.NoError(t, tx.Exec(`INSERT INTO embeddings
+		(source_id, source_type, chunk_id, knowledge_base_id, content, is_enabled)
+		VALUES ('staged', 0, 'staged', 'kb-off', 'ubuntu ubuntu ubuntu ubuntu ubuntu', true)`).Error)
 	repo := &pgRepository{db: tx}
 	params := types.RetrieveParams{
 		Query: "ubuntu", TopK: 1, KnowledgeBaseIDs: []string{"kb-off"},

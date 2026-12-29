@@ -23,6 +23,38 @@ func insertKnowledgeInKB(t *testing.T, db *gorm.DB, tenantID uint64, kbID, statu
 	return id
 }
 
+func TestListPaged_URLSourceIncludesDownloadedFiles(t *testing.T) {
+	db := setupKnowledgeTestDB(t)
+	repo := NewKnowledgeRepository(db)
+	require.NoError(t, db.Exec(`
+		INSERT INTO knowledges (id, tenant_id, knowledge_base_id, type, file_type, channel, title, parse_status)
+		VALUES ('page', 1, 'kb', 'url', 'html', 'web', 'Page', 'completed'),
+		       ('remote', 1, 'kb', 'file_url', 'pdf', 'web', 'Remote PDF', 'completed'),
+		       ('upload', 1, 'kb', 'file', 'pdf', 'web', 'Uploaded PDF', 'completed')
+	`).Error)
+
+	for _, tc := range []struct {
+		filter types.KnowledgeListFilter
+		want   []string
+	}{
+		{types.KnowledgeListFilter{Source: "url"}, []string{"page", "remote"}},
+		{types.KnowledgeListFilter{Source: "url", FileType: "pdf"}, []string{"remote"}},
+		{types.KnowledgeListFilter{FileType: "url"}, []string{"page"}},
+		{types.KnowledgeListFilter{Source: "web"}, []string{"page", "remote", "upload"}},
+	} {
+		rows, total, err := repo.ListPagedKnowledgeByKnowledgeBaseID(
+			context.Background(), 1, "kb", &types.Pagination{Page: 1, PageSize: 10}, tc.filter,
+		)
+		require.NoError(t, err)
+		var ids []string
+		for _, row := range rows {
+			ids = append(ids, row.ID)
+		}
+		assert.ElementsMatch(t, tc.want, ids, "filter: %+v", tc.filter)
+		assert.Equal(t, int64(len(tc.want)), total, "filter: %+v", tc.filter)
+	}
+}
+
 // TestListPaged_ExcludesDeletingByDefault documents the fix for issue #2192:
 // a knowledge row that is mid-deletion (parse_status = 'deleting') must not
 // appear in the default document list, otherwise a successful async delete

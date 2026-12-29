@@ -68,7 +68,8 @@ func wikiIngestProgressDB(t *testing.T, dialect string) *gorm.DB {
 	}
 	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
 	require.NoError(t, db.AutoMigrate(
-		&types.TaskPendingOp{}, &types.WikiIngestPlan{}, &types.WikiIngestPageProgress{},
+		&types.TaskPendingOp{}, &types.WikiPageContribution{},
+		&types.WikiIngestMapStep{}, &types.WikiIngestPlan{}, &types.WikiIngestPageProgress{},
 		&types.WikiIngestResult{}, &types.TaskDeadLetter{},
 		&types.WikiPage{}, &types.WikiPageRevision{}, &types.WikiFolder{},
 	))
@@ -79,9 +80,9 @@ func wikiIngestProgressDB(t *testing.T, dialect string) *gorm.DB {
 			"knowledge_id VARCHAR(128), attempt INTEGER)",
 		"CREATE TABLE knowledge_bases (id VARCHAR(64) PRIMARY KEY, tenant_id BIGINT NOT NULL, deleted_at TIMESTAMP)",
 		"CREATE TABLE knowledges (id VARCHAR(128) PRIMARY KEY, tenant_id BIGINT NOT NULL, " +
-			"knowledge_base_id VARCHAR(64) NOT NULL, title TEXT, parse_status VARCHAR(32), " +
-			"pending_subtasks_count INTEGER NOT NULL DEFAULT 0, error_message TEXT, " +
-			"processed_at TIMESTAMP, updated_at TIMESTAMP, deleted_at TIMESTAMP)",
+			"knowledge_base_id VARCHAR(64) NOT NULL, title TEXT, file_name VARCHAR(255) DEFAULT '', " +
+			"parse_status VARCHAR(32), pending_subtasks_count INTEGER NOT NULL DEFAULT 0, " +
+			"error_message TEXT, processed_at TIMESTAMP, updated_at TIMESTAMP, deleted_at TIMESTAMP)",
 		"INSERT INTO tenants (id) VALUES (7)",
 		"INSERT INTO knowledge_bases (id, tenant_id) VALUES ('kb-progress', 7)",
 	} {

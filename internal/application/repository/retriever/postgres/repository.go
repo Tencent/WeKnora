@@ -35,6 +35,11 @@ type pgRepository struct {
 	buildHNSWIndex func(dimension int)
 }
 
+// The index is populated before SQL publication. Exclude staging and
+// retired rows before either top-K limit so they cannot displace live hits.
+const liveChunkPredicate = `EXISTS (SELECT 1 FROM chunks live
+	WHERE live.id = embeddings.chunk_id AND live.deleted_at IS NULL)`
+
 // NewPostgresRetrieveEngineRepository creates a new PostgreSQL retriever repository
 func NewPostgresRetrieveEngineRepository(db *gorm.DB) interfaces.RetrieveEngineRepository {
 	logger.GetLogger(context.Background()).Info("[Postgres] Initializing PostgreSQL retriever engine repository")
@@ -247,7 +252,7 @@ func (g *pgRepository) KeywordsRetrieve(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	conds := make([]clause.Expression, 0)
+	conds := []clause.Expression{clause.Expr{SQL: liveChunkPredicate}}
 
 	// KnowledgeBaseIDs and KnowledgeIDs use AND logic
 	// - If only KnowledgeBaseIDs: search entire knowledge bases
@@ -358,7 +363,7 @@ func (g *pgRepository) VectorRetrieve(ctx context.Context,
 	queryVector := pgvector.NewHalfVector(params.Embedding)
 
 	// Build WHERE conditions for filtering
-	whereParts := make([]string, 0)
+	whereParts := []string{liveChunkPredicate}
 	allVars := make([]interface{}, 0)
 
 	// Add query vector first (used in ORDER BY for HNSW index)

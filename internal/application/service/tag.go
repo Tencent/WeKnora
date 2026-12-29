@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
@@ -141,6 +143,10 @@ func (s *knowledgeTagService) CreateTag(
 	if kbID == "" || name == "" {
 		return nil, werrors.NewBadRequestError("知识库ID和标签名称不能为空")
 	}
+	if n := utf8.RuneCountInString(name); n > types.MaxKnowledgeTagNameRunes {
+		return nil, werrors.NewBadRequestError(fmt.Sprintf(
+			"标签名称长度为 %d 个字符，最多 %d 个", n, types.MaxKnowledgeTagNameRunes))
+	}
 	kb, err := s.kbService.GetKnowledgeBaseByID(ctx, kbID)
 	if err != nil {
 		return nil, err
@@ -210,6 +216,10 @@ func (s *knowledgeTagService) UpdateTag(
 		newName := strings.TrimSpace(*name)
 		if newName == "" {
 			return nil, werrors.NewBadRequestError("标签名称不能为空")
+		}
+		if n := utf8.RuneCountInString(newName); n > types.MaxKnowledgeTagNameRunes {
+			return nil, werrors.NewBadRequestError(fmt.Sprintf(
+				"标签名称长度为 %d 个字符，最多 %d 个", n, types.MaxKnowledgeTagNameRunes))
 		}
 		tag.Name = newName
 	}
@@ -444,7 +454,9 @@ func (s *knowledgeTagService) ProcessIndexDelete(ctx context.Context, t *asynq.T
 	}
 
 	// Get embedding model dimensions
-	embeddingModel, err := s.modelService.GetEmbeddingModel(ctx, payload.EmbeddingModelID)
+	embeddingModel, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, payload.EmbeddingModelID, payload.TenantID,
+	)
 	if err != nil {
 		logger.Warnf(ctx, "Failed to get embedding model for index cleanup: %v", err)
 		return err

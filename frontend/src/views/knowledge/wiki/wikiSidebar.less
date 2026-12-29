@@ -1,0 +1,506 @@
+.wiki-sidebar {
+  width: 280px;
+  min-width: 240px;
+  border-right: 1px solid var(--td-component-stroke);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  background: var(--td-bg-color-container);
+}
+
+.wiki-sidebar-header {
+  padding: 0 10px 8px 0;
+  margin-left: -8px;
+  padding-left: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wiki-page-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 8px 12px 0;
+  margin-left: -8px;
+  padding-left: 8px;
+}
+
+.wiki-tree-list {
+  padding: 0 0 4px;
+}
+
+// Tab bar + tree list share horizontal inset. Tree rows are plain flex and
+// left-aligned; only folder rows reserve trailing space for count / actions.
+.wiki-tree-panel {
+  --wiki-tree-depth-indent: 14px;
+  padding: 0;
+}
+
+.wiki-tab-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 6px;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--td-bg-color-container);
+}
+
+.wiki-tab-bar-scroll {
+  display: flex;
+  gap: 16px;
+  min-width: 0;
+  flex: 1;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.wiki-tab-bar-actions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wiki-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--app-radius-sm);
+  background: var(--td-bg-color-container);
+  border: 1px solid var(--td-component-stroke);
+}
+
+.wiki-view-toggle-btn {
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--app-radius-xs);
+  background: transparent;
+  color: var(--td-text-color-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color var(--app-motion-instant) ease, color var(--app-motion-instant) ease;
+
+  &:hover {
+    color: var(--td-text-color-primary);
+  }
+
+  &.active {
+    color: var(--td-brand-color);
+    background: var(--td-bg-color-container);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  }
+
+  .t-icon {
+    font-size: var(--app-text-lg);
+  }
+}
+
+.wiki-tab-bar-action {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--app-radius-sm);
+  background: transparent;
+  color: var(--td-text-color-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
+
+  .t-icon {
+    font-size: var(--app-text-lg);
+  }
+
+  &:hover {
+    color: var(--td-brand-color);
+    background: var(--td-bg-color-container-hover);
+  }
+
+  &:disabled {
+    color: var(--td-text-color-placeholder);
+    background: transparent;
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+}
+
+.wiki-tree-trailing {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.wiki-group-sentinel {
+  // Invisible sentinel watched by IntersectionObserver to trigger
+  // the next page fetch. Height > 0 so it reliably enters the viewport.
+  height: 1px;
+  width: 100%;
+}
+
+.wiki-group-loading {
+  display: flex;
+  justify-content: center;
+  padding: 6px 0;
+}
+
+.wiki-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--wiki-list-row-min-height);
+  padding: 0 10px 0 var(--wiki-list-inset-x);
+  border-radius: var(--wiki-list-row-radius);
+  cursor: pointer;
+  margin-bottom: 0;
+  transition: background var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
+
+  &:hover {
+    background: var(--td-bg-color-container-hover);
+  }
+
+  &.active {
+    background: var(--td-bg-color-container-hover);
+
+    .wiki-nav-text {
+      color: var(--td-brand-color);
+      font-weight: 400;
+    }
+
+    .wiki-nav-icon {
+      color: var(--td-brand-color);
+    }
+  }
+
+  .wiki-nav-icon {
+    font-size: var(--app-text-xl);
+    color: var(--td-text-color-secondary);
+  }
+
+  .wiki-nav-text {
+    font-size: var(--app-text-base);
+    font-weight: 400;
+    line-height: 20px;
+    color: var(--td-text-color-primary);
+  }
+}
+
+.wiki-sidebar-divider {
+  height: 1px;
+  background: var(--td-component-stroke);
+  margin: 6px 0;
+}
+
+.wiki-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 2px 8px;
+  border-radius: 0;
+  font-size: var(--app-text-md);
+  color: var(--td-text-color-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  position: relative;
+  transition: background var(--app-motion-fast), color var(--app-motion-fast);
+
+  &:hover {
+    color: var(--td-text-color-primary);
+  }
+
+  &.active {
+    color: var(--td-brand-color);
+    font-weight: 600;
+
+    &::after {
+      content: '';
+      position: absolute;
+      left: 2px;
+      right: 2px;
+      bottom: 1px;
+      height: 2px;
+      border-radius: 2px 2px 0 0;
+      background: var(--td-brand-color);
+    }
+  }
+
+  .wiki-tab-count {
+    font-size: var(--app-text-xs);
+    padding: 0;
+    line-height: 1;
+    color: var(--td-text-color-placeholder);
+  }
+
+  &.active .wiki-tab-count {
+    color: var(--td-brand-color);
+    font-weight: 500;
+  }
+}
+
+.wiki-page-item {
+  min-height: var(--wiki-list-row-min-height);
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 6px 10px 6px var(--wiki-list-inset-x);
+  border-radius: var(--wiki-list-row-radius);
+  cursor: pointer;
+  margin-bottom: 0;
+  user-select: none;
+  transition: background var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
+
+  &:hover {
+    background: var(--td-bg-color-container-hover);
+  }
+
+  &.active {
+    background: var(--td-bg-color-container-hover);
+
+    .wiki-page-item-title {
+      color: var(--td-brand-color);
+    }
+  }
+}
+
+.wiki-group-scroller {
+  min-height: 60px;
+  margin: 4px 0;
+}
+
+.wiki-page-item--list {
+  height: 98px;
+  padding: 8px 10px 8px var(--wiki-list-inset-x);
+}
+
+.wiki-page-item--list .wiki-page-item-title {
+  display: block;
+  font-size: var(--app-text-base);
+  font-weight: 400;
+  line-height: 20px;
+  margin-bottom: 4px;
+  color: var(--td-text-color-primary);
+  transition: color var(--app-motion-fast) ease;
+}
+
+.wiki-page-item-summary {
+  font-size: var(--app-text-sm);
+  line-height: 1.5;
+  color: var(--td-text-color-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+
+.wiki-page-item-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--app-text-xs);
+  color: var(--td-text-color-placeholder);
+}
+
+.wiki-directory-item {
+  height: 34px;
+  box-sizing: border-box;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 0 calc(var(--wiki-tree-depth, 0) * var(--wiki-tree-depth-indent, 14px) + var(--wiki-list-inset-x));
+  border-radius: var(--wiki-list-row-radius);
+  cursor: pointer;
+  margin: 0;
+  color: var(--td-text-color-secondary);
+  background: transparent;
+  user-select: none;
+  transition: background var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
+
+  &:hover {
+    background: var(--td-bg-color-container-hover);
+    color: var(--td-text-color-primary);
+
+    :deep(.wiki-directory-action--reveal) {
+      opacity: 1;
+    }
+  }
+}
+
+.wiki-directory-rename-input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  border: 1px solid var(--td-brand-color);
+  border-radius: var(--app-radius-xs);
+  padding: 0 6px;
+  font-size: var(--app-text-md);
+  color: var(--td-text-color-primary);
+  background: var(--td-bg-color-container);
+  outline: none;
+}
+
+.wiki-directory-item--drop {
+  background: var(--td-brand-color-light);
+  box-shadow: inset 0 0 0 1px var(--td-brand-color);
+}
+
+.wiki-directory-item--editing {
+  cursor: default;
+
+  &:hover {
+    background: transparent;
+    color: var(--td-text-color-secondary);
+  }
+}
+
+.wiki-folder-inline-actions {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+
+  :deep(.t-button) {
+    padding: 0 4px;
+    height: 24px;
+  }
+
+  :deep(.wiki-folder-action-btn) {
+    border-radius: var(--app-radius-xs);
+    transition: all var(--app-motion-base) ease;
+
+    .t-icon {
+      font-size: var(--app-text-base);
+    }
+  }
+
+  :deep(.wiki-folder-action-btn.confirm) {
+    background: transparent;
+    color: var(--td-text-color-secondary);
+
+    &:hover {
+      background: var(--td-bg-color-secondarycontainer);
+      color: var(--td-brand-color);
+    }
+  }
+
+  :deep(.wiki-folder-action-btn.cancel) {
+    background: transparent;
+    color: var(--td-text-color-secondary);
+
+    &:hover {
+      background: var(--td-bg-color-secondarycontainer);
+      color: var(--td-error-color);
+    }
+  }
+}
+
+// While dragging, the whole list is the "move to root" target; a subtle inset
+// ring signals it without inserting any element that would shift the layout.
+.wiki-tree-list--root-drop {
+  border-radius: var(--app-radius-sm);
+  box-shadow: inset 0 0 0 1px var(--td-brand-color);
+}
+
+// In-place move confirmation anchored at the drop point (teleported to body).
+.wiki-move-confirm-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 3500;
+}
+
+.wiki-move-confirm {
+  position: fixed;
+  // x/y are the drop coords; nudge so the card sits just below-right of the
+  // cursor. max-width + viewport clamping keep it on-screen for edge drops.
+  transform: translate(8px, 8px);
+}
+
+.wiki-directory-toggle,
+.wiki-page-file-icon {
+  flex: 0 0 auto;
+  color: var(--td-text-color-placeholder);
+  font-size: var(--app-text-lg);
+}
+
+.wiki-directory-title,
+.wiki-page-item-title {
+  min-width: 0;
+  flex: 1;
+  font-size: var(--app-text-md);
+  color: var(--td-text-color-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wiki-directory-title {
+  font-weight: 600;
+}
+
+.wiki-directory-count {
+  flex: 0 0 auto;
+  min-width: 16px;
+  text-align: right;
+  font-size: var(--app-text-xs);
+  line-height: 18px;
+  color: var(--td-text-color-placeholder);
+  font-variant-numeric: tabular-nums;
+}
+
+.wiki-directory-load-more {
+  height: 30px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: calc(var(--wiki-tree-depth, 0) * var(--wiki-tree-depth-indent, 14px));
+  border-radius: var(--app-radius-sm);
+  cursor: pointer;
+  margin: 1px 0;
+  color: var(--td-brand-color);
+  font-size: var(--app-text-sm);
+
+  &:hover {
+    background: var(--td-brand-color-light);
+  }
+}
+
+.wiki-page-item--tree {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  min-height: 34px;
+  padding: 4px 10px 4px calc(var(--wiki-tree-depth, 0) * var(--wiki-tree-depth-indent, 14px) + var(--wiki-list-inset-x));
+  border-radius: var(--wiki-list-row-radius);
+  margin: 0;
+
+  &.active {
+    .wiki-page-file-icon {
+      color: var(--td-brand-color);
+    }
+  }
+}
+
+.wiki-page-item--tree .wiki-page-item-title {
+  font-size: var(--app-text-base);
+  font-weight: 400;
+  line-height: 20px;
+  color: var(--td-text-color-primary);
+  transition: color var(--app-motion-fast) ease;
+}

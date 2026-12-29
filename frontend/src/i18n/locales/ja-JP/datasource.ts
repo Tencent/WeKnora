@@ -139,6 +139,7 @@ export default {
       updated: 'MCPサービスを更新しました',
       createFailed: 'MCPサービスの作成に失敗しました',
       updateFailed: 'MCPサービスの更新に失敗しました',
+      conflict: 'この MCP サービスは別の場所で変更されました。最新の動的ヘッダーを読み込みました。確認してから再度保存してください。',
       oauthRequired: 'このサーバはOAuthが必要です。OAuth 2.0に切り替えました。保存してから「認可」をクリックしてください。',
       authorized: '認可が完了しました',
       authorizeFailed: '認可の開始に失敗しました',
@@ -151,6 +152,36 @@ export default {
       add: 'ヘッダーを追加',
       keyPlaceholder: 'ヘッダー名',
       valuePlaceholder: 'ヘッダーの値'
+    },
+    dynamicHeaders: {
+      label: '動的ヘッダー（任意）',
+      desc: 'ツール呼び出しのたびにヘッダーを付与します。セッションシークレットは会話を開始するアプリケーションがセッションシークレットAPIで設定し、組み込み値はWeKnoraが呼び出し元の情報から設定します。どちらの値もモデルからは見えません。',
+      add: 'マッピングを追加',
+      headerPlaceholder: 'ヘッダー名（例: X-Scope-Token）',
+      secretPlaceholder: 'セッションシークレット名（例: scope_token）',
+      required: '必須',
+      clearedOnMove: 'URL または転送方式を変更して保存すると、これらのマッピングは削除されます。先に新しいアドレスを保存してから、マッピングを追加し直して保存してください。',
+      sources: {
+        sessionSecret: 'セッションシークレット',
+        builtin: '組み込み値'
+      },
+      builtinValues: {
+        principalType: '呼び出し元の種類',
+        principalId: '呼び出し元ID',
+        actingVia: '代理実行（自動化など）',
+        conversationId: '会話ID'
+      },
+      builtinNotice: 'このサービスを使うエージェントを他のワークスペースに共有すると、組み込み値も送信されるため、このサーバーはそのワークスペースの呼び出し元IDも受け取ります。',
+      errors: {
+        incomplete: '各動的ヘッダーにはヘッダー名と値が必要です',
+        invalidHeader: '「{header}」は有効なヘッダー名ではありません',
+        invalidSecretName: 'セッションシークレット名「{name}」には1〜64文字の英小文字・数字・アンダースコアのみ使用できます',
+        duplicate: 'ヘッダー「{header}」が重複してマッピングされています',
+        reserved: 'ヘッダー「{header}」は予約済みのため、動的ヘッダーには使えません',
+        staticConflict: 'ヘッダー「{header}」はこのサービスのカスタムヘッダーまたは API キーヘッダーで既に使われています',
+        rejected: 'サーバーが動的ヘッダーを拒否しました: {reason}',
+        tooMany: '動的ヘッダーは最大{max}件までです'
+      }
     },
     codeImport: {
       toggle: 'コードからインポート',
@@ -387,6 +418,26 @@ export default {
       addProject: 'プロジェクトを追加',
       projectRequired: 'GitLabプロジェクトを1つ以上追加してください'
     },
+    wecomDrive: {
+      botId: 'Bot ID',
+      botSecret: 'Secret',
+      setup: 'WeCom の「ワークベンチ → スマートボット → ボットを作成 → 手動作成」で API モードと常時接続を選び、Bot ID と Secret を取得します。',
+      authorization: 'ボットを編集し、「利用可能な権限 → 承認」でドライブファイルと文書の両方に対して検索と内容の取得を許可します。組織によっては管理者の承認が必要です。期限が切れた場合は再承認してください。',
+      permissionsGuide: '承認手順を見る',
+      replaceHint: 'ボットの認証情報を変更した後は、同期対象を選び直してください。',
+      scopeHint: 'スペースまたはフォルダーを選択すると、今後追加されるファイルも含めて中身を同期します。名前をクリックして中身を確認できます。',
+      searchPlaceholder: 'ドライブのファイルやオンライン文書を名前で検索',
+      rateLimited: 'ドライブのリクエスト数が上限に達しました。しばらくしてから再試行してください。',
+      search: '検索',
+      spaces: 'ドライブスペース',
+      space: 'スペース',
+      folder: 'フォルダー',
+      doc: '文書',
+      sheet: 'スプレッドシート',
+      smartsheet: 'スマートシート',
+      selectionRequired: '同期する項目を 1 つ以上選択してください',
+      syncHint: '同期後はナレッジベースの権限が適用されます。ドライブで項目を削除したり権限を変更したりしても、同期済みの内容は自動的に削除されません。'
+    },
     nextcloud: {
       baseUrl: 'Nextcloud URL',
       baseUrlHint: 'https://nextcloud.example.com/cloud のようなインストール先を指定します。/remote.php/dav は含めません。プライベート環境では既存の SSRF_WHITELIST を設定してください。',
@@ -476,6 +527,7 @@ export default {
       docsFailedSummary: '{n}件のドキュメントの同期に失敗しました'
     },
     connector: {
+      wecom_drive: 'WeCom ドライブ',
       feishu: 'Feishu',
       lark: 'Lark',
       feishu_drive: 'Feishu Drive',
@@ -484,6 +536,7 @@ export default {
       confluence: 'Confluence',
       yuque: 'Yuque',
       dingtalk: 'DingTalkドキュメント',
+      dingtalk_drive: 'DingTalk ドライブ',
       rss: 'RSS / Atomフィード',
       ima: 'Tencent IMA',
       gitlab: 'GitLab',
@@ -491,6 +544,7 @@ export default {
       seafile: 'Seafile'
     },
     connectorDesc: {
+      wecom_drive: 'ドライブスペース、フォルダー、ファイル、オンライン文書、スプレッドシートを同期',
       feishu: 'Feishu Wikiからドキュメント、スプレッドシート、ファイルを同期します',
       lark: 'Lark Wiki（Feishu国際版）からドキュメント、スプレッドシート、ファイルを同期します',
       feishu_drive: 'Feishu Driveのフォルダからドキュメント、スプレッドシート、ファイルを同期します',
@@ -499,6 +553,7 @@ export default {
       confluence: 'Confluence のスペースとページを Markdown として同期',
       yuque: 'Yuqueのナレッジベースからドキュメントを同期します',
       dingtalk: 'DingTalkナレッジベースのオンラインドキュメントを同期',
+      dingtalk_drive: 'DingTalk ドライブのチームスペースからファイルを同期',
       rss: 'RSS / Atomフィードから記事を同期します',
       ima: 'Tencent IMAのナレッジベースからドキュメント、ノート、ファイルを同期します（AIセッションと動画の解析は非対応）',
       gitlab: 'GitLabプロジェクトからファイルを同期します',
@@ -523,6 +578,7 @@ export default {
       clientSecret: 'Client Secret',
       operatorId: '操作ユーザーのUnion ID',
       operatorIdHint: 'このユーザーの権限でナレッジベースを読み取ります。DingTalkのユーザー詳細APIで取得してください。',
+      driveOperatorIdHint: '対象のチームファイルを表示・ダウンロードできるユーザーの Union ID。User ID とは異なります。',
       appId: 'App ID',
       appSecret: 'App Secret',
       integrationToken: 'Integration Token',
@@ -601,6 +657,14 @@ export default {
     prereqStep3Brief_dingtalk: '操作ユーザーのUnion IDを入力',
     prereqStep3Desc_dingtalk: '対象ナレッジベースにアクセスできるDingTalkユーザーのUnion IDを入力します。',
     prereqOpenConsole_dingtalk: 'DingTalk開発者プラットフォームを開く',
+    prereqBarText_dingtalk_drive: '初めての利用ですか？DingTalkアプリの設定ガイドを確認',
+    prereqStep1Brief_dingtalk_drive: '企業内部アプリを作成',
+    prereqStep1Desc_dingtalk_drive: 'DingTalk開発者プラットフォームで企業内部アプリを作成し、Client IDとClient Secretを取得します。',
+    prereqStep2Brief_dingtalk_drive: 'ドライブの読み取り・ダウンロード権限を付与',
+    prereqStep2Desc_dingtalk_drive: 'Drive.Space.Read、Storage.File.Read、Storage.DownloadInfo.Read を付与し、アプリを公開して操作ユーザーにチームファイルへのアクセスを許可してください。',
+    prereqStep3Brief_dingtalk_drive: '操作ユーザーのUnion IDを入力',
+    prereqStep3Desc_dingtalk_drive: '対象のチームファイルを表示・ダウンロードできるユーザーの Union ID。User ID とは異なります。',
+    prereqOpenConsole_dingtalk_drive: 'DingTalk開発者プラットフォームを開く',
     prereqBarText_ima: '初めてですか？クリックしてTencent IMA OpenAPIの設定ガイドを表示',
     prereqStep1Brief_ima: 'IMAエージェントのOpenAPI利用を申請',
     prereqStep1Desc_ima: 'https://ima.qq.com/agent-interfaceにサインインし、OpenAPIの利用を申請します',
@@ -644,7 +708,9 @@ export default {
     daysAgo: '{n}日前',
     syncError: {
       dingtalk_document_failed: 'DingTalkドキュメントを読み取れません。アクセス権限を確認して同期を再試行してください。',
+      dingtalk_ssrf_blocked: 'DingTalk のダウンロード URL が SSRF ポリシーにより拒否されました。SSRF_WHITELIST を確認してください。',
       dingtalk_document_too_large: 'DingTalkファイルが64 MiBのダウンロード上限を超えたため、今回の同期ではスキップしました。圧縮または分割してください。',
+      dingtalk_drive_file_too_large: 'DingTalk ドライブのファイルが 512 MiB のダウンロード上限を超えています。ファイルを小さくするか分割してください。',
       dingtalk_resource_failed: 'DingTalkリソースを利用できません。アクセス権限と選択したリソースを確認して再試行してください。',
       deletion_lookup_failed: '削除前の項目の照会に失敗しました。サーバログを確認してください',
       deletion_failed: '削除に失敗しました。サーバログを確認してください',
@@ -655,6 +721,7 @@ export default {
       invalid_url: 'URL が無効または安全ポリシーによりブロックされました',
       invalid_json_content: 'JSON ファイルが空または形式が無効です',
       storage_quota_exceeded: 'ストレージ容量の上限を超過しました',
+      wecom_drive_file_too_large: 'WeCom ドライブのファイルが MAX_FILE_SIZE_MB を超えています。',
       nextcloud_permission_denied: 'Nextcloud ファイルへのアクセスが拒否されました。権限を確認してください。',
       nextcloud_not_found: '一覧取得後に Nextcloud ファイルが消失しました。次回再試行します。',
       nextcloud_file_too_large: 'Nextcloud ファイルが MAX_FILE_SIZE_MB を超えています。',

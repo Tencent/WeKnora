@@ -40,6 +40,8 @@ function setup(t: TestContext, tags: { id: string; seq_id: number; name: string 
     './knowledgeReadOptions': {},
   })
   const api = {
+    createFAQEntry: t.mock.fn((...args: [kb: string, payload: { answers: string[] }]) => knowledgeApi.createFAQEntry(...args)),
+    updateFAQEntry: t.mock.fn((...args: [kb: string, id: number, payload: { answers: string[] }]) => knowledgeApi.updateFAQEntry(...args)),
     listFAQEntries: t.mock.fn((_kbId: string, opts: { page: number; keyword?: string }) =>
       handler(opts.page, opts.keyword)),
     listKnowledgeTags: t.mock.fn(async (_id: string, { page, page_size, keyword }: {
@@ -303,4 +305,35 @@ test('a renamed, reassigned or cleared tag does not show the previous name', asy
     { method: 'PUT', url, body: { updates: { 41: 2 } } },
     { method: 'PUT', url, body: { updates: { 41: null } } },
   ])
+})
+
+test('saving directly includes pending FAQ inputs without a separate add click', async (t) => {
+  const { vm, api } = setup(t)
+  vm.openEditor()
+  vm.editorFormRef = { validate: async () => true }
+  vm.editorForm.standard_question = 'What is the return period?'
+  vm.answerInput = '  30 days  '
+  vm.similarInput = 'How long do I have?'
+  vm.negativeInput = 'Which store?'
+  await vm.handleSubmitEntry()
+  assert.deepEqual(structuredClone(api.createFAQEntry.mock.calls[0].arguments[1]), {
+    standard_question: 'What is the return period?',
+    answers: ['30 days'],
+    similar_questions: ['How long do I have?'],
+    negative_questions: ['Which store?'],
+    tag_id: undefined,
+  })
+})
+
+test('editing preserves existing answers and refuses to silently drop excess input', async (t) => {
+  const { vm, api } = setup(t)
+  vm.openEditor({ id: 1, standard_question: 'Q', answers: ['a', 'b', 'c', 'd', 'e'] })
+  vm.editorFormRef = { validate: async () => true }
+  vm.answerInput = 'new'
+  await vm.handleSubmitEntry()
+  assert.equal(api.updateFAQEntry.mock.callCount(), 0)
+  assert.equal(vm.answerInput, 'new')
+  vm.editorForm.answers.pop()
+  await vm.handleSubmitEntry()
+  assert.deepEqual([...api.updateFAQEntry.mock.calls[0].arguments[2].answers], ['a', 'b', 'c', 'd', 'new'])
 })
