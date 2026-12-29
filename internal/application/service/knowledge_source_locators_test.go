@@ -1,7 +1,11 @@
 package service
 
 import (
+	"bytes"
 	"context"
+	"image"
+	"image/png"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -9,6 +13,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
 	"github.com/Tencent/WeKnora/internal/models/asr"
+	"github.com/Tencent/WeKnora/internal/sourceloc"
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -77,4 +82,101 @@ func TestBuildSourceIndexFollowsRewritesAndPlacesImages(t *testing.T) {
 	assert.Equal(t, 2, images[0].SourceLocators[0].Page)
 
 	assert.Nil(t, buildSourceIndex("x", nil, "x", nil))
+}
+
+func TestBuildSourceIndexPreservesImageURLRewriteLocators(t *testing.T) {
+	lines := []string{"![示意图](images/x.png)", "表2.1测量要求", "设备安装参数", "样本数量12", "2.1", "仪器说明"}
+	pages := []int{1, 1, 1, 1, 2, 2}
+	parsed := strings.Join(lines, "\n\n")
+	final := strings.Replace(parsed, "images/x.png", "local://tenant/long-image-name.png", 1)
+	blocks := make([]types.SourceBlock, 0, len(lines))
+	start := 0
+	for i, line := range lines {
+		end := start + len([]rune(line))
+		blocks = append(blocks, types.SourceBlock{
+			Start: start,
+			End:   end,
+			Locator: types.SourceLocator{
+				Type: types.SourceLocatorPDF, Page: pages[i], Mapping: "exact",
+			},
+		})
+		start = end + 2
+	}
+	images := []docparser.StoredImage{{
+		OriginalRef: "images/x.png",
+		ServingURL:  "local://tenant/long-image-name.png",
+	}}
+
+	index := buildSourceIndex(parsed, blocks, final, images)
+	require.NotNil(t, index)
+	finalStart := 0
+	for i, line := range strings.Split(final, "\n\n") {
+		locators := index.LocatorsAt(finalStart)
+		require.Len(t, locators, 1, "line %d", i+1)
+		require.Equal(t, pages[i], locators[0].Page, "line %d", i+1)
+		finalStart += len([]rune(line)) + 2
+	}
+}
+
+func TestImageURLReplacementsRequireVerbatimReconstruction(t *testing.T) {
+	parsed := "![图](images/x.png)\n\n正文"
+	images := []docparser.StoredImage{{
+		OriginalRef: "images/x.png",
+		ServingURL:  "local://tenant/x.png",
+	}}
+	replacements, ok := imageURLReplacements(parsed, images)
+	require.True(t, ok)
+	_, ok = sourceloc.RemapBlocksWithReplacements(
+		[]types.SourceBlock{{Start: 0, End: 5, Locator: types.SourceLocator{Type: types.SourceLocatorPDF, Page: 1}}},
+		parsed,
+		"![图](local://tenant/x.png)\n\n正文被改写",
+		replacements,
+	)
+	require.False(t, ok)
+}
+
+func TestResolveAndStoreThenBuildSourceIndexPreservesPages(t *testing.T) {
+	var imageData bytes.Buffer
+	require.NoError(t, png.Encode(&imageData, image.NewRGBA(image.Rect(0, 0, 128, 128))))
+	parsed := "![示意图](images/x.png)\n\n表2.1测量要求\n\n设备安装参数\n\n样本数量12\n\n2.1\n\n仪器说明"
+	result := &types.ReadResult{
+		MarkdownContent: parsed,
+		ImageRefs: []types.ImageRef{{
+			Filename:    "x.png",
+			OriginalRef: "images/x.png",
+			MimeType:    "image/png",
+			ImageData:   imageData.Bytes(),
+		}},
+	}
+	blocks := make([]types.SourceBlock, 0, 6)
+	lines := strings.Split(parsed, "\n\n")
+	pages := []int{1, 1, 1, 1, 2, 2}
+	start := 0
+	for i, line := range lines {
+		end := start + len([]rune(line))
+		blocks = append(blocks, types.SourceBlock{
+			Start: start,
+			End:   end,
+			Locator: types.SourceLocator{
+				Type: types.SourceLocatorPDF, Page: pages[i], Mapping: "exact",
+			},
+		})
+		start = end + 2
+	}
+	result.SourceBlocks = blocks
+
+	final, images, err := docparser.NewImageResolver().ResolveAndStore(
+		context.Background(), result, &fakeFileService{}, 1,
+	)
+	require.NoError(t, err)
+	require.Len(t, images, 1)
+	index := buildSourceIndex(parsed, blocks, final, images)
+	require.NotNil(t, index)
+	finalStart := 0
+	for i, line := range strings.Split(final, "\n\n") {
+		locators := index.LocatorsAt(finalStart)
+		require.Len(t, locators, 1, "line %d", i+1)
+		require.Equal(t, pages[i], locators[0].Page, "line %d", i+1)
+		finalStart += len([]rune(line)) + 2
+	}
 }
