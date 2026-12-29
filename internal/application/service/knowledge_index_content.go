@@ -103,16 +103,9 @@ func (s *knowledgeService) updateChunkVector(ctx context.Context, kbID string, c
 		return err
 	}
 
-	// Delete old vector representation of the chunk
-	err = retrieveEngine.DeleteByChunkIDList(ctx, ids, embeddingModel.GetDimensions(), sourceKB.Type)
-	if err != nil {
-		return err
-	}
-
-	// Index updated chunk content with new vector representation
-	err = retrieveEngine.BatchIndex(ctx, embeddingModel, indexInfo)
-	if err != nil {
-		return err
-	}
-	return nil
+	// Replace the old vector representation of the chunks with the updated
+	// content. Embedding happens before the delete, so a failed embedding call
+	// leaves the current entries in place.
+	return retrieveEngine.ReplaceByChunkIDList(ctx, embeddingModel, ids,
+		embeddingModel.GetDimensions(), sourceKB.Type, indexInfo)
 }

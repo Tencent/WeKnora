@@ -226,6 +226,24 @@ func isPermanentEmbeddingError(err error) bool {
 		statusCode != http.StatusTooManyRequests
 }
 
+// IsServiceWidePermanentEmbeddingError reports whether err is a permanent
+// embedding failure that leaves the configured provider or model unusable for
+// every request (bad credentials, forbidden access, missing or retired model).
+// Other permanent errors such as 400/422 can be specific to one input, so a
+// batch caller should keep processing the remaining inputs after those.
+func IsServiceWidePermanentEmbeddingError(err error) bool {
+	if !isPermanentEmbeddingError(err) {
+		return false
+	}
+	statusCode, _ := embeddingHTTPStatus(err)
+	switch statusCode {
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusGone:
+		return true
+	default:
+		return false
+	}
+}
+
 // batchEmbedWithBackoff calls BatchEmbedWithPool with exponential backoff on
 // transient failures (200 / 400 / 800 / 1600 / 3200 ms). It returns the last
 // embedding result on success or the last error if every attempt failed.

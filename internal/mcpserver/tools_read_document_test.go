@@ -108,7 +108,15 @@ func callMCPReadDocument(t *testing.T, r *gin.Engine, args map[string]any) mcpRe
 	require.Equal(t, "doc-1", result.Data.KnowledgeID)
 	require.Len(t, result.Content, 1)
 	require.Equal(t, "text", result.Content[0].Type)
-	require.Contains(t, result.Content[0].Text, `knowledge_id="doc-1"`)
+	// Check the header only: the document itself can contain pagination examples.
+	header, _, _ := strings.Cut(result.Content[0].Text, ">")
+	require.Contains(t, header, `knowledge_id="doc-1"`)
+	require.Equal(t, result.Data.Truncated, strings.Contains(header, ` truncated="true"`))
+	if result.Data.NextOffset != nil {
+		require.Contains(t, header, fmt.Sprintf(` next_offset="%d"`, *result.Data.NextOffset))
+	} else {
+		require.NotContains(t, header, " next_offset=")
+	}
 	for _, chunk := range result.Data.Chunks {
 		require.Contains(t, result.Content[0].Text, `chunk_id="`+chunk.ID+`"`)
 	}
