@@ -7,6 +7,8 @@ import test from 'node:test'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import ts from 'typescript'
 import { createRenderer, h, nextTick, reactive, ref } from 'vue'
+import en from '../../../i18n/locales/en-US/datasource'
+import zh from '../../../i18n/locales/zh-CN/datasource'
 
 const require = createRequire(import.meta.url)
 const filename = fileURLToPath(new URL('./DataSourceSyncLogs.vue', import.meta.url))
@@ -70,12 +72,21 @@ test('DataSourceSyncLogs surfaces deleted_items with titles and external IDs acr
   ]
 
   const props = reactive({ visible: false, dataSourceId: 'ds-feishu', dataSourceName: '飞书知识库' })
+  const locale = ref<'zh-CN' | 'en-US'>('zh-CN')
+  const messages = { 'zh-CN': zh.datasource.syncError, 'en-US': en.datasource.syncError }
   const exports: any = {}
   runInNewContext(compiled, {
     exports,
     require(name: string) {
       if (name === 'vue') return require('vue')
-      if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
+      if (name === 'vue-i18n') return { useI18n: () => ({
+        t: (key: string) => {
+          const code = key.replace(/^datasource\.syncError\./, '')
+          return code.endsWith('_ssrf_blocked')
+            ? (messages[locale.value] as Record<string, string>)[code] || key
+            : key
+        },
+      }) }
       if (name === '@/api/datasource') return { async getSyncLogs() { return { data: logs } } }
       return { default: {} }
     },
@@ -134,6 +145,108 @@ test('DataSourceSyncLogs surfaces deleted_items with titles and external IDs acr
       }),
       '云盘目录/目录一/源码管理流程.png — 上传图片文件需要设置VLM模型',
     )
+
+    // DingTalk uses the same coded-error renderer as the existing connectors.
+    // The current viewer's translation takes precedence over backend fallbacks.
+    for (const currentLocale of ['zh-CN', 'en-US'] as const) {
+      locale.value = currentLocale
+      for (const code of ['dingtalk_ssrf_blocked', 'seafile_ssrf_blocked', 'nextcloud_ssrf_blocked']) {
+        assert.equal(
+          vm.formatSyncError({ title: '目录/文件.pdf', code, message: 'Backend fallback' }),
+          `目录/文件.pdf — ${(messages[currentLocale] as Record<string, string>)[code]}`,
+        )
+      }
+    }
+  } finally {
+    app.unmount()
+  }
+})
+
+test('DataSourceSyncLogs ignores stale reset and pagination responses after switching sources', async () => {
+  const pending: {
+    dataSourceId: string
+    offset: number
+    resolve: (value: { data: any[] }) => void
+  }[] = []
+  const props = reactive({ visible: false, dataSourceId: 'source-a', dataSourceName: 'Source A' })
+  const exports: any = {}
+  runInNewContext(compiled, {
+    exports,
+    require(name: string) {
+      if (name === 'vue') return require('vue')
+      if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
+      if (name === '@/api/datasource') return {
+        getSyncLogs(dataSourceId: string, _limit: number, offset: number) {
+          return new Promise(resolve => pending.push({ dataSourceId, offset, resolve }))
+        },
+      }
+      return { default: {} }
+    },
+    Date, Math, JSON,
+  })
+  const component = exports.default
+  component.render = () => null
+  const renderer = createRenderer<any, any>({
+    createElement: () => ({}), createText: () => ({}), createComment: () => ({}),
+    insert() {}, remove() {}, setElementText() {}, setText() {}, patchProp() {},
+    parentNode: () => null, nextSibling: () => null,
+  })
+  const instance = ref<any>()
+  const app = renderer.createApp({ render: () => h(component, { ...props, ref: instance }) })
+  app.mount({})
+  try {
+    props.visible = true
+    await nextTick()
+    assert.deepEqual(pending.map(({ dataSourceId, offset }) => ({ dataSourceId, offset })), [
+      { dataSourceId: 'source-a', offset: 0 },
+    ])
+
+    props.visible = false
+    props.dataSourceId = 'source-b'
+    props.dataSourceName = 'Source B'
+    props.visible = true
+    await nextTick()
+    assert.equal(pending[1].dataSourceId, 'source-b')
+
+    const sourceBFirstPage = Array.from({ length: 50 }, (_, index) => ({
+      id: `source-b-${index}`,
+      status: 'success',
+    }))
+    pending[1].resolve({ data: sourceBFirstPage })
+    await flush()
+    assert.equal(instance.value.logs[0].id, 'source-b-0')
+    assert.equal(instance.value.hasMore, true)
+
+    // The slower source A response must not replace source B or its paging state.
+    pending[0].resolve({ data: Array.from({ length: 50 }, (_, index) => ({
+      id: `source-a-${index}`,
+      status: 'success',
+    })) })
+    await flush()
+    assert.equal(instance.value.logs[0].id, 'source-b-0')
+    assert.equal(instance.value.hasMore, true)
+
+    instance.value.loadMore()
+    await nextTick()
+    assert.equal(pending[2].offset, 50)
+    assert.equal(instance.value.loadingMore, true)
+
+    props.dataSourceId = 'source-c'
+    props.dataSourceName = 'Source C'
+    await nextTick()
+    assert.equal(instance.value.loadingMore, false)
+    assert.equal(instance.value.logs.length, 0)
+    assert.equal(instance.value.hasMore, false)
+    assert.equal(pending[3].dataSourceId, 'source-c')
+
+    pending[3].resolve({ data: [{ id: 'source-c-0', status: 'success' }] })
+    await flush()
+    pending[2].resolve({ data: [{ id: 'source-b-50', status: 'success' }] })
+    await flush()
+    assert.deepEqual(instance.value.logs.map((log: any) => log.id), ['source-c-0'])
+    assert.equal(instance.value.hasMore, false)
+    assert.equal(instance.value.loading, false)
+    assert.equal(instance.value.loadingMore, false)
   } finally {
     app.unmount()
   }

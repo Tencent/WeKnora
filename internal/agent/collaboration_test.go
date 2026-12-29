@@ -786,7 +786,7 @@ func TestCollaborationParentWithoutChildrenKeepsFallbacks(t *testing.T) {
 }
 
 func TestCollaborationStalledParentCannotPublishSuccess(t *testing.T) {
-	for _, mode := range []string{"empty", "repeated_response", "repeated_truncation"} {
+	for _, mode := range []string{"empty", "repeated_response", "repeated_truncation", "invalid_wait"} {
 		t.Run(mode, func(t *testing.T) {
 			r, b := engineCollaboration(t)
 			_, err := r.Spawn(t.Context(), b.Scope, "spawn", "research", "template", "{}", "task")
@@ -797,6 +797,9 @@ func TestCollaborationStalledParentCannotPublishSuccess(t *testing.T) {
 					ResponseType: types.ResponseTypeAnswer,
 					Done:         true,
 					FinishReason: "stop",
+				}
+				if mode == "invalid_wait" {
+					response = toolCallResponse("wait_agent", `{"timeout_ms":1}`).chunks[0]
 				}
 				if mode == "repeated_truncation" {
 					response.FinishReason = "length"
@@ -821,6 +824,12 @@ func TestCollaborationStalledParentCannotPublishSuccess(t *testing.T) {
 			engine := newTestEngine(t, model)
 			engine.config.MaxIterations = 10
 			engine.SetCollaboration(b)
+			if mode == "invalid_wait" {
+				engine.toolRegistry = agenttools.NewToolRegistry()
+				for _, tool := range agenttools.NewCollaborationTools(b, nil) {
+					engine.toolRegistry.RegisterTool(tool)
+				}
+			}
 			if mode == "repeated_response" {
 				// Each draft is superseded by progress, but no child has finished.
 				engine.eventBus.On(event.EventAgentThought, func(ctx context.Context, evt event.Event) error {

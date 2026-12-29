@@ -1,6 +1,7 @@
-import hljs from 'highlight.js'
 import { Marked, Renderer } from 'marked'
 import markedKatex from 'marked-katex-extension'
+
+import { highlightCode } from './highlight.ts'
 
 import { domPurifyAllowedUriRegexp } from './markdownDomPurify.ts'
 import { literalSingleTildeExtension } from './markedLiteralTilde.ts'
@@ -18,17 +19,7 @@ export function isSafePreviewImageHref(href: unknown): href is string {
 }
 
 function highlightPreviewCode(source: string, lang?: string): string {
-  if (lang && hljs.getLanguage(lang)) {
-    try {
-      return hljs.highlight(source, { language: lang }).value
-    } catch {
-      // Fall through to auto-detect or plain text.
-    }
-  }
-  if (source.length > HIGHLIGHT_AUTO_MAX_CHARS) {
-    return escapeHTML(source)
-  }
-  return hljs.highlightAuto(source).value
+  return highlightCode(source, lang, { maxAutoChars: HIGHLIGHT_AUTO_MAX_CHARS }).html
 }
 
 function createPreviewMarkdownRenderer(renderMermaid = false): Renderer {

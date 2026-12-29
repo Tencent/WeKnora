@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	secutils "github.com/Tencent/WeKnora/internal/utils"
 )
 
 // mockFileService is a minimal FileService implementation for testing.
@@ -235,6 +237,49 @@ func TestResolveRemoteImages_Server404(t *testing.T) {
 	// Original URL preserved on failure.
 	if !strings.Contains(updated, ts.URL) {
 		t.Errorf("original URL should be preserved on download failure")
+	}
+}
+
+func TestResolveRemoteImages_ForwardOrderCapAndInterleavedSkips(t *testing.T) {
+	t.Cleanup(secutils.ResetSSRFWhitelistForTest)
+	t.Setenv("SSRF_WHITELIST", "127.0.0.1,localhost")
+	png := createTestPNG(120, 90)
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "missing") {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(png)
+	}))
+	defer ts.Close()
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "![first](%s/ok-0.png)\n", ts.URL)
+	fmt.Fprintf(&b, "![gap](%s/missing.png)\n", ts.URL)
+	for i := 1; i <= maxRemoteImages+2; i++ {
+		fmt.Fprintf(&b, "![img%d](%s/ok-%d.png)\n", i, ts.URL, i)
+	}
+
+	resolver := NewImageResolver()
+	fSvc := &mockFileService{}
+	updated, images, err := resolver.ResolveRemoteImages(context.Background(), b.String(), fSvc, 1)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(images) != maxRemoteImages {
+		t.Fatalf("expected %d images resolved, got %d", maxRemoteImages, len(images))
+	}
+	if !strings.Contains(updated, ts.URL+"/missing.png") {
+		t.Fatal("expected 404 URL to remain untouched")
+	}
+	if strings.Contains(updated, ts.URL+"/ok-0.png") {
+		t.Fatal("expected leading image before cap to be rewritten")
+	}
+	lastOver := fmt.Sprintf("%s/ok-%d.png", ts.URL, maxRemoteImages+2)
+	if !strings.Contains(updated, lastOver) {
+		t.Fatalf("expected trailing over-budget image %s to remain untouched", lastOver)
 	}
 }
 

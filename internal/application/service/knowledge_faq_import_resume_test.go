@@ -1,11 +1,11 @@
 package service
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/alicebob/miniredis/v2"
@@ -14,34 +14,37 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// quotaFailingChunkService fails CreateChunks from the nth call on, simulating
-// an embedding/quota failure part-way through an import. Calls before that
-// delegate to the real chunk service.
-type quotaFailingChunkService struct {
-	interfaces.ChunkService
-	delegate  interfaces.ChunkService
-	failFrom  int
-	callCount int
-}
-
-func (s *quotaFailingChunkService) CreateChunks(ctx context.Context, chunks []*types.Chunk) error {
-	s.callCount++
-	if s.callCount >= s.failFrom {
-		return errors.New("embedding quota exceeded")
+func newFAQResumeFixture(t *testing.T, lite bool) (*faqWriteFixture, *faqBatchIndexHook) {
+	t.Helper()
+	f := newFAQWriteFixture(t)
+	db, err := f.db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	require.NoError(t, f.db.AutoMigrate(&types.Tenant{}, &types.KnowledgeTagRelation{}))
+	// The test engine estimates 27 bytes per creation batch. Only the first fits.
+	require.NoError(t, f.db.Create(&types.Tenant{ID: 7, StorageQuota: 27}).Error)
+	f.svc.tenantRepo = repository.NewTenantRepository(f.db)
+	if !lite {
+		f.svc.redisClient = redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
+		t.Cleanup(func() { require.NoError(t, f.svc.redisClient.Close()) })
 	}
-	return s.delegate.CreateChunks(ctx, chunks)
-}
-
-// resumeRetrieveEngine is parentChildRetrieveEngine plus the vector-delete
-// call the merge path makes when it re-indexes merged chunks.
-type resumeRetrieveEngine struct {
-	*parentChildRetrieveEngine
-	deleted [][]string
-}
-
-func (e *resumeRetrieveEngine) DeleteByChunkIDList(_ context.Context, indexIDList []string, _ int, _ string) error {
-	e.deleted = append(e.deleted, indexIDList)
-	return nil
+	f.svc.modelService = parentChildModelService{embedder: &deterministicTestEmbedder{id: "faq", dims: 1}}
+	engine := &faqBatchIndexHook{onIndex: func() error { return nil }}
+	f.svc.retrieveEngine = &fakeFanoutRegistry{
+		byStore: map[string]interfaces.RetrieveEngineService{*f.kb.VectorStoreID: engine},
+	}
+	f.svc.chunkService = &chunkService{
+		chunkRepository: f.chunks, knowledgeRepo: f.svc.repo, kbRepository: &imageReaderKBRepo{kb: f.kb},
+	}
+	f.svc.fileSvc = &countingFileService{}
+	var existing types.Chunk
+	require.NoError(t, f.db.First(&existing, "id = ?", "one").Error)
+	require.NoError(t, existing.SetFAQMetadata(&types.FAQChunkMetadata{
+		StandardQuestion: "existing question", Answers: []string{"old answer"}, AnswerStrategy: types.AnswerStrategyAll,
+	}))
+	existing.Status = int(types.ChunkStatusIndexed)
+	require.NoError(t, f.db.Save(&existing).Error)
+	return f, engine
 }
 
 func faqImport5957Entries() []types.FAQEntryPayload {
@@ -49,177 +52,218 @@ func faqImport5957Entries() []types.FAQEntryPayload {
 	for i := 0; i < 51; i++ {
 		entries = append(entries, types.FAQEntryPayload{
 			StandardQuestion: fmt.Sprintf("new question %02d", i),
-			Answers:          []string{fmt.Sprintf("answer %02d", i)},
-			TagID:            11,
+			Answers:          []string{fmt.Sprintf("answer %02d", i)}, TagID: 11,
 		})
 	}
-	// Row 52 (index 51) updates the one pre-existing FAQ entry.
-	entries = append(entries, types.FAQEntryPayload{
-		StandardQuestion: "existing question",
-		Answers:          []string{"updated answer"},
-		TagID:            11,
+	return append(entries, types.FAQEntryPayload{
+		StandardQuestion: "existing question", Answers: []string{"updated answer"}, TagID: 11,
 	})
-	return entries
 }
 
-func faqImport5957Range(n int) []int {
-	indices := make([]int, n)
-	for i := range indices {
-		indices[i] = i
+func faqResumePayload(entries []types.FAQEntryPayload) types.FAQImportPayload {
+	return types.FAQImportPayload{
+		TenantID: 7, KBID: "kb", KnowledgeID: "faq", TaskID: "resume-5957", InstanceID: "instance-1",
+		Mode: types.FAQBatchModeAppend, Entries: entries,
 	}
-	return indices
 }
 
-// TestRemainingFAQEntryIndices is the unit-level regression test for #5957:
-// the processed counter must never decide which input rows a retry redoes.
-func TestRemainingFAQEntryIndices(t *testing.T) {
-	valid := faqImport5957Range(52)
-	// 50 creates (rows 0-49) plus the out-of-order merge of row 51 done.
-	require.Equal(t, []int{50}, remainingFAQEntryIndices(valid, append(faqImport5957Range(50), 51)))
-	require.Equal(t, valid, remainingFAQEntryIndices(valid, nil))
-	require.Empty(t, remainingFAQEntryIndices(valid, valid))
-	// Order is input order, and stale rows outside the input are ignored.
-	require.Equal(t, []int{1, 3}, remainingFAQEntryIndices([]int{0, 1, 2, 3}, []int{0, 2, 99}))
-	require.Equal(t, []int{0, 2}, intersectFAQEntryIndices([]int{0, 1, 2}, []int{2, 0, 99}))
-	require.Equal(t, []int{0, 2, 1}, unionFAQEntryIndices([]int{0, 2}, []int{2, 1}))
+func faqResumeAttempt(
+	t *testing.T, f *faqWriteFixture, p types.FAQImportPayload, retry int, wantErr string,
+) *types.FAQImportProgress {
+	t.Helper()
+	if retry == 0 {
+		require.NoError(t, f.svc.setRunningFAQImportInfo(f.ctx, p.KBID, &runningFAQImportInfo{
+			TaskID: p.TaskID, InstanceID: p.InstanceID,
+		}))
+	}
+	ctx := types.WithTaskRetryMetadata(f.ctx, retry, 5)
+	err := f.svc.ProcessFAQImport(ctx, asynq.NewTask(types.TypeFAQImport, mustWriteJSON(t, p)))
+	if wantErr == "" {
+		require.NoError(t, err)
+	} else {
+		require.ErrorContains(t, err, wantErr)
+		require.NotErrorIs(t, err, asynq.SkipRetry)
+	}
+	progress, err := f.svc.GetFAQImportProgress(f.ctx, p.TaskID)
+	require.NoError(t, err)
+	return progress
 }
 
-// TestLegacyResumeCompletedIndices covers checkpoints written before
-// CompletedEntryIndices existed: only the processed counter survives.
-func TestLegacyResumeCompletedIndices(t *testing.T) {
-	valid := faqImport5957Range(52)
-	// #5957, old checkpoint: processed=51 counts the merge of row 51, so
-	// the completed creates are rows 0-49 and row 50 must be retried.
-	require.Equal(t, append(faqImport5957Range(50), 51),
-		legacyResumeCompletedIndices(valid, []int{51}, 51, 0))
-	require.Equal(t, []int{50}, remainingFAQEntryIndices(valid,
-		legacyResumeCompletedIndices(valid, []int{51}, 51, 0)))
-	// No merge involved: the counter is positional and stays valid.
-	require.Equal(t, []int{0, 1, 2}, legacyResumeCompletedIndices(valid, nil, 3, 0))
-	// Zero counter, or a counter fully consumed by validation failures.
-	require.Empty(t, legacyResumeCompletedIndices(valid, []int{51}, 0, 0))
-	require.Empty(t, legacyResumeCompletedIndices(valid, nil, 2, 2))
-	// Merge indices outside the valid input are ignored; the counter then
-	// counts completed creates in input order.
-	require.Equal(t, []int{0, 1}, legacyResumeCompletedIndices([]int{0, 1}, []int{99}, 2, 0))
-}
-
-// TestFAQImportResumeDoesNotSkipEntryAfterOutOfOrderMerge reproduces #5957:
-// 1 pre-existing FAQ + 51 new questions + 1 update row (52 rows total).
-// The update row is merged before any create runs, so the processed counter
-// reaches 51 after only 50 creates; the next create then fails (quota).
-// A retry must still import the one remaining new question instead of
-// reporting completed with it silently missing.
+// #5957: row 52 is merged before the first 50 creates. The failed second batch
+// must be retried even though the worker has processed 51 rows.
 func TestFAQImportResumeDoesNotSkipEntryAfterOutOfOrderMerge(t *testing.T) {
-	for _, seedIdentity := range []bool{false, true} {
-		t.Run(fmt.Sprintf("identity_checkpoint=%t", seedIdentity), func(t *testing.T) {
-			f := newFAQWriteFixture(t)
-			sqlDB, err := f.db.DB()
+	for _, variant := range []string{"redis", "lite", "legacy"} {
+		t.Run(variant, func(t *testing.T) {
+			f, engine := newFAQResumeFixture(t, variant == "lite")
+			p := faqResumePayload(faqImport5957Entries())
+			before := faqResumeAttempt(t, f, p, 0, "Storage quota exceeded")
+			require.Len(t, engine.retired, 2) // the old index and rolled-back second batch
+			require.Equal(t, types.FAQImportStatusProcessing, before.Status)
+			require.Equal(t, 51, before.Processed)
+			require.Len(t, before.SuccessEntries, 51)
+			require.Equal(t, 51, before.SuccessEntries[0].Index)
+			require.Equal(t, 1, before.MergedCount)
+			if variant == "legacy" {
+				// A pre-fix Redis checkpoint contained validation and counts only.
+				before.SuccessEntries = nil
+				before.MergedCount = 0
+				before.MergeDetails = nil
+				require.NoError(t, f.svc.saveFAQImportProgress(f.ctx, before))
+			}
+			require.NoError(t, f.db.Model(&types.Tenant{}).Where("id = 7").Update("storage_quota", 54).Error)
+			after := faqResumeAttempt(t, f, p, 1, "")
+			require.Equal(t, types.FAQImportStatusCompleted, after.Status)
+			require.Equal(t, 52, after.Processed)
+			require.Equal(t, 52, after.SuccessCount)
+			require.Equal(t, 51, after.AddedCount)
+			require.Equal(t, 1, after.MergedCount)
+			require.Zero(t, after.SkippedCount)
+			require.Len(t, after.SuccessEntries, 52)
+			lock, err := f.svc.getRunningFAQImportInfo(f.ctx, p.KBID)
 			require.NoError(t, err)
-			t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
-
-			f.svc.redisClient = redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
-			t.Cleanup(func() { _ = f.svc.redisClient.Close() })
-			f.svc.tenantRepo = &faqImportTenantLookup{}
-			f.svc.modelService = parentChildModelService{embedder: parentChildEmbedder{}}
-			engine := &resumeRetrieveEngine{parentChildRetrieveEngine: &parentChildRetrieveEngine{}}
-			f.svc.retrieveEngine = &fakeFanoutRegistry{
-				byStore: map[string]interfaces.RetrieveEngineService{*f.kb.VectorStoreID: engine},
+			require.Nil(t, lock)
+			for _, entry := range after.SuccessEntries {
+				require.Equal(t, p.Entries[entry.Index].StandardQuestion, entry.StandardQuestion)
 			}
-			realChunks := &chunkService{
-				chunkRepository: f.chunks, knowledgeRepo: f.svc.repo,
-				kbRepository: &imageReaderKBRepo{kb: f.kb},
+			var chunks []types.Chunk
+			require.NoError(t, f.db.Where("knowledge_id = ?", "faq").Find(&chunks).Error)
+			require.Len(t, chunks, 52)
+			answers := map[string][]string{}
+			for _, chunk := range chunks {
+				require.Equal(t, int(types.ChunkStatusIndexed), chunk.Status)
+				m, err := chunk.FAQMetadata()
+				require.NoError(t, err)
+				answers[m.StandardQuestion] = m.Answers
 			}
-			failingChunks := &quotaFailingChunkService{delegate: realChunks, failFrom: 2}
-			f.svc.chunkService = failingChunks
-
-			// The one pre-existing FAQ entry the last row updates.
-			var existing types.Chunk
-			require.NoError(t, f.db.Where("id = ?", "one").First(&existing).Error)
-			existingMeta := &types.FAQChunkMetadata{
-				StandardQuestion: "existing question",
-				Answers:          []string{"old answer"},
+			for _, entry := range p.Entries {
+				require.Equal(t, entry.Answers, answers[entry.StandardQuestion])
 			}
-			require.NoError(t, existing.SetFAQMetadata(existingMeta))
-			existing.ContentHash = types.CalculateFAQContentHash(existingMeta)
-			existing.Content = buildFAQChunkContent(existingMeta, types.FAQIndexModeQuestionOnly)
-			existing.Status = int(types.ChunkStatusIndexed)
-			require.NoError(t, f.db.Save(&existing).Error)
-
-			entries := faqImport5957Entries()
-			taskID := "resume-5957"
-
-			// First attempt: the merge of row 52 runs first, 50 creates land,
-			// then the next create fails on quota.
-			setupProgress := &types.FAQImportProgress{TaskID: taskID, KBID: f.kb.ID, KnowledgeID: "faq"}
-			err = f.svc.executeFAQImport(f.ctx, taskID, f.kb.ID,
-				&types.FAQBatchUpsertPayload{Mode: types.FAQBatchModeAppend, Entries: entries},
-				f.kb.TenantID, 0, setupProgress, faqImport5957Range(len(entries)))
-			require.ErrorContains(t, err, "embedding quota exceeded")
-
-			var storedAfterSetup []types.Chunk
-			require.NoError(t, f.db.Where("knowledge_id = ?", "faq").Find(&storedAfterSetup).Error)
-			require.Len(t, storedAfterSetup, 51, "50 new entries + the merged pre-existing one")
-			var missing types.Chunk
-			require.Error(t, f.db.Where("knowledge_id = ?", "faq").
-				Where("content LIKE ?", "%new question 50%").First(&missing).Error,
-				"the 51st new question must not exist yet")
-
-			// Seed the checkpoint exactly as the failing attempt left it:
-			// processed=51 counts the out-of-order merge, so a count-based
-			// resume would skip input row 51 (index 50).
-			seed := &types.FAQImportProgress{
-				TaskID:            taskID,
-				KBID:              f.kb.ID,
-				KnowledgeID:       "faq",
-				Status:            types.FAQImportStatusProcessing,
-				Total:             len(entries),
-				Processed:         51,
-				ValidEntryIndices: faqImport5957Range(len(entries)),
-				MergeEntryIndices: []int{51},
+			if variant != "legacy" {
+				require.Len(t, engine.retired, 2, "checkpointed merges should not run twice")
 			}
-			if seedIdentity {
-				// Checkpoint shape written by the fixed code: completed work
-				// recorded by input-row identity (50 creates + the merge).
-				seed.CompletedEntryIndices = append(faqImport5957Range(50), 51)
-				seed.MergedCount = 1
+		})
+	}
+}
+
+func TestFAQImportResumeKeepsValidationAndOriginalIndices(t *testing.T) {
+	f, _ := newFAQResumeFixture(t, false)
+	entries := faqImport5957Entries()
+	entries[50].SimilarQuestions = []string{"new question 01", "ok"}
+	entries[50].NegativeQuestions = []string{"ok", "negative"}
+	p := faqResumePayload(append([]types.FAQEntryPayload{{}}, entries...))
+	first := faqResumeAttempt(t, f, p, 0, "Storage quota exceeded")
+	require.Equal(t, 52, first.Processed)
+	second := faqResumeAttempt(t, f, p, 1, "Storage quota exceeded")
+	require.Equal(t, first.SuccessEntries, second.SuccessEntries)
+	require.Equal(t, first.ValidEntryIndices, second.ValidEntryIndices)
+	require.Equal(t, []int{52}, second.MergeEntryIndices)
+	require.NoError(t, f.db.Model(&types.Tenant{}).Where("id = 7").Update("storage_quota", 54).Error)
+	final := faqResumeAttempt(t, f, p, 2, "")
+	require.Equal(t, 1, final.FailedCount)
+	require.Equal(t, 1, final.PartialFailedCount)
+	require.Equal(t, 51, final.SuccessCount)
+	require.Equal(t, 52, final.MergeDetails[0].Index)
+	require.Len(t, final.SuccessEntries, 52)
+	require.Equal(t, 51, final.SuccessEntries[51].Index)
+	var chunk types.Chunk
+	require.NoError(t, f.db.First(&chunk, "seq_id = ?", final.SuccessEntries[51].SeqID).Error)
+	meta, err := chunk.FAQMetadata()
+	require.NoError(t, err)
+	require.Equal(t, []string{"ok"}, meta.SimilarQuestions)
+	require.Equal(t, []string{"negative"}, meta.NegativeQuestions)
+}
+
+func TestFAQImportResumeCompletedRedelivery(t *testing.T) {
+	f, _ := newFAQResumeFixture(t, false)
+	p := faqResumePayload(faqImport5957Entries()[:1])
+	first := faqResumeAttempt(t, f, p, 0, "")
+	require.Equal(t, types.FAQImportStatusCompleted, first.Status)
+	// The staged file would have been removed on the first completion.
+	p.Entries = nil
+	p.EntryCount = 1
+	p.EntriesURL = "already-removed"
+	f.svc.fileSvc = &faqEntryLoadFiles{downloadErr: errors.New("deleted")}
+	require.Equal(t, first, faqResumeAttempt(t, f, p, 1, ""))
+}
+
+// An unchanged row at the end is counted before any create batch. A legacy
+// count of 51 cannot tell us that row 50 is still missing.
+func TestFAQImportResumeReplaceRetainsEarlierBatches(t *testing.T) {
+	for _, legacy := range []bool{false, true} {
+		t.Run(fmt.Sprintf("legacy=%t", legacy), func(t *testing.T) {
+			f, _ := newFAQResumeFixture(t, false)
+			p := faqResumePayload(faqImport5957Entries())
+			p.Mode = types.FAQBatchModeReplace
+			p.Entries[51].Answers = []string{"old answer"}
+			first := faqResumeAttempt(t, f, p, 0, "Storage quota exceeded")
+			require.Equal(t, 51, first.Processed)
+			require.Len(t, first.SuccessEntries, 50)
+			var prior []string
+			require.NoError(t, f.db.Model(&types.Chunk{}).Where("knowledge_id = ?", "faq").Pluck("id", &prior).Error)
+			require.Len(t, prior, 51)
+			require.Contains(t, prior, "one")
+			if legacy {
+				first.SuccessEntries = nil
+				first.SkippedCount = 0
+				require.NoError(t, f.svc.saveFAQImportProgress(f.ctx, first))
 			}
-			require.NoError(t, f.svc.saveFAQImportProgress(f.ctx, seed))
-			require.NoError(t, f.svc.setRunningFAQImportInfo(f.ctx, f.kb.ID,
-				&runningFAQImportInfo{TaskID: taskID, InstanceID: "instance-1"}))
-
-			// Retry with a healthy chunk service.
-			f.svc.chunkService = realChunks
-			payload := types.FAQImportPayload{
-				TenantID: 7, KBID: f.kb.ID, KnowledgeID: "faq", TaskID: taskID,
-				InstanceID: "instance-1", Mode: types.FAQBatchModeAppend, Entries: entries,
+			require.NoError(t, f.db.Model(&types.Tenant{}).Where("id = 7").Update("storage_quota", 54).Error)
+			final := faqResumeAttempt(t, f, p, 1, "")
+			require.Equal(t, 52, final.Processed)
+			require.Zero(t, final.MergedCount)
+			if !legacy {
+				require.Len(t, final.SuccessEntries, 51)
+				require.Equal(t, 1, final.SkippedCount)
+				require.Equal(t, 51, final.AddedCount)
 			}
-			require.NoError(t, f.svc.ProcessFAQImport(f.ctx,
-				asynq.NewTask(types.TypeFAQImport, mustWriteJSON(t, payload))))
-
-			progress, err := f.svc.GetFAQImportProgress(f.ctx, taskID)
-			require.NoError(t, err)
-			require.Equal(t, types.FAQImportStatusCompleted, progress.Status)
-			require.Equal(t, 52, progress.SuccessCount)
-
 			var stored []types.Chunk
 			require.NoError(t, f.db.Where("knowledge_id = ?", "faq").Find(&stored).Error)
-			require.Len(t, stored, 52, "all 51 new questions plus the merged pre-existing one")
+			require.Len(t, stored, 52)
+			ids := make([]string, 0, len(stored))
 			for _, chunk := range stored {
-				require.Equal(t, int(types.ChunkStatusIndexed), chunk.Status,
-					"chunk %s must be indexed, not left unindexed", chunk.ID)
+				require.Equal(t, int(types.ChunkStatusIndexed), chunk.Status)
+				ids = append(ids, chunk.ID)
 			}
-			var recovered types.Chunk
-			require.NoError(t, f.db.Where("knowledge_id = ?", "faq").
-				Where("content LIKE ?", "%new question 50%").First(&recovered).Error,
-				"the skipped 51st new question must be imported by the retry")
-
-			var merged types.Chunk
-			require.NoError(t, f.db.Where("id = ?", "one").First(&merged).Error)
-			mergedMeta, err := merged.FAQMetadata()
-			require.NoError(t, err)
-			require.Equal(t, []string{"updated answer"}, mergedMeta.Answers,
-				"the update row must still be applied")
+			require.Subset(t, ids, prior)
 		})
 	}
+}
+
+func TestFAQImportResumeMergeBatches(t *testing.T) {
+	f, engine := newFAQResumeFixture(t, false)
+	entries := faqImport5957Entries()[:51]
+	for i, entry := range entries {
+		c := &types.Chunk{
+			ID: fmt.Sprintf("old-%d", i), SeqID: int64(10 + i), TenantID: 7,
+			KnowledgeID: "faq", KnowledgeBaseID: f.kb.ID,
+			ChunkType: types.ChunkTypeFAQ, TagID: "tag", Status: int(types.ChunkStatusIndexed), IsEnabled: true,
+		}
+		require.NoError(t, c.SetFAQMetadata(&types.FAQChunkMetadata{
+			StandardQuestion: entry.StandardQuestion, Answers: []string{"before"},
+			AnswerStrategy: types.AnswerStrategyAll,
+		}))
+		require.NoError(t, f.db.Create(c).Error)
+	}
+	calls := 0
+	engine.onIndex = func() error {
+		calls++
+		if calls == 2 {
+			return errors.New("second merge index unavailable")
+		}
+		return nil
+	}
+	p := faqResumePayload(entries)
+	first := faqResumeAttempt(t, f, p, 0, "second merge index unavailable")
+	require.Equal(t, 50, first.Processed)
+	require.Equal(t, 50, first.MergedCount)
+	require.Len(t, first.MergeDetails, 50)
+	require.Len(t, first.SuccessEntries, 50)
+	final := faqResumeAttempt(t, f, p, 1, "")
+	require.Equal(t, 3, calls)
+	require.Len(t, engine.indexed, 1)
+	require.Equal(t, "old-50", engine.indexed[0].ChunkID)
+	require.Equal(t, 51, final.MergedCount)
+	require.Zero(t, final.AddedCount)
+	require.Len(t, final.MergeDetails, 51)
+	require.Len(t, final.SuccessEntries, 51)
 }

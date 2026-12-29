@@ -225,7 +225,7 @@ func (e *rankedEngine) Retrieve(_ context.Context, p types.RetrieveParams) ([]*t
 	rows := e.ranked[p.RetrieverType]
 	return []*types.RetrieveResult{{
 		Results:             slices.Clone(rows[:min(p.TopK, len(rows))]),
-		RetrieverEngineType: types.PostgresRetrieverEngineType,
+		RetrieverEngineType: e.engineType,
 		RetrieverType:       p.RetrieverType,
 	}}, nil
 }
@@ -237,6 +237,44 @@ func rankedHits(kbID, prefix string, n int, from float64, source types.SourceTyp
 		out[i] = kbHit(kbID, fmt.Sprintf("%s%d", prefix, i), from-float64(i)*1e-4, source)
 	}
 	return out
+}
+
+func TestRetrieveFromStoresRefillsPastUnpublishedChunks(t *testing.T) {
+	h := newReparseE2EHarness(t)
+	doc, _ := h.ingestPDF("published-doc", "手册.pdf", "published text", "summary")
+	var chunk types.Chunk
+	require.NoError(t, h.db.Where("knowledge_id = ?", doc.ID).First(&chunk).Error)
+	rows := rankedHits(h.kb.ID, "staged", 7, 0.95, types.ChunkSourceType)
+	rows = append(rows, kbHit(h.kb.ID, chunk.ID, 0.8, types.ChunkSourceType))
+	engine := &rankedEngine{
+		fakeRetrieveEngineService: fakeRetrieveEngineService{
+			engineType: types.QdrantRetrieverEngineType, support: []types.RetrieverType{types.VectorRetrieverType},
+		},
+		ranked: map[types.RetrieverType][]*types.IndexWithScore{types.VectorRetrieverType: rows},
+	}
+	g := &storeGroup{
+		KBIDs: []string{h.kb.ID}, OwnerTenantID: doc.TenantID, Engine: buildBoundComposite(t, engine), TopK: 2,
+		published: h.svc.chunkRepo.(publishedChunkReader),
+		BaseParams: []types.RetrieveParams{{
+			RetrieverType: types.VectorRetrieverType, KnowledgeBaseIDs: []string{h.kb.ID},
+		}},
+	}
+	res, err := (&knowledgeBaseService{}).retrieveFromStores(h.writeCtx(), []*storeGroup{g}, nil)
+	require.NoError(t, err)
+	require.Len(t, res, 1)
+	require.Len(t, res[0].Results, 1)
+	require.Equal(t, chunk.ID, res[0].Results[0].ChunkID)
+	require.Equal(t, []int{2, 4, 8, 16}, engine.topKs[types.VectorRetrieverType])
+
+	// Even if all candidates are unpublished, never issue an unbounded request.
+	engine.ranked[types.VectorRetrieverType] = rankedHits(
+		h.kb.ID, "staged", maxRetrievalPoolSize+1, 0.95, types.ChunkSourceType)
+	engine.topKs = nil
+	g.TopK = 200
+	res, err = (&knowledgeBaseService{}).retrieveFromStores(h.writeCtx(), []*storeGroup{g}, nil)
+	require.NoError(t, err)
+	require.Empty(t, res[0].Results)
+	require.Equal(t, []int{200, 400, maxRetrievalPoolSize}, engine.topKs[types.VectorRetrieverType])
 }
 
 func TestRetrieveFromStoresRefillsPastStaleImageVectors(t *testing.T) {

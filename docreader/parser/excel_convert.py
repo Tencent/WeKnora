@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import logging
 import os
 import subprocess
@@ -9,6 +10,8 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Optional
+
+from docreader.parser.office_process import SandboxExecutor
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +26,10 @@ def detect_excel_format(content: bytes) -> str | None:
 
     from pandas.io.excel._base import inspect_excel_format
 
-    ext = inspect_excel_format(content_or_path=content)
+    # pandas 3 refuses raw bytes ("Expected file path name or file-like
+    # object"), and setup.py only floors pandas at 2.x, so the workbook has to
+    # travel as a file-like object the newer versions still accept.
+    ext = inspect_excel_format(content_or_path=io.BytesIO(content))
     if ext in ("xlsx", "xls", "xlsb", "ods"):
         return ext
     if ext == "zip":
@@ -47,15 +53,21 @@ def engine_for_format(ext: str | None) -> str:
 
 
 def convert_excel_to_xlsx_bytes(content: bytes, suffix: str = ".xlsx") -> bytes | None:
-    """Convert arbitrary spreadsheet bytes to XLSX using LibreOffice, if available."""
+    """Only send recognizable spreadsheet containers to LibreOffice."""
+    if suffix not in (".xls", ".xlsx", ".et", ".ods"):
+        return None
+    if not content.startswith((_XLS_MAGIC, _ZIP_MAGIC)):
+        return None
     soffice = find_soffice()
     if not soffice:
         return None
 
+    from docreader.parser.archive_limits import read_converted
+
     max_attempts = 3
     for attempt in range(1, max_attempts + 1):
         with tempfile.TemporaryDirectory() as temp_dir, tempfile.TemporaryDirectory() as profile_dir:
-            src = os.path.join(temp_dir, f"input{suffix}")
+            src = os.path.join(temp_dir, f"source{suffix}")
             with open(src, "wb") as handle:
                 handle.write(content)
 
@@ -71,13 +83,13 @@ def convert_excel_to_xlsx_bytes(content: bytes, suffix: str = ".xlsx") -> bytes 
                 src,
             ]
             try:
-                result = subprocess.run(cmd, capture_output=True, timeout=120)
-            except (OSError, subprocess.TimeoutExpired) as exc:
+                _, stderr, returncode = SandboxExecutor(default_timeout=120).execute_in_sandbox(cmd)
+            except (OSError, RuntimeError) as exc:
                 logger.warning("LibreOffice convert failed to start: %s", exc)
                 return None
 
-            if result.returncode != 0:
-                stderr = result.stderr.decode("utf-8", errors="ignore")
+            if returncode != 0:
+                stderr = stderr.decode("utf-8", errors="ignore")
                 logger.warning(
                     "LibreOffice convert failed (attempt %s/%s): %s",
                     attempt,
@@ -90,9 +102,9 @@ def convert_excel_to_xlsx_bytes(content: bytes, suffix: str = ".xlsx") -> bytes 
                 return None
 
             for name in os.listdir(temp_dir):
-                if name.endswith(".xlsx"):
+                if name.endswith(".xlsx") and os.path.join(temp_dir, name) != src:
                     with open(os.path.join(temp_dir, name), "rb") as handle:
-                        converted = handle.read()
+                        converted = read_converted(handle)
                     logger.info(
                         "Converted spreadsheet via LibreOffice (%s -> xlsx, %d bytes)",
                         suffix,
@@ -106,23 +118,10 @@ def convert_excel_to_xlsx_bytes(content: bytes, suffix: str = ".xlsx") -> bytes 
 
 
 def normalize_excel_bytes(content: bytes, file_type: str | None = None) -> bytes:
-    """Return bytes readable by pandas, converting via LibreOffice when needed."""
+    """Reject unrecognized bytes instead of guessing a native import filter."""
     ext = detect_excel_format(content)
     if ext is not None:
         return content
-
-    suffixes = []
-    if file_type:
-        suffixes.append(f".{file_type.lstrip('.')}")
-    suffixes.extend([".xlsx", ".xls", ".et", ".csv"])
-    seen: set[str] = set()
-    for suffix in suffixes:
-        if suffix in seen:
-            continue
-        seen.add(suffix)
-        converted = convert_excel_to_xlsx_bytes(content, suffix=suffix)
-        if converted and detect_excel_format(converted) is not None:
-            return converted
 
     raise ValueError(
         "Unrecognized Excel file format; the file may be corrupt, encrypted, "

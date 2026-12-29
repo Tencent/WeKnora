@@ -44,6 +44,9 @@ func stripWikiPageInlineChunkCitations(page *types.WikiPage) {
 // 快照必须与数据库原值一致，不能用展示层规范化后的正文作保存前提。
 type wikiPageRawReadKey struct{}
 
+// Batch lookups need identity, body or links, never the assembled reading view.
+type wikiSkipSourceNotesKey struct{}
+
 // wikiPageService implements the WikiPageService interface
 type wikiPageService struct {
 	repo            interfaces.WikiPageRepository
@@ -77,14 +80,72 @@ func NewWikiPageService(
 
 // CreatePage creates a new wiki page
 func (s *wikiPageService) CreatePage(ctx context.Context, page *types.WikiPage) (*types.WikiPage, error) {
+	if err := s.prepareWikiPageForCreate(ctx, page); err != nil {
+		return nil, err
+	}
+
+	if err := s.repo.Create(ctx, page); err != nil {
+		return nil, fmt.Errorf("create wiki page: %w", err)
+	}
+
+	// 持久进度路径已原子记录正文成功，反链交给可恢复的收尾，避免中断后重做模型调用。
+	if types.WikiPageProgressCommitFromContext(ctx) == nil {
+		// Update inbound links on target pages
+		s.updateInLinks(ctx, page.TenantID, page.KnowledgeBaseID, page.Slug, page.OutLinks)
+	}
+
+	return page, nil
+}
+
+// GetOrCreatePage creates a new wiki page like CreatePage, or returns the
+// live page that already owns the slug when a concurrent writer created
+// it first, with created=false. The losing caller is expected to apply
+// its content through UpdatePage; the existing row is never overwritten
+// here, so a concurrent ingest batch cannot clobber the winner's
+// content or revision history.
+//
+// Only the batch ingest path uses this: interactive create (handler,
+// agent tools) keeps the strict CreatePage, where a duplicate slug is
+// still an error instead of a silent no-op.
+func (s *wikiPageService) GetOrCreatePage(ctx context.Context, page *types.WikiPage) (*types.WikiPage, bool, error) {
+	if err := s.prepareWikiPageForCreate(ctx, page); err != nil {
+		return nil, false, err
+	}
+
+	createdPage, created, err := s.repo.GetOrCreate(ctx, page)
+	if err != nil {
+		return nil, false, fmt.Errorf("create wiki page: %w", err)
+	}
+	if created {
+		// 持久进度路径已原子记录正文成功，反链交给可恢复的收尾，避免中断后重做模型调用。
+		if types.WikiPageProgressCommitFromContext(ctx) == nil {
+			// Update inbound links on target pages
+			s.updateInLinks(ctx, page.TenantID, page.KnowledgeBaseID, page.Slug, page.OutLinks)
+		}
+		return createdPage, true, nil
+	}
+	return createdPage, false, nil
+}
+
+// prepareWikiPageForCreate applies the shared pre-insert normalization
+// for both strict and idempotent page creation: defaults, citation
+// stripping, out-link parsing and folder resolution.
+func (s *wikiPageService) prepareWikiPageForCreate(ctx context.Context, page *types.WikiPage) error {
 	if page.ID == "" {
 		page.ID = uuid.New().String()
 	}
 	if page.Slug == "" {
-		return nil, errors.New("wiki page slug is required")
+		return errors.New("wiki page slug is required")
 	}
 	if page.KnowledgeBaseID == "" {
-		return nil, errors.New("knowledge_base_id is required")
+		return errors.New("knowledge_base_id is required")
+	}
+	if page.TenantID == 0 {
+		tenantID, ok := types.TenantIDFromContext(ctx)
+		if !ok || tenantID == 0 {
+			return errors.New("workspace context unavailable")
+		}
+		page.TenantID = tenantID
 	}
 	if page.Status == "" {
 		page.Status = types.WikiPageStatusPublished
@@ -99,22 +160,14 @@ func (s *wikiPageService) CreatePage(ctx context.Context, page *types.WikiPage) 
 	// Parse outbound links from content
 	page.OutLinks = s.parseOutLinks(page.Content)
 	if err := s.applyFolderToPage(ctx, page); err != nil {
-		return nil, err
+		return err
 	}
 	normalizeWikiHierarchy(page)
 
 	now := time.Now()
 	page.CreatedAt = now
 	page.UpdatedAt = now
-
-	if err := s.repo.Create(ctx, page); err != nil {
-		return nil, fmt.Errorf("create wiki page: %w", err)
-	}
-
-	// Update inbound links on target pages
-	s.updateInLinks(ctx, page.TenantID, page.KnowledgeBaseID, page.Slug, page.OutLinks)
-
-	return page, nil
+	return nil
 }
 
 // UpdatePage updates an existing wiki page.
@@ -132,11 +185,22 @@ func (s *wikiPageService) UpdatePage(ctx context.Context, page *types.WikiPage) 
 	if err != nil {
 		return nil, fmt.Errorf("get existing page: %w", err)
 	}
+	// Ordinary editors carry a metadata snapshot too. A source update can
+	// commit between the handler read and this read without bumping Version.
+	if page.ContributionVersion != existing.ContributionVersion {
+		return nil, repository.ErrWikiPageConflict
+	}
 	// 先拒绝过期模型结果，避免把并发修改误判成行数保护失败。
 	// 仓储会在短事务内再次核对，覆盖这里检查之后的写入竞态。
 	if snapshot, ok := types.WikiPageWriteSnapshotFromContext(ctx); ok &&
 		!types.WikiPageWriteSnapshotMatches(snapshot, existing) {
 		return nil, repository.ErrWikiPageConflict
+	}
+	// 生成过程使用的是最初读取的页面，重读不能把旧结果伪装成基于最新状态的写入。
+	// 元数据变化不递增可见版本，因此持久进度还必须核对完整写入快照。
+	if types.WikiPageProgressCommitFromContext(ctx) != nil &&
+		(page.ProgressSnapshot == "" || page.ProgressSnapshot != existing.ProgressSnapshot) {
+		return nil, fmt.Errorf("update wiki page from stale snapshot: %w", repository.ErrWikiPageConflict)
 	}
 	stripWikiPageInlineChunkCitations(page)
 
@@ -280,13 +344,18 @@ func (s *wikiPageService) UpdatePage(ctx context.Context, page *types.WikiPage) 
 		}
 		// Bound per-page history; best-effort — a failed prune only means
 		// slightly more storage until the next content change.
-		s.pruneRevisions(ctx, existing.ID, existing.Version)
+		s.pruneRevisions(types.WithoutWikiPageProgressCommit(ctx), existing.ID, existing.Version)
 	} else {
 		// No user-visible change — persist bookkeeping fields but preserve
 		// the version so downstream consumers can rely on it.
 		if err := s.repo.UpdateMeta(ctx, existing); err != nil {
 			return nil, fmt.Errorf("update wiki page meta: %w", err)
 		}
+	}
+
+	// 主页面提交与完成回执已经落库；反链失败不能再触发正文重复生成。
+	if types.WikiPageProgressCommitFromContext(ctx) != nil {
+		return existing, nil
 	}
 
 	// 只删除已消失的边；未变链接仍做幂等补齐，避免旧数据缺失反链时失去修复机会。
@@ -302,6 +371,14 @@ func (s *wikiPageService) UpdatePageMeta(ctx context.Context, page *types.WikiPa
 	normalizeWikiHierarchy(page)
 	page.UpdatedAt = time.Now()
 	return s.repo.UpdateMeta(ctx, page)
+}
+
+// PublishDraftPage 只发布指定身份的当前草稿，不回写调用方读到的贡献或关系快照。
+// 已发布或归档页面保持原状；页面被删除或替换、数据库失败和取消仍交给调用方处理。
+func (s *wikiPageService) PublishDraftPage(
+	ctx context.Context, tenantID uint64, kbID, pageID, slug string,
+) error {
+	return s.repo.PublishDraftPage(ctx, tenantID, kbID, pageID, slug)
 }
 
 // UpdateAutoLinkedContent persists content produced by machine-only link
@@ -447,10 +524,10 @@ func (s *wikiPageService) GetPageBySlug(ctx context.Context, kbID string, slug s
 	if err != nil {
 		return nil, err
 	}
-	if raw, _ := ctx.Value(wikiPageRawReadKey{}).(bool); !raw {
-		stripWikiPageInlineChunkCitations(page)
+	if raw, _ := ctx.Value(wikiPageRawReadKey{}).(bool); raw {
+		return page, nil
 	}
-	return page, nil
+	return s.pageDetail(ctx, page)
 }
 
 // GetPageByID retrieves a wiki page by its ID
@@ -458,6 +535,18 @@ func (s *wikiPageService) GetPageByID(ctx context.Context, id string) (*types.Wi
 	page, err := s.repo.GetByID(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	return s.pageDetail(ctx, page)
+}
+
+func (s *wikiPageService) pageDetail(ctx context.Context, page *types.WikiPage) (*types.WikiPage, error) {
+	_, internalRead := ctx.Value(wikiSkipSourceNotesKey{}).(bool)
+	if !internalRead && page != nil && page.ContributionVersion > 0 {
+		contributions, err := s.repo.ListPageContributions(ctx, page)
+		if err != nil {
+			return nil, err
+		}
+		page.Contributions = contributions
 	}
 	stripWikiPageInlineChunkCitations(page)
 	return page, nil
@@ -503,13 +592,11 @@ func (s *wikiPageService) DeletePage(ctx context.Context, kbID string, slug stri
 		return err
 	}
 
-	// Remove inbound link references from pages this page links to
-	s.removeInLinks(ctx, page.TenantID, kbID, slug, page.OutLinks)
-
-	// Delete the page
 	if err := s.repo.Delete(ctx, kbID, slug); err != nil {
 		return err
 	}
+	// A stale rename/delete must not remove links of a still-live page.
+	s.removeInLinks(types.WithWikiPageWriteSnapshot(ctx, nil), page.TenantID, kbID, slug, page.OutLinks)
 
 	// Drop the snapshot history too: the page is gone from every read path,
 	// so its revisions are unreachable rows holding full content bodies.

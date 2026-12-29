@@ -54,7 +54,12 @@
                 <button type="button" class="faq-import-trigger"
                   :aria-label="$t('faqManager.import.recentResult')"
                   @click.stop="importResultExpanded = !importResultExpanded">
-                  <t-icon name="check-circle-filled" size="16px" />
+                  <t-icon
+                    v-if="importResultBadge"
+                    :name="importResultBadge.icon"
+                    :style="{ color: importResultBadge.color }"
+                    size="16px"
+                  />
                 </button>
                 <div class="faq-import-panel">
                   <div class="faq-import-strip faq-import-strip--result faq-import-strip--panel">
@@ -130,6 +135,15 @@
                   </button>
                 </t-tooltip>
               </div>
+              <t-tooltip v-if="canSelectEntries" :content="$t(batchMode ? 'common.cancel' : 'menu.batchManage')" placement="top">
+                <t-button variant="text" theme="default" class="content-bar-icon-btn faq-batch-toggle"
+                  size="small" :class="{ active: batchMode }" :aria-pressed="batchMode"
+                  :disabled="batchActionLoading"
+                  @click="toggleBatchMode">
+                  <template #icon><t-icon :name="batchMode ? 'close' : 'check-rectangle'" size="16px" /></template>
+                  {{ $t(batchMode ? 'common.cancel' : 'menu.batchManage') }}
+                </t-button>
+              </t-tooltip>
               <!-- 新建：新建条目 / 导入 -->
               <template v-if="faqCreateOptions.length">
                 <t-tooltip :content="$t('knowledgeEditor.faq.createGroup')" placement="top">
@@ -162,7 +176,7 @@
           </div>
           <!-- Card List Container with Scroll -->
           <div ref="scrollContainer" class="faq-scroll-container"
-            :class="{ 'has-batch-bar': selectedRowKeys.length > 0 && canSelectEntries }" @scroll="handleScroll">
+            :class="{ 'has-batch-bar': (batchMode || selectedRowKeys.length > 0) && canSelectEntries }" @scroll="handleScroll">
             <!-- FAQ 骨架屏 -->
             <div v-if="loading && entries.length === 0" class="faq-skeleton-grid"
               :class="{ 'faq-skeleton-list': viewMode === 'list' }">
@@ -189,6 +203,11 @@
                   <!-- Card Header -->
                   <div class="faq-card-header">
                     <div class="faq-header-top">
+                      <div v-if="canSelectEntries && batchMode" class="faq-card-check" @click.stop>
+                        <t-checkbox :checked="selectedRowKeys.includes(entry.id)" :disabled="batchActionLoading"
+                          :aria-label="entry.standard_question"
+                          @change="(checked: boolean) => handleCardSelect(entry.id, checked)" />
+                      </div>
                       <div class="faq-question" :title="entry.standard_question">
                         {{ entry.standard_question }}
                       </div>
@@ -421,8 +440,10 @@
           <div class="faq-batch-bar-anchor">
             <FAQBatchBar :count="selectedRowKeys.length" :enabled-count="selectedEnabledCount"
               :disabled-count="selectedDisabledCount" :can-edit="canEdit" :can-manage="canManage"
+              :visible="batchMode"
               :tag-loading="batchTagLoading" :status-action="batchStatusAction"
-              :delete-loading="batchDeleteLoading" @cancel="clearFAQSelection" @batch-tag="openBatchTagDialog"
+              :delete-loading="batchDeleteLoading" @cancel="exitBatchMode" @select-loaded="selectLoadedEntries"
+              @batch-tag="openBatchTagDialog"
               @enable="handleBatchStatusChange(true)" @disable="handleBatchStatusChange(false)"
               @delete="handleBatchDelete" />
           </div>
@@ -1059,6 +1080,7 @@ const initViewMode = (): FAQViewMode => {
   }
 }
 const viewMode = ref<FAQViewMode>(initViewMode())
+const batchMode = ref(false)
 const formatEntryDate = (value?: string) => {
   if (!value) return '—'
   const date = new Date(value)
@@ -1089,6 +1111,9 @@ const cardListRef = ref<HTMLElement | null>(null)
 const hasMore = ref(true)
 const pageSize = 20
 let currentPage = 1
+// 请求代次：搜索词/标签/kb 变化触发重置加载后，仍在途的旧分页响应落地时必须丢弃，
+// 否则会污染新过滤结果并错误推进 currentPage（与 getKnowled/loadRuns 等模块同款防护）。
+let loadRequestSeq = 0
 const entrySearchKeyword = ref('')
 let entrySearchDebounce: number | null = null
 
@@ -1265,20 +1290,30 @@ const isImportInProgress = computed(() => {
   return !!importState.taskId && (status === 'running' || status === 'pending')
 })
 
+const importResultBadge = computed(() => {
+  const result = importResult.value
+  if (!result) return null
+
+  if (result.total_entries > 0 && result.failed_count === result.total_entries) {
+    return { icon: 'close-circle-filled', color: 'var(--td-error-color)' }
+  }
+  if (result.failed_count > 0 || result.partial_failed_count > 0) {
+    return { icon: 'error-circle-filled', color: 'var(--td-warning-color)' }
+  }
+  return { icon: 'check-circle-filled', color: 'var(--td-success-color)' }
+})
+
 const importResultSummary = computed(() => {
   const result = importResult.value
   if (!result) return ''
-  if (result.message?.trim()) {
-    return result.message.trim()
-  }
-  const parts: string[] = []
+  const parts: string[] = [t('faqManager.import.importDone')]
   parts.push(`${t('faqManager.import.totalData')} ${result.total_entries}`)
   if (result.merged_count > 0) {
     if (result.added_count > 0) {
       parts.push(`${t('faqManager.import.added')} ${result.added_count}`)
     }
     parts.push(`${t('faqManager.import.merged')} ${result.merged_count}`)
-  } else if (result.success_count > 0) {
+  } else {
     parts.push(`${t('faqManager.import.success')} ${result.success_count}`)
   }
   if (result.partial_failed_count > 0) {
@@ -1498,10 +1533,13 @@ const editorRules: FormRules<FAQEntryPayload> = {
 
 const loadEntries = async (append = false) => {
   if (!props.kbId) return
+  const seq = ++loadRequestSeq
   if (append) {
     loadingMore.value = true
   } else {
     loading.value = true
+    // 重置时一并复位加载更多标志，避免在途的旧 append 被丢弃后 loadingMore 卡死
+    loadingMore.value = false
     currentPage = 1
     entries.value = []
     selectedRowKeys.value = []
@@ -1510,6 +1548,7 @@ const loadEntries = async (append = false) => {
     })
   }
 
+  let succeeded = false
   try {
     // If overallFAQTotal is not initialized, fetch it first (without tag_id filter)
     if (overallFAQTotal.value === 0 && !append) {
@@ -1517,6 +1556,7 @@ const loadEntries = async (append = false) => {
         page: 1,
         page_size: 1,
       })
+      if (seq !== loadRequestSeq) return
       const totalData = (totalRes.data || {}) as { total: number }
       overallFAQTotal.value = totalData.total || 0
     }
@@ -1527,6 +1567,8 @@ const loadEntries = async (append = false) => {
       tag_ids: selectedTagIds.value.length > 0 ? selectedTagIds.value.join(',') : undefined,
       keyword: entrySearchKeyword.value ? entrySearchKeyword.value.trim() : undefined,
     })
+    // 过期响应直接丢弃：过滤条件可能已变，旧数据既不是当前页也不是当前过滤集
+    if (seq !== loadRequestSeq) return
     const pageData = (res.data || {}) as {
       data: FAQEntry[]
       total: number
@@ -1552,17 +1594,24 @@ const loadEntries = async (append = false) => {
     // 等待 DOM 更新后重新布局
     await nextTick()
     arrangeCards()
+    succeeded = true
   } catch (error: any) {
-    MessagePlugin.error(error?.message || t('common.operationFailed'))
+    if (seq === loadRequestSeq) {
+      MessagePlugin.error(error?.message || t('common.operationFailed'))
+    }
   } finally {
+    // 过期请求的 finally 不得触碰标志位、也不得触发自动填充，全部交给最新请求
+    if (seq !== loadRequestSeq) return
     loading.value = false
     loadingMore.value = false
 
-    // 检查是否需要继续加载以填满可视区域
-    // 延迟执行以确保 arrangeCards 的 requestAnimationFrame 完成
-    setTimeout(() => {
-      checkAndLoadMore()
-    }, 350)
+    // If loading fails, don't request the same page again automatically.
+    if (succeeded) {
+      // Give the cards time to lay out before checking whether another page is needed.
+      setTimeout(() => {
+        checkAndLoadMore()
+      }, 350)
+    }
   }
 }
 
@@ -1599,6 +1648,7 @@ const checkAndLoadMore = () => {
 const handleCardSelect = (entryId: number, checked: boolean) => {
   if (!canSelectEntries.value || batchActionLoading.value) return
   if (checked) {
+    batchMode.value = true
     if (!selectedRowKeys.value.includes(entryId)) {
       selectedRowKeys.value.push(entryId)
     }
@@ -1610,10 +1660,29 @@ const handleCardSelect = (entryId: number, checked: boolean) => {
   }
 }
 
-const clearFAQSelection = () => {
+const selectLoadedEntries = () => {
+  if (!canSelectEntries.value || batchActionLoading.value) return
+  selectedRowKeys.value = [...new Set(entries.value.map(entry => entry.id))]
+}
+
+const toggleBatchMode = () => {
+  if (!canSelectEntries.value || batchActionLoading.value) return
+  batchMode.value = !batchMode.value
+  if (!batchMode.value) selectedRowKeys.value = []
+}
+
+const exitBatchMode = () => {
   if (batchActionLoading.value) return
+  batchMode.value = false
   selectedRowKeys.value = []
 }
+
+watch(canSelectEntries, (canSelect) => {
+  if (!canSelect) {
+    batchMode.value = false
+    selectedRowKeys.value = []
+  }
+})
 
 const resetEditorForm = () => {
   editorForm.standard_question = ''
@@ -2076,7 +2145,28 @@ const startPolling = (taskId: string) => {
             if (importState.taskId) {
               saveLastCompletedTaskId(importState.taskId)
             }
-            MessagePlugin.success(progressData.message || t('knowledgeEditor.faqImport.importSuccess'))
+            const allEntriesFailed = progressData.total > 0 && progressData.failed_count === progressData.total
+            const parts = [
+              t('faqManager.import.importDone'),
+              `${t('faqManager.import.totalData')}: ${progressData.total}`,
+              `${t('faqManager.import.success')}: ${progressData.success_count}`,
+              `${t('faqManager.import.failed')}: ${progressData.failed_count}`,
+            ]
+            if (progressData.merged_count > 0) {
+              parts.push(`${t('faqManager.import.added')}: ${progressData.added_count ?? 0}`)
+              parts.push(`${t('faqManager.import.merged')}: ${progressData.merged_count}`)
+            }
+            if (progressData.partial_failed_count > 0) {
+              parts.push(`${t('faqManager.import.partialFailed')}: ${progressData.partial_failed_count}`)
+            }
+            const summary = parts.join(' / ');
+            if (allEntriesFailed) {
+              MessagePlugin.error(summary)
+            } else if (progressData.failed_count > 0 || progressData.partial_failed_count > 0) {
+              MessagePlugin.warning(summary);
+            } else {
+              MessagePlugin.success(summary);
+            }
             // 清除筛选条件，确保用户能看到所有新导入的数据
             selectedTagIds.value = []
             tagFilterCleared.value = false
@@ -2532,6 +2622,8 @@ watch(
     currentPage = 1
     hasMore.value = true
     selectedTagIds.value = []
+    batchMode.value = false
+    selectedRowKeys.value = []
     tagFilterCleared.value = false
     uiStore.clearSelectedTagIds()
     overallFAQTotal.value = 0
@@ -2781,6 +2873,8 @@ onUnmounted(() => {
 })
 
 // 切换视图时保留选择，重建布局并补齐可视区域。
+watch(batchMode, () => nextTick(arrangeCards))
+
 watch(viewMode, async (mode) => {
   try {
     localStorage.setItem(FAQ_VIEW_MODE_KEY, mode)
@@ -2998,6 +3092,20 @@ watch(() => entries.value.map(e => ({
       outline-offset: 2px;
     }
   }
+}
+
+.faq-batch-toggle {
+  gap: 4px;
+  padding: 0 8px;
+
+  &.active {
+    color: var(--td-brand-color);
+    background: var(--td-bg-color-secondarycontainer);
+  }
+}
+
+.faq-card-check {
+  flex-shrink: 0;
 }
 
 .faq-entry-list {
@@ -3592,6 +3700,10 @@ watch(() => entries.value.map(e => ({
 
   &.has-batch-bar {
     padding-bottom: 76px;
+
+    @media (max-width: 760px) {
+      padding-bottom: 164px;
+    }
   }
 }
 

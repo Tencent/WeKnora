@@ -67,6 +67,7 @@ export default {
     descriptionPlaceholder: 'Введите описание сервиса',
     transportType: 'Тип транспорта',
     serviceUrl: 'URL сервиса',
+    endpointChangeWarning: 'При изменении URL или транспорта сохранённые ключи, токены и заголовки запросов удаляются. Введите их заново после сохранения. При наличии разрешений OAuth создайте новый сервис.',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: 'Включить сервис',
     authConfig: 'Аутентификация',
@@ -118,11 +119,42 @@ export default {
       keyPlaceholder: 'Имя заголовка',
       valuePlaceholder: 'Значение заголовка'
     },
+    dynamicHeaders: {
+      label: 'Динамические заголовки (необязательно)',
+      desc: 'Добавляет заголовок к каждому вызову инструмента. Секрет сеанса задаёт приложение, начинающее диалог, через API секретов сеанса; встроенное значение WeKnora берёт из данных вызывающего. Модель не видит ни то, ни другое.',
+      add: 'Добавить сопоставление',
+      headerPlaceholder: 'Имя заголовка, напр. X-Scope-Token',
+      secretPlaceholder: 'Имя секрета сеанса, напр. scope_token',
+      required: 'Обязательный',
+      clearedOnMove: 'При сохранении с новым URL или транспортом эти сопоставления удаляются. Сначала сохраните новый адрес, затем добавьте сопоставления заново и сохраните.',
+      sources: {
+        sessionSecret: 'Секрет сеанса',
+        builtin: 'Встроенное значение'
+      },
+      builtinValues: {
+        principalType: 'Тип вызывающего',
+        principalId: 'ID вызывающего',
+        actingVia: 'Выполняется через (напр. автоматизацию)',
+        conversationId: 'ID разговора'
+      },
+      builtinNotice: 'Если агент с этим сервисом открыт для других пространств, встроенные значения передаются и для их пользователей, поэтому сервер получит и их ID.',
+      errors: {
+        incomplete: 'Для каждого динамического заголовка нужно указать имя заголовка и значение',
+        invalidHeader: '«{header}» не является допустимым именем заголовка',
+        invalidSecretName: 'Имя секрета сеанса «{name}» может содержать только 1–64 строчные латинские буквы, цифры или подчёркивания',
+        duplicate: 'Заголовок «{header}» сопоставлен несколько раз',
+        reserved: 'Заголовок «{header}» зарезервирован и не может быть динамическим',
+        staticConflict: 'Заголовок «{header}» уже используется пользовательскими заголовками или заголовком API-ключа этой службы',
+        rejected: 'Сервер отклонил динамические заголовки: {reason}',
+        tooMany: 'Допускается не более {max} динамических заголовков'
+      }
+    },
     toasts: {
       created: 'Сервис MCP создан',
       updated: 'Сервис MCP обновлён',
       createFailed: 'Не удалось создать сервис MCP',
       updateFailed: 'Не удалось обновить сервис MCP',
+      conflict: 'Этот сервис MCP был изменён в другом месте. Загружены актуальные динамические заголовки; проверьте их и сохраните снова.',
       oauthRequired: 'Сервис требует OAuth. Переключено на OAuth 2.0 — сохраните и нажмите «Авторизоваться».',
       authorized: 'Авторизация выполнена',
       authorizeFailed: 'Не удалось начать авторизацию',
@@ -641,6 +673,26 @@ export default {
       addProject: 'Добавить проект',
       projectRequired: 'Добавьте хотя бы один проект GitLab'
     },
+    wecomDrive: {
+      botId: 'Bot ID',
+      botSecret: 'Secret',
+      setup: 'В WeCom откройте «Рабочая панель → Умные боты → Создать бота → Вручную». Выберите режим API с постоянным подключением и получите Bot ID и Secret.',
+      authorization: 'В настройках бота откройте «Доступные разрешения → Авторизовать». Разрешите поиск и чтение как файлов Диска, так и документов. В некоторых организациях требуется одобрение администратора. По истечении срока доступа предоставьте его снова.',
+      permissionsGuide: 'Инструкция по авторизации',
+      replaceHint: 'После замены учётных данных бота выберите объекты синхронизации заново.',
+      scopeHint: 'При выборе пространства или папки синхронизируется всё содержимое, включая новые файлы. Чтобы открыть папку или пространство, нажмите на название.',
+      searchPlaceholder: 'Поиск файлов Диска и онлайн-документов по названию',
+      rateLimited: 'Слишком много запросов к Диску WeCom. Повторите попытку позже.',
+      search: 'Поиск',
+      spaces: 'Пространства Диска',
+      space: 'Пространство',
+      folder: 'Папка',
+      doc: 'Документ',
+      sheet: 'Таблица',
+      smartsheet: 'Умная таблица',
+      selectionRequired: 'Выберите хотя бы один объект для синхронизации',
+      syncHint: 'После синхронизации доступ определяют права базы знаний. Удаление объектов или изменение прав на Диске не удаляет синхронизированные материалы автоматически.'
+    },
     nextcloud: {
       baseUrl: 'URL Nextcloud',
       baseUrlHint: 'Укажите адрес установки, например https://nextcloud.example.com/cloud, без /remote.php/dav. Для частной сети используйте существующий SSRF_WHITELIST.',
@@ -721,6 +773,14 @@ export default {
     prereqStep3Brief_dingtalk: 'Укажите Union ID оператора',
     prereqStep3Desc_dingtalk: 'Укажите Union ID пользователя DingTalk, у которого есть доступ к целевым базам знаний.',
     prereqOpenConsole_dingtalk: 'Открыть консоль разработчика DingTalk',
+    prereqBarText_dingtalk_drive: 'Используете впервые? Откройте руководство по настройке приложения DingTalk',
+    prereqStep1Brief_dingtalk_drive: 'Создайте внутреннее корпоративное приложение',
+    prereqStep1Desc_dingtalk_drive: 'Создайте внутреннее приложение в DingTalk Open Platform и скопируйте Client ID и Client Secret.',
+    prereqStep2Brief_dingtalk_drive: 'Выдайте права чтения и скачивания',
+    prereqStep2Desc_dingtalk_drive: 'Выдайте Drive.Space.Read, Storage.File.Read и Storage.DownloadInfo.Read, опубликуйте приложение и предоставьте оператору доступ к файлам команды.',
+    prereqStep3Brief_dingtalk_drive: 'Укажите Union ID оператора',
+    prereqStep3Desc_dingtalk_drive: 'Union ID пользователя с доступом к просмотру и скачиванию файлов команды; это не User ID.',
+    prereqOpenConsole_dingtalk_drive: 'Открыть консоль разработчика DingTalk',
     prereqBarText_ima: 'В первый раз? Нажмите, чтобы увидеть руководство по настройке Tencent IMA OpenAPI',
     prereqStep1Brief_ima: 'Включите доступ к IMA agent OpenAPI',
     prereqStep1Desc_ima: 'Войдите на https://ima.qq.com/agent-interface и подайте заявку на доступ к OpenAPI',
@@ -804,6 +864,7 @@ export default {
       clientSecret: 'Client Secret',
       operatorId: 'Union ID оператора',
       operatorIdHint: 'Укажите Union ID пользователя DingTalk, у которого есть доступ к целевым базам знаний.',
+      driveOperatorIdHint: 'Union ID пользователя с доступом к просмотру и скачиванию файлов команды; это не User ID.',
       imaClientId: 'IMA ClientID',
       imaApiKey: 'IMA APIKey',
       baseUrl: 'Base URL',
@@ -817,6 +878,7 @@ export default {
       cloudFolderLimitation: 'Confluence Cloud пока не может показать здесь страницы из папок верхнего уровня пространства; при выборе всего пространства они будут синхронизированы.'
     },
     connectorDesc: {
+      wecom_drive: 'Синхронизация пространств, папок, файлов, онлайн-документов и таблиц WeCom Диска',
       feishu: 'Синхронизация документов, таблиц и файлов из Feishu Wiki',
       lark: 'Синхронизация документов, таблиц и файлов из Lark Wiki',
       feishu_drive: 'Синхронизация документов, таблиц и файлов из папки Feishu Drive',
@@ -825,6 +887,7 @@ export default {
       confluence: 'Синхронизация пространств и страниц Confluence в Markdown',
       yuque: 'Синхронизация документов из баз знаний Yuque',
       dingtalk: 'Синхронизация онлайн-документов из баз знаний DingTalk',
+      dingtalk_drive: 'Синхронизация файлов командных пространств DingTalk Drive',
       ima: 'Синхронизация документов, заметок и файлов из баз знаний Tencent IMA (ИИ-сессии и разбор видео не поддерживаются)',
       rss: 'Синхронизация статей из лент RSS / Atom',
       gitlab: 'Синхронизация файлов из проектов GitLab',
@@ -832,6 +895,7 @@ export default {
       seafile: 'Синхронизация папок и файлов из библиотек Seafile'
     },
     connector: {
+      wecom_drive: 'WeCom Диск',
       feishu: 'Feishu (Фэйшу)',
       lark: 'Lark',
       feishu_drive: 'Feishu Drive',
@@ -840,6 +904,7 @@ export default {
       confluence: 'Confluence',
       yuque: 'Yuque (Юйцюэ)',
       dingtalk: 'Документы DingTalk',
+      dingtalk_drive: 'DingTalk Drive',
       ima: 'Tencent IMA',
       rss: 'RSS / Atom лента',
       gitlab: 'GitLab',
@@ -907,7 +972,9 @@ export default {
     },
     syncError: {
       dingtalk_document_failed: 'Не удалось прочитать документ DingTalk. Проверьте права доступа и повторите синхронизацию.',
+      dingtalk_ssrf_blocked: 'URL загрузки DingTalk заблокирован политикой SSRF. Проверьте SSRF_WHITELIST.',
       dingtalk_document_too_large: 'Файл DingTalk превышает лимит загрузки 64 MiB и пропущен в этой синхронизации. Сожмите или разделите файл.',
+      dingtalk_drive_file_too_large: 'Файл DingTalk Drive превышает лимит загрузки 512 МиБ. Уменьшите или разделите файл.',
       dingtalk_resource_failed: 'Ресурс DingTalk недоступен. Проверьте права доступа и выбранные ресурсы, затем повторите попытку.',
       deletion_lookup_failed: 'Не удалось найти элемент перед удалением; подробности в журнале сервера',
       deletion_failed: 'Не удалось удалить элемент; подробности в журнале сервера',
@@ -918,6 +985,7 @@ export default {
       invalid_url: 'Недопустимый или небезопасный URL',
       invalid_json_content: 'Файл JSON пуст или имеет неверный формат',
       storage_quota_exceeded: 'Превышена квота хранилища',
+      wecom_drive_file_too_large: 'Файл WeCom Диска превышает ограничение MAX_FILE_SIZE_MB.',
       nextcloud_permission_denied: 'Нет доступа к файлу Nextcloud. Проверьте права учётной записи.',
       nextcloud_not_found: 'Файл Nextcloud исчез после получения списка. Следующая синхронизация повторит попытку.',
       nextcloud_file_too_large: 'Файл Nextcloud превышает ограничение MAX_FILE_SIZE_MB.',

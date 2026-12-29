@@ -1,6 +1,7 @@
 package handler
 
 import (
+	stderrors "errors"
 	"net/http"
 
 	"github.com/Tencent/WeKnora/internal/errors"
@@ -62,6 +63,7 @@ type mcpCredentialsPutRequest struct {
 // @Success      200      {object}  handler.DataResponse{data=dto.CredentialsResponse}  "写入后的凭据状态"
 // @Failure      400      {object}  errors.AppError         "请求参数错误"
 // @Failure      404      {object}  errors.AppError         "服务不存在"
+// @Failure      409      {object}  errors.AppError         "服务已被修改，请重新加载后再保存"
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @Router       /mcp-services/{id}/credentials [put]
@@ -100,6 +102,10 @@ func (h *MCPCredentialsHandler) Put(c *gin.Context) {
 
 	updated, err := h.svc.UpdateMCPCredentials(ctx, tenantID, serviceID, req.APIKey, req.Token, req.ClientSecret)
 	if err != nil {
+		if stderrors.Is(err, types.ErrMCPServiceChanged) {
+			_ = c.Error(errors.NewConflictError(types.ErrMCPServiceChanged.Error()))
+			return
+		}
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"service_id": secutils.SanitizeForLog(serviceID),
 		})
@@ -131,6 +137,7 @@ func (h *MCPCredentialsHandler) Put(c *gin.Context) {
 // @Success      204
 // @Failure      400  {object}  errors.AppError  "字段名非法"
 // @Failure      404  {object}  errors.AppError  "服务不存在"
+// @Failure      409  {object}  errors.AppError  "服务已被修改，请重新加载后再保存"
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @Router       /mcp-services/{id}/credentials/{field} [delete]
@@ -149,6 +156,10 @@ func (h *MCPCredentialsHandler) DeleteField(c *gin.Context) {
 	}
 
 	if err := h.svc.ClearMCPCredential(ctx, tenantID, serviceID, field); err != nil {
+		if stderrors.Is(err, types.ErrMCPServiceChanged) {
+			_ = c.Error(errors.NewConflictError(types.ErrMCPServiceChanged.Error()))
+			return
+		}
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"service_id": secutils.SanitizeForLog(serviceID),
 			"field":      field,

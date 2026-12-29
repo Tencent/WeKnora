@@ -166,7 +166,7 @@ func buildDeadLetter(t *asynq.Task, taskErr error, attempts int) *types.TaskDead
 		Payload:   json.RawMessage(rawPayload),
 		LastError: truncateError(taskErr.Error(), 8192),
 		FailCount: attempts,
-		FailedAt:  time.Now(),
+		FailedAt:  time.Now().UTC(),
 	}
 }
 

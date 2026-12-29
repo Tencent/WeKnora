@@ -28,7 +28,7 @@ func (r *knowledgeRepository) SetKnowledgeTags(
 			return nil
 		}
 		seen := make(map[string]struct{}, len(tagIDs))
-		now := time.Now()
+		now := time.Now().UTC()
 		relations := make([]types.KnowledgeTagRelation, 0, len(tagIDs))
 		for _, tagID := range tagIDs {
 			if tagID == "" {
@@ -102,7 +102,7 @@ func (r *knowledgeRepository) AddKnowledgeTagRelations(
 			return fmt.Errorf("one or more tags do not belong to tenant %d and knowledge base %s", tenantID, kbID)
 		}
 
-		now := time.Now()
+		now := time.Now().UTC()
 		relations := make([]types.KnowledgeTagRelation, 0, len(unique))
 		for _, tagID := range unique {
 			relations = append(relations, types.KnowledgeTagRelation{

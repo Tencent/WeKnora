@@ -760,6 +760,7 @@ export default {
       desktopTemplateTag: '桌面',
       replaceDesktopTemplateConfirm: '將用當前設定（含 DNS）重建 WeKnora 桌面模板。新模板就緒前不會刪除仍可啟動的舊桌面模板，也不會刪除標準（CLI）模板。',
       templateLockedBySkills: '該沙箱已安裝 Skill，技能環境綁在當前快照上，不能更換或重建運行模板。請新建一份沙箱，從新模板再裝 Skill。',
+      networkLockedBySkills: '該 Cube 沙箱已安裝 Skill，快照可能保留原有出站拒絕規則；由於系統未記錄快照當時的規則列表，當前設定上的所有出站拒絕條目（含 0.0.0.0/0）均已凍結，無法直接移除。請新建一份沙箱，從基礎模板重新安裝 Skill。',
       templateLockedByInFlight: '該沙箱正在安裝或移除 Skill，完成前不能更換或重建運行模板。',
       templateUnnamed: '未命名模板',
       templateFieldImage: '映像',

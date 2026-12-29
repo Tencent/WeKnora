@@ -83,28 +83,14 @@ func TestAppendUnique(t *testing.T) {
 
 func TestReconstructContent(t *testing.T) {
 	chunks := []*types.Chunk{
-		{ChunkIndex: 2, ChunkType: types.ChunkTypeText, Content: "Third paragraph."},
-		{ChunkIndex: 0, ChunkType: types.ChunkTypeText, Content: "First paragraph."},
-		{ChunkIndex: 1, ChunkType: types.ChunkTypeText, Content: "Second paragraph."},
-		{ChunkIndex: 3, ChunkType: types.ChunkTypeImageOCR, Content: "OCR text should be excluded."},
+		{ChunkIndex: 2, ChunkType: types.ChunkTypeText, IsEnabled: true, Content: "Third paragraph."},
+		{ChunkIndex: 0, ChunkType: types.ChunkTypeText, IsEnabled: true, Content: "First paragraph."},
+		{ChunkIndex: 1, ChunkType: types.ChunkTypeText, IsEnabled: true, Content: "Second paragraph."},
+		{ChunkIndex: 3, ChunkType: types.ChunkTypeImageOCR, IsEnabled: true, Content: "OCR text should be excluded."},
+		{ChunkIndex: 4, ChunkType: types.ChunkTypeText, IsEnabled: false, Content: "Disabled text."},
 	}
 
-	content := reconstructContent(chunks)
-
-	// Should be sorted by ChunkIndex and exclude non-text chunks
-	if content == "" {
-		t.Fatal("reconstructContent should not be empty")
-	}
-
-	// Verify order: first, second, third
-	if len(content) == 0 {
-		t.Fatal("empty content")
-	}
-
-	// The first characters should be "First"
-	if content[:5] != "First" {
-		t.Errorf("Expected content to start with 'First', got: %s", content[:20])
-	}
+	require.Equal(t, "First paragraph.\nSecond paragraph.\nThird paragraph.", reconstructContent(chunks))
 }
 
 func TestReconstructContentEmpty(t *testing.T) {
@@ -669,4 +655,39 @@ func TestGenerateWithTemplateSetsMaxTokens(t *testing.T) {
 	if model.options.Thinking == nil || *model.options.Thinking {
 		t.Fatalf("Thinking should be non-nil false, got %#v", model.options.Thinking)
 	}
+}
+
+func TestWikiPageModifyPromptBudgetKeepsSourceAndExistingContent(t *testing.T) {
+	data := modifyTemplateData()
+	data["ExistingContent"] = "# Existing page\n" + strings.Repeat("Previous text. ", 800)
+	data["NewContent"] = "Evidence from the current document"
+	svc := &wikiIngestService{}
+
+	t.Run("oversized prompt avoids the model call", func(t *testing.T) {
+		t.Setenv("WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES", "400")
+		model := &templateCaptureChatModel{response: "SUMMARY: page\n# Alpha"}
+		_, err := svc.generateWithTemplate(t.Context(), model, agent.WikiPageModifyUserPrompt, data)
+		require.ErrorContains(t, err, "WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES")
+		require.Empty(t, model.messages)
+	})
+
+	t.Run("continuation includes the previous answer in its input budget", func(t *testing.T) {
+		t.Setenv("WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES", "50000")
+		model := &scriptedTemplateChatModel{responses: []*types.ChatResponse{
+			{Content: certLedgerBlock(1, 600), FinishReason: "length"},
+		}}
+		_, err := svc.generateWithTemplate(t.Context(), model, agent.WikiPageModifyUserPrompt, data)
+		require.ErrorIs(t, err, errWikiInputLimit)
+		require.Len(t, model.calls, 1)
+	})
+
+	t.Run("accepted prompt contains the complete page and evidence", func(t *testing.T) {
+		t.Setenv("WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES", "1048576")
+		model := &templateCaptureChatModel{response: "SUMMARY: page\n# Alpha"}
+		_, err := svc.generateWithTemplate(t.Context(), model, agent.WikiPageModifyUserPrompt, data)
+		require.NoError(t, err)
+		require.Len(t, model.messages, 2)
+		require.Contains(t, model.messages[1].Content, data["ExistingContent"])
+		require.Contains(t, model.messages[1].Content, data["NewContent"])
+	})
 }

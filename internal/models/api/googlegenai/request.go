@@ -327,7 +327,7 @@ func (c *Client) applySampling(gen map[string]any, opts *api.Options) {
 	s := c.cfg.Settings
 	if opts.Isolated {
 		gen["temperature"] = 0.0
-	} else if opts.Temperature > 0 {
+	} else if opts.Temperature > 0 || opts.TemperatureSet {
 		gen["temperature"] = opts.Temperature
 	}
 	if opts.TopP > 0 {
