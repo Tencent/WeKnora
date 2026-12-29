@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +21,8 @@ import (
 const (
 	PathRead        = "/read"
 	PathListEngines = "/list-engines"
+
+	reconnectProbeTimeout = 5 * time.Second
 )
 
 // --- JSON DTOs ---
@@ -62,8 +66,57 @@ type HTTPDocumentReader struct {
 	client  *http.Client
 }
 
+// RedactDocReaderAddr strips credentials, path, query, and fragment from a
+// DocReader address so responses, audit entries, and logs only expose scheme
+// and host:port (or bare host:port for gRPC).
+func RedactDocReaderAddr(addr string) string {
+	addr = strings.TrimSpace(addr)
+	if addr == "" {
+		return ""
+	}
+	if strings.Contains(addr, "://") {
+		if u, err := url.Parse(addr); err == nil && u.Host != "" {
+			return strings.ToLower(u.Scheme) + "://" + u.Host
+		}
+	}
+	if idx := strings.LastIndex(addr, "@"); idx >= 0 {
+		addr = addr[idx+1:]
+	}
+	if idx := strings.IndexAny(addr, "/?#"); idx >= 0 {
+		addr = addr[:idx]
+	}
+	return addr
+}
+
+func defaultHTTPDocReaderScheme(currentBaseURL string) string {
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(currentBaseURL)), "https://") {
+		return "https"
+	}
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("DOCREADER_TRANSPORT")), "https") {
+		return "https"
+	}
+	return "http"
+}
+
+func normalizeHTTPDocReaderBaseURL(addr, defaultScheme string) string {
+	addr = strings.TrimSpace(addr)
+	if addr == "" {
+		return ""
+	}
+	if defaultScheme == "" {
+		defaultScheme = "http"
+	}
+	if !strings.Contains(addr, "://") {
+		addr = defaultScheme + "://" + addr
+	}
+	if idx := strings.Index(addr, "://"); idx >= 0 {
+		return addr[:idx+3] + strings.TrimRight(addr[idx+3:], "/")
+	}
+	return strings.TrimRight(addr, "/")
+}
+
 func NewHTTPDocumentReader(baseURL string) (*HTTPDocumentReader, error) {
-	baseURL = strings.TrimSuffix(strings.TrimSpace(baseURL), "/")
+	baseURL = normalizeHTTPDocReaderBaseURL(baseURL, defaultHTTPDocReaderScheme(""))
 	if baseURL != "" {
 		if err := secutils.ValidateURLForSSRF(baseURL); err != nil {
 			return nil, fmt.Errorf("docreader address failed SSRF validation: %w", err)
@@ -76,7 +129,7 @@ func NewHTTPDocumentReader(baseURL string) (*HTTPDocumentReader, error) {
 		client:  secutils.NewSSRFSafeHTTPClient(clientCfg),
 	}
 	if p.baseURL != "" {
-		logger.Infof(context.Background(), "INFO: HTTP docreader base URL: %s", p.baseURL)
+		logger.Infof(context.Background(), "INFO: HTTP docreader base URL: %s", RedactDocReaderAddr(p.baseURL))
 	}
 	return p, nil
 }
@@ -87,17 +140,30 @@ func (p *HTTPDocumentReader) base() string {
 	return p.baseURL
 }
 
+// Addr returns the currently configured HTTP DocReader base URL.
+func (p *HTTPDocumentReader) Addr() string {
+	return p.base()
+}
+
 func (p *HTTPDocumentReader) Reconnect(addr string) error {
-	addr = strings.TrimSuffix(strings.TrimSpace(addr), "/")
-	if addr != "" {
-		if err := secutils.ValidateURLForSSRF(addr); err != nil {
-			return fmt.Errorf("docreader address failed SSRF validation: %w", err)
-		}
+	addr = normalizeHTTPDocReaderBaseURL(addr, defaultHTTPDocReaderScheme(p.base()))
+	if addr == "" {
+		return fmt.Errorf("docreader address cannot be empty")
 	}
+	if err := secutils.ValidateURLForSSRF(addr); err != nil {
+		return fmt.Errorf("docreader address failed SSRF validation: %w", err)
+	}
+
+	probeCtx, cancel := context.WithTimeout(context.Background(), reconnectProbeTimeout)
+	defer cancel()
+	if _, err := p.listEnginesAt(probeCtx, addr, nil); err != nil {
+		return fmt.Errorf("docreader probe failed: %w", err)
+	}
+
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.baseURL = addr
-	logger.Infof(context.Background(), "INFO: HTTP docreader base URL set to %s", p.baseURL)
+	logger.Infof(context.Background(), "INFO: HTTP docreader base URL set to %s", RedactDocReaderAddr(p.baseURL))
 	return nil
 }
 
@@ -130,6 +196,12 @@ func (p *HTTPDocumentReader) ListEngines(ctx context.Context, overrides map[stri
 	if base == "" {
 		return nil, errNotConnected
 	}
+	return p.listEnginesAt(ctx, base, overrides)
+}
+
+func (p *HTTPDocumentReader) listEnginesAt(
+	ctx context.Context, base string, overrides map[string]string,
+) ([]types.ParserEngineInfo, error) {
 	if err := secutils.ValidateURLForSSRF(base); err != nil {
 		return nil, fmt.Errorf("docreader address failed SSRF validation: %w", err)
 	}

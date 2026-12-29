@@ -3,6 +3,8 @@ package event
 import (
 	"encoding/json"
 	"time"
+
+	"github.com/Tencent/WeKnora/internal/types"
 )
 
 // EventData contains common event data structures for different stages
@@ -139,6 +141,8 @@ type AgentQueryData struct {
 
 // AgentCompleteData represents agent completion event data
 type AgentCompleteData struct {
+	// Internal outcome for automation, independent of the visible final answer.
+	ToolLoopStop types.ToolLoopStopReason `json:"-"`
 	// Artifacts contains runtime-delivered child files (types.MessageArtifacts).
 	// Internal only: stream handlers publish sanitized metadata after persistence.
 	Artifacts       interface{}            `json:"-"`
@@ -222,6 +226,12 @@ type AgentFinalAnswerData struct {
 	// complete. Carried on both the content event and the Done marker,
 	// because a live-streamed answer only learns of the cap at the close.
 	Truncated bool `json:"truncated,omitempty"`
+	// Usage carries the provider's token usage from the stream's final chunk
+	// as *types.TokenUsage, so the KnowledgeQA turn can report it on the
+	// complete event and persist it with the message (issue #3865). Interface
+	// type and json:"-": internal-only, never serialized to the SSE wire,
+	// and the event package stays free of a types import.
+	Usage interface{} `json:"-"`
 }
 
 // ContextCompactedData reports that older conversation was replaced by a

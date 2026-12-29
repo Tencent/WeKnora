@@ -2,9 +2,11 @@ package vlm
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/utils/ollama"
 	ollamaapi "github.com/ollama/ollama/api"
 )
@@ -75,6 +77,10 @@ func (v *OllamaVLM) PredictWithOptions(
 		return nil
 	})
 	if err != nil {
+		var status ollamaapi.StatusError
+		if errors.As(err, &status) {
+			err = &api.HTTPError{StatusCode: status.StatusCode, Body: status.ErrorMessage}
+		}
 		return "", fmt.Errorf("Ollama VLM request: %w", err)
 	}
 	if doneReason == "length" {

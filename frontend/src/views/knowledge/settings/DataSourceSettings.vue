@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import { useConnectorLabel } from '@/composables/useConnectorLabel'
@@ -56,6 +56,10 @@ async function loadList(silent = false) {
   try {
     const res = await listDataSources(props.kbId)
     dataSources.value = res?.data || res || []
+    if (editingDs.value) {
+      const updated = dataSources.value.find(d => d.id === editingDs.value?.id)
+      if (updated) editingDs.value = updated
+    }
     emit('count', dataSources.value.length)
 
     const hasRunningSync = dataSources.value.some(ds => ds.latest_sync_log?.status === 'running')
@@ -119,11 +123,13 @@ async function handlePause(ds: DataSource) {
 
 async function handleResume(ds: DataSource) {
   try {
-    await resumeDataSource(ds.id)
+    await resumeDataSource(ds.id, ds.type)
     MessagePlugin.success(t('datasource.resumed'))
     loadList()
   } catch (e: any) {
-    MessagePlugin.error(e?.message || e?.error || t('datasource.resumeFailed'))
+    MessagePlugin.error(ds.type === 'wecom_drive' && e?.$httpStatus === 429
+      ? t('datasource.wecomDrive.rateLimited')
+      : e?.message || e?.error || t('datasource.resumeFailed'))
   }
 }
 
@@ -183,6 +189,9 @@ function onEditorSaved() {
 }
 
 onMounted(loadList)
+watch(logsVisible, (open, wasOpen) => {
+  if (!open && wasOpen) void loadList(true)
+})
 useAssistantDataChange(() => { void loadList(true) }, { areas: ['data_source'] })
 onBeforeUnmount(stopPolling)
 </script>
@@ -334,6 +343,7 @@ onBeforeUnmount(stopPolling)
       v-model:visible="editorVisible"
       :kb-id="kbId"
       :data-source="editingDs"
+      @refresh="loadList(true)"
       @saved="onEditorSaved"
     />
 

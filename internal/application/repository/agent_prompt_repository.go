@@ -27,6 +27,18 @@ func (r *AgentPromptRepository) Create(ctx context.Context, row *types.AgentProm
 	if row == nil {
 		return errors.New("agent prompt row is nil")
 	}
+	if row.LeaseUntil != nil {
+		t := row.LeaseUntil.UTC()
+		row.LeaseUntil = &t
+	}
+	if row.ExpiresAt != nil {
+		t := row.ExpiresAt.UTC()
+		row.ExpiresAt = &t
+	}
+	if row.ResolvedAt != nil {
+		t := row.ResolvedAt.UTC()
+		row.ResolvedAt = &t
+	}
 	if err := r.db.WithContext(ctx).Create(row).Error; err != nil {
 		return fmt.Errorf("create agent prompt: %w", err)
 	}
@@ -56,7 +68,7 @@ func (r *AgentPromptRepository) Transition(
 	// A map keeps empty values that a struct update would skip.
 	updates := map[string]interface{}{
 		"status":     t.To,
-		"updated_at": time.Now(),
+		"updated_at": time.Now().UTC(),
 	}
 	if len(t.Response) > 0 {
 		updates["response"] = t.Response
@@ -68,27 +80,27 @@ func (r *AgentPromptRepository) Transition(
 		updates["resolved_by"] = *t.ResolvedBy
 	}
 	if t.ResolvedAt != nil {
-		updates["resolved_at"] = *t.ResolvedAt
+		updates["resolved_at"] = t.ResolvedAt.UTC()
 	}
 	if t.ExpiresAt != nil {
-		updates["expires_at"] = *t.ExpiresAt
+		updates["expires_at"] = t.ExpiresAt.UTC()
 	}
 	if t.Owner != nil {
 		updates["owner_instance"] = *t.Owner
 	}
 	if t.LeaseUntil != nil {
-		updates["lease_until"] = *t.LeaseUntil
+		updates["lease_until"] = t.LeaseUntil.UTC()
 	}
 	q := r.db.WithContext(ctx).Model(&types.AgentPrompt{}).
 		Where("id = ? AND status IN ?", id, t.From)
 	if t.UnexpiredAt != nil {
-		q = q.Where("expires_at IS NULL OR expires_at > ?", *t.UnexpiredAt)
+		q = q.Where("expires_at IS NULL OR expires_at > ?", t.UnexpiredAt.UTC())
 	}
 	if t.ExpectedOwner != nil {
 		q = q.Where("owner_instance = ?", *t.ExpectedOwner)
 	}
 	if t.LeaseBefore != nil {
-		q = q.Where("lease_until < ?", *t.LeaseBefore)
+		q = q.Where("lease_until < ?", t.LeaseBefore.UTC())
 	}
 	res := q.Updates(updates)
 	if res.Error != nil {
@@ -106,7 +118,7 @@ func (r *AgentPromptRepository) RenewLease(
 ) (bool, error) {
 	res := r.db.WithContext(ctx).Model(&types.AgentPrompt{}).
 		Where("id = ? AND status IN ? AND owner_instance = ?", id, leasedStatuses, owner).
-		Updates(map[string]interface{}{"lease_until": until, "updated_at": time.Now()})
+		Updates(map[string]interface{}{"lease_until": until.UTC(), "updated_at": time.Now().UTC()})
 	if res.Error != nil {
 		return false, fmt.Errorf("renew agent prompt lease: %w", res.Error)
 	}
@@ -119,7 +131,7 @@ func (r *AgentPromptRepository) ListStaleLeases(
 ) ([]*types.AgentPrompt, error) {
 	var rows []*types.AgentPrompt
 	err := r.db.WithContext(ctx).
-		Where("status IN ? AND lease_until < ?", statuses, before).
+		Where("status IN ? AND lease_until < ?", statuses, before.UTC()).
 		Order("lease_until").
 		Limit(limit).
 		Find(&rows).Error
@@ -135,7 +147,7 @@ func (r *AgentPromptRepository) ListExpired(
 ) ([]*types.AgentPrompt, error) {
 	var rows []*types.AgentPrompt
 	err := r.db.WithContext(ctx).
-		Where("status = ? AND expires_at < ?", types.AgentPromptSuspended, before).
+		Where("status = ? AND expires_at < ?", types.AgentPromptSuspended, before.UTC()).
 		Order("expires_at").
 		Limit(limit).
 		Find(&rows).Error
@@ -194,7 +206,7 @@ func (r *AgentRunSuspensionRepository) Save(ctx context.Context, row *types.Agen
 	if row == nil || row.AssistantMessageID == "" {
 		return errors.New("agent run suspension requires an assistant message id")
 	}
-	now := time.Now()
+	now := time.Now().UTC()
 	if row.CreatedAt.IsZero() {
 		row.CreatedAt = now
 	}

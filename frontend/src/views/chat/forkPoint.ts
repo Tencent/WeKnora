@@ -43,3 +43,28 @@ export function resolveForkAffordance(
   }
   return REFUSED
 }
+
+/**
+ * Every id `resolveForkAffordance` would accept, derived in one pass.
+ *
+ * The chat template asks for fork affordance once per rendered row, so the
+ * per-id form costs two transcript scans per row and re-runs on every streamed
+ * token. This computes the same answer for the whole transcript at once.
+ */
+export function forkableMessageIds(messages: ForkCandidateMessage[]): Set<unknown> {
+  const ids = new Set<unknown>()
+  // A turn still streaming means the source session holds an active sandbox
+  // lease. The backend would answer 409, so do not offer the button.
+  if (messages.some((m) => m.role === 'assistant' && m.is_completed === false)) {
+    return ids
+  }
+  // `findIndex` resolves an id to the first row carrying it; keep that when a
+  // transcript ever repeats one.
+  const seen = new Set<unknown>()
+  for (const message of messages) {
+    if (seen.has(message.id)) continue
+    seen.add(message.id)
+    if (message.role === 'assistant' || message.role === 'user') ids.add(message.id)
+  }
+  return ids
+}

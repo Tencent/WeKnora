@@ -83,8 +83,8 @@
 <script setup lang="ts">
 import ChatTimelineIcon from '@/components/ChatTimelineIcon.vue'
 import { computed, inject, reactive, ref } from 'vue'
-import { MessagePlugin } from 'tdesign-vue-next'
-import { CheckIcon } from 'tdesign-icons-vue-next'
+import { MessagePlugin } from 'tdesign-vue-next/es/message'
+import CheckIcon from 'tdesign-icons-vue-next/esm/components/check'
 import { useI18n } from 'vue-i18n'
 import { resolveAgentPrompt } from '@/api/mcp-service'
 import { resolveEmbedAgentPrompt } from '@/api/embed'

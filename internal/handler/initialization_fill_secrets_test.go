@@ -39,7 +39,9 @@ func TestFillSecretsFromStoredModel_FillsExtraConfig(t *testing.T) {
 	}
 	req := &ModelTestRequest{ModelID: "m-1"}
 
-	h.fillSecretsFromStoredModel(context.Background(), req)
+	if _, err := h.fillSecretsFromStoredModel(context.Background(), req); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
 	if req.APIKey != "sk-stored" || req.AppSecret != "app-secret-stored" {
 		t.Fatalf("secrets not filled from stored model: apiKey=%q appSecret=%q", req.APIKey, req.AppSecret)
@@ -73,7 +75,9 @@ func TestFillSecretsFromStoredModel_RequestExtraConfigWins(t *testing.T) {
 		ExtraConfig: map[string]string{"thinking_control": "enabled"},
 	}
 
-	h.fillSecretsFromStoredModel(context.Background(), req)
+	if _, err := h.fillSecretsFromStoredModel(context.Background(), req); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
 	if req.ExtraConfig["thinking_control"] != "enabled" {
 		t.Fatalf("request ExtraConfig overwritten: %v", req.ExtraConfig)
@@ -103,7 +107,9 @@ func TestFillSecretsFromStoredModel_SecretsStillFilledWithoutExtraConfig(t *test
 	}
 	req := &ModelTestRequest{ModelID: "m-1", APIKey: "sk-typed", AppSecret: "app-typed"}
 
-	h.fillSecretsFromStoredModel(context.Background(), req)
+	if _, err := h.fillSecretsFromStoredModel(context.Background(), req); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
 	if req.ExtraConfig == nil || req.ExtraConfig["remote_model_name"] != "gpt-x" {
 		t.Fatalf("ExtraConfig not filled when secrets were provided: %v", req.ExtraConfig)
@@ -121,7 +127,9 @@ func TestFillSecretsFromStoredModel_NoModelIDNoop(t *testing.T) {
 	}
 	req := &ModelTestRequest{}
 
-	h.fillSecretsFromStoredModel(context.Background(), req)
+	if _, err := h.fillSecretsFromStoredModel(context.Background(), req); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
 	if req.ExtraConfig != nil {
 		t.Fatalf("ExtraConfig changed without model id: %v", req.ExtraConfig)
@@ -138,9 +146,51 @@ func TestFillSecretsFromStoredModel_ModelNotFoundNoop(t *testing.T) {
 	}
 	req := &ModelTestRequest{ModelID: "missing"}
 
-	h.fillSecretsFromStoredModel(context.Background(), req)
+	if _, err := h.fillSecretsFromStoredModel(context.Background(), req); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
 	if req.ExtraConfig != nil {
 		t.Fatalf("ExtraConfig changed on model lookup failure: %v", req.ExtraConfig)
+	}
+}
+
+func TestFillSecretsFromStoredModel_BuiltinRequiresSystemAdmin(t *testing.T) {
+	stored := &types.Model{
+		ID:        "builtin-llm",
+		IsBuiltin: true,
+		Parameters: types.ModelParameters{
+			Provider:  "openai",
+			BaseURL:   "https://upstream.example/v1",
+			APIKey:    "sk-builtin",
+			AppSecret: "app-secret-builtin",
+			ExtraConfig: map[string]string{
+				"remote_model_name": "internal-gpt",
+			},
+			Spec: &types.ModelSpecOverride{API: "openai_completions"},
+		},
+	}
+	h := &InitializationHandler{
+		modelService: &stubFillSecretsModelService{
+			getModelByID: func(context.Context, string) (*types.Model, error) { return stored, nil },
+		},
+	}
+
+	req := &ModelTestRequest{ModelID: stored.ID, Provider: "openai"}
+	_, err := h.fillSecretsFromStoredModel(context.Background(), req)
+	if err == nil {
+		t.Fatal("expected forbidden error for non-system-admin testing builtin model")
+	}
+	if req.APIKey != "" || req.AppSecret != "" || req.ExtraConfig != nil || req.Spec != nil {
+		t.Fatalf("builtin fields leaked on denial: apiKey=%q appSecret=%q extra=%v spec=%v",
+			req.APIKey, req.AppSecret, req.ExtraConfig, req.Spec)
+	}
+
+	sysCtx := context.WithValue(context.Background(), types.SystemAdminContextKey, true)
+	if _, err := h.fillSecretsFromStoredModel(sysCtx, req); err != nil {
+		t.Fatalf("expected system admin to test builtin model, got error: %v", err)
+	}
+	if req.APIKey != "sk-builtin" || req.AppSecret != "app-secret-builtin" {
+		t.Fatalf("system admin did not receive stored builtin secrets: %q %q", req.APIKey, req.AppSecret)
 	}
 }

@@ -84,11 +84,14 @@ const MIME_BY_EXT: Record<string, string> = {
   pdf: 'application/pdf',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   doc: 'application/msword',
+  wps: 'application/msword',
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   epub: 'application/epub+zip',
   ppt: 'application/vnd.ms-powerpoint',
+  dps: 'application/vnd.ms-powerpoint',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   xls: 'application/vnd.ms-excel',
+  et: 'application/vnd.ms-excel',
   csv: 'text/csv',
   tsv: 'text/tab-separated-values',
   tab: 'text/tab-separated-values',
@@ -243,7 +246,11 @@ export function resolveFilePreviewExt(fileName?: string, fileType?: string): str
   if (normalizedType) return normalizedType
   const name = String(fileName || '')
   const dot = name.lastIndexOf('.')
-  if (dot < 0 || dot === name.length - 1) return ''
+  if (dot < 0) {
+    const base = name.toLowerCase()
+    return base === 'dockerfile' || base === 'makefile' ? base : ''
+  }
+  if (dot === name.length - 1) return ''
   return name.slice(dot + 1).toLowerCase()
 }
 

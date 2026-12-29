@@ -4,31 +4,43 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
 	"github.com/Tencent/WeKnora/internal/types"
+	ollamaapi "github.com/ollama/ollama/api"
 )
 
 // The fake refuses to embed the next window before the previous one is saved.
 // A distinct vector per input also catches offsets accidentally reused across windows.
 type windowEmbedder struct {
 	embedding.Embedder
-	repo     *windowRepository
-	calls    int
-	failCall int
-	err      error
-	short    bool
+	repo      *windowRepository
+	calls     int
+	failCall  int
+	failUntil int
+	err       error
+	short     bool
+}
+
+func (e *windowEmbedder) Embed(_ context.Context, _ string) ([]float32, error) {
+	e.calls++
+	if (e.failCall > 0 && e.calls >= e.failCall) || (e.failUntil > 0 && e.calls <= e.failUntil) {
+		return nil, e.err
+	}
+	return []float32{1}, nil
 }
 
 func (e *windowEmbedder) BatchEmbedWithPool(
 	_ context.Context, _ embedding.Embedder, texts []string,
 ) ([][]float32, error) {
 	e.calls++
-	if e.failCall > 0 && e.calls >= e.failCall {
+	if (e.failCall > 0 && e.calls >= e.failCall) || (e.failUntil > 0 && e.calls <= e.failUntil) {
 		return nil, e.err
 	}
 	e.repo.mu.Lock()
@@ -204,5 +216,143 @@ func TestBatchIndexRejectsIncompleteWindowVectorsBeforeSaving(t *testing.T) {
 	}
 	if repo.saved != 0 || model.calls != 1 {
 		t.Fatalf("saved %d rows with %d model calls after incomplete vectors", repo.saved, model.calls)
+	}
+}
+
+func TestBatchIndexStopsRetryOnPermanentEmbeddingErrors(t *testing.T) {
+	tests := []struct {
+		name       string
+		err        error
+		wantStatus int
+	}{
+		{
+			name:       "400 bad request",
+			err:        &api.HTTPError{StatusCode: http.StatusBadRequest, Body: "bad input"},
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "401 unauthorized",
+			err:        &api.HTTPError{StatusCode: http.StatusUnauthorized, Body: "invalid key"},
+			wantStatus: http.StatusUnauthorized,
+		},
+		{
+			name:       "403 forbidden",
+			err:        &api.HTTPError{StatusCode: http.StatusForbidden, Body: "access denied"},
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "404 not found",
+			err:        &api.HTTPError{StatusCode: http.StatusNotFound, Body: "model missing"},
+			wantStatus: http.StatusNotFound,
+		},
+		{
+			name:       "410 gone",
+			err:        &api.HTTPError{StatusCode: http.StatusGone, Body: "model retired"},
+			wantStatus: http.StatusGone,
+		},
+		{
+			name:       "wrapped 410 gone",
+			err:        fmt.Errorf("provider: %w", &api.HTTPError{StatusCode: http.StatusGone, Body: "retired"}),
+			wantStatus: http.StatusGone,
+		},
+		{
+			name:       "422 unprocessable",
+			err:        &api.HTTPError{StatusCode: http.StatusUnprocessableEntity, Body: "invalid"},
+			wantStatus: http.StatusUnprocessableEntity,
+		},
+		{
+			name: "ollama 400 status error",
+			err: fmt.Errorf("ollama: %w", ollamaapi.StatusError{
+				StatusCode:   http.StatusBadRequest,
+				ErrorMessage: "bad model",
+			}),
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name: "ollama 401 authorization error",
+			err: fmt.Errorf("ollama: %w", ollamaapi.AuthorizationError{
+				StatusCode: http.StatusUnauthorized,
+				Status:     "401 Unauthorized",
+			}),
+			wantStatus: http.StatusUnauthorized,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &windowRepository{seen: map[string]bool{}}
+			model := &windowEmbedder{repo: repo, failCall: 1, err: tc.err}
+			service := &KeywordsVectorHybridRetrieveEngineService{indexRepository: repo}
+
+			err := service.BatchIndex(
+				context.Background(), model, windowRows(1), []types.RetrieverType{types.VectorRetrieverType},
+			)
+			if !errors.Is(err, ErrPermanentEmbedding) {
+				t.Fatalf("got %v, want ErrPermanentEmbedding", err)
+			}
+			gotStatus, ok := embeddingHTTPStatus(err)
+			if !ok || gotStatus != tc.wantStatus {
+				t.Fatalf("got status=(%d,%v), want %d", gotStatus, ok, tc.wantStatus)
+			}
+			if model.calls != 1 {
+				t.Fatalf("expected 1 attempt, got %d", model.calls)
+			}
+			if repo.saved != 0 {
+				t.Fatalf("expected 0 saved rows, got %d", repo.saved)
+			}
+		})
+	}
+}
+
+func TestBatchIndexRetriesTransientEmbeddingErrors(t *testing.T) {
+	for _, status := range []int{
+		http.StatusRequestTimeout,
+		http.StatusTooManyRequests,
+		http.StatusInternalServerError,
+		http.StatusServiceUnavailable,
+	} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			repo := &windowRepository{seen: map[string]bool{}}
+			model := &windowEmbedder{
+				repo:      repo,
+				failUntil: 1,
+				err:       &api.HTTPError{StatusCode: status, Body: "try again"},
+			}
+			service := &KeywordsVectorHybridRetrieveEngineService{indexRepository: repo}
+
+			err := service.BatchIndex(
+				context.Background(), model, windowRows(1), []types.RetrieverType{types.VectorRetrieverType},
+			)
+			if err != nil {
+				t.Fatalf("BatchIndex failed on recoverable HTTP %d: %v", status, err)
+			}
+			if model.calls != 2 {
+				t.Fatalf("expected 2 attempts for transient HTTP %d, got %d", status, model.calls)
+			}
+			if repo.saved != 1 {
+				t.Fatalf("expected 1 saved row, got %d", repo.saved)
+			}
+		})
+	}
+}
+
+func TestIndexWrapsPermanentEmbeddingErrors(t *testing.T) {
+	service := &KeywordsVectorHybridRetrieveEngineService{indexRepository: &saveOnlyRepository{}}
+	row := &types.IndexInfo{Content: "hello", SourceID: "source-1"}
+
+	permanentModel := &windowEmbedder{failCall: 1, err: &api.HTTPError{StatusCode: http.StatusGone, Body: "retired"}}
+	err := service.Index(context.Background(), permanentModel, row, []types.RetrieverType{types.VectorRetrieverType})
+	if !errors.Is(err, ErrPermanentEmbedding) {
+		t.Fatalf("got %v, want ErrPermanentEmbedding", err)
+	}
+	var httpErr *api.HTTPError
+	if !errors.As(err, &httpErr) || httpErr.StatusCode != http.StatusGone {
+		t.Fatalf("expected wrapped HTTP 410, got %v", err)
+	}
+
+	transientModel := &windowEmbedder{failCall: 1, err: &api.HTTPError{StatusCode: http.StatusServiceUnavailable}}
+	err = service.Index(context.Background(), transientModel, row, []types.RetrieverType{types.VectorRetrieverType})
+	if errors.Is(err, ErrPermanentEmbedding) {
+		t.Fatalf("transient 503 must not wrap ErrPermanentEmbedding: %v", err)
 	}
 }

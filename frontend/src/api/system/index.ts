@@ -361,12 +361,15 @@ export interface ListAllUsersResponse {
 
 /**
  * List every platform user across tenants (SystemAdmin only, paginated).
+ * Optional `q` filters by username or email on the server across all pages.
  * Returns {users, offset, limit, has_more} directly (no data wrapping).
  */
 export async function listAllUsers(
-  params?: { offset?: number; limit?: number },
+  params?: { offset?: number; limit?: number; q?: string },
 ): Promise<ListAllUsersResponse> {
   const qs = new URLSearchParams()
+  const q = params?.q?.trim()
+  if (q) qs.set('q', q)
   if (params?.offset != null) qs.set('offset', String(params.offset))
   if (params?.limit != null) qs.set('limit', String(params.limit))
   const suffix = qs.toString() ? `?${qs.toString()}` : ''
@@ -1070,6 +1073,7 @@ export type SandboxConflictCode =
   | 'sandboxes_still_live'
   | 'sandbox_inventory_unverifiable'
   | 'skill_snapshot_blocks_template'
+  | 'skill_snapshot_blocks_network'
 
 export interface SandboxConflict {
   code: SandboxConflictCode
@@ -1094,7 +1098,8 @@ export function parseSandboxConflict(err: unknown): SandboxConflict | null {
   if (
     detail.code !== 'sandboxes_still_live' &&
     detail.code !== 'sandbox_inventory_unverifiable' &&
-    detail.code !== 'skill_snapshot_blocks_template'
+    detail.code !== 'skill_snapshot_blocks_template' &&
+    detail.code !== 'skill_snapshot_blocks_network'
   ) {
     return null
   }

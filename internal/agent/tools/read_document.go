@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -324,8 +325,8 @@ func (t *ReadDocumentTool) readPage(
 			},
 		}, nil
 	}
-	chunks = fitChunksToBudget(chunks, OutputBudget(ctx)*4/5)
 	enrichChunkImageInfo(ctx, t.chunkService.GetRepository(), t.tenantFor(knowledge), chunks)
+	chunks = fitChunksToBudget(chunks, OutputBudget(ctx)*4/5)
 
 	rows := make([]readChunkRow, 0, len(chunks))
 	for _, c := range chunks {
@@ -340,7 +341,7 @@ func (t *ReadDocumentTool) readPage(
 	}
 	return &types.ToolResult{
 		Success: true,
-		Output:  t.buildOutput(knowledge, total, rows, ""),
+		Output:  t.buildOutput(knowledge, total, rows, data),
 		Data:    data,
 	}, nil
 }
@@ -396,7 +397,7 @@ func (t *ReadDocumentTool) readAroundChunk(
 	}
 	return &types.ToolResult{
 		Success: true,
-		Output:  t.buildOutput(knowledge, total, rows, ""),
+		Output:  t.buildOutput(knowledge, total, rows, data),
 		Data:    data,
 	}, nil
 }
@@ -431,19 +432,6 @@ func (t *ReadDocumentTool) readByQuery(
 	escapedRunes := func(text string) int {
 		return utf8.RuneCountInString(xmlEscape(text))
 	}
-	chunkCost := func(chunk *types.Chunk, content string) int {
-		cost := escapedRunes(content) + readDocumentChunkOverhead
-		// FAQ answers render from metadata even with question-only indexing.
-		if chunk.ChunkType == types.ChunkTypeFAQ {
-			if meta, err := chunk.FAQMetadata(); err == nil && meta != nil {
-				cost += escapedRunes(meta.StandardQuestion) + len("      <question></question>\n")
-				for _, answer := range meta.Answers {
-					cost += escapedRunes(answer) + len("      <answer></answer>\n")
-				}
-			}
-		}
-		return cost
-	}
 	emit := func(row readChunkRow, cost int) {
 		rows = append(rows, row)
 		emitted[row.chunk.ID] = true
@@ -469,13 +457,9 @@ scan:
 				continue
 			}
 			content := enrichChunkContent(c)
-			haystack := content
-			if q := faqStandardQuestion(c); q != "" {
-				haystack += "\n" + q
-			}
-			if matchesAll(matchers, haystack) {
+			if matchesDocumentQuery(c, content, matchers) {
 				snippet := extractChunkMatchSnippet(c, matchers)
-				cost := chunkCost(c, content) + escapedRunes(snippet)
+				cost := readDocumentRowCost(c, content) + escapedRunes(snippet)
 				// Keep the first match even if it is oversized so the cursor advances.
 				if matchCount >= readDocumentMaxMatches || (matchCount > 0 && used+cost > budget) {
 					truncated = true
@@ -484,7 +468,7 @@ scan:
 				}
 				matchCount++
 				if prev != nil && !emitted[prev.ID] {
-					prevCost := chunkCost(prev, enrichChunkContent(prev))
+					prevCost := readDocumentRowCost(prev, enrichChunkContent(prev))
 					if used+prevCost+cost <= budget {
 						emit(readChunkRow{chunk: prev, role: "context_before"}, prevCost)
 					}
@@ -494,7 +478,7 @@ scan:
 				}
 				forceNext = true
 			} else if forceNext {
-				if cost := chunkCost(c, content); !emitted[c.ID] && used+cost <= budget {
+				if cost := readDocumentRowCost(c, content); !emitted[c.ID] && used+cost <= budget {
 					emit(readChunkRow{chunk: c, role: "context_after"}, cost)
 				}
 				forceNext = false
@@ -516,9 +500,23 @@ scan:
 	}
 	return &types.ToolResult{
 		Success: true,
-		Output:  t.buildOutput(knowledge, total, rows, query),
+		Output:  t.buildOutput(knowledge, total, rows, data),
 		Data:    data,
 	}, nil
+}
+
+func readDocumentRowCost(chunk *types.Chunk, content string) int {
+	cost := utf8.RuneCountInString(xmlEscape(content)) + readDocumentChunkOverhead
+	// FAQ answers render from metadata even with question-only indexing.
+	if chunk.ChunkType == types.ChunkTypeFAQ {
+		if meta, err := chunk.FAQMetadata(); err == nil && meta != nil {
+			cost += utf8.RuneCountInString(xmlEscape(meta.StandardQuestion)) + len("      <question></question>\n")
+			for _, answer := range meta.Answers {
+				cost += utf8.RuneCountInString(xmlEscape(answer)) + len("      <answer></answer>\n")
+			}
+		}
+	}
+	return cost
 }
 
 // fitChunksToBudget keeps the leading chunks whose rendered size fits in
@@ -528,12 +526,34 @@ scan:
 func fitChunksToBudget(chunks []*types.Chunk, budget int) []*types.Chunk {
 	used := 0
 	for i, c := range chunks {
-		used += utf8.RuneCountInString(c.Content) + readDocumentChunkOverhead
+		used += readDocumentRowCost(c, enrichChunkContent(c))
 		if used > budget && i > 0 {
 			return chunks[:i]
 		}
 	}
 	return chunks
+}
+
+// In question_only mode FAQ answers are visible on the page but absent from
+// content. Words may match different fields, but a single regex must match
+// within one field so its anchors and any real line breaks retain their meaning.
+func matchesDocumentQuery(c *types.Chunk, content string, matchers []*regexp.Regexp) bool {
+	if c.ChunkType != types.ChunkTypeFAQ {
+		return matchesAll(matchers, content)
+	}
+	meta, err := c.FAQMetadata()
+	if err != nil || meta == nil {
+		return matchesAll(matchers, content)
+	}
+	for _, m := range matchers {
+		if m.MatchString(content) || (meta.StandardQuestion != "" && m.MatchString(meta.StandardQuestion)) {
+			continue
+		}
+		if !slices.ContainsFunc(meta.Answers, m.MatchString) {
+			return false
+		}
+	}
+	return true
 }
 
 func matchesAll(matchers []*regexp.Regexp, s string) bool {
@@ -600,21 +620,72 @@ func (t *ReadDocumentTool) buildData(
 		"knowledge_base_id": knowledge.KnowledgeBaseID,
 		"knowledge_title":   strings.TrimSpace(knowledge.Title),
 		// Keep citation identities when chunks are omitted from SSE/history.
-		"chunk_ids":       chunkIDs,
-		"source_chunk_id": sourceChunkID,
-		"total_chunks":    total,
-		"fetched_chunks":  len(formatted),
-		"chunks":          formatted,
-		"document":        documentInfo(knowledge, total),
+		"resource_references": readDocumentResourceReferences(rows),
+		"chunk_ids":           chunkIDs,
+		"source_chunk_id":     sourceChunkID,
+		"total_chunks":        total,
+		"fetched_chunks":      len(formatted),
+		"chunks":              formatted,
+		"document":            documentInfo(knowledge, total),
 	}
 }
 
+// readDocumentResourceReferences retains only the canonical resources in the
+// returned passages. Chunk bodies and raw tool output are stripped for history,
+// but the message-file proxy still needs this evidence alongside the document
+// and KB identities. Current sharing and live resource bindings are checked
+// independently when the image is requested.
+func readDocumentResourceReferences(rows []readChunkRow) []map[string]interface{} {
+	var refs []map[string]interface{}
+	seen := make(map[string]bool)
+	add := func(reference string) {
+		handle, ok := types.ParseResourcePath(reference)
+		if !ok {
+			return
+		}
+		canonical := types.BuildResourcePath(handle)
+		if seen[canonical] {
+			return
+		}
+		seen[canonical] = true
+		refs = append(refs, map[string]interface{}{"url": canonical})
+	}
+	for _, row := range rows {
+		for _, ref := range types.ScanResourceReferences(row.chunk.Content) {
+			add(ref)
+		}
+		if row.chunk.ChunkType == types.ChunkTypeFAQ {
+			if meta, err := row.chunk.FAQMetadata(); err == nil && meta != nil {
+				for _, answer := range meta.Answers {
+					for _, ref := range types.ScanResourceReferences(answer) {
+						add(ref)
+					}
+				}
+			}
+		}
+		var images []types.ImageInfo
+		if json.Unmarshal([]byte(row.chunk.ImageInfo), &images) == nil {
+			for _, image := range images {
+				add(image.URL)
+			}
+		}
+	}
+	return refs
+}
+
 func (t *ReadDocumentTool) buildOutput(
-	knowledge *types.Knowledge, total int64, rows []readChunkRow, query string,
+	knowledge *types.Knowledge, total int64, rows []readChunkRow, data map[string]interface{},
 ) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "<document knowledge_id=\"%s\" title=\"%s\" total_chunks=\"%d\" fetched=\"%d\"",
 		xmlEscape(knowledge.ID), xmlEscape(strings.TrimSpace(knowledge.Title)), total, len(rows))
+	// A query can skip chunks, so text-only clients cannot infer the cursor from fetched.
+	if data["truncated"] == true {
+		b.WriteString(` truncated="true"`)
+	}
+	if next, ok := data["next_offset"].(int); ok {
+		fmt.Fprintf(&b, ` next_offset="%d"`, next)
+	}
 	if knowledge.Type != "" {
 		fmt.Fprintf(&b, " source=\"%s\"", xmlEscape(formatSource(knowledge.Type, knowledge.Source)))
 	}
@@ -642,7 +713,7 @@ func (t *ReadDocumentTool) buildOutput(
 			b.WriteString("</metadata>\n")
 		}
 	}
-	if query != "" {
+	if query, _ := data["query"].(string); query != "" {
 		fmt.Fprintf(&b, "<query>%s</query>\n", xmlEscape(query))
 	}
 	for _, r := range rows {

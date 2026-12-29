@@ -19,9 +19,11 @@ func TestSQLiteMessageArtifactsBackfillAndRollback(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)
 
 	legacyRoot := copySQLiteMigrationsThrough(t, repoRoot, 22)
-	chdirAndRestore(t, legacyRoot)
 	dbPath := filepath.Join(t.TempDir(), "artifacts.db")
-	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{SQLiteDBPath: dbPath}))
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", MigrationOptions{
+		SQLiteDBPath:  dbPath,
+		MigrationsDir: filepath.Join(legacyRoot, "migrations", "sqlite"),
+	}))
 
 	db := openSQLiteDB(t, dbPath)
 	legacy := `[

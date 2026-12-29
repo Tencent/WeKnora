@@ -4,6 +4,9 @@
       <ArtifactFileIcon :file-name="displayName" />
       <div class="reference-source__meta-main">
         <h4 class="reference-source__title" :title="displayTitle">{{ displayTitle }}</h4>
+        <p v-if="kbName" class="reference-source__kb" :title="kbName">
+          <t-icon name="folder" size="14px" />{{ kbName }}
+        </p>
         <p v-if="statusText" class="reference-source__status" :class="`is-${status}`">{{ statusText }}</p>
       </div>
       <div ref="toolbarSlot" class="reference-source__toolbar" />
@@ -36,6 +39,7 @@
       v-else-if="mode === 'file'"
       class="reference-source__preview"
       :knowledge-id="target.knowledgeId"
+      :knowledge-base-id="meta.knowledgeBaseId || target.knowledgeBaseId"
       :file-type="isManual ? 'md' : meta.fileType"
       :file-name="meta.fileName || displayName"
       :active="active"
@@ -66,10 +70,12 @@ import { useRouter } from 'vue-router'
 import DocumentPreview from '@/components/document-preview.vue'
 import ArtifactFileIcon from '@/views/chat/components/ArtifactFileIcon.vue'
 import { getChunkByIdOnly, getKnowledgeDetails } from '@/api/knowledge-base/index'
+import { useChatResourcesStore } from '@/stores/chatResources'
 import { isKnownPreviewableFile } from '@/utils/filePreview'
 import type { ReferenceSourceTarget } from '@/utils/referenceSources'
 import {
   locatorPages,
+  mergeSourceLocators,
   parseSourceLocators,
   selectLocatorsForSentence,
   selectQuoteForSentence,
@@ -93,9 +99,18 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const router = useRouter()
+const chatResources = useChatResourcesStore()
+// Provenance of the cited document: multi-KB (and cross-tenant shared) answers
+// need the source knowledge base visible, not only the document title.
+const kbName = ref('')
 
 type Mode = 'loading' | 'file' | 'web' | 'none'
 type Status = 'idle' | 'locating' | 'found' | 'page' | 'block' | 'ambiguous' | 'stale' | 'missing' | 'partial'
+
+type LoadedExtraChunk = {
+  content: string
+  locators: SourceLocator[]
+}
 
 const mode = ref<Mode>('loading')
 const toolbarSlot = ref<HTMLElement | null>(null)
@@ -103,6 +118,9 @@ const status = ref<Status>('idle')
 const locatedPage = ref(0)
 const locate = ref<SourceLocateRequest | null>(null)
 const locators = ref<SourceLocator[]>([])
+const extraChunks = ref<LoadedExtraChunk[]>([])
+const isMultiChunkTarget = ref(false)
+const primaryLoadFailed = ref(false)
 const chunkContent = ref('')
 const chunkType = ref('')
 const sourceHash = ref('')
@@ -110,7 +128,14 @@ const edited = ref(false)
 const imageDigest = ref<string>()
 const imageContext = ref<SourceLocateRequest['imageContext']>()
 let locateToken = 0
-const meta = reactive({ fileName: '', fileType: '', knowledgeSource: '', knowledgeType: '', title: '' })
+const meta = reactive({
+  fileName: '',
+  fileType: '',
+  knowledgeBaseId: '',
+  knowledgeSource: '',
+  knowledgeType: '',
+  title: '',
+})
 let loadVersion = 0
 /** The knowledge whose file the preview currently shows. */
 let shownKnowledgeId = ''
@@ -165,10 +190,21 @@ function isWebUrl(value: string) {
 async function loadMeta(version: number) {
   meta.fileName = props.target.fileName || ''
   meta.fileType = ''
+  meta.knowledgeBaseId = props.target.knowledgeBaseId || ''
   meta.knowledgeSource = props.target.knowledgeSource || ''
   meta.knowledgeType = ''
   meta.title = props.target.title || ''
   sourceHash.value = ''
+  kbName.value = ''
+  // Non-blocking: the shared keyed cache dedupes concurrent lookups and the
+  // same endpoint already serves the KB page this panel's "open document"
+  // button links to, so the user's read access is established either way.
+  if (props.target.knowledgeBaseId) {
+    chatResources
+      .fetchKnowledgeBaseById(props.target.knowledgeBaseId)
+      .then(kb => { if (version === loadVersion) kbName.value = kb?.name || '' })
+      .catch(() => {})
+  }
   try {
     const res: any = await getKnowledgeDetails(props.target.knowledgeId)
     if (version !== loadVersion) return
@@ -176,6 +212,7 @@ async function loadMeta(version: number) {
     sourceHash.value = data.file_hash || ''
     meta.fileName = meta.fileName || data.file_name || ''
     meta.fileType = data.file_type || ''
+    meta.knowledgeBaseId = meta.knowledgeBaseId || data.knowledge_base_id || ''
     meta.knowledgeSource = meta.knowledgeSource || data.source || ''
     meta.knowledgeType = data.type || ''
     meta.title = meta.title || data.title || ''
@@ -184,8 +221,28 @@ async function loadMeta(version: number) {
   }
 }
 
+async function fetchExtraChunk(id: string): Promise<LoadedExtraChunk | null> {
+  try {
+    const res: any = await getChunkByIdOnly(id)
+    const current = res?.data
+    if (!current || current.knowledge_id !== props.target.knowledgeId) return null
+    if (current.chunk_type === 'summary') return null
+    const parsed = parseSourceLocators(current.source_locators)
+    if ((current.content_revision || 0) > 0 && !parsed.length) return null
+    return {
+      locators: parsed,
+      content: String(current.content || ''),
+    }
+  } catch {
+    return null
+  }
+}
+
 async function loadChunk(version: number) {
   locators.value = parseSourceLocators(props.target.locators)
+  extraChunks.value = []
+  isMultiChunkTarget.value = false
+  primaryLoadFailed.value = false
   chunkContent.value = props.target.content || ''
   edited.value = false
   imageContext.value = undefined
@@ -194,11 +251,18 @@ async function loadChunk(version: number) {
   // Document-only cards have no passage to look up or highlight.
   if (!props.target.chunkId) return
 
+  const primaryId = props.target.chunkId
+  const extraIds = Array.from(
+    new Set((props.target.chunkIds || []).map((id) => String(id || '').trim()).filter((id) => id && id !== primaryId)),
+  )
+  isMultiChunkTarget.value = extraIds.length > 0
+  const extraPromise = extraIds.length ? Promise.all(extraIds.map(fetchExtraChunk)) : null
+
   let loadedCurrent = false
   // Old conversations and agent tool results carry no locators; the chunk
   // itself has them (and its own, unexpanded text for matching).
   try {
-    const res: any = await getChunkByIdOnly(props.target.chunkId)
+    const res: any = await getChunkByIdOnly(primaryId)
     if (version !== loadVersion) return
     // The current chunk overrides snapshots embedded in historical answers.
     // In particular, an edit must invalidate even previously cached locators.
@@ -206,66 +270,81 @@ async function loadChunk(version: number) {
     if (!current || current.knowledge_id !== props.target.knowledgeId) {
       edited.value = true
       locators.value = []
-      return
-    }
-    loadedCurrent = true
-    locators.value = parseSourceLocators(current.source_locators)
-    edited.value = (current.content_revision || 0) > 0 && !locators.value.length
-    chunkContent.value = String(current.content || '')
-    chunkType.value = String(current.chunk_type || '')
-    const chunk = res?.data
-    if (!edited.value && chunk?.chunk_type?.startsWith('image_')) {
-      let info = chunk.image_info
-      try { if (typeof info === 'string') info = JSON.parse(info) } catch { info = [] }
-      if (Array.isArray(info) && info.length === 1) {
-        const digest = info[0].sha256
-        if (typeof digest === 'string' && /^[a-f0-9]{64}$/.test(digest)) imageDigest.value = digest
-        else {
-          const request = buildProtectedFileRequest(info[0].url || '', resolveProtectedFileAccess({ mode: 'knowledgeBase', kbId: props.target.knowledgeBaseId || '' }))
-          if (request) {
-            try {
-              const response = await fetch(request.url, { headers: request.headers, credentials: 'include' })
-              if (response.ok) {
-                const hash = await sourceImageDigest(await response.arrayBuffer())
-                if (version !== loadVersion) return
-                imageDigest.value = hash
-              }
-            } catch { /* Existing structural locators may still locate the image. */ }
+      chunkContent.value = ''
+    } else {
+      loadedCurrent = true
+      locators.value = parseSourceLocators(current.source_locators)
+      edited.value = (current.content_revision || 0) > 0 && !locators.value.length
+      chunkContent.value = String(current.content || '')
+      chunkType.value = String(current.chunk_type || '')
+      const chunk = res?.data
+      if (!edited.value && chunk?.chunk_type?.startsWith('image_')) {
+        let info = chunk.image_info
+        try { if (typeof info === 'string') info = JSON.parse(info) } catch { info = [] }
+        if (Array.isArray(info) && info.length === 1) {
+          const digest = info[0].sha256
+          if (typeof digest === 'string' && /^[a-f0-9]{64}$/.test(digest)) imageDigest.value = digest
+          else {
+            const request = buildProtectedFileRequest(
+              info[0].url || '',
+              resolveProtectedFileAccess({
+                mode: 'knowledgeBase',
+                kbId: props.target.knowledgeBaseId || current.knowledge_base_id || meta.knowledgeBaseId || '',
+              }),
+            )
+            if (request) {
+              try {
+                const response = await fetch(request.url, { headers: request.headers, credentials: 'include' })
+                if (response.ok) {
+                  const hash = await sourceImageDigest(await response.arrayBuffer())
+                  if (version !== loadVersion) return
+                  imageDigest.value = hash
+                }
+              } catch { /* Existing structural locators may still locate the image. */ }
+            }
           }
         }
       }
-    }
-    // Legacy expanded contexts were cited under a child ID. Only recover a
-    // verbatim quotation in its verified parent, never search the whole file
-    // for a merely similar answer or silently select a neighbouring chunk.
-    if (!edited.value && chunk?.chunk_type === 'text' && chunk.parent_chunk_id &&
-        !quotedSourceExcerpt(chunkContent.value, props.target.anchorText || '')) {
-      const parent: any = await getChunkByIdOnly(chunk.parent_chunk_id)
-      if (version !== loadVersion) return
-      const p = parent?.data
-      if (p?.knowledge_id === props.target.knowledgeId && p.chunk_type === 'parent_text' && !p.content_revision &&
-          quotedSourceExcerpt(p.content || '', props.target.anchorText || '')) {
-        const parentLocators = parseSourceLocators(p.source_locators)
-        if (parentLocators.length && parentLocators.every(l => l.mapping === 'exact' && l.source_hash)) {
-          chunkContent.value = p.content
-          locators.value = parentLocators
+      // Legacy expanded contexts were cited under a child ID. Only recover a
+      // verbatim quotation in its verified parent, never search the whole file
+      // for a merely similar answer or silently select a neighbouring chunk.
+      if (!edited.value && chunk?.chunk_type === 'text' && chunk.parent_chunk_id &&
+          !quotedSourceExcerpt(chunkContent.value, props.target.anchorText || '')) {
+        const parent: any = await getChunkByIdOnly(chunk.parent_chunk_id)
+        if (version !== loadVersion) return
+        const p = parent?.data
+        if (p?.knowledge_id === props.target.knowledgeId && p.chunk_type === 'parent_text' && !p.content_revision &&
+            quotedSourceExcerpt(p.content || '', props.target.anchorText || '')) {
+          const parentLocators = parseSourceLocators(p.source_locators)
+          if (parentLocators.length && parentLocators.every(l => l.mapping === 'exact' && l.source_hash)) {
+            chunkContent.value = p.content
+            locators.value = parentLocators
+          }
         }
       }
-    }
-    if (!edited.value && chunk?.chunk_type?.startsWith('image_') && chunk.parent_chunk_id) {
-      const parent: any = await getChunkByIdOnly(chunk.parent_chunk_id)
-      if (version !== loadVersion) return
-      if (parent?.data?.knowledge_id === props.target.knowledgeId && !parent.data.content_revision) {
-        let info = chunk.image_info
-        try { if (typeof info === 'string') info = JSON.parse(info) } catch { info = [] }
-        const urls = Array.isArray(info) ? info.flatMap(i => [i.url, i.original_url].filter(Boolean)) : []
-        imageContext.value = sourceImageContext(parent.data.content || '', urls)
+      if (!edited.value && chunk?.chunk_type?.startsWith('image_') && chunk.parent_chunk_id) {
+        const parent: any = await getChunkByIdOnly(chunk.parent_chunk_id)
+        if (version !== loadVersion) return
+        if (parent?.data?.knowledge_id === props.target.knowledgeId && !parent.data.content_revision) {
+          let info = chunk.image_info
+          try { if (typeof info === 'string') info = JSON.parse(info) } catch { info = [] }
+          const urls = Array.isArray(info) ? info.flatMap(i => [i.url, i.original_url].filter(Boolean)) : []
+          imageContext.value = sourceImageContext(parent.data.content || '', urls)
+        }
       }
     }
   } catch {
     if (version !== loadVersion) return
-    if (!loadedCurrent) chunkContent.value = props.target.content || ''
+    if (!loadedCurrent) {
+      primaryLoadFailed.value = true
+      chunkContent.value = props.target.content || ''
+    }
   }
+
+  if (!extraPromise) return
+  const extraResults = await extraPromise
+  if (version !== loadVersion) return
+  extraChunks.value = extraResults.filter((chunk): chunk is LoadedExtraChunk => chunk !== null)
 }
 
 function resolveMode(): Mode {
@@ -279,11 +358,64 @@ function resolveMode(): Mode {
 
 function buildLocate(): SourceLocateRequest {
   const anchor = props.target.anchorText || ''
-  const selected = selectLocatorsForSentence(locators.value, anchor)
-  const quotes = chunkContent.value ? selectQuoteForSentence(chunkContent.value, anchor) : []
-  const scope = sourceQuoteText(chunkContent.value || props.target.content || '')
-  const unavailable = edited.value || locators.value.some((loc) => loc.source_hash && sourceHash.value && loc.source_hash !== sourceHash.value)
-  return { locators: unavailable ? [] : selected, quotes: unavailable ? [] : quotes, token: ++locateToken, sentence: anchor, sourceMarkdown: unavailable ? undefined : chunkContent.value, imageDigest: unavailable ? undefined : imageDigest.value, imageContext: unavailable ? undefined : imageContext.value, scope: unavailable ? '' : scope, unavailable }
+  const hasHashMismatch = (loc: SourceLocator) =>
+    Boolean(loc.source_hash && sourceHash.value && loc.source_hash !== sourceHash.value)
+  const primaryHashMismatch = locators.value.some(hasHashMismatch)
+
+  if (!isMultiChunkTarget.value) {
+    const unavailable = edited.value || primaryHashMismatch
+    const selected = selectLocatorsForSentence(locators.value, anchor)
+    const quotes = chunkContent.value ? selectQuoteForSentence(chunkContent.value, anchor) : []
+    const scope = sourceQuoteText(chunkContent.value || props.target.content || '')
+    return {
+      locators: unavailable ? [] : selected,
+      quotes: unavailable ? [] : quotes,
+      token: ++locateToken,
+      sentence: anchor,
+      sourceMarkdown: unavailable ? undefined : chunkContent.value,
+      imageDigest: unavailable ? undefined : imageDigest.value,
+      imageContext: unavailable ? undefined : imageContext.value,
+      scope: unavailable ? '' : scope,
+      unavailable,
+    }
+  }
+
+  const primaryValid = !edited.value && !primaryLoadFailed.value && chunkType.value !== 'summary' && !primaryHashMismatch
+  const validExtras = extraChunks.value.filter((chunk) => !chunk.locators.some(hasHashMismatch))
+  const validChunks: LoadedExtraChunk[] = [
+    ...(primaryValid ? [{ content: chunkContent.value, locators: locators.value }] : []),
+    ...validExtras,
+  ]
+  if (!validChunks.length) {
+    return {
+      locators: [],
+      quotes: [],
+      token: ++locateToken,
+      sentence: anchor,
+      sourceMarkdown: undefined,
+      scope: '',
+      unavailable: true,
+    }
+  }
+
+  const allLocators = mergeSourceLocators(...validChunks.map((chunk) => chunk.locators))
+  const selected = selectLocatorsForSentence(allLocators, anchor)
+  const markdowns = Array.from(new Set(validChunks.map((chunk) => chunk.content).filter((text) => text.trim().length > 0)))
+  const firstMarkdown = markdowns[0] ?? ''
+  const quotes = firstMarkdown ? selectQuoteForSentence(firstMarkdown, anchor) : []
+  const scope = sourceQuoteText(firstMarkdown)
+  return {
+    locators: selected,
+    quotes,
+    token: ++locateToken,
+    sentence: anchor,
+    sourceMarkdown: markdowns.length ? firstMarkdown : undefined,
+    ...(markdowns.length > 1 ? { sourceMarkdowns: markdowns } : {}),
+    imageDigest: primaryValid ? imageDigest.value : undefined,
+    imageContext: primaryValid ? imageContext.value : undefined,
+    scope,
+    unavailable: false,
+  }
 }
 
 async function load() {
@@ -305,7 +437,7 @@ async function load() {
     return
   }
   // A summary speaks for the whole document: open it without hunting for a passage.
-  if (next === 'file' && props.target.chunkId && chunkType.value !== 'summary') {
+  if (next === 'file' && props.target.chunkId && (chunkType.value !== 'summary' || extraChunks.value.length > 0)) {
     locate.value = buildLocate()
     status.value = locate.value.unavailable ? 'stale' : 'locating'
   }
@@ -335,7 +467,12 @@ function openWebSource() {
 }
 
 watch(
-  () => [props.target.chunkId, props.target.knowledgeId, props.target.anchorText],
+  () => [
+    props.target.chunkId,
+    props.target.chunkIds?.join('\0') || '',
+    props.target.knowledgeId,
+    props.target.anchorText,
+  ],
   () => void load(),
   { immediate: true },
 )
@@ -372,6 +509,24 @@ watch(
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.reference-source__kb {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 0 0;
+  font-size: var(--app-text-sm);
+  line-height: 1.4;
+  color: var(--td-text-color-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  .t-icon {
+    flex-shrink: 0;
+    color: var(--td-text-color-placeholder);
+  }
 }
 
 .reference-source__status {

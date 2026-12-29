@@ -475,3 +475,20 @@ func TestWorkWaitAnyPreviouslyFinishedIDReturnsWithoutSleeping(t *testing.T) {
 	require.Equal(t, 1, *sleeps)
 	require.False(t, decodeWork(t, result.Output).TimedOut)
 }
+
+func TestWorkWaitLoopDigestIgnoresOnlyShellDuration(t *testing.T) {
+	render := func(id, output string, duration int) *types.ToolResult {
+		payload := map[string]any{"display_type": "shell_exec", "duration_ms": duration, "stdout": output}
+		result := renderWork([]interfaces.WorkResult{{
+			ID: id, State: interfaces.WorkStateRunning, Payload: payload,
+		}}, workNoteRunning, false, false)
+		require.Equal(t, duration, payload["duration_ms"])
+		require.Contains(t, result.Output, "duration_ms")
+		return result
+	}
+	first := render("sj_1", "same", 100)
+	require.NotNil(t, first.ShellOutputDigest)
+	require.Equal(t, first.ShellOutputDigest, render("sj_1", "same", 150).ShellOutputDigest)
+	require.NotEqual(t, first.ShellOutputDigest, render("sj_1", "changed", 150).ShellOutputDigest)
+	require.NotEqual(t, first.ShellOutputDigest, render("sj_2", "same", 150).ShellOutputDigest)
+}

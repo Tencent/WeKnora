@@ -306,6 +306,8 @@ func TestUpdateMCPService_AppliesNonScalarUpdateWithoutName(t *testing.T) {
 
 	got := repo.store[id]
 	require.NotNil(t, got.URL)
+	assert.Empty(t, got.AuthConfig.APIKey)
+	assert.Empty(t, got.AuthConfig.Token)
 	assert.Equal(t, afterURL, *got.URL)
 	assert.Equal(t, "test", got.Name)
 	assert.Equal(t, "before", got.Description)
@@ -356,7 +358,7 @@ func TestUpdateMCPService_DropSecretsClearsCredentialsAndHeaders(t *testing.T) {
 	repo.store[id].Headers = types.MCPHeaders{"X-Secret": "y"}
 
 	upd := &types.MCPService{ID: id, TenantID: 1, TransportType: types.MCPTransportHTTPStreamable}
-	require.NoError(t, svc.UpdateMCPService(ctx, upd, map[string]bool{types.MCPUpdateDropSecrets: true}))
+	require.NoError(t, svc.UpdateMCPService(ctx, upd, nil))
 
 	got := repo.store[id]
 	assert.Equal(t, types.MCPTransportHTTPStreamable, got.TransportType)
@@ -364,6 +366,29 @@ func TestUpdateMCPService_DropSecretsClearsCredentialsAndHeaders(t *testing.T) {
 	assert.Empty(t, got.AuthConfig.Token)
 	assert.Empty(t, got.AuthConfig.CustomHeaders)
 	assert.Empty(t, got.Headers)
+}
+
+func TestUpdateMCPService_EndpointCredentialBoundaries(t *testing.T) {
+	ctx := context.Background()
+	svc, repo := newTestService()
+	id := seedService(t, repo, "stored-api", "stored-token")
+	original := "https://example.com/original"
+	other := "https://example.com/other"
+	repo.store[id].URL = &original
+	upd := &types.MCPService{ID: id, TenantID: 1, URL: &original}
+	require.NoError(t, svc.UpdateMCPService(ctx, upd, nil))
+	require.Equal(t, "stored-api", repo.store[id].AuthConfig.APIKey)
+	require.Equal(t, "stored-token", repo.store[id].AuthConfig.Token)
+	repo.store[id].AuthConfig.AuthType = types.MCPAuthOAuth
+	upd.URL = &other
+	upd.AuthConfig = &types.MCPAuthConfig{AuthType: types.MCPAuthNone}
+	err := svc.UpdateMCPService(ctx, upd, map[string]bool{"auth_type": true})
+	require.ErrorIs(t, err, types.ErrMCPOAuthEndpointMove)
+	require.Equal(t, original, *repo.store[id].URL)
+	require.True(t, repo.store[id].AuthConfig.IsOAuth())
+	repo.store[id].AuthConfig.AuthType = types.MCPAuthNone
+	repo.store[id].AuthConfig.ClientSecret = "stored-client-secret"
+	require.ErrorIs(t, svc.UpdateMCPService(ctx, upd, nil), types.ErrMCPOAuthEndpointMove)
 }
 
 func TestUpdateMCPService_CustomHeadersPreserveOnNil(t *testing.T) {
@@ -657,4 +682,14 @@ func TestUpdateMCPService_ClientIDChangeRebuildsConnections(t *testing.T) {
 	update("another")
 	_, ok = svc.mcpManager.GetClient("svc")
 	assert.False(t, ok, "a new client_id rebuilds the connection")
+}
+
+func TestWorkspaceMCPCreateRejectsReservedIdentity(t *testing.T) {
+	svc, repo := newTestService()
+	for _, entry := range []*types.MCPService{
+		{TenantID: 7, IsBuiltin: true}, {TenantID: 7, ID: "chosen"}, {TenantID: 0},
+	} {
+		require.Error(t, svc.CreateMCPService(context.Background(), entry))
+	}
+	require.Empty(t, repo.store)
 }

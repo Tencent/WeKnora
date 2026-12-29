@@ -49,7 +49,7 @@ func TestDeadLetterCallbackRespectsSupersededAttempt(t *testing.T) {
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
-	require.NoError(t, db.AutoMigrate(&types.Knowledge{}))
+	require.NoError(t, db.AutoMigrate(&types.Knowledge{}, &types.KnowledgeProcessingSpan{}, &types.TaskPendingOp{}))
 	repo := repository.NewKnowledgeRepository(db)
 
 	for _, tc := range []struct {
@@ -67,11 +67,24 @@ func TestDeadLetterCallbackRespectsSupersededAttempt(t *testing.T) {
 		// Legacy payloads without an attempt cannot be compared, so the row
 		// is still failed (and no span is finalized).
 		{id: "legacy", payloadAttempt: 0, latestAttempt: 3, wantFailed: true},
+		{id: "legacy-over-versioned", payloadAttempt: 0, latestAttempt: 3, wantFailed: false},
+		{id: "recoverable", payloadAttempt: 2, latestAttempt: 2, wantFailed: false},
+		{id: "individual-image", payloadAttempt: 2, latestAttempt: 2},
+		{
+			id: "image-handoff", payloadAttempt: 2, latestAttempt: 2, wantFailed: true,
+			wantFinalized: []finalizedAttempt{{"image-handoff", 2, types.SpanStatusFailed}},
+		},
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			require.NoError(t, db.Create(&types.Knowledge{
 				ID: tc.id, TenantID: 7, KnowledgeBaseID: "kb", ParseStatus: types.ParseStatusProcessing,
 			}).Error)
+			if tc.id == "legacy-over-versioned" || tc.payloadAttempt > 0 {
+				require.NoError(t, db.Create(&types.KnowledgeProcessingSpan{
+					KnowledgeID: tc.id, Attempt: tc.latestAttempt, SpanID: "root", Kind: types.SpanKindRoot,
+					Metadata: types.JSONMap{"versioned_handoff": true},
+				}).Error)
+			}
 			tracker := &attemptTracker{latest: tc.latestAttempt}
 			callback := newDeadLetterKnowledgeFailer(transferFailureKnowledge{repo: repo}, tracker)
 			payload, err := json.Marshal(deadLetterKnowledgePayload{
@@ -79,7 +92,23 @@ func TestDeadLetterCallbackRespectsSupersededAttempt(t *testing.T) {
 			})
 			require.NoError(t, err)
 
-			callback(context.Background(), asynq.NewTask(types.TypeDocumentProcess, payload), errors.New("timeout"))
+			kind := types.TypeDocumentProcess
+			if tc.id == "recoverable" {
+				kind = types.TypeKnowledgePostProcess
+				require.NoError(t, db.Create(&types.TaskPendingOp{
+					TenantID: 7, TaskType: kind, Scope: types.TaskScopeKnowledge, ScopeID: tc.id,
+					DedupKey: "2", Op: "publish", Payload: payload,
+				}).Error)
+			}
+			taskErr := errors.New("timeout")
+			switch tc.id {
+			case "individual-image":
+				kind = types.TypeImageMultimodal
+			case "image-handoff":
+				kind = types.TypeImageMultimodal
+				taskErr = errors.Join(taskErr, service.ErrImagePostProcessHandoff)
+			}
+			callback(context.Background(), asynq.NewTask(kind, payload), taskErr)
 
 			row, err := repo.GetKnowledgeByID(context.Background(), 7, tc.id)
 			require.NoError(t, err)

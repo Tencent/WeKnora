@@ -90,6 +90,10 @@ func (e *parentChildRetrieveEngine) Support() []types.RetrieverType {
 	return []types.RetrieverType{types.VectorRetrieverType}
 }
 
+func (e *parentChildRetrieveEngine) DeleteByChunkIDList(context.Context, []string, int, string) error {
+	return nil
+}
+
 func (e *parentChildRetrieveEngine) DeleteByKnowledgeIDList(
 	context.Context, []string, int, string,
 ) error {

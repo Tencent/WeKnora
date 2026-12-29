@@ -15,6 +15,7 @@ package tools
 // for the workload that uses them most.
 
 import (
+	"context"
 	"sync"
 	"sync/atomic"
 )
@@ -48,7 +49,7 @@ type fileMutationQueue struct {
 }
 
 type fileMutationLock struct {
-	mu sync.Mutex
+	token chan struct{}
 	// refs keeps the entry alive while callers are queued on it, so the map
 	// does not accumulate one lock per file ever written in the process.
 	refs int
@@ -57,20 +58,20 @@ type fileMutationLock struct {
 var sandboxFileMutations = &fileMutationQueue{locks: map[string]*fileMutationLock{}}
 
 // lockFile blocks until this key is free and returns the release function.
-func (q *fileMutationQueue) lockFile(key string) func() {
+func (q *fileMutationQueue) lockFile(ctx context.Context, key string) (func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	q.mu.Lock()
 	entry, ok := q.locks[key]
 	if !ok {
-		entry = &fileMutationLock{}
+		entry = &fileMutationLock{token: make(chan struct{}, 1)}
 		q.locks[key] = entry
 	}
 	entry.refs++
 	q.mu.Unlock()
 
-	entry.mu.Lock()
-
-	return func() {
-		entry.mu.Unlock()
+	dropRef := func() {
 		q.mu.Lock()
 		entry.refs--
 		if entry.refs == 0 {
@@ -78,15 +79,33 @@ func (q *fileMutationQueue) lockFile(key string) func() {
 		}
 		q.mu.Unlock()
 	}
+	select {
+	case <-ctx.Done():
+		dropRef()
+		return nil, ctx.Err()
+	case entry.token <- struct{}{}:
+	}
+	release := func() {
+		<-entry.token
+		dropRef()
+	}
+	if err := ctx.Err(); err != nil {
+		release()
+		return nil, err
+	}
+	return release, nil
 }
 
 // lockSandboxFile serializes mutations to one file within one session. Paths
 // are already cleaned and absolute by the time callers reach this. Releasing
 // the lock marks the mutation done, which is what invalidates read caches.
-func lockSandboxFile(sessionID, filePath string) func() {
-	release := sandboxFileMutations.lockFile(sessionID + "\x00" + filePath)
+func lockSandboxFile(ctx context.Context, sessionID, filePath string) (func(), error) {
+	release, err := sandboxFileMutations.lockFile(ctx, sessionID+"\x00"+filePath)
+	if err != nil {
+		return nil, err
+	}
 	return func() {
 		noteSandboxMutation()
 		release()
-	}
+	}, nil
 }

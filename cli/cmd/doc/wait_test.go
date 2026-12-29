@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	sdk "github.com/Tencent/WeKnora/client"
@@ -85,6 +86,34 @@ func (f *fakeKnowledgeSvc) GetKnowledge(_ context.Context, id string) (*sdk.Know
 		k.ErrorMessage = "parse error"
 	}
 	return k, nil
+}
+
+func TestWaitForDocs_PollsEveryIDBeforeBackoffExpires(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var ids []string
+		statuses := make(map[string][]string)
+		for i := 0; i < maxConcurrentPolls+1; i++ {
+			id := fmt.Sprintf("doc_%d", i)
+			ids = append(ids, id)
+			statuses[id] = []string{"processing"}
+		}
+		svc := newFakeKBSvc(statuses)
+		res, err := waitForDocs(t.Context(), ids, svc, WaitOptions{
+			Timeout:  time.Second,
+			Interval: 2 * time.Second,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(res.Timeout) != len(ids) {
+			t.Fatalf("timeout = %v, want all pending IDs", res.Timeout)
+		}
+		for _, id := range ids {
+			if svc.calls[id] != 1 {
+				t.Errorf("polls for %s = %d, want one before timeout", id, svc.calls[id])
+			}
+		}
+	})
 }
 
 func TestWaitForDocs_SingleIDCompletes(t *testing.T) {
@@ -336,5 +365,18 @@ func TestWaitForDocs_DraftFailsFast(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > time.Second {
 		t.Errorf("draft must fail fast (well under timeout); took %v", elapsed)
+	}
+}
+
+func TestWaitRejectsNonpositiveDurations(t *testing.T) {
+	for _, flag := range []string{"--interval=0", "--interval=-1s", "--timeout=0", "--timeout=-1s"} {
+		cmd := NewCmdWait(&cmdutil.Factory{Client: func() (*sdk.Client, error) {
+			return nil, fmt.Errorf("unexpected client lookup")
+		}})
+		cmd.SetArgs([]string{"doc1", flag})
+		err := cmd.Execute()
+		if err == nil || !strings.Contains(err.Error(), "positive") {
+			t.Errorf("%s: got %v", flag, err)
+		}
 	}
 }

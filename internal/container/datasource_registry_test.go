@@ -21,6 +21,38 @@ func TestConnectorRegistryIncludesDingTalk(t *testing.T) {
 	}
 }
 
+func TestConnectorRegistryIncludesDingTalkDrive(t *testing.T) {
+	registry, err := initConnectorRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	connector, err := registry.Get(types.ConnectorTypeDingTalkDrive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := connector.(datasource.FullStreamingConnector); !ok {
+		t.Fatal("DingTalk Drive must support resumable full sync with deletion reconciliation")
+	}
+	metadata := datasource.ConnectorMetadataRegistry[connector.Type()]
+	if metadata.Type != types.ConnectorTypeDingTalkDrive {
+		t.Fatalf("missing metadata: %+v", metadata)
+	}
+}
+
+func TestConnectorRegistryIncludesWecomDrive(t *testing.T) {
+	registry, err := initConnectorRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	connector, err := registry.Get(types.ConnectorTypeWecomDrive)
+	if err != nil {
+		t.Fatalf("WeCom Drive connector is not registered: %v", err)
+	}
+	if stream, ok := connector.(datasource.ItemFailureIsolatingConnector); !ok || !stream.IsolatesItemIngestFailures() {
+		t.Fatal("WeCom Drive must retry rejected items independently")
+	}
+}
+
 func TestConnectorRegistryIncludesSeafile(t *testing.T) {
 	registry, err := initConnectorRegistry()
 	if err != nil {

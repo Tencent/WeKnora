@@ -60,8 +60,6 @@ func (r *sourceRegistry) ModelOutput(result *types.ToolResult) string {
 	case "web_search_results":
 		return annotateWebSearchNotes(
 			r.modelWebSearchOutput(mapsValue(result.Data["results"]), result.Output), result.Data)
-	case "database_query":
-		return r.modelDatabaseQueryOutput(mapsValue(result.Data["rows"]), result.Output)
 	default:
 		r.registerLabeledReferences(result.Output)
 		r.registerStructuredReferences(result.Output)
@@ -93,17 +91,6 @@ func (r *sourceRegistry) registerStructuredReferences(raw string) {
 		}
 	}
 	walk("", value)
-}
-
-func (r *sourceRegistry) modelDatabaseQueryOutput(rows []map[string]interface{}, fallback string) string {
-	for _, row := range rows {
-		for key, raw := range row {
-			if value, ok := raw.(string); ok {
-				r.registerSourceIDByKey(key, value, true)
-			}
-		}
-	}
-	return r.CompactKnownText(fallback)
 }
 
 func (r *sourceRegistry) modelDocumentInfoOutput(data map[string]interface{}, fallback string) string {

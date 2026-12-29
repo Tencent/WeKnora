@@ -72,7 +72,7 @@ func mustImageInfoJSON(t *testing.T, imgs []types.ImageInfo) string {
 
 func TestCloneChunkImageInfo_Empty(t *testing.T) {
 	svc := &countingFileService{}
-	out, copied, err := cloneChunkImageInfo(context.Background(), svc, "", 1, "kb-1", map[string]string{}, nil)
+	out, copied, err := cloneChunkImageInfo(context.Background(), nil, svc, "", 1, "kb-1", map[string]string{}, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -89,7 +89,7 @@ func TestCloneChunkImageInfo_RewritesURLAndMatchedOriginal(t *testing.T) {
 	src := mustImageInfoJSON(t, []types.ImageInfo{
 		{URL: "local://1/k0/a.png", OriginalURL: "local://1/k0/a.png", Caption: "cap"},
 	})
-	out, copied, err := cloneChunkImageInfo(context.Background(), svc, src, 7, "k-dst", map[string]string{}, nil)
+	out, copied, err := cloneChunkImageInfo(context.Background(), nil, svc, src, 7, "k-dst", map[string]string{}, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -126,7 +126,7 @@ func TestRewriteContentImageURLs_ParentTextChunk(t *testing.T) {
 	})
 	urlCache := map[string]string{}
 	_, _, err := cloneChunkImageInfo(
-		context.Background(), svc, childImageInfo, 7, "k-dst", urlCache, nil)
+		context.Background(), nil, svc, childImageInfo, 7, "k-dst", urlCache, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -158,7 +158,7 @@ func TestCloneChunkImageInfo_PreservesUnmatchedOriginalURL(t *testing.T) {
 	src := mustImageInfoJSON(t, []types.ImageInfo{
 		{URL: "local://1/k0/a.png", OriginalURL: "https://external.example.com/a.png"},
 	})
-	out, _, err := cloneChunkImageInfo(context.Background(), svc, src, 1, "k-dst", map[string]string{}, nil)
+	out, _, err := cloneChunkImageInfo(context.Background(), nil, svc, src, 1, "k-dst", map[string]string{}, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -178,7 +178,7 @@ func TestCloneChunkImageInfo_DedupsIdenticalURLs(t *testing.T) {
 		{URL: "local://1/k0/same.png"},
 		{URL: "local://1/k0/other.png"},
 	})
-	_, copied, err := cloneChunkImageInfo(context.Background(), svc, src, 1, "k-dst", map[string]string{}, nil)
+	_, copied, err := cloneChunkImageInfo(context.Background(), nil, svc, src, 1, "k-dst", map[string]string{}, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -194,10 +194,12 @@ func TestCloneChunkImageInfo_DedupsAcrossCallsViaSharedCache(t *testing.T) {
 	svc := &countingFileService{}
 	cache := map[string]string{}
 	src := mustImageInfoJSON(t, []types.ImageInfo{{URL: "local://1/k0/shared.png"}})
-	if _, _, err := cloneChunkImageInfo(context.Background(), svc, src, 1, "k-dst", cache, nil); err != nil {
+	if _, _, err := cloneChunkImageInfo(context.Background(), nil, svc, src, 1, "k-dst", cache, nil); err != nil {
 		t.Fatalf("first call error: %v", err)
 	}
-	if _, copied, err := cloneChunkImageInfo(context.Background(), svc, src, 1, "k-dst", cache, nil); err != nil {
+	if _, copied, err := cloneChunkImageInfo(
+		context.Background(), nil, svc, src, 1, "k-dst", cache, nil,
+	); err != nil {
 		t.Fatalf("second call error: %v", err)
 	} else if len(copied) != 0 {
 		t.Fatalf("second call should reuse cache (0 new copies), got %v", copied)
@@ -209,7 +211,9 @@ func TestCloneChunkImageInfo_DedupsAcrossCallsViaSharedCache(t *testing.T) {
 
 func TestCloneChunkImageInfo_ParseFailureAbortsClone(t *testing.T) {
 	svc := &countingFileService{}
-	_, _, err := cloneChunkImageInfo(context.Background(), svc, "{not valid json", 1, "k-dst", map[string]string{}, nil)
+	_, _, err := cloneChunkImageInfo(
+		context.Background(), nil, svc, "{not valid json", 1, "k-dst", map[string]string{}, nil,
+	)
 	if err == nil {
 		t.Fatal("expected error on invalid image_info JSON, got nil")
 	}
@@ -224,7 +228,7 @@ func TestCloneChunkImageInfo_CopyFailureReturnsPartialForCleanup(t *testing.T) {
 		{URL: "local://1/k0/good.png"},
 		{URL: "local://1/k0/bad.png"},
 	})
-	_, copied, err := cloneChunkImageInfo(context.Background(), svc, src, 1, "k-dst", map[string]string{}, nil)
+	_, copied, err := cloneChunkImageInfo(context.Background(), nil, svc, src, 1, "k-dst", map[string]string{}, nil)
 	if err == nil {
 		t.Fatal("expected error when an image copy fails")
 	}
@@ -237,7 +241,7 @@ func TestCloneChunkImageInfo_CopyFailureReturnsPartialForCleanup(t *testing.T) {
 func TestCloneChunkImageInfo_SkipsEmptyURL(t *testing.T) {
 	svc := &countingFileService{}
 	src := mustImageInfoJSON(t, []types.ImageInfo{{URL: "", Caption: "no-image"}})
-	out, copied, err := cloneChunkImageInfo(context.Background(), svc, src, 1, "k-dst", map[string]string{}, nil)
+	out, copied, err := cloneChunkImageInfo(context.Background(), nil, svc, src, 1, "k-dst", map[string]string{}, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -250,6 +254,26 @@ func TestCloneChunkImageInfo_SkipsEmptyURL(t *testing.T) {
 	}
 	if got[0].URL != "" {
 		t.Errorf("empty URL should stay empty, got %q", got[0].URL)
+	}
+}
+
+func TestCloneChunkImageInfo_PreservesExternalHTTPURL(t *testing.T) {
+	const extURL = "https://cdn.example.com/whitelisted-chart.png"
+	svc := &countingFileService{failOnURL: extURL}
+	src := mustImageInfoJSON(t, []types.ImageInfo{{URL: extURL, OriginalURL: extURL}})
+	out, copied, err := cloneChunkImageInfo(context.Background(), nil, svc, src, 1, "k-dst", map[string]string{}, nil)
+	if err != nil {
+		t.Fatalf("external HTTP image URL must be preserved, got error: %v", err)
+	}
+	if svc.copyCalls != 0 || len(copied) != 0 {
+		t.Fatalf("external HTTP URL must not be copied, calls=%d copied=%v", svc.copyCalls, copied)
+	}
+	var got []types.ImageInfo
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("unmarshal out: %v", err)
+	}
+	if got[0].URL != extURL {
+		t.Errorf("external URL mutated: got %q want %q", got[0].URL, extURL)
 	}
 }
 

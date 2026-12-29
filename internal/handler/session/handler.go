@@ -83,6 +83,8 @@ type Handler struct {
 	background        *service.BackgroundWork
 	// hostModes switches the Lite host approval mode. Nil outside Lite.
 	hostModes HostApprovalModes
+	// sessionSecrets stores write-only secrets for MCP dynamic headers.
+	sessionSecrets *service.SessionSecretService
 }
 
 // NewHandler creates a new instance of Handler with all necessary dependencies

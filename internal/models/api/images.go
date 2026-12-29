@@ -93,6 +93,12 @@ func readLocalStorageBytes(storagePath string) []byte {
 	return data
 }
 
+// ShouldRetryWithoutImages permits a text fallback for ordinary chat only.
+// A caption or OCR answer without the source image is unusable.
+func ShouldRetryWithoutImages(opts *Options, err error) bool {
+	return (opts == nil || !opts.RequireImageInput) && IsMultimodalNotSupportedError(err)
+}
+
 // IsMultimodalNotSupportedError checks if an error indicates the model does not
 // support multimodal/image input.
 //
