@@ -21,11 +21,12 @@ import (
 
 // WikiPageHandler handles HTTP requests for wiki page operations
 type WikiPageHandler struct {
-	wikiService   interfaces.WikiPageService
-	kbService     interfaces.KnowledgeBaseService
-	lintService   *service.WikiLintService
-	auditService  interfaces.AuditLogService
-	memoryService interfaces.MemoryService
+	recoveryService *service.WikiRecoveryService
+	wikiService     interfaces.WikiPageService
+	kbService       interfaces.KnowledgeBaseService
+	lintService     *service.WikiLintService
+	auditService    interfaces.AuditLogService
+	memoryService   interfaces.MemoryService
 }
 
 // NewWikiPageHandler creates a new wiki page handler
@@ -35,13 +36,15 @@ func NewWikiPageHandler(
 	lintService *service.WikiLintService,
 	auditService interfaces.AuditLogService,
 	memoryService interfaces.MemoryService,
+	recoveryService *service.WikiRecoveryService,
 ) *WikiPageHandler {
 	return &WikiPageHandler{
-		wikiService:   wikiService,
-		kbService:     kbService,
-		lintService:   lintService,
-		auditService:  auditService,
-		memoryService: memoryService,
+		wikiService:     wikiService,
+		kbService:       kbService,
+		lintService:     lintService,
+		auditService:    auditService,
+		memoryService:   memoryService,
+		recoveryService: recoveryService,
 	}
 }
 
@@ -92,6 +95,7 @@ const wikiListMaxPageSize = 200
 // @Param        kb_id      path      string  true   "Knowledge base ID"
 // @Param        page_type  query     string  false  "Filter by page type; comma-separated for multiple (e.g. entity,concept)"
 // @Param        status     query     string  false  "Filter by status"
+// @Param        source_ref query string false "Source document ID"
 // @Param        query      query     string  false  "Full-text search"
 // @Param        page       query     int     false  "Page number"
 // @Param        page_size  query     int     false  "Page size"
@@ -133,6 +137,7 @@ func (h *WikiPageHandler) ListPages(c *gin.Context) {
 
 	req := &types.WikiPageListRequest{
 		KnowledgeBaseID: kbID,
+		SourceRef:       c.Query("source_ref"),
 		PageType:        c.Query("page_type"),
 		Status:          c.Query("status"),
 		Query:           c.Query("query"),
@@ -336,13 +341,19 @@ func (h *WikiPageHandler) MovePage(c *gin.Context) {
 
 // writeWikiFolderError maps folder/page service errors to HTTP status codes.
 func writeWikiFolderError(c *gin.Context, err error) {
+	var appErr *errors.AppError
+	if stderrors.As(err, &appErr) {
+		c.JSON(appErr.HTTPCode, gin.H{"error": appErr.Message})
+		return
+	}
 	switch {
 	case stderrors.Is(err, repository.ErrWikiFolderNotFound), stderrors.Is(err, repository.ErrWikiPageNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 	case stderrors.Is(err, repository.ErrWikiFolderConflict), stderrors.Is(err, repository.ErrWikiFolderNotEmpty):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	default:
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		logger.Error(c.Request.Context(), "Wiki folder operation failed", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
 	}
 }
 

@@ -3,6 +3,8 @@ package tools
 import (
 	"fmt"
 	"unicode/utf8"
+
+	"github.com/Tencent/WeKnora/internal/types"
 )
 
 const (
@@ -17,6 +19,17 @@ const (
 	// truncationMarkerReserve is the rune budget reserved for the truncation marker itself.
 	truncationMarkerReserve = 200
 )
+
+// MaxToolOutputForRun is the rune ceiling of one tool result in an agent run.
+// An explicit per-agent setting wins; otherwise DefaultMaxToolOutput grows
+// with a context window above types.DefaultMaxContextTokens
+// (types.ScaleWithContextWindow).
+func MaxToolOutputForRun(configured, maxContextTokens int) int {
+	if configured > 0 {
+		return configured
+	}
+	return types.ScaleWithContextWindow(DefaultMaxToolOutput, maxContextTokens)
+}
 
 // TruncateToolOutput truncates tool output that exceeds maxChars runes, preserving
 // the head (70%) and tail (30%) sections with a truncation marker in between.
@@ -54,4 +67,22 @@ func TruncateToolOutput(output string, maxChars int) string {
 		return string(runes[:headSize]) + marker
 	}
 	return string(runes[:headSize]) + marker + string(runes[len(runes)-tailSize:])
+}
+
+// truncatedOutputKeptRanges returns the half-open rune intervals [start, end)
+// of output preserved by TruncateToolOutput(output, maxChars).
+func truncatedOutputKeptRanges(runeCount, maxChars int) [][2]int {
+	if maxChars <= 0 || runeCount <= maxChars {
+		return [][2]int{{0, runeCount}}
+	}
+	usable := maxChars - truncationMarkerReserve
+	if usable <= 0 {
+		return [][2]int{{0, maxChars}}
+	}
+	headSize := int(float64(usable) * headRatio)
+	tailSize := max(usable-headSize, 0)
+	if tailSize == 0 {
+		return [][2]int{{0, headSize}}
+	}
+	return [][2]int{{0, headSize}, {runeCount - tailSize, runeCount}}
 }

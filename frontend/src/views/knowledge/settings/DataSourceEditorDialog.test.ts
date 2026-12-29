@@ -30,45 +30,73 @@ async function fixture({
   type = 'gitlab',
   settings = { projects: [{ project_id: '123', paths: [] }] },
   resources = [],
+  loadPage,
   dataSource = null,
   detailDataSource = null,
+  updateFails = false,
+  syncGate,
 }: {
   configured?: boolean
   create?: boolean
   type?: string
   settings?: Record<string, unknown>
   resources?: any[]
+  loadPage?: (parentId: string | undefined, cursor: string | undefined, signal: AbortSignal) =>
+    Promise<{ resources: any[]; next_cursor?: string }>
   dataSource?: any
   detailDataSource?: any
+  updateFails?: boolean
+  syncGate?: Promise<void>
 } = {}) {
   const calls: Array<{ method: string; args: any[] }> = []
   const warnings: string[] = []
   let storedToken = configured ? 'expired-token' : ''
   const api = {
-    async validateCredentials(type: string, credentials: Record<string, string>) {
-      calls.push({ method: 'validateCredentials', args: [type, { ...credentials }] })
+    async validateCredentials(type: string, credentials: Record<string, string>, rssSourceId?: string) {
+      calls.push({ method: 'validateCredentials', args: [type, { ...credentials }, ...rssSourceId ? [rssSourceId] : []] })
+      if (type === 'rss') return
+      if (type === 'wecom_drive') return
       if (type !== 'confluence' && credentials.access_token !== 'rotated-token') throw new Error('gitlab API /user: status 401')
     },
-    async validateConnection(id: string) {
-      calls.push({ method: 'validateConnection', args: [id] })
+    async validateConnection(id: string, type: string) {
+      calls.push({ method: 'validateConnection', args: [id, type] })
+      if (type === 'wecom_drive') throw { $httpStatus: 429, message: 'Too many requests' }
       if (storedToken !== 'rotated-token') throw new Error('gitlab API /user: status 401')
     },
     async updateDataSource(id: string, data: any) {
       calls.push({ method: 'updateDataSource', args: [id, JSON.parse(JSON.stringify(data))] })
+      if (updateFails) throw new Error('update failed')
       // The main update endpoint deliberately preserves stored credentials.
     },
-    async putDataSourceCredentials(id: string, credentials: Record<string, string>) {
-      calls.push({ method: 'putDataSourceCredentials', args: [id, { ...credentials }] })
+    async putDataSourceCredentials(id: string, credentials: Record<string, string>, type: string) {
+      calls.push({ method: 'putDataSourceCredentials', args: [id, { ...credentials }, type] })
+      if (credentials.access_token === 'rejected') throw new Error('credential rejected')
       storedToken = credentials.access_token
+    },
+    async updateRSSDataSource(id: string, source: any, headers: string) {
+      calls.push({ method: 'updateRSSDataSource', args: [id, JSON.parse(JSON.stringify(source)), headers] })
+      if (updateFails) throw new Error('update failed')
     },
     async createDataSource(data: any) {
       calls.push({ method: 'createDataSource', args: [JSON.parse(JSON.stringify(data))] })
       return { data: { id: 'source-temp' } }
     },
+    async deleteDataSource(id: string) {
+      calls.push({ method: 'deleteDataSource', args: [id] })
+    },
+    async triggerSync(id: string) {
+      calls.push({ method: 'triggerSync', args: [id] })
+      await syncGate
+    },
     // Lazy picker: the first call lists roots, later calls list one level.
     async listResources(id: string, parentId?: string) {
       calls.push({ method: 'listResources', args: [id, parentId] })
       return { data: resources.filter(r => (parentId ? r.parent_id === parentId : !r.parent_id)) }
+    },
+    async listResourcePage(id: string, parentId: string | undefined, cursor: string | undefined, signal: AbortSignal) {
+      calls.push({ method: 'listResourcePage', args: [id, parentId, cursor] })
+      if (loadPage) return loadPage(parentId, cursor, signal)
+      return { resources: resources.filter(r => r.parent_id === parentId) }
     },
     async resolveResourceAncestors(id: string, ids: string[]) {
       calls.push({ method: 'resolveResourceAncestors', args: [id, ids] })
@@ -94,6 +122,7 @@ async function fixture({
   }
   const props = reactive({
     visible: false, kbId: 'kb-one',
+    onRefresh: () => calls.push({ method: 'refresh', args: [] }),
     dataSource: create ? null : dataSource || {
       id: 'source-one', name: 'GitLab', type,
       credentials: { credentials: { configured } },
@@ -112,7 +141,7 @@ async function fixture({
       if (name === '@/api/datasource') return api
       return { default: {} }
     },
-    URL, console,
+    URL, AbortController, console,
   })
   const component = exports.default
   component.render = () => null
@@ -165,6 +194,104 @@ test('Next tests the replacement and final save commits credentials before setti
   } finally { f.close() }
 })
 
+test('a rejected credential save leaves the drawer ready to retry', async () => {
+  const f = await fixture()
+  try {
+    await f.replace('rejected')
+    await f.vm.handleSubmit()
+    assert.equal(f.vm.submitting, false)
+    assert.equal(f.vm.replaceCredentialsMode, true)
+    assert.equal(f.vm.tempDsId, 'source-one')
+    assert.deepEqual(f.calls.map(call => call.method), ['putDataSourceCredentials'])
+    await f.replace()
+    await f.vm.handleSubmit()
+    assert.equal(f.storedToken(), 'rotated-token')
+  } finally { f.close() }
+})
+
+test('RSS probes edited feeds against the saved origin without writing the source', async () => {
+  const f = await fixture({ type: 'rss', settings: { feed_urls: 'https://feeds.example/old' } })
+  try {
+    f.vm.form.config.settings.feed_urls = 'https://feeds.example/new'
+    await nextTick()
+    assert.equal(f.vm.testResult, '')
+    await f.vm.nextStep()
+    await flush()
+    assert.deepEqual(f.calls, [{ method: 'validateCredentials', args: [
+      'rss', { feed_urls: 'https://feeds.example/new' }, 'source-one',
+    ] }])
+    assert.equal(f.vm.step, 2)
+  } finally { f.close() }
+})
+
+test('RSS reopens a draft with the new feed and headers after going back', async () => {
+  const f = await fixture({ create: true })
+  try {
+    f.vm.selectType(f.vm.connectorDefs.find((d: any) => d.type === 'rss'))
+    const [oldFeed, nextFeed] = ['https://first.example/feed', 'https://second.example/feed']
+    f.vm.form.config.settings.feed_urls = oldFeed
+    f.vm.rssAuthHeaders = [{ key: 'X-Feed', value: 'first' }]
+    await f.vm.nextStep()
+    await flush()
+    assert.equal(f.vm.tempDsId, 'source-temp')
+    f.vm.selectedResourceIds = [oldFeed]
+    f.vm.prevStep()
+    f.vm.form.config.settings.feed_urls = nextFeed
+    f.vm.rssAuthHeaders[0].value = 'second'
+    await nextTick()
+    await f.vm.nextStep()
+    await flush()
+    const drafts = f.calls.filter(call => call.method === 'createDataSource')
+    assert.equal(drafts.length, 2)
+    assert.equal(drafts[1].args[0].config.settings.feed_urls, nextFeed)
+    assert.deepEqual(drafts[1].args[0].config.credentials, { auth_headers: 'X-Feed: second' })
+    assert.deepEqual([...f.vm.selectedResourceIds], [])
+    assert.equal(f.calls.filter(call => call.method === 'deleteDataSource').length, 1)
+    await f.vm.handleSubmit()
+    const update = f.calls.find(call => call.method === 'updateDataSource')
+    assert.deepEqual(update?.args[1].config.credentials, {})
+    assert.equal(f.calls.at(-1)?.method, 'triggerSync')
+  } finally { f.close() }
+})
+
+test('RSS keeps configured headers when replacement is left empty', async () => {
+  const f = await fixture({ type: 'rss', settings: { feed_urls: 'https://first.example/feed' } })
+  try {
+    f.vm.enterReplaceCredentials()
+    f.vm.form.config.settings.feed_urls = 'https://first.example/next'
+    await f.vm.testConnection()
+    assert.deepEqual(f.calls[0].args, ['rss', { feed_urls: 'https://first.example/next' }, 'source-one'])
+  } finally { f.close() }
+})
+
+for (const updateFails of [false, true]) {
+  test(`RSS saves edited feeds and replacement headers together (updateFails=${updateFails})`, async () => {
+    const oldFeed = 'https://old.example/feed'
+    const newFeed = 'https://new.example/feed'
+    const f = await fixture({ type: 'rss', settings: { feed_urls: oldFeed }, updateFails })
+    try {
+      f.vm.selectedResourceIds = [oldFeed]
+      f.vm.enterReplaceCredentials()
+      f.vm.form.config.settings.feed_urls = newFeed
+      f.vm.rssAuthHeaders = [{ key: 'X-Feed', value: 'replacement' }]
+      await f.vm.loadResources()
+      assert.equal(f.vm.resources[0]?.external_id, newFeed)
+      await f.vm.handleSubmit()
+      assert.deepEqual(f.calls.map(call => call.method), ['updateRSSDataSource'])
+      const config = f.calls[0].args[1].config
+      assert.deepEqual(config.resource_ids, [])
+      assert.deepEqual(config.credentials, {})
+      assert.equal(config.settings.feed_urls, newFeed)
+      assert.equal(f.calls[0].args[2], 'X-Feed: replacement')
+      assert.equal(f.vm.submitting, false)
+      if (updateFails) {
+        assert.equal(f.vm.tempDsId, 'source-one')
+        assert.equal(f.vm.rssAuthHeaders[0].value, 'replacement')
+      }
+    } finally { f.close() }
+  })
+}
+
 test('invalid replacement stays on the credentials step and can be corrected', async () => {
   const f = await fixture()
   try {
@@ -208,6 +335,367 @@ test('new GitLab data sources continue to test credentials without persistence',
     await f.vm.testConnection()
     assert.equal(f.vm.testResult, 'success')
     assert.deepEqual(f.calls.map(call => call.method), ['validateCredentials'])
+  } finally { f.close() }
+})
+
+const wecomCredentials = { bot_id: 'bot-one', bot_secret: 'example-secret' }
+const wecomResources = [
+  { external_id: 'doc:1', type: 'doc', name: 'Handbook', parent_id: 'space:2', metadata: { path: 'Docs' } },
+  { external_id: 'space:2', type: 'space', name: 'Design', parent_id: 'spaces', has_children: true },
+  { external_id: 'folder:3', type: 'folder', name: 'Planning', parent_id: 'space:2', has_children: true },
+  { external_id: 'sheet:4', type: 'sheet', name: 'Estimates', parent_id: 'folder:3' },
+  { external_id: 'file:5', type: 'file', name: 'Report.pdf', parent_id: 'search:Report', metadata: { path: 'Archive' } },
+  { external_id: 'smartsheet:6', type: 'smartsheet', name: 'Team', parent_id: 'search:Team' },
+]
+
+test('WeCom Drive requires credentials and an explicit selection spanning spaces, folders and searches', async () => {
+  const f = await fixture({ create: true, resources: wecomResources })
+  try {
+    const { vm } = f
+    const def = vm.connectorDefs.find((item: any) => item.type === 'wecom_drive')
+    assert.ok(def.available)
+    assert.deepEqual([...def.fields].map((field: any) => field.key), ['bot_id', 'bot_secret'])
+    assert.equal(def.fields[1].secret, true)
+    vm.selectType(def)
+    await vm.nextStep()
+    vm.form.config.credentials.bot_id = wecomCredentials.bot_id
+    await vm.nextStep()
+    assert.equal(vm.step, 1)
+    assert.equal(f.calls.length, 0)
+    vm.form.config.credentials.bot_secret = wecomCredentials.bot_secret
+    await vm.nextStep()
+    await flush()
+    assert.equal(vm.step, 2)
+    assert.equal(f.calls[1].args[0].status, 'paused')
+    assert.equal(f.calls[1].args[0].sync_deletions, false)
+    assert.deepEqual(f.calls[1].args[0].config.credentials, wecomCredentials)
+    assert.deepEqual(f.calls[2].args, ['source-temp', 'spaces', undefined])
+    await vm.nextStep()
+    assert.equal(vm.step, 2)
+    assert.equal(f.warnings.at(-1), 'datasource.wecomDrive.selectionRequired')
+    const selectFirst = () => vm.toggleWecomResource(vm.resources[0].external_id, vm.resources[0])
+    selectFirst()
+    await vm.loadWecom('spaces', [vm.resources[0]])
+    selectFirst()
+    vm.toggleWecomResource(vm.resources[1].external_id, vm.resources[1])
+    await vm.loadWecom('spaces', [...vm.wecomFolders, vm.resources[1]])
+    selectFirst()
+    vm.wecomKeyword = '  Report '
+    await vm.searchWecom()
+    selectFirst()
+    vm.wecomKeyword = 'Team'
+    await vm.searchWecom()
+    selectFirst()
+    assert.equal(vm.selectedResourceIds.length, 6)
+    vm.toggleWecomResource('space:2')
+    vm.toggleWecomResource('folder:3')
+    assert.equal(vm.selectedResourceIds.length, 4)
+    assert.deepEqual(f.calls.map(c => c.method), [
+      'validateCredentials', 'createDataSource', ...Array(5).fill('listResourcePage'),
+    ])
+    await vm.nextStep()
+    assert.equal(vm.step, 3)
+    await vm.handleSubmit()
+    const update = f.calls.at(-2)!
+    assert.equal(update.method, 'updateDataSource')
+    assert.equal(update.args[0], 'source-temp')
+    assert.equal(update.args[1].sync_deletions, false)
+    assert.deepEqual(update.args[1].config, {
+      credentials: {},
+      resource_ids: ['doc:1', 'sheet:4', 'file:5', 'smartsheet:6'],
+      settings: { wecom_names: {
+        'doc:1': { name: 'Handbook', path: 'Docs' },
+        'sheet:4': { name: 'Estimates' },
+        'file:5': { name: 'Report.pdf', path: 'Archive' },
+        'smartsheet:6': { name: 'Team' },
+      } },
+    })
+    assert.deepEqual(f.calls.at(-1), { method: 'triggerSync', args: ['source-temp'] })
+  } finally { f.close() }
+})
+
+const savedWecom = {
+  id: 'saved-bot', type: 'wecom_drive', name: 'Drive',
+  credentials: { credentials: { configured: true } },
+  config: {
+    resource_ids: ['space:2', 'file:5'],
+    settings: { wecom_names: { 'space:2': { name: 'Design' }, 'file:5': { name: 'Report.pdf', path: 'Archive' } } },
+  },
+}
+
+test('WeCom Drive identifies throttled connection checks on saved credentials', async () => {
+  const f = await fixture({ dataSource: savedWecom })
+  try {
+    await f.vm.testConnection()
+    assert.deepEqual(f.calls, [{ method: 'validateConnection', args: ['saved-bot', 'wecom_drive'] }])
+    assert.equal(f.vm.testErrorMsg, 'datasource.wecomDrive.rateLimited')
+  } finally { f.close() }
+})
+
+test('WeCom Drive retries the failed cursor, keeps earlier selections and advances through empty pages', async () => {
+  const first = { external_id: 'file:a', type: 'file', name: 'A.pdf' }
+  const second = { external_id: 'file:b', type: 'file', name: 'B.pdf' }
+  let throttled = true
+  const f = await fixture({
+    dataSource: savedWecom,
+    async loadPage(_, cursor) {
+      if (!cursor) return { resources: [first], next_cursor: 'opaque+/=' }
+      if (throttled) {
+        throttled = false
+        throw { $httpStatus: 429, message: 'Too many requests' }
+      }
+      if (cursor === 'opaque+/=') return { resources: [], next_cursor: 'last' }
+      return { resources: [first, second] }
+    },
+  })
+  try {
+    const { vm } = f
+    await vm.loadWecom('spaces', [wecomResources[2]])
+    vm.toggleWecomResource(first.external_id, first)
+    await vm.loadWecomPage()
+    assert.equal(vm.wecomLoadError, 'datasource.wecomDrive.rateLimited')
+    assert.equal(vm.wecomNextCursor, 'opaque+/=')
+    assert.equal(vm.resources[0].external_id, first.external_id)
+    await vm.loadWecomPage()
+    assert.equal(vm.wecomLoadError, '')
+    assert.equal(vm.wecomNextCursor, 'last')
+    await vm.loadWecomPage()
+    assert.equal(vm.wecomNextCursor, undefined)
+    assert.deepEqual([...vm.resources].map(r => r.external_id), ['file:a', 'file:b'])
+    assert.deepEqual([...vm.selectedResourceIds], ['space:2', 'file:5', 'file:a'])
+    assert.equal(vm.wecomNames['file:a'].name, first.name)
+    assert.deepEqual(f.calls.map(c => c.args), [undefined, 'opaque+/=', 'opaque+/=', 'last']
+      .map(cursor => ['saved-bot', 'folder:3', cursor]))
+  } finally { f.close() }
+})
+
+test('WeCom Drive cancels a pending page on navigation and ignores its late response', async () => {
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  let oldSignal!: AbortSignal
+  const f = await fixture({
+    dataSource: savedWecom,
+    async loadPage(parent, cursor, signal) {
+      if (parent === 'search:Team') return { resources: [wecomResources[5]], next_cursor: 'new' }
+      if (!cursor) return { resources: [], next_cursor: 'old' }
+      oldSignal = signal
+      await pending
+      return { resources: [wecomResources[0]], next_cursor: 'stale' }
+    },
+  })
+  try {
+    const { vm } = f
+    await vm.loadWecom()
+    assert.equal(vm.wecomNextCursor, 'old')
+    const oldPage = vm.loadWecomPage()
+    await vm.loadWecomPage()
+    await flush()
+    vm.wecomKeyword = 'Team'
+    await vm.searchWecom()
+    assert.equal(oldSignal.aborted, true)
+    release()
+    await oldPage
+    assert.deepEqual(f.calls.map(c => c.args), [
+      ['saved-bot', 'spaces', undefined],
+      ['saved-bot', 'spaces', 'old'],
+      ['saved-bot', 'search:Team', undefined],
+    ])
+    assert.equal(vm.wecomRoot, 'search:Team')
+    assert.equal(vm.wecomNextCursor, 'new')
+    assert.deepEqual([...vm.resources].map(r => r.external_id), ['smartsheet:6'])
+    assert.deepEqual([...vm.selectedResourceIds], ['space:2', 'file:5'])
+    assert.equal(vm.loadingResources, false)
+  } finally { f.close() }
+})
+
+test('WeCom Drive clears the active search and its cursor when returning to spaces', async () => {
+  const f = await fixture({
+    dataSource: savedWecom,
+    async loadPage(parent) {
+      if (parent === 'search:Team') return { resources: [wecomResources[5]], next_cursor: 'search-page' }
+      assert.equal(parent, 'spaces')
+      return { resources: [wecomResources[1]] }
+    },
+  })
+  try {
+    const { vm } = f
+    vm.wecomKeyword = 'Team'
+    await vm.searchWecom()
+    assert.equal(vm.wecomNextCursor, 'search-page')
+    vm.toggleWecomResource(vm.resources[0].external_id, vm.resources[0])
+    vm.wecomKeyword = '  '
+    await vm.searchWecom()
+    assert.equal(vm.wecomRoot, 'spaces')
+    assert.equal(vm.wecomKeyword, '')
+    assert.equal(vm.wecomNextCursor, undefined)
+    assert.deepEqual(f.calls.at(-1)?.args, ['saved-bot', 'spaces', undefined])
+    assert.deepEqual([...vm.resources].map(r => r.external_id), ['space:2'])
+    assert.deepEqual([...vm.selectedResourceIds], ['space:2', 'file:5', 'smartsheet:6'])
+  } finally { f.close() }
+})
+
+test('WeCom Drive keeps saved selections outside the root and restores them on cancelling a replacement', async () => {
+  const f = await fixture({ dataSource: savedWecom, resources: wecomResources })
+  try {
+    const { vm } = f
+    await vm.nextStep()
+    await flush()
+    assert.deepEqual(f.calls, [{ method: 'listResourcePage', args: ['saved-bot', 'spaces', undefined] }])
+    assert.deepEqual([...vm.selectedResourceIds], ['space:2', 'file:5'])
+    assert.equal(vm.wecomNames['file:5'].path, 'Archive')
+    vm.prevStep()
+    vm.enterReplaceCredentials()
+    vm.form.config.credentials = { ...wecomCredentials }
+    await vm.nextStep()
+    await flush()
+    assert.deepEqual([...vm.selectedResourceIds], [])
+    assert.deepEqual(f.calls.at(-1), { method: 'listResourcePage', args: ['source-temp', 'spaces', undefined] })
+    vm.prevStep()
+    vm.cancelReplaceCredentials()
+    assert.deepEqual(f.calls.at(-1), { method: 'deleteDataSource', args: ['source-temp'] })
+    assert.deepEqual([...vm.selectedResourceIds], ['space:2', 'file:5'])
+    await vm.nextStep()
+    await flush()
+    assert.deepEqual(f.calls.at(-1), { method: 'listResourcePage', args: ['saved-bot', 'spaces', undefined] })
+    assert.ok(!f.calls.some(c => c.method === 'putDataSourceCredentials' || c.method === 'updateDataSource'))
+  } finally { f.close() }
+})
+
+test('saving changes to an initially paused WeCom Drive keeps the schedule paused', async () => {
+  const f = await fixture({ dataSource: { ...savedWecom, status: 'paused' }, resources: wecomResources })
+  try {
+    const { vm } = f
+    await vm.nextStep()
+    await flush()
+    await vm.loadWecom('spaces', [vm.resources[0]])
+    vm.toggleWecomResource('doc:1', vm.resources[0])
+    await vm.nextStep()
+    await vm.handleSubmit()
+    const saved = f.calls.at(-1)!
+    assert.equal(saved.method, 'updateDataSource')
+    assert.equal(saved.args[1].status, 'paused')
+    assert.ok(saved.args[1].config.resource_ids.includes('doc:1'))
+  } finally { f.close() }
+})
+
+test('WeCom Drive previews replacement credentials separately and saves the new scope on the original source', async () => {
+  const source = { ...savedWecom, status: 'active' }
+  const f = await fixture({ dataSource: source, resources: wecomResources })
+  try {
+    const { vm } = f
+    vm.enterReplaceCredentials()
+    vm.form.config.credentials = { ...wecomCredentials }
+    await vm.nextStep()
+    await flush()
+    assert.deepEqual(f.calls[1].args[0].config, { credentials: wecomCredentials, resource_ids: [], settings: {} })
+    assert.deepEqual(f.calls[2], { method: 'listResourcePage', args: ['source-temp', 'spaces', undefined] })
+    await vm.loadWecom('spaces', [vm.resources[0]])
+    vm.toggleWecomResource('doc:1', vm.resources[0])
+    await vm.nextStep()
+    // A status refresh can observe the temporary pause between credentials and scope writes.
+    source.status = 'paused'
+    await vm.handleSubmit()
+    await flush()
+    assert.deepEqual(f.calls[4], { method: 'putDataSourceCredentials', args: ['saved-bot', wecomCredentials, 'wecom_drive'] })
+    assert.equal(f.calls[5].method, 'updateDataSource')
+    assert.equal(f.calls[5].args[0], 'saved-bot')
+    assert.equal(f.calls[5].args[1].status, 'active')
+    assert.deepEqual(f.calls[5].args[1].config, {
+      credentials: {}, resource_ids: ['doc:1'], settings: { wecom_names: { 'doc:1': { name: 'Handbook', path: 'Docs' } } },
+    })
+    assert.deepEqual(f.calls[6], { method: 'deleteDataSource', args: ['source-temp'] })
+  } finally { f.close() }
+})
+
+test('a failed scope update after bot rotation cannot restore the old bot selection', async () => {
+  const f = await fixture({ dataSource: savedWecom, resources: wecomResources, updateFails: true })
+  try {
+    const { vm } = f
+    vm.enterReplaceCredentials()
+    vm.form.config.credentials = { ...wecomCredentials }
+    await vm.nextStep()
+    await flush()
+    await vm.loadWecom('spaces', [vm.resources[0]])
+    vm.toggleWecomResource('doc:1', vm.resources[0])
+    await vm.nextStep()
+    await vm.handleSubmit()
+    assert.equal(vm.step, 3)
+    vm.prevStep()
+    vm.prevStep()
+    vm.enterReplaceCredentials()
+    vm.cancelReplaceCredentials()
+    assert.deepEqual([...vm.selectedResourceIds], ['doc:1'])
+    assert.equal(vm.wecomNames['doc:1'].name, 'Handbook')
+    assert.deepEqual(f.calls.slice(-2), [
+      { method: 'deleteDataSource', args: ['source-temp'] },
+      { method: 'refresh', args: [] },
+    ])
+  } finally { f.close() }
+})
+
+test('switching from Drive through WeCom drops the cached root when discarding its draft', async () => {
+  const f = await fixture({ create: true, resources: [{ external_id: 'root:file1', name: 'Note', type: 'file' }] })
+  try {
+    const { vm } = f
+    const select = (type: string) => vm.selectType(vm.connectorDefs.find((item: any) => item.type === type))
+    select('feishu_drive')
+    vm.driveFolderToken = 'root'
+    await vm.loadDriveRoot()
+    assert.equal(vm.driveRootLoaded, true)
+    select('wecom_drive')
+    assert.deepEqual(f.calls.at(-1), { method: 'deleteDataSource', args: ['source-temp'] })
+    select('feishu_drive')
+    assert.equal(vm.driveRootLoaded, false)
+    assert.equal(vm.driveFolderToken, '')
+    assert.equal(vm.tempDsId, '')
+    assert.equal(vm.form.sync_deletions, true)
+  } finally { f.close() }
+})
+
+test('closing during the first sync cannot delete the activated WeCom source', async () => {
+  let release!: () => void
+  const syncGate = new Promise<void>(resolve => { release = resolve })
+  const f = await fixture({ create: true, resources: wecomResources, syncGate })
+  try {
+    const { vm } = f
+    vm.selectType(vm.connectorDefs.find((item: any) => item.type === 'wecom_drive'))
+    vm.form.config.credentials = { ...wecomCredentials }
+    await vm.nextStep()
+    await flush()
+    vm.toggleWecomResource('space:2', vm.resources[0])
+    await vm.nextStep()
+    const submitted = vm.handleSubmit()
+    await flush()
+    assert.deepEqual(f.calls.at(-1), { method: 'triggerSync', args: ['source-temp'] })
+    vm.handleClose()
+    assert.equal(vm.visible, true)
+    assert.equal(vm.tempDsId, '')
+    vm.visible = false
+    await nextTick()
+    release()
+    await submitted
+    assert.ok(!f.calls.some(c => c.method === 'deleteDataSource'))
+  } finally { f.close() }
+})
+
+test('changing the bot while creating a WeCom Drive source drops the stale draft and selection', async () => {
+  const f = await fixture({ create: true, resources: wecomResources })
+  try {
+    const { vm } = f
+    vm.selectType(vm.connectorDefs.find((item: any) => item.type === 'wecom_drive'))
+    vm.form.config.credentials = { ...wecomCredentials }
+    await vm.nextStep()
+    await flush()
+    vm.toggleWecomResource('space:2', vm.resources[0])
+    vm.prevStep()
+    vm.form.config.credentials.bot_secret = 'second-secret'
+    await nextTick()
+    assert.deepEqual(f.calls.at(-1), { method: 'deleteDataSource', args: ['source-temp'] })
+    assert.deepEqual([...vm.selectedResourceIds], [])
+    await vm.nextStep()
+    await flush()
+    assert.equal(f.calls.at(-2)?.method, 'createDataSource')
+    assert.equal(f.calls.at(-2)?.args[0].config.credentials.bot_secret, 'second-secret')
   } finally { f.close() }
 })
 
@@ -734,41 +1222,44 @@ test('Confluence Cloud folder-limited spaces do not misclassify unexpanded live 
   } finally { f.close() }
 })
 
-test('selecting a DingTalk workspace or folder subsumes vanished child selections', async () => {
-  const wsId = 'ws-eng'
-  const folderId = 'dingtalk:v1?node=folder-1&workspace=ws-eng'
-  const vanishedDocId = 'dingtalk:v1?ancestor=folder-1&node=doc-deleted&workspace=ws-eng'
-  const f = await fixture({
-    type: 'dingtalk',
-    resources: [
-      { external_id: wsId, name: '研发空间', type: 'workspace', has_children: true },
-      { external_id: folderId, name: '架构目录', type: 'folder', parent_id: wsId, has_children: true },
-    ],
-    dataSource: {
-      id: 'ds-dingtalk-cover',
-      name: 'DingTalk',
-      type: 'dingtalk',
-      credentials: { credentials: { configured: true } },
-      config: { resource_ids: [vanishedDocId], settings: {} },
-      sync_schedule: '0 0 */6 * * *',
-      sync_mode: 'incremental',
-      conflict_strategy: 'overwrite',
-      sync_deletions: true,
-    },
+for (const type of ['dingtalk', 'dingtalk_drive']) {
+  test(`selecting a ${type} space or folder subsumes vanished child selections`, async () => {
+    const wsId = 'ws-eng'
+    const prefix = type === 'dingtalk_drive' ? 'dingtalk-drive:v1?' : 'dingtalk:v1?'
+    const folderId = `${prefix}node=folder-1&workspace=ws-eng`
+    const vanishedDocId = `${prefix}ancestor=folder-1&node=doc-deleted&workspace=ws-eng`
+    const f = await fixture({
+      type,
+      resources: [
+        { external_id: wsId, name: '研发空间', type: 'workspace', has_children: true },
+        { external_id: folderId, name: '架构目录', type: 'folder', parent_id: wsId, has_children: true },
+      ],
+      dataSource: {
+        id: 'ds-dingtalk-cover',
+        name: 'DingTalk',
+        type,
+        credentials: { credentials: { configured: true } },
+        config: { resource_ids: [vanishedDocId], settings: {} },
+        sync_schedule: '0 0 */6 * * *',
+        sync_mode: 'incremental',
+        conflict_strategy: 'overwrite',
+        sync_deletions: true,
+      },
+    })
+    try {
+      await f.vm.nextStep()
+      await flush()
+      await f.vm.ensureChildrenLoaded(wsId)
+      f.vm.toggleResource(folderId)
+      assert.deepEqual([...f.vm.selectedResourceIds], [folderId])
+      assert.equal(f.vm.resourceRowState(wsId), 'indeterminate')
+      f.vm.toggleResource(wsId)
+      assert.deepEqual([...f.vm.selectedResourceIds], [])
+      f.vm.toggleResource(wsId)
+      assert.deepEqual([...f.vm.selectedResourceIds], [wsId])
+    } finally { f.close() }
   })
-  try {
-    await f.vm.nextStep()
-    await flush()
-    await f.vm.ensureChildrenLoaded(wsId)
-    f.vm.toggleResource(folderId)
-    assert.deepEqual([...f.vm.selectedResourceIds], [folderId])
-    assert.equal(f.vm.resourceRowState(wsId), 'indeterminate')
-    f.vm.toggleResource(wsId)
-    assert.deepEqual([...f.vm.selectedResourceIds], [])
-    f.vm.toggleResource(wsId)
-    assert.deepEqual([...f.vm.selectedResourceIds], [wsId])
-  } finally { f.close() }
-})
+}
 
 test('editing a Feishu Drive source does not overwrite saved sub-selections before save', async () => {
   const f = await fixture({
@@ -837,5 +1328,26 @@ test('unavailable Feishu selection refreshes deleted item title when list snapsh
       { external_id: deletedId, label: '文档 A.md' },
     ])
     assert.ok(f.calls.some(c => c.method === 'getDataSource' && c.args[0] === 'ds-feishu-stale'))
+  } finally { f.close() }
+})
+
+test('DingTalk Drive uses current Storage permissions and discovers roots without a folder token', async () => {
+  const f = await fixture({ type: 'dingtalk_drive', resources: [
+    { external_id: 'team-space', name: 'Team files', type: 'space', has_children: true },
+  ] })
+  try {
+    assert.deepEqual([...f.vm.currentDef.requiredPermissions], [
+      'Drive.Space.Read', 'Storage.File.Read', 'Storage.DownloadInfo.Read',
+    ])
+    assert.equal(f.vm.currentDef.available, true)
+    assert.equal(f.vm.isDriveConnector('dingtalk_drive'), false)
+    await f.vm.nextStep()
+    await flush()
+    assert.equal(f.vm.step, 2)
+    assert.equal(f.vm.resources[0].external_id, 'team-space')
+    f.vm.toggleResource('team-space')
+    await f.vm.nextStep()
+    assert.equal(f.vm.step, 3)
+    assert.deepEqual([...f.vm.selectedResourceIds], ['team-space'])
   } finally { f.close() }
 })

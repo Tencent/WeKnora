@@ -11,9 +11,11 @@ import (
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/application/service"
+	"github.com/Tencent/WeKnora/internal/handler/session"
 	"github.com/Tencent/WeKnora/internal/middleware"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/require"
 )
 
 type flowEmbedSvc struct {
@@ -66,7 +68,7 @@ func (f *flowEmbedSvc) LookupEnabledChannel(context.Context, string) (*types.Emb
 	return nil, nil
 }
 
-func (f *flowEmbedSvc) IssueSessionToken(context.Context, string) (string, int, error) {
+func (f *flowEmbedSvc) IssueSessionToken(context.Context, string, string) (string, int, error) {
 	if f.issueErr != nil {
 		return "", 0, f.issueErr
 	}
@@ -74,11 +76,11 @@ func (f *flowEmbedSvc) IssueSessionToken(context.Context, string) (string, int, 
 }
 
 func (f *flowEmbedSvc) IssuePreviewSession(context.Context, uint64, string) (string, int, error) {
-	return f.IssueSessionToken(context.Background(), "")
+	return f.IssueSessionToken(context.Background(), "", "")
 }
 
-func (f *flowEmbedSvc) ResolveSessionToken(context.Context, string) (string, error) {
-	return "", nil
+func (f *flowEmbedSvc) ResolveSessionToken(context.Context, string) (*types.EmbedSessionGrant, error) {
+	return nil, nil
 }
 
 func (f *flowEmbedSvc) PublicConfig(context.Context, *types.EmbedChannel) types.EmbedChannelPublicConfig {
@@ -91,6 +93,14 @@ func (f *flowEmbedSvc) SuggestedQuestions(context.Context, *types.EmbedChannel, 
 
 func (f *flowEmbedSvc) EmbedChunk(context.Context, *types.EmbedChannel, string) (*types.Chunk, error) {
 	return nil, nil
+}
+
+func (f *flowEmbedSvc) EmbedFileScope(context.Context, *types.EmbedChannel) types.EmbedFileScope {
+	return types.EmbedFileScope{}
+}
+
+func (f *flowEmbedSvc) EmbedMCPServiceAllowed(context.Context, *types.EmbedChannel, string) (bool, error) {
+	return true, nil
 }
 
 func (f *flowEmbedSvc) EmbedDisplayTitle(context.Context, *types.EmbedChannel) string {
@@ -379,4 +389,28 @@ func (badReader) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
 
 func (f *flowTenantSvc) UpdateTenantProfile(context.Context, uint64, *string, *string) (*types.Tenant, error) {
 	panic("unexpected UpdateTenantProfile call")
+}
+
+func TestPatchEmbedChatPayloadForwardsOnlyVisitorFields(t *testing.T) {
+	ch := &types.EmbedChannel{AgentID: "bound", AllowWebSearch: true}
+	for _, agentMode := range []bool{false, true} {
+		body := `{"query":"hello","suggestion_attribution":{"message_id":"msg"},"web_search_enabled":true,
+ "other_field":"private","Knowledge_Base_Ids":["other"],"Tag_Ids":["other"],"Agent_Id":"other",
+ "Summary_Model_Id":"other","Assistant_Access":"other","Attachment_Ids":["other"]}`
+		patched, err := patchEmbedChatPayload(strings.NewReader(body), ch, agentMode)
+		require.NoError(t, err)
+		var req session.CreateKnowledgeQARequest
+		require.NoError(t, json.Unmarshal(patched, &req))
+		require.Equal(t, "hello", req.Query)
+		require.True(t, req.WebSearchEnabled)
+		require.Equal(t, agentMode, req.AgentEnabled)
+		require.Equal(t, ch.AgentID, req.AgentID)
+		require.NotNil(t, req.SuggestionAttribution)
+		require.Empty(t, req.KnowledgeBaseIDs)
+		require.Empty(t, req.TagIDs)
+		require.Empty(t, req.SummaryModelID)
+		require.Empty(t, req.AssistantAccess)
+		require.Empty(t, req.AttachmentIDs)
+		require.NotContains(t, string(patched), "other_field")
+	}
 }

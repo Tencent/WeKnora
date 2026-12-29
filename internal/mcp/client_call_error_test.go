@@ -69,7 +69,7 @@ func TestCallToolOAuthRefreshFailureDoesNotClaimUnknownExecution(t *testing.T) {
 			_, err = client.Initialize(context.Background())
 			require.NoError(t, err)
 			client.(*mcpGoClient).oauth = runtime
-			_, err = client.CallTool(context.Background(), "write", map[string]any{})
+			_, err = client.CallTool(context.Background(), "write", map[string]any{}, nil)
 			require.Error(t, err)
 			var temporary *OAuthRefreshTemporaryError
 			require.ErrorAs(t, err, &temporary)

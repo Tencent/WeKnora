@@ -2,9 +2,11 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/hibiken/asynq"
 )
@@ -49,6 +51,9 @@ func (s *knowledgeService) reparseTaskScope(
 		}
 	}
 	kb, err := s.kbService.GetKnowledgeBaseByID(ctx, kbID)
+	if errors.Is(err, repository.ErrKnowledgeBaseNotFound) {
+		return ctx, nil, fmt.Errorf("reparse task KB missing: %w: %w", asynq.SkipRetry, err)
+	}
 	if err != nil {
 		return ctx, nil, err
 	}

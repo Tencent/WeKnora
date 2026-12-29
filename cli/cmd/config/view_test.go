@@ -10,8 +10,16 @@ import (
 	"github.com/Tencent/WeKnora/cli/internal/cmdutil"
 	"github.com/Tencent/WeKnora/cli/internal/config"
 	"github.com/Tencent/WeKnora/cli/internal/iostreams"
+	"github.com/Tencent/WeKnora/cli/internal/secrets"
 	sdk "github.com/Tencent/WeKnora/client"
 )
+
+func TestResolveSecretsProbeTimeoutDoesNotReportFileFallback(t *testing.T) {
+	f := &cmdutil.Factory{Secrets: func() (secrets.Store, error) {
+		return nil, secrets.ErrKeyringProbeTimeout
+	}}
+	require.Equal(t, "keyring (availability probe timed out)", resolveSecrets(f))
+}
 
 type viewEnvelope struct {
 	OK   bool `json:"ok"`

@@ -155,7 +155,9 @@ func (e *protocolEmbedder) BatchEmbed(ctx context.Context, texts []string) ([][]
 	// here would multiply past both, and a one-text-per-request vendor would
 	// turn every pool chunk into a burst.
 	for _, batch := range batches {
-		vectors, err := e.inner.Embed(ctx, batch.Items, kind)
+		vectors, err := api.RunBatch(ctx, "", batch.Items, 0, func(sub context.Context) ([][]float32, error) {
+			return e.inner.Embed(sub, batch.Items, kind)
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -200,7 +202,9 @@ func (e *protocolEmbedder) BatchEmbedImages(ctx context.Context, images []Image)
 	// Serial for the same reason as BatchEmbed.
 	for start := 0; start < len(images); start += limit {
 		batch := images[start:min(start+limit, len(images))]
-		vectors, err := e.images.EmbedImages(ctx, batch, kind)
+		vectors, err := api.RunBatch(ctx, "", nil, len(batch), func(sub context.Context) ([][]float32, error) {
+			return e.images.EmbedImages(sub, batch, kind)
+		})
 		if err != nil {
 			return nil, err
 		}

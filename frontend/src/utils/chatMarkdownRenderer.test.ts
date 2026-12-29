@@ -633,6 +633,29 @@ test('renderChatMarkdown preserves chunk UUIDs when escapeMarkdown strips UUIDs 
   assert.match(html, new RegExp(`data-chunk-id="${chunkId}"`))
 })
 
+test('renderChatMarkdown actually applies escapeMarkdown to the parsed source', () => {
+  const renderer = createChatMarkdownRenderer()
+  // The agent stream passes its tool-name / UUID redactor as escapeMarkdown. If
+  // the rendered output ignores it, that sanitizer silently does nothing.
+  const html = renderChatMarkdown(
+    '调用 search_knowledge 后返回 knowledge_id: 11111111-2222-4333-8444-555555555555',
+    {
+      renderer,
+      escapeMarkdown: (text) => text
+        .replaceAll('search_knowledge', '搜索知识库')
+        .replace(/\bknowledge_id\s*[:=]\s*/gi, '')
+        .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ''),
+      sanitizeHtml: (value) => value,
+      streaming: false,
+    },
+  )
+
+  assert.match(html, /搜索知识库/)
+  assert.doesNotMatch(html, /search_knowledge/)
+  assert.doesNotMatch(html, /knowledge_id/)
+  assert.doesNotMatch(html, /11111111-2222-4333-8444-555555555555/)
+})
+
 test('renderChatMarkdown resolves indexed chunk_id when knowledge references are provided', () => {
   const renderer = createChatMarkdownRenderer({
     imageRenderer: ({ href, text }) => `<img src="${href}" alt="${text}">`,
@@ -749,6 +772,33 @@ test('applyStreamingTailFade skips whitespace-only runs and fades the last list 
 test('applyStreamingTailFade is a no-op for empty content', () => {
   assert.equal(applyStreamingTailFade(''), '')
   assert.equal(applyStreamingTailFade('<p></p>'), '<p></p>')
+})
+
+test('applyStreamingTailFade fades only the text after the last inline element', () => {
+  // The completed <strong> run stays outside the span; the leading space of
+  // the trailing run stays outside too, and the trailing newline is untouched.
+  assert.equal(
+    applyStreamingTailFade(
+      '<p>Great, that narrows it down a lot. <strong>Two</strong> more quick</p>\n',
+    ),
+    '<p>Great, that narrows it down a lot. <strong>Two</strong> <span class="stream-fade-tail">more quick</span></p>\n',
+  )
+})
+
+test('applyStreamingTailFade fades the whole text of the last list item', () => {
+  assert.equal(
+    applyStreamingTailFade('<ol>\n<li>第一项</li>\n<li>正在生成的第二项内容</li>\n</ol>'),
+    '<ol>\n<li>第一项</li>\n<li><span class="stream-fade-tail">正在生成的第二项内容</span></li>\n</ol>',
+  )
+})
+
+test('applyStreamingTailFade fades the text inside a trailing citation span', () => {
+  // The fade targets the last text run wherever it sits, so the span lands
+  // inside the citation element rather than around it.
+  assert.equal(
+    applyStreamingTailFade('<p>结尾是引用 <span class="citation">doc</span></p>'),
+    '<p>结尾是引用 <span class="citation"><span class="stream-fade-tail">doc</span></span></p>',
+  )
 })
 
 test('renderChatMarkdown adds the tail fade only while streaming', () => {

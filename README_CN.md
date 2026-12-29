@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://weknora.weixin.qq.com"><img alt="官方网站" src="https://img.shields.io/badge/官网-weknora.weixin.qq.com-b8863b?style=flat-square&labelColor=101f38"></a>
   <a href="https://weknora.weixin.qq.com/docs/"><img alt="产品文档" src="https://img.shields.io/badge/文档-阅读-b8863b?style=flat-square&labelColor=101f38"></a>
-  <a href="./CHANGELOG.md"><img alt="版本" src="https://img.shields.io/badge/release-v0.9.1-b8863b?style=flat-square&labelColor=101f38"></a>
+  <a href="./CHANGELOG.md"><img alt="版本" src="https://img.shields.io/badge/release-v0.9.3-b8863b?style=flat-square&labelColor=101f38"></a>
   <a href="./LICENSE"><img alt="许可证" src="https://img.shields.io/badge/license-MIT-b8863b?style=flat-square&labelColor=101f38"></a>
   <a href="https://github.com/Tencent/WeKnora/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/Tencent/WeKnora?style=flat-square&labelColor=101f38&color=b8863b"></a>
   <br/>
@@ -138,13 +138,13 @@ docker compose down     # 停止服务
 若已有部署并下载了更新的 release：
 
 ```bash
-# 在 .env 中将 WEKNORA_VERSION 设为目标版本（如 v0.9.1），或保持 latest
+# 在 .env 中将 WEKNORA_VERSION 设为目标版本（如 v0.9.3），或保持 latest
 docker compose pull     # 拉取与 WEKNORA_VERSION 匹配的镜像
 docker compose up -d    # 用新镜像重建容器
 ```
 
 > [!NOTE]
-> 仅执行 `docker compose up -d` 会复用本地缓存镜像，可能导致 Web UI 显示版本与下载的 release 不一致。升级前请先阅读[升级须知](https://weknora.weixin.qq.com/docs/07-releases/v0.9.1#upgrade-notes)。
+> 仅执行 `docker compose up -d` 会复用本地缓存镜像，可能导致 Web UI 显示版本与下载的 release 不一致。升级前请先阅读[升级须知](./docs/release-v0.9.3-announcement.md#升级须知)。
 
 ### 其他部署方式
 
@@ -166,7 +166,16 @@ docker compose up -d    # 用新镜像重建容器
 
 ## 最新更新
 
-### v0.9.1 <sub>· [版本说明](https://weknora.weixin.qq.com/docs/07-releases/v0.9.1)</sub>
+### v0.9.3 <sub>· 2026-12-25 · [版本说明](./docs/release-v0.9.3-announcement.md)</sub>
+
+- **[模型用量与预算](./docs/release-v0.9.3-announcement.md#模型用量与预算)** 按智能体、知识库或定时任务查看用量，设置预算预警、超限拦截和对话备用模型。
+- **[智能体结束重复调用](./docs/release-v0.9.3-announcement.md#智能体如何结束重复调用)** 多次调用工具遇到相同错误，或在几个工具间循环却没有新信息时，智能体会停止调用，尝试根据已有结果作答。
+- **[Wiki 恢复与来源说明](./docs/release-v0.9.3-announcement.md#wiki-恢复与来源说明)** 中断后按已保存的计划继续处理剩余页面。较长的实体页和概念页可以按来源分别展示说明和引用。
+- **[文档重解析](./docs/release-v0.9.3-announcement.md#文档重解析)** 确认文档设置后再解析，新索引就绪前仍可搜索原有内容。也可通过 API 复用分块，只更新索引。新增 WPS 文件导入。
+- **[企业微信微盘与 MCP](./docs/release-v0.9.3-announcement.md#企业微信微盘与-mcp)** 选择微盘文件、在线文档和表格同步到知识库。MCP 工具调用可按会话传递密钥或调用者信息。
+- **[升级须知](./docs/release-v0.9.3-announcement.md#升级须知)** 核对 DocReader 认证和数据库迁移。表格工具改用结构化的 `query_table` 调用，`database_query` 已移除。
+
+### v0.9.1 <sub>· 2026-11-24 · [版本说明](https://weknora.weixin.qq.com/docs/07-releases/v0.9.1)</sub>
 
 - **[聊天语音输入](https://weknora.weixin.qq.com/docs/07-releases/v0.9.1#voice)** 给智能体开启「语音上传」、配好语音识别模型，按住麦克风说话，松开后可以编辑文字再发送。
 - **[沙箱浏览器](https://weknora.weixin.qq.com/docs/07-releases/v0.9.1#sandbox)** 你在会话桌面登录网站后，智能体可以继续操作同一页面。
@@ -362,7 +371,7 @@ docker compose up -d    # 用新镜像重建容器
 | <img src="./website-docs/homepage/public/docs/_home/brands/chrome.svg" width="22" height="22" alt=""> | [**Chrome 插件**](https://chromewebstore.google.com/detail/jpemjbopikggjlmikmclgbmkhhopjdgd) | 在浏览器中选中文本、图片或整个页面，一键保存为知识条目，无需复制粘贴或手动上传文件 |
 | <img src="./docs/images/readme/icons/phone.svg" width="22" height="22" alt=""> | [**微信小程序**](./miniprogram/README.md) | 轻量移动端：配置 WeKnora API、选择知识库、导入 URL，并在微信内向知识库提问 |
 | <img src="./docs/images/readme/icons/skills.svg" width="22" height="22" alt=""> | [**ClawHub Skill**](https://clawhub.ai/lyingbug/weknora) | 发布在 ClawHub 上的 WeKnora 技能，通过 REST API 导入文档、混合检索与管理知识条目 |
-| <img src="./website-docs/homepage/public/docs/_home/brands/deepseek-color.svg" width="22" height="22" alt=""> | [**DeepSeek Harness 插件**](https://www.npmjs.com/package/@wxg-prc-cpg/dsh-weknora) | 为 `dsh` 编码 Agent 提供四个只读工具：检索、读取文档、提问、列出知识库 |
+| <img src="./website-docs/homepage/public/docs/_home/brands/deepseek-color.svg" width="22" height="22" alt=""> | [**DeepSeek Harness 插件**](https://www.npmjs.com/package/@wxg-prc-cpg/dsh-weknora) | 让 `dsh` Agent 列出知识库、检索和读取文档而不修改知识库内容，也可以在 WeKnora 会话中提问 |
 | <img src="./docs/images/readme/icons/code.svg" width="22" height="22" alt=""> | [**网站嵌入 Widget**](https://weknora.weixin.qq.com/docs/03-features/13-embed-channel) | 将智能体发布到外部站点 |
 | <img src="./docs/images/readme/icons/braces.svg" width="22" height="22" alt=""> | [**Go SDK**](https://weknora.weixin.qq.com/docs/05-clients/03-go-sdk) | 知识库、文档、会话等资源的 CRUD 与 SSE 流式问答 |
 | <img src="./website-docs/homepage/public/docs/_home/brands/wechat-dialog.png" width="22" height="22" alt=""> | [**微信对话开放平台**](https://chatbot.weixin.qq.com) | 基于 WeKnora 的托管问答平台，上传知识即可在微信内发布问答服务，无需写代码 |
@@ -393,7 +402,7 @@ weknora chat "总结一下设计文档"
 | [配置说明](https://weknora.weixin.qq.com/docs/01-getting-started/04-configuration) | 环境变量与模型配置 |
 | [常见问题排查](https://weknora.weixin.qq.com/docs/01-getting-started/05-troubleshooting) | 常见问题与解决办法 |
 | [API 文档](https://weknora.weixin.qq.com/docs/04-api/01-api-overview) | REST API 总览 |
-| [版本说明](https://weknora.weixin.qq.com/docs/07-releases/v0.9.1) | 各版本变更详解 |
+| [版本说明](./docs/release-v0.9.3-announcement.md) | 各版本变更详解 |
 
 ## 开发指南
 
@@ -416,10 +425,11 @@ make dev-frontend   # 启动前端（新终端）
 
 ## 贡献指南
 
-欢迎通过 [Issue](https://github.com/Tencent/WeKnora/issues) 反馈问题或提交 Pull Request。
+欢迎通过 [Issue](https://github.com/Tencent/WeKnora/issues) 反馈问题或提交 Pull Request。提交 PR 前请务必先阅读 [贡献者指南（CONTRIBUTING.md）](./CONTRIBUTING.md)（包含 PR 频率与数量限制、AI Agent 贡献规范以及本地 Review 与复测要求）。
 
-- **流程：** Fork → 新建分支 → 提交更改 → 创建 PR
+- **流程：** Fork → 新建分支 → 提交更改 → 本地自查 Review 与复测 → 创建 PR
 - **规范：** 使用 `gofmt` 格式化代码，遵循 [Conventional Commits](https://www.conventionalcommits.org/) 提交（`feat:` / `fix:` / `docs:` / `test:` / `refactor:`）
+- **规约：** 详见 [CONTRIBUTING.md](./CONTRIBUTING.md)（单人 24 小时最多 3 个 PR、Open PR 总数不超过 20 个，维护者不受限；禁止 Agent 批量提 PR）
 
 <details>
 <summary><b>验证方式</b></summary>

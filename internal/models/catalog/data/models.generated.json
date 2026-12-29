@@ -2903,6 +2903,43 @@
         "name": "MiniMax ASR 1.0",
         "type": "ASR",
         "source": "https://platform.minimax.io/docs/api-reference/speech-to-text"
+      },
+      {
+        "id": "MiniMax-M4",
+        "name": "MiniMax M4",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "context_window": 1000000,
+        "max_output_tokens": 262144,
+        "cost": {
+          "input": 0.8,
+          "output": 3.1,
+          "cache_read": 0.05
+        },
+        "thinking_levels": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "xhigh",
+          "max": "max"
+        },
+        "compat": {
+          "max_tokens_field": "max_tokens",
+          "supports_reasoning_effort": true
+        },
+        "alternate_compat": {
+          "anthropic-messages": {
+            "thinking_mode": "adaptive",
+            "supports_effort": true
+          }
+        },
+        "source": "https://platform.minimax.io/docs/api-reference/text-anthropic-api"
       }
     ],
     "modelscope": [

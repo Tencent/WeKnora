@@ -9,6 +9,7 @@ import (
 // Error definitions for datasource operations
 var (
 	// Connector errors
+	ErrRateLimited        = errors.New("data source rate limited")
 	ErrConnectorNil       = errors.New("connector is nil")
 	ErrConnectorTypeEmpty = errors.New("connector type is empty")
 	ErrConnectorNotFound  = errors.New("connector type not found in registry")

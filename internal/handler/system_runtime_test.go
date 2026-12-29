@@ -11,6 +11,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/gin-gonic/gin"
+	"github.com/hibiken/asynq"
 )
 
 type runtimeTestSettings struct{}
@@ -120,14 +121,16 @@ func (r *runtimeTaskTestInspector) CancelTasksForKnowledge(
 }
 
 type runtimeKnowledgeCancelTest struct {
+	attempt     int
 	tenantID    uint64
 	knowledgeID string
 	err         error
 }
 
-func (r *runtimeKnowledgeCancelTest) CancelKnowledgeParse(
-	ctx context.Context, knowledgeID string,
+func (r *runtimeKnowledgeCancelTest) CancelKnowledgeParseAttempt(
+	ctx context.Context, knowledgeID string, attempt int,
 ) (*types.Knowledge, error) {
+	r.attempt = attempt
 	r.tenantID, _ = ctx.Value(types.TenantIDContextKey).(uint64)
 	r.knowledgeID = knowledgeID
 	if r.err != nil {
@@ -493,7 +496,7 @@ func TestRuntimeTaskCancelUsesDomainCancellationWithTaskTenant(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	inspector := &runtimeTaskTestInspector{tasks: []types.RuntimeTaskInfo{{
 		ID: "task-cancel", Queue: types.QueueDefault, Type: types.TypeDocumentProcess,
-		State: types.RuntimeTaskActive, TenantID: 42, KnowledgeID: "knowledge-42",
+		State: types.RuntimeTaskActive, TenantID: 42, KnowledgeID: "knowledge-42", ParseAttempt: 4,
 		AllowedActions: []types.RuntimeTaskAction{types.RuntimeTaskActionCancel},
 	}}}
 	canceller := &runtimeKnowledgeCancelTest{}
@@ -511,7 +514,7 @@ func TestRuntimeTaskCancelUsesDomainCancellationWithTaskTenant(t *testing.T) {
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, body=%s", recorder.Code, recorder.Body.String())
 	}
-	if canceller.tenantID != 42 || canceller.knowledgeID != "knowledge-42" {
+	if canceller.attempt != 4 || canceller.tenantID != 42 || canceller.knowledgeID != "knowledge-42" {
 		t.Fatalf("domain cancellation context mismatch: %+v", canceller)
 	}
 }
@@ -579,8 +582,8 @@ func TestRuntimeTaskCancelPurgesOrphanWhenSweepAlreadyRemovedTask(t *testing.T) 
 	gin.SetMode(gin.TestMode)
 	inspector := &runtimeTaskTestInspector{
 		cancelDeleted:     1,
-		forceDeleteErr:    errors.New("task not found"),
-		getRuntimeErr:     errors.New("task not found"),
+		forceDeleteErr:    asynq.ErrTaskNotFound,
+		getRuntimeErr:     asynq.ErrTaskNotFound,
 		getRuntimeErrFrom: 2,
 		tasks: []types.RuntimeTaskInfo{{
 			ID: "task-orphan", Queue: types.QueueMultimodal, Type: types.TypeImageMultimodal,
@@ -605,5 +608,33 @@ func TestRuntimeTaskCancelPurgesOrphanWhenSweepAlreadyRemovedTask(t *testing.T) 
 	}
 	if inspector.forceDeleted != "task-orphan" {
 		t.Fatalf("expected force delete attempt, got %q", inspector.forceDeleted)
+	}
+}
+
+type runtimeOrphanCleaner struct {
+	*runtimeTaskTestInspector
+	tenant uint64
+	limits map[string]int
+}
+
+func (r *runtimeOrphanCleaner) ScheduleKnowledgeCleanup(_ context.Context, tenant uint64, limits map[string]int) {
+	r.tenant, r.limits = tenant, limits
+}
+
+func TestPurgeOrphanDefersSiblingScanAndRequiresConfirmedRemoval(t *testing.T) {
+	inspector := &runtimeOrphanCleaner{runtimeTaskTestInspector: &runtimeTaskTestInspector{
+		forceDeleteErr: errors.New("delete failed"),
+		getRuntimeErr:  errors.New("redis unavailable"),
+	}}
+	handler := &SystemHandler{taskInspector: inspector}
+	ctx := types.WithExecutionTenant(context.Background(), 42)
+	if handler.purgeOrphanRuntimeTask(ctx, inspector, types.QueueDefault, "task", "doc") {
+		t.Fatal("a failed recheck must not be reported as successful removal")
+	}
+	if limit, ok := inspector.limits["doc"]; !ok || limit != 0 || inspector.tenant != 42 {
+		t.Fatalf("unexpected cleanup scope: tenant=%d, limits=%v", inspector.tenant, inspector.limits)
+	}
+	if inspector.cancelKnowledge != "" || inspector.forceDeleted != "task" {
+		t.Fatalf("synchronous actions: sweep=%q, delete=%q", inspector.cancelKnowledge, inspector.forceDeleted)
 	}
 }

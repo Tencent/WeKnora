@@ -90,3 +90,25 @@ func TestAgentConfigUnsetMCPModeIsNoneForSharedRuns(t *testing.T) {
 		}
 	}
 }
+
+func TestSharedAgentCapsSelectedMCPToolsAtReadOnly(t *testing.T) {
+	svc := &sessionService{cfg: &config.Config{}, webSearchProviderRepo: &sharedAgentWebSearchRepo{}}
+	for _, shared := range []bool{false, true} {
+		req := &types.QARequest{
+			Session: &types.Session{ID: "session", TenantID: 1},
+			CustomAgent: &types.CustomAgent{TenantID: 1, Config: types.CustomAgentConfig{
+				AgentMode: types.AgentModeSmartReasoning, AccessLevel: types.AssistantAccessAutoWrite,
+				MCPSelectionMode: "selected", MCPServices: []string{"docs"},
+			}}, SharedAgentReadOnly: shared, AssistantAccess: types.AssistantAccessAutoWrite,
+		}
+		cfg, err := svc.buildAgentConfig(t.Context(), req, &types.Tenant{ID: 1}, 1)
+		require.NoError(t, err)
+		require.Equal(t, []string{"docs"}, cfg.MCPServices)
+		if shared {
+			require.Equal(t, types.AssistantAccessReadOnly, cfg.AssistantAccess)
+			require.Empty(t, cfg.OperationsAgentID)
+		} else {
+			require.Equal(t, types.AssistantAccessAutoWrite, cfg.AssistantAccess)
+		}
+	}
+}

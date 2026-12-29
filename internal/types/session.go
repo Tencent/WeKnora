@@ -247,7 +247,9 @@ func SessionRequiresAdminConsoleRead(s *Session, imPlatform string) bool {
 		return true
 	}
 	if strings.HasPrefix(s.Description, EmbedSessionMarkerPrefix) ||
-		strings.HasPrefix(s.UserID, PrincipalEmbedSession+":") {
+		strings.HasPrefix(s.UserID, PrincipalEmbedSession+":") ||
+		strings.HasPrefix(s.UserID, PrincipalEmbedVisitor+":") ||
+		strings.HasPrefix(s.UserID, PrincipalEmbedUser+":") {
 		return true
 	}
 	// Defence in depth for skill maintenance transcripts: the listing hides
@@ -323,8 +325,16 @@ func (c *StringArray) Scan(value interface{}) error {
 	if value == nil {
 		return nil
 	}
-	b, ok := value.([]byte)
-	if !ok {
+	var b []byte
+	switch v := value.(type) {
+	case []byte:
+		b = v
+	case string:
+		b = []byte(v)
+	default:
+		return nil
+	}
+	if len(b) == 0 {
 		return nil
 	}
 	return json.Unmarshal(b, c)

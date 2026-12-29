@@ -101,7 +101,7 @@ func (s *Service) SearchMemory(
 			"outcome": "error",
 			"error":   err.Error(),
 		}, nil), nil, err)
-		return interfaces.MemorySearchResult{Available: true}
+		return interfaces.MemorySearchResult{Available: true, ReadFailed: true}
 	}
 
 	matched, rankTrace := s.selectRecallWithTrace(searchCtx, scope, cfg, recallSelection{

@@ -10,6 +10,7 @@ import (
 	"crypto/x509"
 	"fmt"
 	"os"
+	"strings"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
@@ -41,6 +42,26 @@ func LoadAuthConfigFromEnv() *AuthConfig {
 		ServerName: os.Getenv("GRPC_TLS_SERVER_NAME"),
 		AuthToken:  os.Getenv("GRPC_AUTH_TOKEN"),
 	}
+}
+
+// LoadAuthConfigForAddress is called on every dial, including reconnects.
+// Keep the Compose-generated secret scoped to the bundled service. Never
+// export it into the process environment or send it to a replacement host.
+func LoadAuthConfigForAddress(addr string) (*AuthConfig, error) {
+	cfg := LoadAuthConfigFromEnv()
+	path := os.Getenv("DOCREADER_BUNDLED_TOKEN_FILE")
+	if path == "" || cfg.AuthToken != "" || addr != "docreader:50051" {
+		return cfg, nil
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read bundled DocReader credential: %w", err)
+	}
+	cfg.AuthToken = strings.TrimSpace(string(raw))
+	if cfg.AuthToken == "" {
+		return nil, fmt.Errorf("empty bundled DocReader credential")
+	}
+	return cfg, nil
 }
 
 // BuildDialOptions returns the gRPC DialOptions that apply the configured
