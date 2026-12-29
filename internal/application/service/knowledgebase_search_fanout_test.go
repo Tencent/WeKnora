@@ -498,11 +498,12 @@ func buildBoundComposite(t *testing.T, svc interfaces.RetrieveEngineService) *re
 	return composite
 }
 
-func vectorParams(query string) []types.RetrieveParams {
+func vectorParams(query, kbID string) []types.RetrieveParams {
 	return []types.RetrieveParams{{
-		Query:         query,
-		TopK:          50,
-		RetrieverType: types.VectorRetrieverType,
+		KnowledgeBaseIDs: []string{kbID},
+		Query:            query,
+		TopK:             50,
+		RetrieverType:    types.VectorRetrieverType,
 	}}
 }
 
@@ -528,7 +529,7 @@ func TestRetrieveFromStores_SingleGroupFastPath(t *testing.T) {
 		StoreID:    "store-x",
 		KBIDs:      []string{"kb-1"},
 		Engine:     composite,
-		BaseParams: vectorParams("q"),
+		BaseParams: vectorParams("q", "kb-1"),
 		TopK:       50,
 	}
 
@@ -559,8 +560,8 @@ func TestRetrieveFromStores_MultiGroupParallel_Concat(t *testing.T) {
 		canned:     []*types.IndexWithScore{{ChunkID: "b1", Score: 0.4}},
 	}
 	groups := []*storeGroup{
-		{Engine: buildBoundComposite(t, fakeA), BaseParams: vectorParams("q"), TopK: 50, KBIDs: []string{"kb-a"}},
-		{Engine: buildBoundComposite(t, fakeB), BaseParams: vectorParams("q"), TopK: 50, KBIDs: []string{"kb-b"}},
+		{Engine: buildBoundComposite(t, fakeA), BaseParams: vectorParams("q", "kb-a"), TopK: 50, KBIDs: []string{"kb-a"}},
+		{Engine: buildBoundComposite(t, fakeB), BaseParams: vectorParams("q", "kb-b"), TopK: 50, KBIDs: []string{"kb-b"}},
 	}
 
 	s := &knowledgeBaseService{}
@@ -606,8 +607,8 @@ func TestRetrieveFromStores_MixedEngine_Normalizes(t *testing.T) {
 		canned:     []*types.IndexWithScore{{ChunkID: "pg1", Score: 0.9}},
 	}
 	groups := []*storeGroup{
-		{Engine: buildBoundComposite(t, fakeES), BaseParams: vectorParams("q"), TopK: 50, KBIDs: []string{"kb-es"}},
-		{Engine: buildBoundComposite(t, fakePG), BaseParams: vectorParams("q"), TopK: 50, KBIDs: []string{"kb-pg"}},
+		{Engine: buildBoundComposite(t, fakeES), BaseParams: vectorParams("q", "kb-es"), TopK: 50, KBIDs: []string{"kb-es"}},
+		{Engine: buildBoundComposite(t, fakePG), BaseParams: vectorParams("q", "kb-pg"), TopK: 50, KBIDs: []string{"kb-pg"}},
 	}
 
 	s := &knowledgeBaseService{}
@@ -639,8 +640,8 @@ func TestRetrieveFromStores_MixedEngine_Normalizes(t *testing.T) {
 		canned:     []*types.IndexWithScore{{ChunkID: "pg2", Score: 0.8}},
 	}
 	groups2 := []*storeGroup{
-		{Engine: buildBoundComposite(t, fakeES2), BaseParams: vectorParams("q"), TopK: 50, KBIDs: []string{"kb-es2"}},
-		{Engine: buildBoundComposite(t, fakePG2), BaseParams: vectorParams("q"), TopK: 50, KBIDs: []string{"kb-pg2"}},
+		{Engine: buildBoundComposite(t, fakeES2), BaseParams: vectorParams("q", "kb-es2"), TopK: 50, KBIDs: []string{"kb-es2"}},
+		{Engine: buildBoundComposite(t, fakePG2), BaseParams: vectorParams("q", "kb-pg2"), TopK: 50, KBIDs: []string{"kb-pg2"}},
 	}
 	res2, err := s.retrieveFromStores(context.Background(), groups2, retriever.EngineAwareNormalizer{})
 	require.NoError(t, err)
@@ -670,8 +671,8 @@ func TestRetrieveFromStores_MixedEngine_Normalizes(t *testing.T) {
 		canned:     []*types.IndexWithScore{{ChunkID: "pg3", Score: 0.8}},
 	}
 	groups3 := []*storeGroup{
-		{Engine: buildBoundComposite(t, fakeMilvus), BaseParams: vectorParams("q"), TopK: 50, KBIDs: []string{"kb-mv"}},
-		{Engine: buildBoundComposite(t, fakePG3), BaseParams: vectorParams("q"), TopK: 50, KBIDs: []string{"kb-pg3"}},
+		{Engine: buildBoundComposite(t, fakeMilvus), BaseParams: vectorParams("q", "kb-mv"), TopK: 50, KBIDs: []string{"kb-mv"}},
+		{Engine: buildBoundComposite(t, fakePG3), BaseParams: vectorParams("q", "kb-pg3"), TopK: 50, KBIDs: []string{"kb-pg3"}},
 	}
 	res3, err := s.retrieveFromStores(context.Background(), groups3, retriever.EngineAwareNormalizer{})
 	require.NoError(t, err)
@@ -702,8 +703,8 @@ func TestRetrieveFromStores_KeywordPassthroughOnMixed(t *testing.T) {
 		canned:     []*types.IndexWithScore{{ChunkID: "k1", Score: 14.3}}, // BM25
 	}
 	groups := []*storeGroup{
-		{Engine: buildBoundComposite(t, fakeES), BaseParams: vectorParams("q"), TopK: 50, KBIDs: []string{"kb-es"}},
-		{Engine: buildBoundComposite(t, fakePGKW), BaseParams: []types.RetrieveParams{{Query: "q", TopK: 50, RetrieverType: types.KeywordsRetrieverType}}, TopK: 50, KBIDs: []string{"kb-pg"}},
+		{Engine: buildBoundComposite(t, fakeES), BaseParams: vectorParams("q", "kb-es"), TopK: 50, KBIDs: []string{"kb-es"}},
+		{Engine: buildBoundComposite(t, fakePGKW), BaseParams: []types.RetrieveParams{{Query: "q", TopK: 50, RetrieverType: types.KeywordsRetrieverType, KnowledgeBaseIDs: []string{"kb-pg"}}}, TopK: 50, KBIDs: []string{"kb-pg"}},
 	}
 	s := &knowledgeBaseService{}
 	res, err := s.retrieveFromStores(context.Background(), groups, retriever.EngineAwareNormalizer{})
@@ -733,12 +734,13 @@ func TestRetrieveFromStores_OneGroupFails_AllFail(t *testing.T) {
 		cannedErr:  stderrors.New("simulated retrieve failure"),
 	}
 	groups := []*storeGroup{
-		{Engine: buildBoundComposite(t, fakeOK), BaseParams: vectorParams("q"), TopK: 50, KBIDs: []string{"kb-ok"}},
-		{Engine: buildBoundComposite(t, fakeBad), BaseParams: vectorParams("q"), TopK: 50, KBIDs: []string{"kb-bad"}},
+		{Engine: buildBoundComposite(t, fakeOK), BaseParams: vectorParams("q", "kb-ok"), TopK: 50, KBIDs: []string{"kb-ok"}},
+		{Engine: buildBoundComposite(t, fakeBad), BaseParams: vectorParams("q", "kb-bad"), TopK: 50, KBIDs: []string{"kb-bad"}},
 	}
 	s := &knowledgeBaseService{}
 	_, err := s.retrieveFromStores(context.Background(), groups, retriever.EngineAwareNormalizer{})
 	require.Error(t, err)
+	assert.Positive(t, fakeBad.retrieveCalls.Load(), "the simulated engine failure must be exercised")
 
 	// Generic infra failure → 2201 (Unavailable). Message MUST NOT echo
 	// the raw error or any store UUID.
@@ -765,8 +767,8 @@ func TestRetrieveFromStores_PerGroupTimeout(t *testing.T) {
 		canned:     []*types.IndexWithScore{{ChunkID: "fast1", Score: 0.7}},
 	}
 	groups := []*storeGroup{
-		{Engine: buildBoundComposite(t, fakeSlow), BaseParams: vectorParams("q"), TopK: 50, KBIDs: []string{"kb-slow"}},
-		{Engine: buildBoundComposite(t, fakeFast), BaseParams: vectorParams("q"), TopK: 50, KBIDs: []string{"kb-fast"}},
+		{Engine: buildBoundComposite(t, fakeSlow), BaseParams: vectorParams("q", "kb-slow"), TopK: 50, KBIDs: []string{"kb-slow"}},
+		{Engine: buildBoundComposite(t, fakeFast), BaseParams: vectorParams("q", "kb-fast"), TopK: 50, KBIDs: []string{"kb-fast"}},
 	}
 
 	s := &knowledgeBaseService{}
@@ -884,8 +886,8 @@ func TestIterativeRetrieve_PropagatesTypedAppError(t *testing.T) {
 		cannedErr:  stderrors.New("simulated retrieve failure"),
 	}
 	groups := []*storeGroup{
-		{Engine: buildBoundComposite(t, bad), BaseParams: vectorParams("q"), TopK: 50, KBIDs: []string{"kb-bad"}},
-		{Engine: buildBoundComposite(t, bad), BaseParams: vectorParams("q"), TopK: 50, KBIDs: []string{"kb-bad-2"}},
+		{Engine: buildBoundComposite(t, bad), BaseParams: vectorParams("q", "kb-bad"), TopK: 50, KBIDs: []string{"kb-bad"}},
+		{Engine: buildBoundComposite(t, bad), BaseParams: vectorParams("q", "kb-bad-2"), TopK: 50, KBIDs: []string{"kb-bad-2"}},
 	}
 	s := &knowledgeBaseService{}
 	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(1))
@@ -907,8 +909,8 @@ func TestApplyFAQPostProcessing_PropagatesError(t *testing.T) {
 		cannedErr:  stderrors.New("simulated retrieve failure"),
 	}
 	groups := []*storeGroup{
-		{Engine: buildBoundComposite(t, bad), BaseParams: vectorParams("q"), TopK: 50, KBIDs: []string{"kb-bad"}},
-		{Engine: buildBoundComposite(t, bad), BaseParams: vectorParams("q"), TopK: 50, KBIDs: []string{"kb-bad-2"}},
+		{Engine: buildBoundComposite(t, bad), BaseParams: vectorParams("q", "kb-bad"), TopK: 50, KBIDs: []string{"kb-bad"}},
+		{Engine: buildBoundComposite(t, bad), BaseParams: vectorParams("q", "kb-bad-2"), TopK: 50, KBIDs: []string{"kb-bad-2"}},
 	}
 	s := &knowledgeBaseService{}
 	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(1))
@@ -982,8 +984,8 @@ func TestRetrieveFromStores_IterativePattern_NoInternalRace(t *testing.T) {
 		canned:     []*types.IndexWithScore{{ChunkID: "b", Score: 0.3}},
 	}
 	groups := []*storeGroup{
-		{Engine: buildBoundComposite(t, fakeA), BaseParams: vectorParams("q"), TopK: 10, KBIDs: []string{"kb-a"}},
-		{Engine: buildBoundComposite(t, fakeB), BaseParams: vectorParams("q"), TopK: 10, KBIDs: []string{"kb-b"}},
+		{Engine: buildBoundComposite(t, fakeA), BaseParams: vectorParams("q", "kb-a"), TopK: 10, KBIDs: []string{"kb-a"}},
+		{Engine: buildBoundComposite(t, fakeB), BaseParams: vectorParams("q", "kb-b"), TopK: 10, KBIDs: []string{"kb-b"}},
 	}
 	s := &knowledgeBaseService{}
 
@@ -1017,8 +1019,8 @@ func TestApplyFAQPostProcessing_TriggerJudgesEachList(t *testing.T) {
 		cannedErr:  stderrors.New("simulated retrieve failure"),
 	}
 	groups := []*storeGroup{
-		{Engine: buildBoundComposite(t, bad), BaseParams: vectorParams("q"), TopK: 5, KBIDs: []string{"kb-a"}},
-		{Engine: buildBoundComposite(t, bad), BaseParams: vectorParams("q"), TopK: 5, KBIDs: []string{"kb-b"}},
+		{Engine: buildBoundComposite(t, bad), BaseParams: vectorParams("q", "kb-a"), TopK: 5, KBIDs: []string{"kb-a"}},
+		{Engine: buildBoundComposite(t, bad), BaseParams: vectorParams("q", "kb-b"), TopK: 5, KBIDs: []string{"kb-b"}},
 	}
 	s := &knowledgeBaseService{chunkRepo: &tenantScopedFAQChunkRepo{}}
 	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(1))

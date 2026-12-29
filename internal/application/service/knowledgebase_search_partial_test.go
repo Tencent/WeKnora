@@ -26,11 +26,12 @@ func captureServiceLogs(t *testing.T) (context.Context, *bytes.Buffer) {
 	return ctx, &buf
 }
 
-func keywordsRetrieveParams(query string) []types.RetrieveParams {
+func keywordsRetrieveParams(query, kbID string) []types.RetrieveParams {
 	return []types.RetrieveParams{{
-		Query:         query,
-		TopK:          50,
-		RetrieverType: types.KeywordsRetrieverType,
+		KnowledgeBaseIDs: []string{kbID},
+		Query:            query,
+		TopK:             50,
+		RetrieverType:    types.KeywordsRetrieverType,
 	}}
 }
 
@@ -52,7 +53,7 @@ func TestRetrieveFromStores_LogsPartialFailureAndKeepsResults(t *testing.T) {
 		StoreID:    "store-x",
 		KBIDs:      []string{"kb-1"},
 		Engine:     buildBoundComposite(t, fake),
-		BaseParams: keywordsRetrieveParams("q"),
+		BaseParams: keywordsRetrieveParams("q", "kb-1"),
 		TopK:       50,
 	}
 
@@ -89,14 +90,14 @@ func TestRetrieveFromStores_MultiGroupKeepsPartialResults(t *testing.T) {
 			StoreID:    "store-partial",
 			KBIDs:      []string{"kb-partial"},
 			Engine:     buildBoundComposite(t, partial),
-			BaseParams: keywordsRetrieveParams("q"),
+			BaseParams: keywordsRetrieveParams("q", "kb-partial"),
 			TopK:       50,
 		},
 		{
 			StoreID:    "store-clean",
 			KBIDs:      []string{"kb-clean"},
 			Engine:     buildBoundComposite(t, clean),
-			BaseParams: keywordsRetrieveParams("q"),
+			BaseParams: keywordsRetrieveParams("q", "kb-clean"),
 			TopK:       50,
 		},
 	}
@@ -122,7 +123,7 @@ func TestRetrieveFromStores_CompleteEmptySearchStaysQuiet(t *testing.T) {
 		StoreID:    "store-x",
 		KBIDs:      []string{"kb-1"},
 		Engine:     buildBoundComposite(t, fake),
-		BaseParams: keywordsRetrieveParams("q"),
+		BaseParams: keywordsRetrieveParams("q", "kb-1"),
 		TopK:       50,
 	}
 
@@ -151,7 +152,7 @@ func TestRetrieveFromStores_EngineLevelErrorStillFails(t *testing.T) {
 		StoreID:    "store-x",
 		KBIDs:      []string{"kb-1"},
 		Engine:     buildBoundComposite(t, fake),
-		BaseParams: keywordsRetrieveParams("q"),
+		BaseParams: keywordsRetrieveParams("q", "kb-1"),
 		TopK:       50,
 	}
 

@@ -58,7 +58,7 @@ func TestIterativeRetrieve_CapsSeedTopK(t *testing.T) {
 	groups := []*storeGroup{
 		{
 			Engine:     buildBoundComposite(t, empty),
-			BaseParams: vectorParams("q"),
+			BaseParams: vectorParams("q", "kb-1"),
 			TopK:       50,
 			KBIDs:      []string{"kb-1"},
 		},

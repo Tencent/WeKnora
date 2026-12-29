@@ -47,7 +47,7 @@ func TestKeywordsRetrieveWithoutSearchableTerms(t *testing.T) {
 	for _, query := range []string{"", "   ", `"`, "...", "!!!", "*", "-", "😃", "，。！？"} {
 		t.Run(query, func(t *testing.T) {
 			results, err := repository.Retrieve(context.Background(), types.RetrieveParams{
-				Query: query, TopK: 10, RetrieverType: types.KeywordsRetrieverType,
+				Query: query, TopK: 10, RetrieverType: types.KeywordsRetrieverType, KnowledgeBaseIDs: []string{"kb"},
 			})
 			require.NoError(t, err)
 			for _, result := range results {
@@ -67,7 +67,7 @@ func TestRetrieveWithoutKeywordTermsStillReturnsVectors(t *testing.T) {
 	info := sqliteTestIndex("chunk", "kb", "knowledge", "", true)
 	saveSQLiteTestVector(t, repository, info, []float32{1, 0})
 	results, err := repository.Retrieve(context.Background(), types.RetrieveParams{
-		Query: "😃", Embedding: []float32{1, 0}, TopK: 10,
+		Query: "😃", Embedding: []float32{1, 0}, TopK: 10, KnowledgeBaseIDs: []string{"kb"},
 	})
 	require.NoError(t, err)
 	require.Len(t, results, 1)
