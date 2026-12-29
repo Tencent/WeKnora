@@ -106,7 +106,13 @@ func buildSourceIndex(
 	if len(blocks) == 0 {
 		return nil
 	}
-	idx := sourceloc.NewIndex(final, sourceloc.RemapBlocks(blocks, parsed, final))
+	mapped := sourceloc.RemapBlocks(blocks, parsed, final)
+	if replacements, ok := imageURLReplacements(parsed, images); ok {
+		if shifted, exact := sourceloc.RemapBlocksWithReplacements(blocks, parsed, final, replacements); exact {
+			mapped = shifted
+		}
+	}
+	idx := sourceloc.NewIndex(final, mapped)
 	if idx == nil {
 		return nil
 	}
@@ -135,4 +141,69 @@ func buildSourceIndex(
 		images[f.image].SourceLocators = idx.LocatorsAt(runePos)
 	}
 	return idx
+}
+
+// imageURLReplacements reconstructs the URL-only edits represented by stored
+// images. The plan is used only after RemapBlocksWithReplacements verifies that
+// it reproduces the final Markdown byte-for-byte. Images such as data URIs that
+// change their surrounding Markdown syntax naturally fall back to RemapBlocks.
+func imageURLReplacements(
+	parsed string,
+	images []docparser.StoredImage,
+) ([]sourceloc.TextReplacement, bool) {
+	byReference := make(map[string][]string)
+	var referenceOrder []string
+	for _, image := range images {
+		if image.OriginalRef == "" || image.ServingURL == "" || image.OriginalRef == image.ServingURL {
+			continue
+		}
+		if _, seen := byReference[image.OriginalRef]; !seen {
+			referenceOrder = append(referenceOrder, image.OriginalRef)
+		}
+		byReference[image.OriginalRef] = append(byReference[image.OriginalRef], image.ServingURL)
+	}
+	if len(byReference) == 0 {
+		return nil, false
+	}
+
+	var replacements []sourceloc.TextReplacement
+	for _, original := range referenceOrder {
+		var starts []int
+		for from := 0; from < len(parsed); {
+			at := strings.Index(parsed[from:], original)
+			if at < 0 {
+				break
+			}
+			at += from
+			starts = append(starts, at)
+			from = at + len(original)
+		}
+		servingURLs := byReference[original]
+		if len(starts) == 0 || (len(servingURLs) > 1 && len(starts) != len(servingURLs)) {
+			return nil, false
+		}
+		for i, start := range starts {
+			servingURL := servingURLs[0]
+			if len(servingURLs) > 1 {
+				servingURL = servingURLs[i]
+			}
+			replacements = append(replacements, sourceloc.TextReplacement{
+				Start:       utf8.RuneCountInString(parsed[:start]),
+				End:         utf8.RuneCountInString(parsed[:start+len(original)]),
+				Replacement: servingURL,
+			})
+		}
+	}
+	if len(replacements) == 0 {
+		return nil, false
+	}
+	sort.Slice(replacements, func(i, j int) bool {
+		return replacements[i].Start < replacements[j].Start
+	})
+	for i := 1; i < len(replacements); i++ {
+		if replacements[i].Start < replacements[i-1].End {
+			return nil, false
+		}
+	}
+	return replacements, true
 }
