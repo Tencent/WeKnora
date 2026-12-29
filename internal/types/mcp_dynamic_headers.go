@@ -12,18 +12,50 @@ import (
 // MCPDynamicHeaderSource names where a dynamic header takes its value from.
 type MCPDynamicHeaderSource string
 
-// MCPDynamicHeaderSourceSessionSecret reads a session secret set through the
-// session secrets API.
-const MCPDynamicHeaderSourceSessionSecret MCPDynamicHeaderSource = "session_secret"
+const (
+	// MCPDynamicHeaderSourceSessionSecret reads a session secret set through
+	// the session secrets API.
+	MCPDynamicHeaderSourceSessionSecret MCPDynamicHeaderSource = "session_secret"
+	// MCPDynamicHeaderSourceBuiltin reads a value WeKnora knows about the
+	// caller, named by one of the MCPBuiltin* constants.
+	MCPDynamicHeaderSourceBuiltin MCPDynamicHeaderSource = "builtin"
+)
 
-// MCPDynamicHeader maps a per-session value to a request header that is added
+// Built-in values a dynamic header can carry. The principal values describe
+// the caller as MCP OAuth identifies it, so an embed chat that sends a visitor
+// ID reports the visitor rather than the chat session.
+const (
+	// MCPBuiltinPrincipalType is the caller's principal type, e.g. "web_user".
+	MCPBuiltinPrincipalType = "principal.type"
+	// MCPBuiltinPrincipalID is the caller's principal ID, e.g. a user UUID.
+	// IDs are unique only within a principal type.
+	MCPBuiltinPrincipalID = "principal.id"
+	// MCPBuiltinActingVia names what runs on the caller's behalf, such as an
+	// automation. The header is left out when the caller acts in person.
+	MCPBuiltinActingVia = "acting_via"
+	// MCPBuiltinConversationID identifies the conversation, so a service can
+	// keep per-chat state apart for one caller. It is derived from the service
+	// and session IDs: stable across turns, different for each new or forked
+	// chat and for each service, and never the session ID itself.
+	MCPBuiltinConversationID = "conversation.id"
+)
+
+var mcpBuiltinValues = map[string]bool{
+	MCPBuiltinPrincipalType: true, MCPBuiltinPrincipalID: true, MCPBuiltinActingVia: true,
+	MCPBuiltinConversationID: true,
+}
+
+// MCPDynamicHeader maps a per-call value to a request header that is added
 // to this service's tools/call requests only. It holds names, never values.
 type MCPDynamicHeader struct {
 	Header string                 `json:"header"`
-	Source MCPDynamicHeaderSource `json:"source" enums:"session_secret"`
-	Name   string                 `json:"name"`
+	Source MCPDynamicHeaderSource `json:"source" enums:"session_secret,builtin"`
+	// Name is a session secret name, or a built-in value such as
+	// "principal.id" when Source is "builtin".
+	Name string `json:"name"`
 	// Required makes a call fail, before any approval prompt and without
-	// contacting the server, when the session has no value for Name.
+	// contacting the server, when the session has no value for Name. It
+	// applies to session secrets only.
 	Required bool `json:"required,omitempty"`
 }
 
@@ -106,11 +138,21 @@ func validateMCPDynamicHeader(h MCPDynamicHeader) error {
 	if utils.IsReservedHeader(lower) || reservedDynamicHeaders[lower] || strings.HasPrefix(lower, "mcp-") {
 		return fmt.Errorf("header %q is reserved", h.Header)
 	}
-	if h.Source != MCPDynamicHeaderSourceSessionSecret {
-		return fmt.Errorf("header %q: source must be %q", h.Header, MCPDynamicHeaderSourceSessionSecret)
-	}
-	if err := ValidateSessionSecretName(h.Name); err != nil {
-		return fmt.Errorf("header %q: %v", h.Header, err)
+	switch h.Source {
+	case MCPDynamicHeaderSourceSessionSecret:
+		if err := ValidateSessionSecretName(h.Name); err != nil {
+			return fmt.Errorf("header %q: %v", h.Header, err)
+		}
+	case MCPDynamicHeaderSourceBuiltin:
+		if !mcpBuiltinValues[h.Name] {
+			return fmt.Errorf("header %q: unknown built-in value %q", h.Header, h.Name)
+		}
+		if h.Required {
+			return fmt.Errorf("header %q: required applies to session secrets only", h.Header)
+		}
+	default:
+		return fmt.Errorf("header %q: source must be %q or %q",
+			h.Header, MCPDynamicHeaderSourceSessionSecret, MCPDynamicHeaderSourceBuiltin)
 	}
 	return nil
 }

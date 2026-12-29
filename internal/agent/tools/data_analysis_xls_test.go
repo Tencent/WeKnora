@@ -82,13 +82,12 @@ func TestPrepareExcelForDuckDBLeavesXLSXAlone(t *testing.T) {
 
 func TestLoadFromExcelReadsLegacyXLS(t *testing.T) {
 	db := newTestDuckDB(t)
-	tool := &DataAnalysisTool{
-		BaseTool:  dataAnalysisTool,
+	tool := &TableLoader{
 		db:        db,
 		sessionID: "test-legacy-xls",
 	}
 	ctx := context.Background()
-	schema, err := tool.LoadFromExcel(ctx, filepath.Join("testdata", "legacy.xls"), "t_legacy")
+	schema, err := tool.loadFromExcel(ctx, filepath.Join("testdata", "legacy.xls"), "t_legacy")
 	require.NoError(t, err)
 	t.Cleanup(func() { tool.Cleanup(ctx) })
 

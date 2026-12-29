@@ -3544,7 +3544,7 @@ func (h *KnowledgeHandler) RebuildKnowledgeBaseIndex(c *gin.Context) {
 		return
 	}
 
-	_, _, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, kbID)
+	kb, _, effectiveTenantID, permission, err := h.validateKnowledgeBaseWriteAccessWithKBID(c, kbID)
 	if err != nil {
 		_ = c.Error(err)
 		return
@@ -3572,6 +3572,7 @@ func (h *KnowledgeHandler) RebuildKnowledgeBaseIndex(c *gin.Context) {
 		return
 	}
 	ids := make([]string, 0, len(knowledges))
+	skipped := 0
 	for _, k := range knowledges {
 		if k == nil || strings.TrimSpace(k.ID) == "" {
 			continue
@@ -3581,6 +3582,12 @@ func (h *KnowledgeHandler) RebuildKnowledgeBaseIndex(c *gin.Context) {
 		if err := access.RejectMovingKnowledge(k); err != nil {
 			_ = c.Error(err)
 			return
+		}
+		// Mirror reembedKnowledge at submission time. Keep every ID in the
+		// task because the KB strategy or parse status can change before it runs.
+		if mode == types.RebuildIndexModeReembed &&
+			(!kb.NeedsEmbeddingModel() || k.ParseStatus != types.ParseStatusCompleted) {
+			skipped++
 		}
 		ids = append(ids, k.ID)
 	}
@@ -3615,14 +3622,23 @@ func (h *KnowledgeHandler) RebuildKnowledgeBaseIndex(c *gin.Context) {
 	logger.Infof(ctx, "Rebuild index tasks enqueued: kb_id: %s, mode: %s, documents: %d, tasks: %d",
 		secutils.SanitizeForLog(kbID), mode, len(ids), len(taskIDs))
 
+	data := gin.H{
+		"document_count": len(ids),
+		"task_ids":       taskIDs,
+		"mode":           mode,
+	}
+	if mode == types.RebuildIndexModeReembed {
+		if skipped > 0 {
+			logger.Infof(ctx, "Rebuild index: kb_id: %s, documents ineligible for re-embedding at submission: %d",
+				secutils.SanitizeForLog(kbID), skipped)
+		}
+		data["skipped_document_count"] = skipped
+	}
+
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "Rebuild index tasks submitted",
-		"data": gin.H{
-			"document_count": len(ids),
-			"task_ids":       taskIDs,
-			"mode":           mode,
-		},
+		"data":    data,
 	})
 }
 

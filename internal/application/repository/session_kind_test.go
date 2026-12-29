@@ -79,7 +79,9 @@ func TestAssistantExcludedFromMessageSearchAndArtifactLibrary(t *testing.T) {
 		require.NoError(t, err)
 	}
 	for _, filter := range [][]string{nil, ids, {ids[1]}} {
-		matches, err := repo.SearchMessagesByKeyword(ctx, 1, "alice", "matching", filter, 20)
+		matches, err := repo.SearchMessagesByKeyword(ctx, 1, types.MessageSearchParams{
+			OwnerID: "alice", Query: "matching", SessionIDs: filter, Limit: 20,
+		})
 		require.NoError(t, err)
 		if len(filter) == 1 {
 			require.Empty(t, matches)

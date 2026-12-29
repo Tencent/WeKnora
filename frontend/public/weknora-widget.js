@@ -268,11 +268,9 @@
     if (!sandboxAttr && opts.scriptEl) {
       sandboxAttr = String(opts.scriptEl.getAttribute('data-sandbox') || '').trim();
     }
-    if (sandboxAttr === 'true' || sandboxAttr === '1') {
-      sandboxAttr = 'allow-scripts allow-forms allow-popups allow-modals allow-same-origin';
-    }
-    if (!sandboxAttr && crossOriginEmbed) {
-      sandboxAttr = 'allow-scripts allow-forms allow-popups allow-modals allow-same-origin';
+    if (sandboxAttr === 'true' || sandboxAttr === '1' || (!sandboxAttr && crossOriginEmbed)) {
+      // Artifact downloads use a blob URL inside the frame. Leave custom sandbox policies intact.
+      sandboxAttr = 'allow-scripts allow-forms allow-popups allow-modals allow-same-origin allow-downloads';
     }
     if (sandboxAttr && sandboxAttr !== 'false' && sandboxAttr !== '0') {
       iframe.setAttribute('sandbox', sandboxAttr);

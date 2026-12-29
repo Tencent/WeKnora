@@ -1,12 +1,11 @@
 package chatpipeline
 
 import (
-	"strings"
 	"testing"
 )
 
 func TestParseDataAnalysisPlanAcceptsWrappedJSON(t *testing.T) {
-	const object = `{"needs_analysis": true, "sql": "SELECT COUNT(*) FROM dataset"}`
+	const object = `{"needs_analysis":true,"query":{"aggregates":[{"fn":"count"}]}}`
 
 	for _, tt := range []struct {
 		name    string
@@ -28,23 +27,23 @@ func TestParseDataAnalysisPlanAcceptsWrappedJSON(t *testing.T) {
 			if !plan.NeedsAnalysis {
 				t.Errorf("needs_analysis = false, want true")
 			}
-			if plan.SQL != "SELECT COUNT(*) FROM dataset" {
-				t.Errorf("sql = %q, want the query from the plan", plan.SQL)
+			if plan.Query == nil || len(plan.Query.Aggregates) != 1 || plan.Query.Aggregates[0].Fn != "count" {
+				t.Errorf("expected count, got %+v", plan.Query)
 			}
 		})
 	}
 }
 
 func TestParseDataAnalysisPlanKeepsTheNoAnalysisAnswer(t *testing.T) {
-	plan, err := parseDataAnalysisPlan("```json\n{\"needs_analysis\": false, \"sql\": \"\"}\n```")
+	plan, err := parseDataAnalysisPlan("```json\n{\"needs_analysis\": false}\n```")
 	if err != nil {
 		t.Fatalf("parseDataAnalysisPlan returned %v", err)
 	}
 	if plan.NeedsAnalysis {
 		t.Error("needs_analysis = true, want false")
 	}
-	if plan.SQL != "" {
-		t.Errorf("sql = %q, want empty", plan.SQL)
+	if plan.Query != nil {
+		t.Errorf("query = %+v, want empty", plan.Query)
 	}
 }
 
@@ -57,14 +56,14 @@ func TestParseDataAnalysisPlanRejectsContentWithoutJSON(t *testing.T) {
 func TestParseDataAnalysisPlanSkipsAnExampleObjectInProse(t *testing.T) {
 	// The example object is not a plan; the parser must keep looking.
 	content := "For example {\"note\": \"just an example\"} — the plan is:\n" +
-		"{\"needs_analysis\": true, \"sql\": \"SELECT 1 FROM dataset\"}"
+		"{\"needs_analysis\": true, \"query\":{\"limit\":1}}"
 
 	plan, err := parseDataAnalysisPlan(content)
 	if err != nil {
 		t.Fatalf("parseDataAnalysisPlan returned %v", err)
 	}
-	if plan.SQL != "SELECT 1 FROM dataset" {
-		t.Errorf("sql = %q, want the object that carries the plan fields", plan.SQL)
+	if plan.Query == nil || plan.Query.Limit != 1 {
+		t.Errorf("query = %+v, want the object that carries the plan fields", plan.Query)
 	}
 }
 
@@ -73,20 +72,34 @@ func TestParseDataAnalysisPlanKeepsAnEmptyObjectAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parseDataAnalysisPlan returned %v", err)
 	}
-	if plan.NeedsAnalysis || plan.SQL != "" {
+	if plan.NeedsAnalysis || plan.Query != nil {
 		t.Errorf("plan = %+v, want the zero plan an empty object expressed", plan)
 	}
 }
 
 func TestParseDataAnalysisPlanIgnoresBracketProseBeforeTheObject(t *testing.T) {
 	// A bracketed aside before the answer must not become the payload.
-	content := "Looking at [table 1] first.\n{\"needs_analysis\": true, \"sql\": \"SELECT 1 FROM dataset\"}"
+	content := "Looking at [table 1] first.\n{\"needs_analysis\": true, \"query\":{\"limit\":1}}"
 
 	plan, err := parseDataAnalysisPlan(content)
 	if err != nil {
 		t.Fatalf("parseDataAnalysisPlan returned %v", err)
 	}
-	if !strings.Contains(plan.SQL, "SELECT 1 FROM dataset") {
-		t.Errorf("sql = %q, want the object that follows the aside", plan.SQL)
+	if plan.Query == nil || plan.Query.Limit != 1 {
+		t.Errorf("query = %+v, want the object that follows the aside", plan.Query)
+	}
+}
+
+func TestDataAnalysisPlanRejectsLegacySQLAndSourceOverrides(t *testing.T) {
+	for _, raw := range []string{
+		`{"needs_analysis":true,"sql":"SELECT 1"}`,
+		`{"needs_analysis":true,"query":{"sql":"SELECT 1"}}`,
+		`{"needs_analysis":true,"knowledge_id":"other","query":{"fields":["amount"]}}`,
+		`{"needs_analysis":true,"query":{"fields":["amount"],"table":"other"}}`,
+		`{"needs_analysis":true}`,
+	} {
+		if _, err := parseDataAnalysisPlan(raw); err == nil {
+			t.Errorf("accepted an invalid plan: %s", raw)
+		}
 	}
 }

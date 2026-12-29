@@ -698,11 +698,13 @@ func (s *DataTableSummaryService) processTableData(ctx context.Context, resource
 	// 创建DuckDB会话并加载数据
 	sessionID := fmt.Sprintf("table_summary_%s", resources.knowledge.ID)
 	fileSvc := s.resolveFileServiceForKnowledge(ctx, resources)
-	duckdbTool := tools.NewDataAnalysisTool(s.knowledgeBaseService, s.knowledgeService, s.tenantService, fileSvc, s.sqlDB, sessionID, s.storageResolver)
-	defer duckdbTool.Cleanup(ctx)
+	loader := tools.NewTableLoader(
+		s.knowledgeBaseService, s.tenantService, fileSvc, s.sqlDB, sessionID, s.storageResolver,
+	)
+	defer loader.Cleanup(ctx)
 
-	// 使用knowledge.ID作为表名，根据文件类型自动加载数据
-	tableSchema, err := duckdbTool.LoadFromKnowledge(ctx, resources.knowledge)
+	// 根据文件类型加载数据
+	tableSchema, err := loader.LoadFromKnowledge(ctx, resources.knowledge)
 	if err != nil {
 		logger.Errorf(ctx, "failed to load data into DuckDB: %v", err)
 		return nil, err
@@ -710,25 +712,20 @@ func (s *DataTableSummaryService) processTableData(ctx context.Context, resource
 
 	logger.Infof(ctx, "Loaded table %s with %d columns and %d rows", tableSchema.TableName, len(tableSchema.Columns), tableSchema.RowCount)
 
-	// 获取样本数据用于生成摘要
-	input := tools.DataAnalysisInput{
-		KnowledgeID: resources.knowledge.ID,
-		SQL:         fmt.Sprintf("SELECT * FROM \"%s\" LIMIT 10", tools.DataAnalysisTableName),
-	}
-	jsonData, err := json.Marshal(input)
-	if err != nil {
-		logger.Errorf(ctx, "failed to marshal input: %v", err)
-		return nil, err
-	}
-	sampleResult, err := duckdbTool.Execute(ctx, jsonData)
-	if err != nil {
-		logger.Errorf(ctx, "failed to get sample data: %v", err)
-		return nil, err
-	}
-
-	// 构建共用的schema和样本数据描述
+	// Samples enrich the summary. A long cell must not prevent indexing a
+	// valid schema or cause an unbounded row to be sent to the model.
+	const sampleRows = 10
 	schemaDesc := tableSchema.Description()
-	sampleDesc := s.buildSampleDataDescription(ctx, sampleResult, 10)
+	sampleResult, err := loader.Query(ctx, tableSchema, tools.TableQuery{Limit: sampleRows})
+	var sampleDesc string
+	switch {
+	case errors.Is(err, tools.ErrTableRowTooLarge):
+		sampleDesc = "Sample data omitted because the first row is too large. Describe only the schema."
+	case err != nil:
+		return nil, fmt.Errorf("failed to sample table: %w", err)
+	default:
+		sampleDesc = s.buildSampleDataDescription(ctx, sampleResult, sampleRows)
+	}
 
 	// 使用AI生成表格摘要和列描述
 	customInstructions := ""
@@ -739,9 +736,9 @@ func (s *DataTableSummaryService) processTableData(ctx context.Context, resource
 		}
 		customInstructions = ResolveProcessConfig(resources.knowledgeBase, processOverrides).ChunkingConfig.TableMetadataInstructions
 	}
-	// The stored summary is later shown to the model by data_schema, so it
-	// must name the model-facing table, never the physical knowledge-ID table.
-	tableDescription, err := s.generateTableDescription(ctx, resources.chatModel, tools.DataAnalysisTableName,
+	// Keep existing stored summaries independent of the physical table name.
+	const tableLabel = "dataset"
+	tableDescription, err := s.generateTableDescription(ctx, resources.chatModel, tableLabel,
 		schemaDesc, sampleDesc, customInstructions)
 	if err != nil {
 		logger.Errorf(ctx, "failed to generate table description: %v", err)
@@ -749,7 +746,7 @@ func (s *DataTableSummaryService) processTableData(ctx context.Context, resource
 	}
 	logger.Debugf(ctx, "table describe of knowledge %s: %s", resources.knowledge.ID, tableDescription)
 
-	columnDescription, err := s.generateColumnDescriptions(ctx, resources.chatModel, tools.DataAnalysisTableName,
+	columnDescription, err := s.generateColumnDescriptions(ctx, resources.chatModel, tableLabel,
 		schemaDesc, sampleDesc, customInstructions)
 	if err != nil {
 		logger.Errorf(ctx, "failed to generate column descriptions: %v", err)
@@ -993,7 +990,7 @@ func (s *DataTableSummaryService) buildSampleDataDescription(ctx context.Context
 		return builder.String()
 	}
 
-	// DataAnalysisTool returns []map[string]string. A decoded ToolResult can
+	// TableLoader.Query returns []map[string]string. A decoded ToolResult can
 	// instead contain []map[string]interface{}, so normalize both shapes before
 	// serializing the sample rows.
 	var rows []interface{}

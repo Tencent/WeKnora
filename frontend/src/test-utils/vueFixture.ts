@@ -33,7 +33,8 @@ export function fixture(
     runInNewContext(ts.transpileModule(source, {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     }).outputText, {
-      exports, console, ...globals,
+      // Vue checks Set props with instanceof against the component's realm.
+      exports, console, Set, ...globals,
       require(name: string) {
         if (name in dependencies) return dependencies[name]
         if (fallback) return fallback(name)
