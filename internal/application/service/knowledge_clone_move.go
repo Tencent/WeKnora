@@ -201,7 +201,15 @@ func cloneChunkImageInfo(
 	}
 
 	for _, img := range images {
-		if img == nil || img.URL == "" || isExternalHTTPURL(img.URL) {
+		if img == nil {
+			continue
+		}
+		// Legacy records may only have original_url. A stored object must go
+		// through the same ownership check and copy as an explicit URL.
+		if img.URL == "" && isStoredImageURL(img.OriginalURL) {
+			img.URL = img.OriginalURL
+		}
+		if img.URL == "" || isExternalHTTPURL(img.URL) {
 			continue
 		}
 		originalMatchedURL := img.OriginalURL == img.URL

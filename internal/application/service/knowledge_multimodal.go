@@ -50,43 +50,77 @@ func cleanupUnboundInlineImages(
 	}
 }
 
-func sameImageLocation(stored, edit *types.ImageInfo) bool {
-	return stored != nil && stored.URL != "" && stored.URL == edit.URL && stored.OriginalURL == edit.OriginalURL
+// Omitted text is unchanged. Only an explicit empty string clears it.
+type imageTextEdit struct {
+	URL         string  `json:"url"`
+	OriginalURL string  `json:"original_url"`
+	Caption     *string `json:"caption"`
+	OCRText     *string `json:"ocr_text"`
 }
 
-// Some parsers store all images on the parent, others only on image children.
-// Never add a submitted file reference to a chunk that did not already own it.
-func imageForTextEdit(parent *types.Chunk, children []*types.Chunk, edit *types.ImageInfo) (*types.ImageInfo, error) {
-	var images []*types.ImageInfo
-	if parent.ImageInfo != "" {
-		if err := json.Unmarshal([]byte(parent.ImageInfo), &images); err != nil {
-			return nil, werrors.NewForbiddenError("invalid stored image information")
-		}
+// Each copy can have its own positions, hash and parser metadata. Patch only
+// text on exact, persisted references. Return one saved image for new children.
+func (edit *imageTextEdit) apply(chunk *types.Chunk) string {
+	if chunk.ImageInfo == "" || (edit.URL == "" && edit.OriginalURL == "") {
+		return ""
 	}
-	for _, saved := range images {
-		if !sameImageLocation(saved, edit) {
+	var images []json.RawMessage
+	if json.Unmarshal([]byte(chunk.ImageInfo), &images) != nil ||
+		(types.IsImageChildChunkType(chunk.ChunkType) && len(images) != 1) {
+		return ""
+	}
+	var matched json.RawMessage
+	changed := false
+	for i, raw := range images {
+		var saved types.ImageInfo
+		if json.Unmarshal(raw, &saved) != nil || saved.URL != edit.URL || saved.OriginalURL != edit.OriginalURL {
 			continue
 		}
-		saved.Caption, saved.OCRText = edit.Caption, edit.OCRText
-		payload, err := json.Marshal(images)
-		if err != nil {
-			return nil, err
+		if (edit.Caption != nil && saved.Caption != *edit.Caption) ||
+			(edit.OCRText != nil && saved.OCRText != *edit.OCRText) {
+			var fields map[string]json.RawMessage
+			if json.Unmarshal(raw, &fields) != nil {
+				continue
+			}
+			if edit.Caption != nil {
+				saved.Caption = *edit.Caption
+				fields["caption"], _ = json.Marshal(saved.Caption)
+			}
+			if edit.OCRText != nil {
+				saved.OCRText = *edit.OCRText
+				fields["ocr_text"], _ = json.Marshal(saved.OCRText)
+			}
+			images[i], _ = json.Marshal(fields)
+			changed = true
 		}
-		parent.ImageInfo = string(payload)
-		return saved, nil
-	}
-	for _, child := range children {
-		switch child.ChunkType {
-		case types.ChunkTypeImageCaption, types.ChunkTypeImageOCR, types.ChunkTypeImageVector:
-			var info []*types.ImageInfo
-			if json.Unmarshal([]byte(child.ImageInfo), &info) == nil &&
-				len(info) == 1 && sameImageLocation(info[0], edit) {
-				info[0].Caption, info[0].OCRText = edit.Caption, edit.OCRText
-				return info[0], nil
+		switch chunk.ChunkType {
+		case types.ChunkTypeImageCaption:
+			if edit.Caption != nil {
+				chunk.Content = saved.Caption
+			}
+		case types.ChunkTypeImageOCR:
+			if edit.OCRText != nil {
+				chunk.Content = saved.OCRText
+			}
+		case types.ChunkTypeImageVector:
+			// Match the display fallback used by syncEditedImageCopies.
+			chunk.Content = saved.Caption
+			if chunk.Content == "" {
+				chunk.Content = saved.OCRText
 			}
 		}
+		if matched == nil {
+			matched = images[i]
+		}
 	}
-	return nil, werrors.NewForbiddenError("image does not belong to this chunk")
+	if changed {
+		payload, _ := json.Marshal(images)
+		chunk.ImageInfo = string(payload)
+	}
+	if matched == nil {
+		return ""
+	}
+	return "[" + string(matched) + "]"
 }
 
 func (s *knowledgeService) UpdateImageInfo(
@@ -100,10 +134,9 @@ func (s *knowledgeService) UpdateImageInfo(
 		return err
 	}
 	imageInfo = common.CleanInvalidUTF8(imageInfo)
-	var images []*types.ImageInfo
+	var images []*imageTextEdit
 	if err := json.Unmarshal([]byte(imageInfo), &images); err != nil {
-		logger.Errorf(ctx, "Failed to unmarshal image info: %v", err)
-		return err
+		return werrors.NewBadRequestError("invalid image information")
 	}
 	if len(images) != 1 || images[0] == nil {
 		return werrors.NewBadRequestError("expected exactly one image")
@@ -121,91 +154,66 @@ func (s *knowledgeService) UpdateImageInfo(
 		chunk.KnowledgeBaseID != knowledge.KnowledgeBaseID {
 		return werrors.NewForbiddenError("chunk does not belong to its knowledge document")
 	}
+	// Editing an image child updates its siblings under the source chunk.
+	// It must never create another level of OCR or caption children.
+	if types.IsImageChildChunkType(chunk.ChunkType) && chunk.ParentChunkID != "" {
+		parent, err := s.chunkService.GetChunkByID(ctx, chunk.ParentChunkID)
+		if err != nil {
+			return err
+		}
+		if !sameChunkDocument(chunk, parent) || parent.ID != chunk.ParentChunkID {
+			return werrors.NewForbiddenError("image parent does not belong to its document")
+		}
+		chunk = parent
+	}
 	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
-	chunkChildren, err := s.chunkService.ListChunkByParentID(ctx, tenantID, chunkID)
+	chunkChildren, err := s.chunkService.ListChunkByParentID(ctx, tenantID, chunk.ID)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"parent_chunk_id": chunkID,
+			"parent_chunk_id": chunk.ID,
 			"tenant_id":       tenantID,
 		})
 		return err
 	}
-	for _, child := range chunkChildren {
-		if !sameChunkDocument(chunk, child) {
+	// Some parsers store images on the parent, others only on individual children.
+	var updateChunk, addChunk []*types.Chunk
+	imageInfo = ""
+	matchedTarget := chunk.ID == chunkID
+	hasOCRChunk, hasCaptionChunk := false, false
+	for _, row := range append([]*types.Chunk{chunk}, chunkChildren...) {
+		if !sameChunkDocument(chunk, row) {
 			return werrors.NewForbiddenError("image child does not belong to its document")
 		}
-	}
-	// An edit can change the text only. Rebuild the child payload from the
-	// persisted image so its locator, provenance and positions stay intact.
-	stored, err := imageForTextEdit(chunk, chunkChildren, image)
-	if err != nil {
-		return err
-	}
-	image = stored
-	childInfo, err := json.Marshal([]*types.ImageInfo{image})
-	if err != nil {
-		return err
-	}
-	imageInfo = string(childInfo)
-
-	// Iterate through each chunk and update its content based on the image information
-	updateChunk := []*types.Chunk{chunk}
-	var addChunk []*types.Chunk
-
-	// Track whether we've found OCR and caption child chunks for this image
-	hasOCRChunk := false
-	hasCaptionChunk := false
-
-	for i, child := range chunkChildren {
-		// Skip chunks that are not image types
-		var cImageInfo []*types.ImageInfo
-		err = json.Unmarshal([]byte(child.ImageInfo), &cImageInfo)
-		if err != nil {
-			logger.Warnf(ctx, "Failed to unmarshal image %s info: %v", child.ID, err)
+		if row != chunk && !types.IsImageChildChunkType(row.ChunkType) {
 			continue
 		}
-		if len(cImageInfo) != 1 || !sameImageLocation(cImageInfo[0], image) {
+		previous, content := row.ImageInfo, row.Content
+		saved := image.apply(row)
+		if saved == "" {
 			continue
 		}
-
-		// Mark that we've found chunks for this image
-		switch child.ChunkType {
-		case types.ChunkTypeImageCaption:
-			hasCaptionChunk = true
-			// Update caption if it has changed
-			if image.Caption != cImageInfo[0].Caption {
-				child.Content = image.Caption
-				child.ImageInfo = imageInfo
-				updateChunk = append(updateChunk, chunkChildren[i])
-			}
-		case types.ChunkTypeImageOCR:
-			hasOCRChunk = true
-			// Update OCR if it has changed
-			if image.OCRText != cImageInfo[0].OCRText {
-				child.Content = image.OCRText
-				child.ImageInfo = imageInfo
-				updateChunk = append(updateChunk, chunkChildren[i])
-			}
-		case types.ChunkTypeImageVector:
-			// The image's vector does not change with its caption, only the
-			// text shown and reranked for it; updateChunkVector leaves the
-			// vector alone.
-			if image.Caption != "" && image.Caption != child.Content {
-				child.Content = image.Caption
-				child.ImageInfo = imageInfo
-				updateChunk = append(updateChunk, chunkChildren[i])
-			}
+		matchedTarget = matchedTarget || row.ID == chunkID
+		if imageInfo == "" {
+			imageInfo = saved
 		}
+		hasCaptionChunk = hasCaptionChunk || row.ChunkType == types.ChunkTypeImageCaption
+		hasOCRChunk = hasOCRChunk || row.ChunkType == types.ChunkTypeImageOCR
+		if row.Content != content || row.ImageInfo != previous {
+			updateChunk = append(updateChunk, row)
+		}
+	}
+	if imageInfo == "" || !matchedTarget {
+		return werrors.NewForbiddenError("image does not belong to this chunk")
 	}
 
 	// Create a new caption chunk if it doesn't exist and we have caption data
-	if !hasCaptionChunk && image.Caption != "" {
+	if !hasCaptionChunk && image.Caption != nil && *image.Caption != "" {
 		captionChunk := &types.Chunk{
 			ID:              uuid.New().String(),
 			TenantID:        tenantID,
 			KnowledgeID:     chunk.KnowledgeID,
 			KnowledgeBaseID: chunk.KnowledgeBaseID,
-			Content:         image.Caption,
+			Content:         *image.Caption,
 			ChunkType:       types.ChunkTypeImageCaption,
 			ParentChunkID:   chunk.ID,
 			ImageInfo:       imageInfo,
@@ -219,13 +227,13 @@ func (s *knowledgeService) UpdateImageInfo(
 	}
 
 	// Create a new OCR chunk if it doesn't exist and we have OCR data
-	if !hasOCRChunk && image.OCRText != "" {
+	if !hasOCRChunk && image.OCRText != nil && *image.OCRText != "" {
 		ocrChunk := &types.Chunk{
 			ID:              uuid.New().String(),
 			TenantID:        tenantID,
 			KnowledgeID:     chunk.KnowledgeID,
 			KnowledgeBaseID: chunk.KnowledgeBaseID,
-			Content:         image.OCRText,
+			Content:         *image.OCRText,
 			ChunkType:       types.ChunkTypeImageOCR,
 			ParentChunkID:   chunk.ID,
 			ImageInfo:       imageInfo,
@@ -233,6 +241,9 @@ func (s *knowledgeService) UpdateImageInfo(
 		}
 		addChunk = append(addChunk, ocrChunk)
 		logger.Infof(ctx, "Created new OCR chunk ID: %s for image URL: %s", ocrChunk.ID, image.OriginalURL)
+	}
+	if len(updateChunk) == 0 && len(addChunk) == 0 {
+		return nil
 	}
 	logger.Infof(ctx, "Updated %d chunks out of %d total chunks", len(updateChunk), len(chunkChildren)+1)
 
