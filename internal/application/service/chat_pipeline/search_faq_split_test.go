@@ -63,9 +63,18 @@ func TestSearchSplitsFAQAndDocumentKnowledgeBases(t *testing.T) {
 	docIndexing := types.DefaultIndexingStrategy()
 	faqIndexing := types.IndexingStrategy{VectorEnabled: true}
 	svc := &faqSplitSearchKBService{kbs: []*types.KnowledgeBase{
-		{ID: "doc-1", Type: types.KnowledgeBaseTypeDocument, EmbeddingModelID: "embedding-1", IndexingStrategy: docIndexing},
-		{ID: "doc-2", Type: types.KnowledgeBaseTypeDocument, EmbeddingModelID: "embedding-1", IndexingStrategy: docIndexing},
-		{ID: "faq-1", Type: types.KnowledgeBaseTypeFAQ, EmbeddingModelID: "embedding-1", IndexingStrategy: faqIndexing},
+		{
+			ID: "doc-1", Type: types.KnowledgeBaseTypeDocument, EmbeddingModelID: "embedding-1",
+			IndexingStrategy: docIndexing,
+		},
+		{
+			ID: "doc-2", Type: types.KnowledgeBaseTypeDocument, EmbeddingModelID: "embedding-1",
+			IndexingStrategy: docIndexing,
+		},
+		{
+			ID: "faq-1", Type: types.KnowledgeBaseTypeFAQ, EmbeddingModelID: "embedding-1",
+			IndexingStrategy: faqIndexing,
+		},
 	}}
 	plugin := &PluginSearch{knowledgeBaseService: svc}
 	chatManage := &types.ChatManage{
