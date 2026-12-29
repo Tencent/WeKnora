@@ -1484,6 +1484,7 @@ func (s *wikiIngestService) ProcessWikiFinalize(ctx context.Context, t *asynq.Ta
 	var freshRefs []linkRef
 	var folderPruneIDs []string
 	var changeDesc strings.Builder
+	var foldedChanges []wikiFinalizeRow
 	for _, r := range rows {
 		ids = append(ids, r.ID)
 		if r.Op == wikiFinalizeOpFolderPrune {
@@ -1507,6 +1508,12 @@ func (s *wikiIngestService) ProcessWikiFinalize(ctx context.Context, t *asynq.Ta
 			if r.FailCount > 0 {
 				continue
 			}
+			// A change whose rebuild budget is exhausted is dropped: the
+			// synthesis model has failed on every attempt and the finalize
+			// lane must converge instead of retrying forever.
+			if row.Attempts >= wikiFinalizeIndexRetryBudget {
+				continue
+			}
 			count, err := s.pendingRepo.IncrFailCount(ctx, r.ID)
 			if err != nil {
 				return fmt.Errorf("wiki finalize: reserve index change: %w", err)
@@ -1519,6 +1526,7 @@ func (s *wikiIngestService) ProcessWikiFinalize(ctx context.Context, t *asynq.Ta
 			} else {
 				fmt.Fprintf(&changeDesc, "<document_added>\n<title>%s</title>\n<summary>%s</summary>\n</document_added>\n\n", row.Change.DocTitle, row.Change.DocSummary)
 			}
+			foldedChanges = append(foldedChanges, row)
 			continue
 		}
 		if row.Slug != "" {
@@ -1561,6 +1569,36 @@ func (s *wikiIngestService) ProcessWikiFinalize(ctx context.Context, t *asynq.Ta
 		}
 	}
 
+	// A failed rebuild must not consume the folded changes: re-queue each one
+	// with an attempt spent so the lane retries after the model recovers,
+	// bounded by wikiFinalizeIndexRetryBudget. This pass still drains the
+	// original rows; the copies carry the change forward. A missing synthesis
+	// model stays a config gap and keeps draining without retries.
+	indexChangesRequeued := 0
+	if len(foldedChanges) > 0 && !indexRebuilt && synthesisModelID != "" {
+		requeued := make([]*types.TaskPendingOp, 0, len(foldedChanges))
+		for _, row := range foldedChanges {
+			row.Attempts++
+			raw, err := json.Marshal(row)
+			if err != nil {
+				logger.Warnf(ctx, "wiki finalize: requeue index change failed: %v", err)
+				continue
+			}
+			requeued = append(requeued, &types.TaskPendingOp{
+				TenantID: payload.TenantID, TaskType: wikiFinalizeTaskType,
+				Scope: wikiTaskScope, ScopeID: payload.KnowledgeBaseID,
+				Op: wikiFinalizeOpChange, Payload: raw,
+			})
+		}
+		if len(requeued) > 0 {
+			if _, _, err := s.persistFinalizeRows(ctx, requeued); err != nil {
+				return fmt.Errorf("wiki finalize: requeue index changes: %w", err)
+			}
+			indexChangesRequeued = len(requeued)
+			s.scheduleFinalizeRetry(ctx, payload)
+		}
+	}
+
 	if len(affectedSlugs) > 0 {
 		s.cleanDeadLinks(ctx, payload.KnowledgeBaseID, affectedSlugs, batchCtx)
 		s.injectCrossLinks(ctx, payload.KnowledgeBaseID, affectedSlugs, freshRefs, batchCtx)
@@ -1592,9 +1630,9 @@ func (s *wikiIngestService) ProcessWikiFinalize(ctx context.Context, t *asynq.Ta
 		}
 	}
 
-	// Drain the processed rows. Best-effort convergence mirrors the legacy
-	// in-batch behaviour: a failed index rebuild is logged (not retried),
-	// so we delete regardless to avoid re-doing the whole pass forever.
+	// Drain the processed rows. Index changes from a failed rebuild have
+	// already been re-queued as fresh rows, so this pass deletes everything
+	// it consumed — the retry rides on the copies, not on stale rows.
 	idsToTrim := ids
 	if pruneDeferred && len(pruneRowIDs) > 0 {
 		deferred := make(map[int64]struct{}, len(pruneRowIDs))
@@ -1630,8 +1668,10 @@ func (s *wikiIngestService) ProcessWikiFinalize(ctx context.Context, t *asynq.Ta
 	}
 
 	logger.Infof(ctx,
-		"wiki finalize: kb=%s rows=%d affected_slugs=%d deleted_folders=%d folder_prune_deferred=%v index_rebuilt=%v rescheduled=%v elapsed=%s",
-		payload.KnowledgeBaseID, len(rows), len(affectedSlugs), deletedFolders, pruneDeferred, indexRebuilt, rescheduled,
+		"wiki finalize: kb=%s rows=%d affected_slugs=%d deleted_folders=%d folder_prune_deferred=%v"+
+			" index_rebuilt=%v changes_requeued=%d rescheduled=%v elapsed=%s",
+		payload.KnowledgeBaseID, len(rows), len(affectedSlugs), deletedFolders,
+		pruneDeferred, indexRebuilt, indexChangesRequeued, rescheduled,
 		time.Since(startedAt).Round(time.Millisecond),
 	)
 	return nil

@@ -287,6 +287,12 @@ return 0
 	// wikiFinalizeOpChange rows carry a doc-level add/remove change entry for
 	// the index-intro change description.
 	wikiFinalizeOpChange = "change"
+
+	// wikiFinalizeIndexRetryBudget bounds how many times a queued index-intro
+	// change is re-described into a rebuild after the synthesis model failed.
+	// It plays the same role for the finalize lane that wikiMaxFailRetries
+	// plays for per-document ingest ops: converge instead of retrying forever.
+	wikiFinalizeIndexRetryBudget = 3
 	// wikiFinalizeOpFolderPrune rows carry folders that may have become empty
 	// after a document retract. Keeping this in the durable finalize lane lets
 	// us wait until every ingest op for the KB has settled before deleting the
@@ -338,6 +344,10 @@ type wikiFinalizeRow struct {
 	Title     string              `json:"title,omitempty"`
 	Change    *wikiFinalizeChange `json:"change,omitempty"`
 	FolderIDs []string            `json:"folder_ids,omitempty"`
+	// Attempts counts the failed index rebuilds this change has already
+	// survived; it is bumped when a failed rebuild re-queues the change and
+	// gates the retry budget.
+	Attempts int `json:"attempts,omitempty"`
 }
 
 // WikiDeletedTombstoneKey returns the Redis key used to mark a knowledge as
@@ -2472,10 +2482,13 @@ func (s *wikiIngestService) rebuildIndexPage(ctx context.Context, chatModel chat
 			"InstructionScope":   "wiki_content",
 		})
 		if genErr != nil {
-			intro = existingIntro // keep existing on error
-		} else {
-			intro = strings.TrimSpace(updatedIntro)
+			// The queued change descriptions are still durable upstream.
+			// Report the failure so the finalize pass re-queues them for
+			// another attempt instead of writing the unchanged intro back
+			// and silently dropping the update.
+			return fmt.Errorf("regenerate wiki index intro: %w", genErr)
 		}
+		intro = strings.TrimSpace(updatedIntro)
 	default:
 		// No change description and an existing intro: leave it as-is so
 		// we don't bump the version for a no-op.
