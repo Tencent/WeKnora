@@ -167,8 +167,10 @@ func (s *mcpServiceService) UpdateMCPService(
 	// to direct API callers as well as assistant-initiated changes.
 	moved := finalTransportType != existing.TransportType ||
 		(service.URL != nil && (existing.URL == nil || *service.URL != *existing.URL))
-	if moved && (existing.AuthConfig.IsOAuth() || service.AuthConfig.IsOAuth() ||
-		(existing.AuthConfig != nil && existing.AuthConfig.ClientSecret != "")) {
+	// A missing metadata URL on a partial edit keeps the stored issuer.
+	metadata := service.AuthConfig.OAuthMetadataURL()
+	issuerChanged := metadata != "" && metadata != existing.AuthConfig.OAuthMetadataURL()
+	if ((moved || issuerChanged) && existing.AuthConfig.HasOAuthIdentity()) || (moved && service.AuthConfig.IsOAuth()) {
 		return types.ErrMCPOAuthEndpointMove
 	}
 
