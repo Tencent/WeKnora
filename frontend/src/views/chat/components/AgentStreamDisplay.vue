@@ -836,7 +836,7 @@ import { getAttachmentParsingSummaryHtml } from '@/utils/attachmentParsingDispla
 import { useChatCitationPopover } from '@/composables/useChatCitationPopover';
 import { useChatReferencesDrawer } from '@/composables/useChatReferencesDrawer';
 import { mergeDocumentReferences, type KnowledgeReferenceLike, type ReferenceHighlightTarget } from '@/utils/referenceSources';
-import { resolveCitationChunkId } from '@/utils/citationMarkdown';
+import { parseCitationURL, resolveCitationChunkId } from '@/utils/citationMarkdown';
 import { citationAnchorText } from '@/utils/citationAnchor';
 import WikiSourceNotes from '@/views/knowledge/wiki/WikiSourceNotes.vue';
 import { getWikiPage, type WikiPage } from '@/api/wiki';
@@ -2665,24 +2665,15 @@ const hasResults = (event: any): boolean => {
 
 // Delegated handlers for span-based citation clicks/keyboard
 const handleCitationActivate = (el: HTMLElement) => {
-  const url = el.getAttribute('data-url');
-  if (url && openReferencesDrawer({ url })) {
-    return;
-  }
-  if (!url) return;
-  try {
-    // @ts-ignore: Wails runtime check
-    if (window.runtime && window.runtime.BrowserOpenURL) {
-      // @ts-ignore
-      window.runtime.BrowserOpenURL(url);
-    } else {
-      const newWindow = window.open(url, '_blank', 'noopener,noreferrer');
-      if (!newWindow) {
-        window.location.assign(url);
-      }
-    }
-  } catch {
-    window.location.assign(url);
+  const url = parseCitationURL(el.getAttribute('data-url'))?.href;
+  if (!url || openReferencesDrawer({ url })) return;
+
+  const { runtime } = window as Window & { runtime?: { BrowserOpenURL?: (url: string) => void } };
+  if (runtime?.BrowserOpenURL) {
+    runtime.BrowserOpenURL(url);
+  } else {
+    // noopener may return null even when the tab opened successfully.
+    window.open(url, '_blank', 'noopener,noreferrer');
   }
 };
 

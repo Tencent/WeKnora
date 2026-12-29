@@ -266,6 +266,23 @@ func (d DataSourceConfig) HasConfiguredCredentials(connectorType string) bool {
 	}
 }
 
+// RestoreRSSFeedURLs keeps addresses from older stored rows available to the
+// editor and to credentials-only writes. Never apply it to replacement credentials.
+func (d *DataSourceConfig) RestoreRSSFeedURLs(connectorType string) {
+	if connectorType != ConnectorTypeRSS || d == nil {
+		return
+	}
+	current, _ := d.Settings["feed_urls"].(string)
+	legacy, _ := d.Credentials["feed_urls"].(string)
+	if strings.TrimSpace(current) != "" || strings.TrimSpace(legacy) == "" {
+		return
+	}
+	if d.Settings == nil {
+		d.Settings = make(map[string]any)
+	}
+	d.Settings["feed_urls"] = legacy
+}
+
 // StripNonSecretCredentials removes non-secret values mistakenly stored in the
 // credentials map before persistence.
 func (d *DataSourceConfig) StripNonSecretCredentials(connectorType string) {

@@ -870,7 +870,7 @@ export default {
       baseUrl: 'Base URL（可選）',
       baseUrlHint: '留空將使用預設公有雲地址；如果是私有部署/企業內網部署，或需要透過反向代理存取，請填寫自定義地址（例如 https://api-proxy.example.com）',
       feedUrls: '訂閱源地址',
-      feedUrlsHint: '每行一個 RSS / Atom 訂閱源地址，支援同時填寫多個',
+      feedUrlsHint: '每行填寫一個 RSS 或 Atom 訂閱網址。新增通訊協定、主機或連接埠時，儲存後會清除原有驗證標頭。如需驗證，請重新填寫。',
       authHeaders: '自定義請求頭（可選）',
       authHeadersHint: '用於存取私有訂閱源，每行一個，格式為「名稱: 值」，例如 Authorization: Bearer xxxx'
     },

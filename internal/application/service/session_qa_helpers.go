@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/api"
@@ -66,6 +67,11 @@ func (s *sessionService) resolveKnowledgeBases(
 	customAgent := req.CustomAgent
 
 	hasExplicitMention := len(kbIDs) > 0 || len(knowledgeIDs) > 0 || len(req.TagScopes) > 0
+	// Embed visitors use the channel agent's retrieval settings even when
+	// the agent belongs to the same tenant as the visitor's session.
+	if hasExplicitMention && types.PrincipalAuthSourceFromContext(ctx) == types.AuthSourceEmbed {
+		return nil, nil, access.ErrForbidden
+	}
 	if customAgent != nil {
 		logger.Infof(ctx, "KB resolution: hasExplicitMention=%v, RetrieveKBOnlyWhenMentioned=%v, KBSelectionMode=%s",
 			hasExplicitMention, customAgent.Config.RetrieveKBOnlyWhenMentioned, customAgent.Config.KBSelectionMode)

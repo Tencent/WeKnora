@@ -597,7 +597,7 @@ export default {
       baseUrl: 'ベースURL（任意）',
       baseUrlHint: '空欄の場合はデフォルトのパブリッククラウドのアドレスを使用します。プライベート/エンタープライズ導入の場合や、リバースプロキシ経由でアクセスする場合は、カスタムアドレスを入力してください（例: https://api-proxy.example.com）。',
       feedUrls: 'フィードURL',
-      feedUrlsHint: '1行に1つのRSS / AtomフィードURLを入力します。複数のフィードを指定できます。',
+      feedUrlsHint: 'RSS または Atom フィードの URL を 1 行に 1 つ入力します。新しいスキーム、ホスト、ポートを追加すると、保存済みの認証ヘッダーが消去されます。必要なヘッダーを再入力してください。',
       authHeaders: 'カスタムヘッダー（任意）',
       authHeadersHint: '非公開フィード用です。1行に1つ「名前: 値」の形式で入力します（例: Authorization: Bearer xxxx）'
     },

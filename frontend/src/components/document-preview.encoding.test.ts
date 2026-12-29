@@ -95,14 +95,22 @@ for (const fileType of ['csv', 'tsv', 'tab']) {
   }
 }
 
-test('DOCX preview disables embedded HTML before rendering the document', async () => {
+test('DOCX preview disables embedded HTML and keeps only supported link destinations', async () => {
   const f = fixture(new Uint8Array(), 'docx')
   try {
-    f.vm.docxContainer = { innerHTML: '' }
+    const removed: string[] = []
+    const links = ['https://example.com/', 'mailto:reader@example.com', '#section', 'file:///tmp/manual']
+      .map(href => ({
+        protocol: href.startsWith('#') ? '' : new URL(href).protocol,
+        getAttribute: () => href,
+        removeAttribute: (name: string) => { if (name === 'href') removed.push(href) },
+      }))
+    f.vm.docxContainer = { innerHTML: '', querySelectorAll: () => links }
     await f.vm.loadPreview()
     assert.equal(f.vm.error, '')
     assert.equal(f.docxOptions.length, 1)
     assert.equal(f.docxOptions[0].renderAltChunks, false)
+    assert.deepEqual(removed, ['file:///tmp/manual'])
   } finally {
     f.close()
   }

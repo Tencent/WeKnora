@@ -97,3 +97,16 @@ test('protected resource download cards stay in the current tab', () => {
 
   assert.equal(attributes.has('target'), false);
 });
+
+test('sanitizer only keeps absolute web destinations on citation elements', () => {
+  for (const url of ['file:///tmp/doc', 'data:text/plain,hello', '/path', 'https://example.org']) {
+    const attrs = new Map([['data-url', url]]);
+    domPurifySecurityHooks.beforeSanitizeElements({
+      tagName: 'SPAN',
+      hasAttribute: name => attrs.has(name),
+      getAttribute: name => attrs.get(name),
+      removeAttribute: name => attrs.delete(name),
+    });
+    assert.equal(attrs.has('data-url'), url.startsWith('https:'));
+  }
+});

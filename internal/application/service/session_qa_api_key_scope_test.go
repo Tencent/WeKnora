@@ -55,3 +55,27 @@ func TestResolveKnowledgeBasesRejectsExplicitOutOfScopeKBForRestrictedAPIKey(t *
 		t.Fatal("expected forbidden for explicit out-of-scope knowledge_base_ids")
 	}
 }
+
+func TestResolveKnowledgeBasesUsesOnlyChannelDefaultsForEmbed(t *testing.T) {
+	ctx := types.WithPrincipalAuthSource(context.Background(), types.AuthSourceEmbed)
+	svc := &sessionService{}
+	session := &types.Session{TenantID: 7}
+	agent := &types.CustomAgent{TenantID: 7, Config: types.CustomAgentConfig{
+		KBSelectionMode: "selected", KnowledgeBases: []string{"channel"},
+	}}
+	for _, req := range []*types.QARequest{
+		{KnowledgeBaseIDs: []string{"other"}},
+		{KnowledgeIDs: []string{"doc"}},
+		{TagScopes: []types.TagScope{{}}},
+	} {
+		req.CustomAgent, req.Session = agent, session
+		if _, _, err := svc.resolveKnowledgeBases(ctx, req); err == nil {
+			t.Fatal("embed accepted visitor-selected targets")
+		}
+	}
+
+	kbs, _, err := svc.resolveKnowledgeBases(ctx, &types.QARequest{CustomAgent: agent, Session: session})
+	if err != nil || len(kbs) != 1 || kbs[0] != "channel" {
+		t.Fatalf("unexpected channel defaults %v, err: %v", kbs, err)
+	}
+}
