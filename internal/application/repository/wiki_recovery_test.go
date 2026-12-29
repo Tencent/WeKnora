@@ -76,8 +76,7 @@ func TestWikiRecoveryRetainsArtifactsAndDeduplicates(t *testing.T) {
 	require.Len(t, before.Documents, 1)
 	assert.Equal(t, int64(1), before.FailedTotal)
 	assert.Equal(t, "completed", before.Documents[0].ParseStatus)
-	assert.NotEmpty(t, before.Documents[0].LastError)
-	assert.NotContains(t, before.Documents[0].LastError, "connection refused")
+	assert.Equal(t, "model connection refused", before.Documents[0].LastError)
 	for _, want := range []int{1, 0, 0} {
 		n, err := r.RetryDocuments(ctx, 1, "kb", []string{"doc", "doc"})
 		require.NoError(t, err)
@@ -105,6 +104,34 @@ func TestWikiRecoveryRetainsArtifactsAndDeduplicates(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, after.Documents, 1)
 	assert.Zero(t, after.FailedTotal)
+}
+
+// A dead-letter-only row has no wiki_ingest_results entry, so the archived
+// error string is the only failure cause in the database. The list must
+// surface it verbatim, keep the static hint only for letters archived
+// without an error, and still prefer a materialized result row.
+func TestWikiRecoveryDeadLetterOnlySurfacesArchivedError(t *testing.T) {
+	r, db := setupWikiRecovery(t)
+	seedWikiFailure(t, db, "archived")
+	seedWikiFailure(t, db, "silent")
+	require.NoError(t, db.Model(&types.TaskDeadLetter{}).
+		Where("related_id = ?", "silent").
+		Update("last_error", "").Error)
+	seedWikiFailure(t, db, "settled")
+	require.NoError(t, db.Create(&types.WikiIngestResult{
+		KnowledgeID: "settled", TenantID: 1, KnowledgeBaseID: "kb",
+		SourceAttempt: 1, Status: "failed", Attempts: 2, LastError: "summary model timeout",
+	}).Error)
+	list, err := r.ListDocuments(context.Background(), 1, "kb", "failed", 1, 20)
+	require.NoError(t, err)
+	require.Len(t, list.Documents, 3)
+	byID := map[string]string{}
+	for _, doc := range list.Documents {
+		byID[doc.KnowledgeID] = doc.LastError
+	}
+	assert.Equal(t, "model connection refused", byID["archived"])
+	assert.Equal(t, "Previous Wiki build failed. Check the model settings and server logs", byID["silent"])
+	assert.Equal(t, "summary model timeout", byID["settled"])
 }
 
 func TestWikiRecoveryDisableBeforeLegacyRetry(t *testing.T) {

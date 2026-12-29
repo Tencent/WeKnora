@@ -99,7 +99,8 @@ func (r *wikiRecoveryRepository) ListDocuments(
 	err := filtered().Select(`k.id AS knowledge_id, k.title, k.parse_status,
 		` + wikiDocumentStatus + ` AS wiki_status,
 		CASE WHEN w.knowledge_id IS NOT NULL THEN w.last_error
-        WHEN d.id IS NOT NULL THEN 'Previous Wiki build failed. Check the model settings and server logs'
+        WHEN d.id IS NOT NULL THEN COALESCE(NULLIF(d.last_error, ''),
+        'Previous Wiki build failed. Check the model settings and server logs')
         ELSE '' END AS last_error,
         COALESCE(w.attempts,d.fail_count,0) AS fail_count, w.updated_at AS wiki_updated_at,
         COALESCE(w.model_calls,0) AS model_calls, COALESCE(w.reported_calls,0) AS reported_calls,
