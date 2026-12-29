@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -22,6 +23,11 @@ type pgRepository struct {
 	db                   *gorm.DB // Database connection
 	keywordScoreMu       sync.Mutex
 	keywordScoreFunction string
+
+	// keywordStem caches whether the BM25 index carries content_stem.
+	keywordStemMu   sync.Mutex
+	keywordStem     bool
+	keywordStemRead time.Time
 
 	// autoIndex is whether ensureHNSWIndex may build indexes at all
 	// (AUTO_MIGRATE != false).
@@ -281,11 +287,7 @@ func (g *pgRepository) KeywordsRetrieve(ctx context.Context,
 		})
 	}
 
-	// Use ParadeDB's ||| operator for matching any token
-	conds = append(conds, clause.Expr{
-		SQL:  "content ||| ?",
-		Vars: []interface{}{params.Query},
-	})
+	conds = append(conds, g.keywordMatch(ctx, params.Query))
 
 	// Filter by is_enabled = true or NULL (NULL means enabled for historical data)
 	conds = append(conds, clause.Expr{

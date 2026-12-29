@@ -61,6 +61,37 @@
 
 除环境变量（env store，进程级全局）外，还可在管理端为租户创建 `VectorStore` 记录（DB store）并绑定到具体 KB——同一引擎类型可接多套集群实例，检索时按 KB 绑定自动路由并做租户属主校验（[检索时的引擎选择](#_1-2-检索时的引擎选择)）。
 
+### 为英文等语言启用关键词词干（PostgreSQL） {#postgres-keyword-stemmer}
+
+默认 BM25 索引使用 `chinese_lindera` 分词。它适合中文，但不做词干还原：在英文文档中搜索 `backup` 不会命中只含 `backups` 的分块。以英文、德文等语言为主的知识库，可以在同一索引中为 `content` 增加一个带词干的字段 `content_stem`。
+
+应用读取 `embeddings_search_idx` 的定义来判断该字段是否存在，无需环境变量或重启，最多一分钟后生效。包含中文、日文、韩文或泰文字符的查询仍使用原来的 `content` 字段；没有 `content_stem` 时行为不变。
+
+以下脚本在线重建索引，在 `psql` 中执行。按文档的主要语言设置 `stemmer`，例如 `English`、`German`、`French`；一个索引只使用一种语言。重建需要额外磁盘空间，新索引也会更大。
+
+```sql
+CREATE INDEX CONCURRENTLY embeddings_search_idx_new ON embeddings
+USING bm25 (id, knowledge_base_id, content, knowledge_id, chunk_id)
+WITH (
+    key_field = 'id',
+    text_fields = '{
+        "content":      {"tokenizer": {"type": "chinese_lindera"}},
+        "content_stem": {"column": "content", "tokenizer": {"type": "default", "stemmer": "English"}}
+    }'
+);
+
+-- 确认结果为 t 后再替换
+SELECT indisvalid FROM pg_index WHERE indexrelid = 'embeddings_search_idx_new'::regclass;
+
+BEGIN;
+SET LOCAL lock_timeout = '20s';
+DROP INDEX embeddings_search_idx;
+ALTER INDEX embeddings_search_idx_new RENAME TO embeddings_search_idx;
+COMMIT;
+```
+
+恢复默认时，去掉 `content_stem` 一行并重复相同步骤。
+
 ### 使用不提供 pg_search 的托管 PostgreSQL
 
 `DB_DRIVER` 决定业务数据存在哪里，`RETRIEVE_DRIVER` 决定在哪里建立和查询检索索引。托管 PostgreSQL 缺少 `pg_search` 时，可以继续用它存放业务数据，再选用上表中的独立检索引擎。
