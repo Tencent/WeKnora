@@ -21,6 +21,9 @@ type DataSourceService interface {
 	// UpdateDataSource updates an existing data source
 	UpdateDataSource(ctx context.Context, ds *types.DataSource) (*types.DataSource, error)
 
+	// UpdateRSSDataSource validates replacement headers against the proposed feeds before a single write.
+	UpdateRSSDataSource(ctx context.Context, ds *types.DataSource, authHeaders string) (*types.DataSource, error)
+
 	// PatchDataSourceSyncSettings writes only the selected sync settings.
 	PatchDataSourceSyncSettings(
 		ctx context.Context,

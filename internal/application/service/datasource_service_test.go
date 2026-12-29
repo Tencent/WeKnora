@@ -1080,6 +1080,7 @@ func TestDataSourceRSSBindsHeadersToFeedOrigins(t *testing.T) {
 		keep       bool
 	}{
 		{"same origin", "https://feeds.example/second", true},
+		{"explicit default port", "https://FEEDS.example:443/second", true},
 		{"remove a feed", "https://feeds.example/items", true},
 		{"new origin", "https://new.example/items", false},
 		{"add another origin", "https://feeds.example/items,https://new.example/rss", false},

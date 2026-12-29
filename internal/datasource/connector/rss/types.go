@@ -106,7 +106,13 @@ func (c *Config) allowsOrigins(feeds []string) bool {
 		if err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {
 			return ""
 		}
-		return u.Scheme + "://" + strings.ToLower(u.Host)
+		host := strings.ToLower(u.Host)
+		if u.Scheme == "https" {
+			host = strings.TrimSuffix(host, ":443")
+		} else {
+			host = strings.TrimSuffix(host, ":80")
+		}
+		return u.Scheme + "://" + host
 	}
 	allowed := map[string]bool{}
 	for _, raw := range c.feedURLList() {
