@@ -42,10 +42,9 @@ func IsImageEvidence(r *types.SearchResult) bool {
 // that richer body before passing on a dropped image-vector match.
 //
 // It reports whether dropped may be removed. Caption/OCR text is inherited
-// only from a child of the same document: copying it into a
-// hit from another document would keep the wrong knowledge ID and citation,
-// and the caption's real source would disappear from the model input. It is
-// also false when a unique caption/OCR body cannot be folded into kept safely.
+// only within the same document and parent. Citation expansion cannot
+// recover an image child belonging to a different parent, even when the
+// two parents share the same text.
 // Image references are different: they carry their own chunk and storage
 // identity, so a duplicate from a shared KB may still pass its evidence on.
 // Callers must keep dropped as its own result in the false cases.
@@ -78,10 +77,8 @@ func InheritImageEvidence(kept, dropped *types.SearchResult) bool {
 // inheritImageChildContent preserves the caption/OCR body of a dropped image
 // child when overlap de-duplication kept a shorter copy of the same expanded
 // parent. When dropped contains kept, the richer expanded body replaces it;
-// an unexpanded image child appends its own text. It reports false only when
-// neither body contains the other and dropped is already an expanded copy:
-// splicing two such bodies together would duplicate the shared text, so the
-// unique caption/OCR must stay on its own hit.
+// an unexpanded image child appends its own text. Keep the original hit
+// when its source or unique text would be lost.
 func inheritImageChildContent(kept, dropped *types.SearchResult) bool {
 	if kept == nil || dropped == nil || !types.IsImageChildChunkType(types.ChunkType(dropped.ChunkType)) {
 		return true
@@ -97,7 +94,7 @@ func inheritImageChildContent(kept, dropped *types.SearchResult) bool {
 	// Only a body that is actually absorbed into kept needs a shared source.
 	// Image references below keep their own chunk/storage identity, so exact
 	// copies from a shared KB still inherit their evidence (see ContextImages).
-	if kept.KnowledgeID != dropped.KnowledgeID {
+	if !sharesImageParent(kept, dropped) {
 		return false
 	}
 	if keptContent == "" || IsContentContained(NormalizeContent(keptContent), NormalizeContent(droppedContent)) {
@@ -114,6 +111,18 @@ func inheritImageChildContent(kept, dropped *types.SearchResult) bool {
 		return true
 	}
 	return false
+}
+
+func sharesImageParent(kept, image *types.SearchResult) bool {
+	// A shared image retains its own storage KB even on a direct parent hit.
+	if kept.KnowledgeID == "" || kept.KnowledgeID != image.KnowledgeID {
+		return false
+	}
+	if kept.ExpandedParentID != "" && image.ExpandedParentID != "" {
+		return kept.ExpandedParentID == image.ExpandedParentID
+	}
+	// Without expansion, only a direct parent or sibling is a known match.
+	return image.ParentChunkID != "" && (kept.ID == image.ParentChunkID || kept.ParentChunkID == image.ParentChunkID)
 }
 
 // IsKeptOutsideTopK reports a result kept for a reason other than its score,
