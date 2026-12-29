@@ -193,9 +193,10 @@ func collapseParentSlots(results []*types.SearchResult) []*types.SearchResult {
 		chosen.Score = group.score
 		// The slot representative can be a text hit. Keep matched images
 		// attached to their original chunk and storage identities.
+		var uncollapsed []*types.SearchResult
 		for _, source := range group.imageSources {
-			if source != chosen {
-				searchutil.InheritImageEvidence(chosen, source)
+			if source != chosen && !searchutil.InheritImageEvidence(chosen, source) {
+				uncollapsed = append(uncollapsed, source)
 			}
 		}
 		subChunkIDs := make([]string, 0, len(group.childIDs))
@@ -208,6 +209,9 @@ func collapseParentSlots(results []*types.SearchResult) []*types.SearchResult {
 			chosen.SubChunkID = subChunkIDs
 		}
 		collapsed = append(collapsed, chosen)
+		// A source whose evidence belongs to another document keeps its own
+		// slot, so its caption and citation are not lost with the group.
+		collapsed = append(collapsed, uncollapsed...)
 	}
 	return collapsed
 }

@@ -40,13 +40,24 @@ func IsImageEvidence(r *types.SearchResult) bool {
 // share the same expanded parent body, so the higher-scored text copy may win
 // even though the dropped image child carries extra caption or OCR text. Keep
 // that richer body before passing on a dropped image-vector match.
-func InheritImageEvidence(kept, dropped *types.SearchResult) {
+//
+// It reports whether dropped may be removed. Caption/OCR text is inherited
+// only from a child of the same document: copying it into a
+// hit from another document would keep the wrong knowledge ID and citation,
+// and the caption's real source would disappear from the model input. It is
+// also false when a unique caption/OCR body cannot be folded into kept safely.
+// Image references are different: they carry their own chunk and storage
+// identity, so a duplicate from a shared KB may still pass its evidence on.
+// Callers must keep dropped as its own result in the false cases.
+func InheritImageEvidence(kept, dropped *types.SearchResult) bool {
 	if kept == nil || dropped == nil {
-		return
+		return true
 	}
-	inheritImageChildContent(kept, dropped)
+	if !inheritImageChildContent(kept, dropped) {
+		return false
+	}
 	if !IsImageEvidence(dropped) {
-		return
+		return true
 	}
 	CaptureImageEvidence(kept)
 	CaptureImageEvidence(dropped)
@@ -61,37 +72,48 @@ func InheritImageEvidence(kept, dropped *types.SearchResult) {
 		kept.Metadata = make(map[string]string, 1)
 	}
 	kept.Metadata[types.MetadataImageVectorMatch] = "true"
+	return true
 }
 
 // inheritImageChildContent preserves the caption/OCR body of a dropped image
 // child when overlap de-duplication kept a shorter copy of the same expanded
 // parent. When dropped contains kept, the richer expanded body replaces it;
-// an unexpanded image child appends its own text, while near-duplicate
-// expanded bodies are left alone rather than spliced together again.
-func inheritImageChildContent(kept, dropped *types.SearchResult) {
+// an unexpanded image child appends its own text. It reports false only when
+// neither body contains the other and dropped is already an expanded copy:
+// splicing two such bodies together would duplicate the shared text, so the
+// unique caption/OCR must stay on its own hit.
+func inheritImageChildContent(kept, dropped *types.SearchResult) bool {
 	if kept == nil || dropped == nil || !types.IsImageChildChunkType(types.ChunkType(dropped.ChunkType)) {
-		return
+		return true
 	}
 	droppedContent := strings.TrimSpace(dropped.Content)
 	if droppedContent == "" {
-		return
+		return true
 	}
 	keptContent := strings.TrimSpace(kept.Content)
 	if keptContent == droppedContent || (keptContent != "" && ContainsChunkContent(kept.Content, dropped.Content)) {
-		return
+		return true
+	}
+	// Only a body that is actually absorbed into kept needs a shared source.
+	// Image references below keep their own chunk/storage identity, so exact
+	// copies from a shared KB still inherit their evidence (see ContextImages).
+	if kept.KnowledgeID != dropped.KnowledgeID {
+		return false
 	}
 	if keptContent == "" || IsContentContained(NormalizeContent(keptContent), NormalizeContent(droppedContent)) {
 		kept.Content = dropped.Content
 		kept.ContentRewritten = true
-		return
+		return true
 	}
 	if IsContentContained(NormalizeContent(droppedContent), NormalizeContent(keptContent)) {
-		return
+		return true
 	}
 	if !dropped.ContentRewritten {
 		kept.Content = JoinChunkContent(kept.Content, dropped.Content, "\n\n")
 		kept.ContentRewritten = true
+		return true
 	}
+	return false
 }
 
 // IsKeptOutsideTopK reports a result kept for a reason other than its score,
