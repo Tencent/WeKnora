@@ -1767,7 +1767,19 @@ const removeNegative = (index: number) => {
 }
 
 const handleSubmitEntry = async () => {
-  if (!editorFormRef.value) return
+  if (!editorFormRef.value || savingEntry.value) return
+  // Saving directly must collect the same inputs as the individual add buttons.
+  addAnswer()
+  addSimilar()
+  addNegative()
+  if (answerInput.value.trim() || similarInput.value.trim() || negativeInput.value.trim()) {
+    MessagePlugin.warning(t('knowledgeEditor.faq.pendingInput'))
+    return
+  }
+  if (!editorForm.answers.length) {
+    MessagePlugin.warning(t('knowledgeEditor.faq.answerRequired'))
+    return
+  }
   const result = await editorFormRef.value.validate?.()
   if (result !== true) return
 

@@ -418,6 +418,7 @@ export default {
       answerPlaceholder: '請輸入答案內容，支援多行文字，按 Ctrl+Enter 或點擊按鈕新增',
       similarPlaceholder: '輸入相似問題後點擊加號新增',
       negativePlaceholder: '輸入反例後點擊加號新增',
+      pendingInput: '請檢查未新增的內容是否重複或超過數量限制',
       answerRequired: '請至少填寫一個答案',
       emptyTitle: '暫無 FAQ 條目',
       emptyDesc: '點擊上方"新增 FAQ 條目"按鈕開始建立',
