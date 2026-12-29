@@ -30,6 +30,6 @@ type EvalHook interface {
 
 // DatasetService defines operations for dataset management
 type DatasetService interface {
-	// GetDatasetByID retrieves QA pairs from dataset by ID
-	GetDatasetByID(ctx context.Context, datasetID string) ([]*types.QAPair, error)
+	// GetDatasetByID retrieves the retrieval corpus and labeled QA pairs for evaluation.
+	GetDatasetByID(ctx context.Context, datasetID string) (types.EvaluationDataset, error)
 }

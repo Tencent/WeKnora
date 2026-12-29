@@ -29,6 +29,8 @@
 | `qrels.parquet` | `qid: int64, pid: int64` | 问题 → 相关段落的 ground truth 关联（检索指标依据） |
 | `qas.parquet` | `qid: int64, aid: int64` | 问题 → 答案映射（生成指标依据） |
 
+评估索引使用 `corpus.parquet` 中的全部段落，包括未出现在 `qrels.parquet` 中的干扰段落。`qrels.parquet` 负责标注每道题的相关段落。
+
 对应的 Go 结构体：
 
 ```go
