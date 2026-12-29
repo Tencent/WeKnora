@@ -51,14 +51,34 @@ func (s *knowledgeService) ProcessKnowledgeListReembed(ctx context.Context, t *a
 	ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenant)
 
 	failures := make([]error, 0)
+	permanentFailures := 0
 	for _, id := range ids {
-		if err := s.reembedKnowledge(ctx, id); err != nil {
-			failures = append(failures, fmt.Errorf("knowledge %s: %w", secutils.SanitizeForLog(id), err))
+		err := s.reembedKnowledge(ctx, id)
+		if err == nil {
+			continue
+		}
+		failures = append(failures, fmt.Errorf("knowledge %s: %w", secutils.SanitizeForLog(id), err))
+		if !errors.Is(err, retriever.ErrPermanentEmbedding) {
+			continue
+		}
+		permanentFailures++
+		if retriever.IsServiceWidePermanentEmbeddingError(err) {
+			// The provider rejected the request in a way that applies to every
+			// knowledge entry (bad credentials, missing or retired model).
+			// Stop here instead of replaying the rest of the list against a
+			// provider that cannot answer.
+			break
 		}
 	}
 	logger.Infof(ctx, "Knowledge list re-embed task finished: %d knowledge, %d failed", len(ids), len(failures))
-	// Re-embedding is idempotent, so a failed task is left for asynq to retry
-	// as a whole instead of being marked non-retryable.
+	// Re-embedding is idempotent, so a task with any transient failure is
+	// left for asynq to retry as a whole. Skip retries only when every
+	// failure is permanent: a 400/422 may reject one knowledge entry while
+	// the remaining entries were still processed, and replaying the task
+	// cannot succeed until the model or the input changes.
+	if len(failures) > 0 && permanentFailures == len(failures) {
+		return fmt.Errorf("%w: %w", asynq.SkipRetry, errors.Join(failures...))
+	}
 	return errors.Join(failures...)
 }
 
