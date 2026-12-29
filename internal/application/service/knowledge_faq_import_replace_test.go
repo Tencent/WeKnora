@@ -36,7 +36,7 @@ func TestFAQReplaceReusesUnchangedTaggedEntry(t *testing.T) {
 	progress := &types.FAQImportProgress{TaskID: "replace-1", KBID: f.kb.ID, KnowledgeID: "faq"}
 	require.NoError(t, f.svc.executeFAQImport(f.ctx, progress.TaskID, f.kb.ID,
 		&types.FAQBatchUpsertPayload{Mode: types.FAQBatchModeReplace, Entries: entries},
-		f.kb.TenantID, 0, progress))
+		f.kb.TenantID, nil, progress))
 
 	var initial []types.Chunk
 	require.NoError(t, f.db.Where("knowledge_id = ?", "faq").Order("seq_id").Find(&initial).Error)
@@ -51,7 +51,7 @@ func TestFAQReplaceReusesUnchangedTaggedEntry(t *testing.T) {
 	progress = &types.FAQImportProgress{TaskID: "replace-2", KBID: f.kb.ID, KnowledgeID: "faq"}
 	require.NoError(t, f.svc.executeFAQImport(f.ctx, progress.TaskID, f.kb.ID,
 		&types.FAQBatchUpsertPayload{Mode: types.FAQBatchModeReplace, Entries: entries},
-		f.kb.TenantID, 0, progress))
+		f.kb.TenantID, nil, progress))
 	require.Empty(t, engine.retired)
 	require.Empty(t, engine.indexed)
 	var unchanged []types.Chunk
@@ -65,7 +65,7 @@ func TestFAQReplaceReusesUnchangedTaggedEntry(t *testing.T) {
 	progress = &types.FAQImportProgress{TaskID: "replace-3", KBID: f.kb.ID, KnowledgeID: "faq"}
 	require.NoError(t, f.svc.executeFAQImport(f.ctx, progress.TaskID, f.kb.ID,
 		&types.FAQBatchUpsertPayload{Mode: types.FAQBatchModeReplace, Entries: entries},
-		f.kb.TenantID, 0, progress))
+		f.kb.TenantID, nil, progress))
 	require.Equal(t, []string{q2.ID}, engine.retired)
 	require.Len(t, engine.indexed, 1)
 	newQ2ID := engine.indexed[0].ChunkID
@@ -81,7 +81,7 @@ func TestFAQReplaceReusesUnchangedTaggedEntry(t *testing.T) {
 	progress = &types.FAQImportProgress{TaskID: "replace-4", KBID: f.kb.ID, KnowledgeID: "faq"}
 	require.NoError(t, f.svc.executeFAQImport(f.ctx, progress.TaskID, f.kb.ID,
 		&types.FAQBatchUpsertPayload{Mode: types.FAQBatchModeReplace, Entries: entries[:1]},
-		f.kb.TenantID, 0, progress))
+		f.kb.TenantID, nil, progress))
 	require.Equal(t, []string{newQ2ID}, engine.retired)
 	require.Empty(t, engine.indexed)
 	var remaining []types.Chunk
