@@ -35,7 +35,8 @@ func TestAnydocReaderRoutesDOCXMetafilesToDocreader(t *testing.T) {
 			if err != nil || got != want {
 				t.Fatalf("Read() = %#v, %v; want docreader's rendered image result", got, err)
 			}
-			if fallback.got == nil || fallback.got == req || fallback.got.ParserEngine != "markitdown" || fallback.got.FileType != "docx" ||
+			if fallback.got == nil || fallback.got == req ||
+				fallback.got.ParserEngine != "markitdown" || fallback.got.FileType != "docx" ||
 				!bytes.Equal(fallback.got.FileContent, req.FileContent) || fallback.got.RequestID != req.RequestID ||
 				fallback.got.ParserEngineOverrides["custom"] != "value" || req.ParserEngine != AnydocEngineName {
 				t.Fatalf("fallback lost the original document/options or mutated the request: %#v", fallback.got)
@@ -85,7 +86,10 @@ func TestAnydocReaderDoesNotRouteOtherDocuments(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fallback := &stubDocReader{result: &types.ReadResult{}}
 			_, err := NewAnydocReader(map[string]string{"anydoc_extract_images": tc.extract}, fallback).Read(
-				context.Background(), &types.ReadRequest{FileType: tc.fileType, FileContent: officeMediaArchive(t, tc.media)})
+				context.Background(), &types.ReadRequest{
+					FileType:    tc.fileType,
+					FileContent: officeMediaArchive(t, tc.media),
+				})
 			// These archives omit document XML, so the converter must reject
 			// them even in a build with anydoc linked.
 			if err == nil || fallback.got != nil {
