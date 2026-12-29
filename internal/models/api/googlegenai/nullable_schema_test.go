@@ -63,9 +63,38 @@ func TestBuildRequestBodyNullableToolSchema(t *testing.T) {
 				"flag":{"type":"boolean","nullable":false},"nothing":{"type":"null"}}}`,
 		},
 		{
-			name:   "multiple concrete types retain their union",
+			name:   "multiple concrete types become anyOf",
 			schema: `{"type":"object","properties":{"q":{"type":["string","integer","null"]}}}`,
-			want:   `{"type":"object","properties":{"q":{"type":["string","integer","null"]}}}`,
+			want: `{"type":"object","properties":{"q":{"nullable":true,` +
+				`"anyOf":[{"type":"string"},{"type":"integer"}]}}}`,
+		},
+		{
+			name:   "multiple concrete types without null become anyOf",
+			schema: `{"type":"object","properties":{"q":{"type":["string","boolean"]}}}`,
+			want:   `{"type":"object","properties":{"q":{"anyOf":[{"type":"string"},{"type":"boolean"}]}}}`,
+		},
+		{
+			name: "empty enum value removed",
+			schema: `{"type":"object","properties":{"auth_type":{"type":"string",` +
+				`"enum":["","api_key","oauth"]}}}`,
+			want: `{"type":"object","properties":{"auth_type":{"type":"string",` +
+				`"enum":["api_key","oauth"]}}}`,
+		},
+		{
+			name:   "enum with only empty value removed",
+			schema: `{"type":"object","properties":{"choice":{"type":"string","enum":[""]}}}`,
+			want:   `{"type":"object","properties":{"choice":{"type":"string"}}}`,
+		},
+		{
+			name: "conditional and composition keywords stripped",
+			schema: `{"type":"object","allOf":[{"if":{"properties":{"method":{"const":"cooperate"}}},` +
+				`"then":{"properties":{"timeout_ms":{"maximum":25000}}}}],` +
+				`"oneOf":[{"properties":{"field":{"const":"attribute"}},"not":{"required":["attribute"]}}],` +
+				`"properties":{"if":{"type":"string"},"const":{"type":"string"},` +
+				`"not":{"type":"string"},"else":{"type":["string","boolean","null"]}}}`,
+			want: `{"type":"object","properties":{"if":{"type":"string"},"const":{"type":"string"},` +
+				`"not":{"type":"string"},"else":{"nullable":true,` +
+				`"anyOf":[{"type":"string"},{"type":"boolean"}]}}}`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
