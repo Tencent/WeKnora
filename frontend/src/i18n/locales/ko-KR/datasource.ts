@@ -870,7 +870,7 @@ export default {
       baseUrl: 'Base URL',
       baseUrlHint: '비워두면 기본 퍼블릭 클라우드 주소가 사용됩니다. 프라이빗/엔터프라이즈 배포거나 리버스 프록시를 통해 액세스해야 하는 경우 사용자 정의 주소를 입력하세요 (예: https://api-proxy.example.com)',
       feedUrls: '피드 주소',
-      feedUrlsHint: '한 줄에 하나씩 RSS / Atom 피드 주소를 입력하세요. 여러 개를 함께 입력할 수 있습니다.',
+      feedUrlsHint: '한 줄에 RSS 또는 Atom 피드 주소를 하나씩 입력하세요. 새 프로토콜, 호스트 또는 포트를 추가하면 저장된 인증 헤더가 삭제됩니다. 필요한 헤더를 다시 입력하세요.',
       authHeaders: '사용자 지정 헤더 (선택)',
       authHeadersHint: '비공개 피드 접근용. 한 줄에 하나씩 「이름: 값」 형식으로 입력하세요. 예: Authorization: Bearer xxxx'
     },

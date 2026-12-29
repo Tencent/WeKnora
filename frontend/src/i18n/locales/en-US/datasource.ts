@@ -597,7 +597,7 @@ export default {
       baseUrl: 'Base URL (optional)',
       baseUrlHint: 'Leave empty to use the default public cloud address. For private/enterprise deployments or when accessing via reverse proxy, enter your custom address (e.g. https://api-proxy.example.com).',
       feedUrls: 'Feed URLs',
-      feedUrlsHint: 'One RSS / Atom feed URL per line; multiple feeds are supported.',
+      feedUrlsHint: 'Enter one RSS or Atom feed URL per line. Adding a new scheme, host or port clears saved headers. Re-enter any required headers.',
       authHeaders: 'Custom headers (optional)',
       authHeadersHint: 'For private feeds. One per line in "Name: Value" form, e.g. Authorization: Bearer xxxx'
     },

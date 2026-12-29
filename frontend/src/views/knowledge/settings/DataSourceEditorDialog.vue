@@ -153,6 +153,12 @@ function hydrateRssFeedUrlsFromConfig(config: { settings?: Record<string, any>; 
   return { ...settings, feed_urls: ids.join('\n') }
 }
 
+function rssFeedsChanged(): boolean {
+  if (form.value.type !== 'rss' || !isEdit.value) return false
+  const saved = hydrateRssFeedUrlsFromConfig(props.dataSource?.config || {})
+  return String(saved.feed_urls || '').trim() !== String(form.value.config.settings.feed_urls || '').trim()
+}
+
 function addRssAuthHeader() {
   rssAuthHeaders.value.push({ key: '', value: '' })
 }
@@ -1212,7 +1218,7 @@ async function testConnection() {
     // The main update endpoint ignores credentials. Only use the saved
     // connection when keeping its credentials; test replacements directly
     // without persisting them until the user saves the data source.
-    if (isEdit.value && tempDsId.value && !needsConnectionTest()) {
+    if (isEdit.value && tempDsId.value && !needsConnectionTest() && !rssFeedsChanged()) {
       if (form.value.type !== 'wecom_drive') {
         await updateDataSource(tempDsId.value, {
           ...form.value,
@@ -1352,6 +1358,15 @@ async function loadResources() {
   unavailableResourceIds.value = []
   try {
     syncConfluencePublicFieldsToSettings()
+    // Saved resources still describe the old feeds until the edit is committed.
+    // Feed IDs are the URLs themselves, so preview the edited selection locally.
+    if (rssFeedsChanged()) {
+      const urls = new Set(String(form.value.config.settings.feed_urls || '')
+        .split(/[,\r\n]/).map(url => url.trim()).filter(Boolean))
+      resources.value = Array.from(urls, url => ({ external_id: url, name: url, url, type: 'feed', description: '' }))
+      selectedResourceIds.value = selectedResourceIds.value.filter(id => urls.has(id))
+      return
+    }
     // No id means the form cannot be created yet (a blank connector type, or a
     // missing knowledge base): the tree simply does not load, and nothing is
     // reported — the request that would have produced that error is not sent.
@@ -1656,10 +1671,7 @@ function prevStep() {
 // Create mode: credentials flow inline so the initial data source row
 // already carries them.
 //
-// Edit mode: credentials NEVER flow through the main PUT — they go via the
-// /credentials subresource, committed before the main submit (see
-// commitCredentialsIfNeeded). Sending an empty map keeps the backend
-// validator happy.
+// Edits use the dedicated credentials endpoint for all secret values.
 function buildConfigPayload(): Record<string, unknown> {
   syncGitLabProjectsToSettings()
   syncConfluencePublicFieldsToSettings()
@@ -1682,9 +1694,7 @@ function buildConfigPayload(): Record<string, unknown> {
   }
 }
 
-// In edit mode, when the user opted in to Replace credentials and typed at
-// least one value, commit it to /credentials before the main PUT. Aborts
-// the whole submit on failure so we don't leave the row partially saved.
+// Only send replacement credentials explicitly entered in edit mode.
 async function commitCredentialsIfNeeded(dsId: string): Promise<boolean> {
   if (!isEdit.value || !replaceCredentialsMode.value) return true
   syncRssAuthHeadersToCredentials()
@@ -1714,20 +1724,17 @@ async function handleSubmit() {
     let dataSourceId = tempDsId.value
 
     if (tempDsId.value) {
-      // Commit credential replacement BEFORE the main PUT so a validation
-      // failure on credentials doesn't leave us with an updated row that
-      // still points at the old broken token.
-      const credsOk = await commitCredentialsIfNeeded(tempDsId.value)
-      if (!credsOk) {
-        submitting.value = false
-        return
-      }
+      // Credentials are validated against saved settings. For edited RSS feeds
+      // save the new destinations first so replacement headers reach only them.
+      const feedsFirst = rssFeedsChanged()
+      if (!feedsFirst && !await commitCredentialsIfNeeded(tempDsId.value)) return
       await updateDataSource(tempDsId.value, {
         ...form.value,
         config: buildConfigPayload(),
         knowledge_base_id: props.kbId,
         status: keepWecomPaused ? 'paused' : 'active',
       } as any)
+      if (feedsFirst && !await commitCredentialsIfNeeded(tempDsId.value)) return
     } else {
       const res = await createDataSource({
         ...form.value,

@@ -16,6 +16,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/access"
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/datasource"
+	"github.com/Tencent/WeKnora/internal/datasource/connector/rss"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
@@ -194,16 +195,20 @@ func (s *DataSourceService) updateDataSource(
 		return nil, err
 	}
 
-	// Credentials NEVER flow through this endpoint — they live behind the
-	// /credentials subresource. Force-preserve the stored credentials map
-	// regardless of what the body says. Log a warning if a stale caller
-	// passes one so we can spot them and migrate later. Non-credential
-	// fields of Config (Type / ResourceIDs / Settings) flow through.
+	connectorType := ds.Type
+	if connectorType == "" {
+		connectorType = existing.Type
+	}
+	// Only /credentials can set secrets. Ignore inline credentials and
+	// preserve saved RSS headers only for previously authorized origins.
 	var mergedCfg, existingParsedCfg *types.DataSourceConfig
 	if len(ds.Config) > 0 {
 		incomingCfg, parseIncErr := ds.ParseConfig()
 		existingCfg, parseExErr := existing.ParseConfig()
-		if parseIncErr == nil && parseExErr == nil && incomingCfg != nil {
+		if parseIncErr != nil || parseExErr != nil {
+			return nil, datasource.ErrInvalidConfig
+		}
+		if incomingCfg != nil {
 			if incomingCfg.HasCredentials() {
 				logger.Warnf(ctx,
 					"deprecated: credentials in PUT /datasource/%s body are ignored; use PUT /credentials instead",
@@ -215,10 +220,17 @@ func (s *DataSourceService) updateDataSource(
 			} else {
 				merged.Credentials = nil
 			}
-			merged.StripNonSecretCredentials(ds.Type)
-			if blob, err := merged.ToJSON(); err == nil {
-				ds.Config = blob
+			isRSS := existing.Type == types.ConnectorTypeRSS || connectorType == types.ConnectorTypeRSS
+			if existingCfg != nil && isRSS &&
+				(existing.Type != connectorType || !rss.CanReuseHeaders(existingCfg, &merged)) {
+				merged.Credentials = nil
 			}
+			merged.StripNonSecretCredentials(connectorType)
+			blob, err := merged.ToJSON()
+			if err != nil {
+				return nil, err
+			}
+			ds.Config = blob
 			mergedCfg = &merged
 			existingParsedCfg = existingCfg
 		}
@@ -232,15 +244,11 @@ func (s *DataSourceService) updateDataSource(
 	if mergedCfg != nil && existingParsedCfg != nil {
 		configActuallyChanged = !reflect.DeepEqual(*mergedCfg, *existingParsedCfg)
 	}
-	hasCreds := mergedCfg != nil && mergedCfg.HasConfiguredCredentials(ds.Type)
+	hasCreds := mergedCfg != nil && mergedCfg.HasConfiguredCredentials(connectorType)
 	// Paused drafts can pass credentials-only validation before a sync scope is selected.
-	connectorType := ds.Type
-	if connectorType == "" {
-		connectorType = existing.Type
-	}
 	activatingDraft := existing.Status == types.DataSourceStatusPaused && ds.Status == types.DataSourceStatusActive &&
 		(connectorType == types.ConnectorTypeDingTalk || connectorType == types.ConnectorTypeWecomDrive)
-	if activatingDraft || hasCreds && (ds.Type != existing.Type || configActuallyChanged) {
+	if activatingDraft || hasCreds && (connectorType != existing.Type || configActuallyChanged) {
 		candidate := *ds
 		candidate.Type = connectorType
 		if len(candidate.Config) == 0 {

@@ -188,6 +188,33 @@ test('Next tests the replacement and final save commits credentials before setti
   } finally { f.close() }
 })
 
+for (const updateFails of [false, true]) {
+  test(`RSS saves edited feeds before replacing headers (updateFails=${updateFails})`, async () => {
+    const oldFeed = 'https://old.example/feed'
+    const newFeed = 'https://new.example/feed'
+    const f = await fixture({ type: 'rss', settings: { feed_urls: oldFeed }, updateFails })
+    try {
+      f.vm.selectedResourceIds = [oldFeed]
+      f.vm.enterReplaceCredentials()
+      f.vm.form.config.settings.feed_urls = newFeed
+      f.vm.rssAuthHeaders = [{ key: 'X-Feed', value: 'replacement' }]
+      await f.vm.loadResources()
+      assert.equal(f.vm.resources[0]?.external_id, newFeed)
+      await f.vm.handleSubmit()
+      assert.deepEqual(f.calls.map(call => call.method), updateFails
+        ? ['updateDataSource']
+        : ['updateDataSource', 'putDataSourceCredentials'])
+      const config = f.calls[0].args[1].config
+      assert.deepEqual(config.resource_ids, [])
+      assert.deepEqual(config.credentials, {})
+      assert.equal(config.settings.feed_urls, newFeed)
+      if (!updateFails) {
+        assert.deepEqual(f.calls[1].args, ['source-one', { auth_headers: 'X-Feed: replacement' }, 'rss'])
+      }
+    } finally { f.close() }
+  })
+}
+
 test('invalid replacement stays on the credentials step and can be corrected', async () => {
   const f = await fixture()
   try {
