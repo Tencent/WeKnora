@@ -27212,7 +27212,7 @@
                     }
                 },
                 "dynamic_headers": {
-                    "description": "DynamicHeaders lists header and session secret names, never values.",
+                    "description": "DynamicHeaders lists header and source names (session secrets or built-in values), never values.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader"
@@ -30526,7 +30526,7 @@
                     "type": "string"
                 },
                 "data_analysis_enabled": {
-                    "description": "===== Data Analysis Settings =====\nWhether to run the legacy in-pipeline DuckDB SQL data-analysis stage when\nthe retrieved chunks include CSV/Excel files. This issues an extra LLM\ncall to generate a SQL query and is disabled by default because most\nquick-answer / RAG-style agents do not want the added latency.",
+                    "description": "===== Data Analysis Settings =====\nWhether to run the in-pipeline structured data-analysis stage when\nthe retrieved chunks include CSV/Excel files. This issues an extra LLM\ncall to plan a table query and is disabled by default because most\nquick-answer / RAG-style agents do not want the added latency.",
                     "type": "boolean"
                 },
                 "embedding_top_k": {
@@ -30611,6 +30611,10 @@
                 },
                 "max_iterations": {
                     "description": "===== Agent Mode Settings =====\nMaximum iterations for the ReAct loop. Zero is unset (filled with a\ndefault). A negative value is unlimited: the loop runs until the model\nstops, the user cancels, or another guard fires.",
+                    "type": "integer"
+                },
+                "max_tool_output_chars": {
+                    "description": "MaxToolOutputChars caps one tool result of the agent, in characters.\nZero derives it from the model's context window\n(tools.MaxToolOutputForRun): 24000 up to a 200,000-token window, more above.",
                     "type": "integer"
                 },
                 "mcp_auth_wait_timeout": {
@@ -33924,15 +33928,17 @@
                     "type": "string"
                 },
                 "name": {
+                    "description": "Name is a session secret name, or a built-in value such as\n\"principal.id\" when Source is \"builtin\".",
                     "type": "string"
                 },
                 "required": {
-                    "description": "Required makes a call fail, before any approval prompt and without\ncontacting the server, when the session has no value for Name.",
+                    "description": "Required makes a call fail, before any approval prompt and without\ncontacting the server, when the session has no value for Name. It\napplies to session secrets only.",
                     "type": "boolean"
                 },
                 "source": {
                     "enum": [
-                        "session_secret"
+                        "session_secret",
+                        "builtin"
                     ],
                     "allOf": [
                         {
@@ -33945,10 +33951,12 @@
         "github_com_Tencent_WeKnora_internal_types.MCPDynamicHeaderSource": {
             "type": "string",
             "enum": [
-                "session_secret"
+                "session_secret",
+                "builtin"
             ],
             "x-enum-varnames": [
-                "MCPDynamicHeaderSourceSessionSecret"
+                "MCPDynamicHeaderSourceSessionSecret",
+                "MCPDynamicHeaderSourceBuiltin"
             ]
         },
         "github_com_Tencent_WeKnora_internal_types.MCPEnvVars": {
@@ -42769,7 +42777,7 @@
                     }
                 },
                 "dynamic_headers": {
-                    "description": "Session secrets sent as request headers on tool calls",
+                    "description": "Session secrets and built-in caller values sent as request headers on tool calls",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader"

@@ -64,13 +64,14 @@ export interface MCPService {
   }
 }
 
-// Maps a session secret (set through the session secrets API) to a request
-// header. Holds names only, never values.
+// Maps a session secret (set through the session secrets API) or a built-in
+// caller value such as "principal.id" to a request header. Holds names only,
+// never values.
 export interface MCPDynamicHeader {
   header: string
-  source: 'session_secret'
+  source: 'session_secret' | 'builtin'
   name: string
-  // When set, a tool call fails if the session has no value for name.
+  // Session secrets only: a tool call fails if the session has no value for name.
   required?: boolean
 }
 

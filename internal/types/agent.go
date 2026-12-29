@@ -32,6 +32,17 @@ func AgentMaxContextTokens(configured, modelContextWindow int) int {
 	return DefaultMaxContextTokens
 }
 
+// ScaleWithContextWindow grows a limit on retrieved evidence in proportion to
+// the part of the context window above DefaultMaxContextTokens. Up to that
+// window, which is also what a model without a declared one gets, the limit
+// keeps its reference value. It never shrinks a limit.
+func ScaleWithContextWindow(reference, maxContextTokens int) int {
+	if maxContextTokens <= DefaultMaxContextTokens {
+		return reference
+	}
+	return int(int64(reference) * int64(maxContextTokens) / DefaultMaxContextTokens)
+}
+
 // DefaultSmartReasoningMaxCompletionTokens is the per-round budget when the
 // agent has no sandbox. Leave room for complete reports as well as tool calls.
 const DefaultSmartReasoningMaxCompletionTokens = 24576
@@ -204,8 +215,10 @@ type AgentConfig struct {
 	// or zero when unknown. It caps the round budget and is resolved per run.
 	ModelMaxOutputTokens int `json:"-"`
 
-	// Maximum character length for tool output (default: 16000).
-	// Outputs exceeding this limit are truncated with head + tail preservation.
+	// Maximum character length of one tool result. Zero means
+	// tools.DefaultMaxToolOutput (24000), grown by ScaleWithContextWindow for
+	// windows above DefaultMaxContextTokens. Longer outputs are truncated with
+	// head + tail preservation.
 	MaxToolOutputChars int `json:"max_tool_output_chars,omitempty"`
 
 	// Maximum context window tokens for the agent. Zero means "use the

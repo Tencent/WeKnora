@@ -759,3 +759,60 @@ test('a mapping the server rejects is named and marked on its row', async () => 
     } finally { f.close() }
   }
 })
+
+test('the next save clears the rejection mark even when it fails for another reason', async () => {
+  const errors = [
+    { status: 400, message: 'invalid dynamic_headers: header "Authorization" is reserved' },
+    { status: 500, message: 'internal error' },
+  ]
+  const f = fixture(undefined, 0, { updateMCPService: async () => { throw errors.shift() } })
+  try {
+    f.props.service = { ...f.props.service, id: 'two', auth_config: { auth_type: '' } } as any
+    await nextTick()
+    f.vm.formRef = { validate: async () => true }
+    f.vm.addDynamicHeader()
+    Object.assign(f.vm.formData.dynamic_headers[0], { header: 'Authorization', name: 'scope_token' })
+    await nextTick()
+    await f.vm.saveConnection()
+    assert.equal(f.vm.isRejectedRow(f.vm.formData.dynamic_headers[0]), true)
+    f.vm.formData.name = 'Renamed'
+    await f.vm.saveConnection()
+    assert.equal(f.vm.dynamicHeaderRejection, null)
+  } finally { f.close() }
+})
+
+test('a built-in value row does not block saving other settings and keeps its source', async () => {
+  const builtin = { header: 'X-Caller-Id', source: 'builtin', name: 'principal.id' }
+  const server = fakeServer([...storedMappings, builtin])
+  const f = await openEditor(server)
+  try {
+    assert.equal(f.vm.hasBuiltinDynamicHeaders, true)
+    f.vm.formData.name = 'Renamed'
+    assert.notEqual(await f.vm.saveConnection(), null)
+    assert.deepEqual(f.warnings, [])
+    assert.equal('dynamic_headers' in server.sent[0].auth_config, false)
+    f.vm.removeDynamicHeader(1)
+    assert.notEqual(await f.vm.saveConnection(), null)
+    assert.deepEqual(server.mappings(), [storedMappings[0], { ...builtin, required: false }])
+  } finally { f.close() }
+})
+
+test('switching a row to a built-in value picks a value and drops required', async () => {
+  const f = await dynamicFixture({ auth_type: '' })
+  try {
+    assert.equal(f.vm.hasBuiltinDynamicHeaders, false)
+    f.vm.addDynamicHeader()
+    const row = f.vm.formData.dynamic_headers[0]
+    Object.assign(row, { header: 'X-Caller-Type', name: 'scope_token', required: true })
+    f.vm.setDynamicHeaderSource(row, 'builtin')
+    assert.deepEqual(plain(row), { header: 'X-Caller-Type', source: 'builtin', name: 'principal.id', required: false })
+    row.name = 'principal.type'
+    f.vm.setDynamicHeaderSource(row, 'builtin')
+    assert.deepEqual(plain(row), { header: 'X-Caller-Type', source: 'builtin', name: 'principal.type', required: false })
+    assert.equal(f.vm.hasBuiltinDynamicHeaders, true)
+    await f.vm.saveConnection()
+    assert.deepEqual(sentDynamicHeaders(f), [{ header: 'X-Caller-Type', source: 'builtin', name: 'principal.type', required: false }])
+    f.vm.setDynamicHeaderSource(row, 'session_secret')
+    assert.deepEqual(plain(row), { header: 'X-Caller-Type', source: 'session_secret', name: '', required: false })
+  } finally { f.close() }
+})

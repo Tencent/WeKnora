@@ -215,3 +215,22 @@ func TestUpdateAgentRechecksOnlyAChangedASRModel(t *testing.T) {
 	rec = serveASRAgent(t, http.MethodPut, "/agents/custom-1", body("Renamed", "asr-other"), h)
 	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 }
+
+func TestCreateAgentDefaultsOnlyAnOmittedTemperature(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		want float64
+	}{
+		{`{"name":"A"}`, 0.7},
+		{`{"name":"A","config":{"model_id":"m"}}`, 0.7},
+		{`{"name":"A","config":{"temperature":0}}`, 0},
+	} {
+		svc := &asrAgentService{}
+		h := &CustomAgentHandler{service: svc}
+
+		serveASRAgent(t, http.MethodPost, "/agents", tc.body, h)
+
+		require.NotNil(t, svc.created, tc.body)
+		assert.Equal(t, tc.want, svc.created.Config.Temperature, tc.body)
+	}
+}

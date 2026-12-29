@@ -362,6 +362,7 @@ type stubProviderClient struct {
 	// ensureDelay widens the window in which concurrent provisioning requests
 	// overlap, which is the only way to observe whether they were collapsed.
 	ensureDelay      time.Duration
+	ensureErr        error
 	ensureDesktopErr error
 
 	ensureCalls         atomic.Int32
@@ -384,6 +385,9 @@ func (s *stubProviderClient) EnsureStandardTemplate(context.Context) (*sandbox.R
 	s.ensureCalls.Add(1)
 	if s.ensureDelay > 0 {
 		time.Sleep(s.ensureDelay)
+	}
+	if s.ensureErr != nil {
+		return nil, s.ensureErr
 	}
 	if s.ensured != nil {
 		copy := *s.ensured
@@ -537,6 +541,117 @@ func TestQueryTemplatesEnsuresMissingDesktopTemplate(t *testing.T) {
 		}
 	}
 	require.True(t, sawDesktop)
+}
+
+func TestQueryTemplatesEnsureStandardFailureKeepsCustomCatalog(t *testing.T) {
+	client := &stubProviderClient{
+		templates: []sandbox.RemoteTemplate{
+			{ID: "tpl-custom", Name: "custom-ags", Status: "ready"},
+		},
+		ensureErr: stderrors.New("POST /v3/templates not supported"),
+	}
+	svc := newTestConfigService(t, &fakeConfigRepo{}, client, stubAgentRepo{})
+
+	result, err := svc.QueryTemplates(context.Background(), 7, SandboxTemplateQueryInput{
+		Config:         e2bCfg("key-a", "https://api.e2b.app", "e2b.app", "", 300),
+		EnsureStandard: true,
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, int32(1), client.ensureCalls.Load())
+	require.False(t, result.Provisioned)
+	require.Empty(t, result.StandardTemplateID)
+	require.Len(t, result.Templates, 1)
+	require.Equal(t, "tpl-custom", result.Templates[0].ID)
+}
+
+func TestQueryTemplatesEnsureStandardFailureWhenCatalogEmptyReturnsError(t *testing.T) {
+	client := &stubProviderClient{
+		templates: nil,
+		ensureErr: stderrors.New("POST /v3/templates not supported"),
+	}
+	svc := newTestConfigService(t, &fakeConfigRepo{}, client, stubAgentRepo{})
+
+	_, err := svc.QueryTemplates(context.Background(), 7, SandboxTemplateQueryInput{
+		Config:         e2bCfg("key-a", "https://api.e2b.app", "e2b.app", "", 300),
+		EnsureStandard: true,
+	})
+
+	require.Error(t, err)
+	require.Equal(t, int32(1), client.ensureCalls.Load())
+}
+
+func TestQueryTemplatesEnsureStandardFailureWhenOnlyFailedTemplatesReturnsError(t *testing.T) {
+	client := &stubProviderClient{
+		templates: []sandbox.RemoteTemplate{
+			{ID: "tpl-broken", Name: "custom-broken", Status: "failed", Error: "build failed"},
+		},
+		ensureErr: stderrors.New("POST /v3/templates not supported"),
+	}
+	svc := newTestConfigService(t, &fakeConfigRepo{}, client, stubAgentRepo{})
+
+	_, err := svc.QueryTemplates(context.Background(), 7, SandboxTemplateQueryInput{
+		Config:         e2bCfg("key-a", "https://api.e2b.app", "e2b.app", "", 300),
+		EnsureStandard: true,
+	})
+
+	require.Error(t, err)
+	require.Equal(t, int32(1), client.ensureCalls.Load())
+}
+
+func TestQueryTemplatesEnsureStandardFallbackRequiresSelectableOrPending(t *testing.T) {
+	for _, tc := range []struct {
+		id, status string
+		canKeep    bool
+	}{
+		{"custom", "disabled", false},
+		{"custom", "unknown", false},
+		{" ", "ready", false},
+		{"custom", "", true},
+		{"custom", " PENDING ", true},
+		{"custom", "available", true},
+	} {
+		t.Run(tc.status, func(t *testing.T) {
+			client := &stubProviderClient{
+				templates: []sandbox.RemoteTemplate{{ID: tc.id, Status: tc.status}},
+				ensureErr: stderrors.New("provider cannot create templates"),
+			}
+			svc := newTestConfigService(t, &fakeConfigRepo{}, client, stubAgentRepo{})
+			result, err := svc.QueryTemplates(context.Background(), 7, SandboxTemplateQueryInput{
+				Config:         e2bCfg("key-a", "https://api.e2b.app", "e2b.app", "", 300),
+				EnsureStandard: true,
+			})
+			if !tc.canKeep {
+				require.ErrorIs(t, err, client.ensureErr)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, client.templates, result.Templates)
+			require.False(t, result.Provisioned)
+		})
+	}
+}
+
+func TestQueryTemplatesReplaceStandardFailureIsFatal(t *testing.T) {
+	stored := e2bCfg("key-a", "https://api.e2b.app", "e2b.app", "tpl-old", 300)
+	repo := &fakeConfigRepo{entity: &types.TenantSandboxConfigEntity{
+		ID: "cfg-a", TenantID: 7, SandboxType: "e2b", Config: stored,
+	}}
+	client := &stubProviderClient{
+		templates: []sandbox.RemoteTemplate{
+			{ID: "tpl-old", Name: "weknora", Status: "ready", Standard: true},
+		},
+		ensureErr: stderrors.New("rebuild refused"),
+	}
+	svc := newTestConfigService(t, repo, client, stubAgentRepo{})
+
+	_, err := svc.QueryTemplates(context.Background(), 7, SandboxTemplateQueryInput{
+		ConfigID:        "cfg-a",
+		ReplaceStandard: true,
+	})
+
+	require.Error(t, err)
+	require.Equal(t, int32(1), client.replaceCalls.Load())
 }
 
 func TestQueryTemplatesEnsureDesktopFailureKeepsCatalog(t *testing.T) {

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { readScreenshotSizes } from '../../.vitepress/screenshot-sizes.mjs';
 
 const output = join(process.cwd(), 'out');
 const html = await readFile(join(output, 'index.html'), 'utf8');
 const visible = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, '');
 assert.equal((html.match(/<h1\b/g) || []).length, 1, 'The homepage must have one main heading');
-for (const term of ['帮你找到答案', '并将知识付诸实践', 'v0.9.1', 'RAG', 'Agent', 'Wiki', 'ClawHub', 'SkillHub', 'Docker', 'E2B', 'Cube', '长期记忆', '交互终端', '图形桌面', '本机浏览器', 'BrowserSkill', 'MCP Server', '画廊', '多模态 Embedding', '内置 31 家厂商', '分叉或回滚', '原文引用定位', '附件按需读取', '平台用户管理', 'Seafile', 'Confluence', '钉钉', 'GitLab', '腾讯 IMA', 'LiteLLM', 'DeepSeek Harness']) {
+for (const term of ['帮你找到答案', '并将知识付诸实践', 'v0.9.3', 'RAG', 'Agent', 'Wiki', 'ClawHub', 'SkillHub', 'Docker', 'E2B', 'Cube', '长期记忆', '交互终端', '图形桌面', '本机浏览器', 'BrowserSkill', 'MCP Server', '画廊', '多模态 Embedding', '内置 31 家厂商', '分叉或回滚', '原文引用定位', '附件按需读取', '平台用户管理', 'Seafile', 'Confluence', '钉钉', 'GitLab', '腾讯 IMA', 'LiteLLM', 'DeepSeek Harness']) {
   assert.ok(visible.includes(term), `Missing product content: ${term}`);
 }
 for (const term of ['三套', '方案选择', '历史 Demo', '18K+', '成为行动力', '从零散文档', '到鲜活知识', '模型接入与目录管理']) {
@@ -35,13 +36,20 @@ for (const term of ['/docs/_home/product/wiki-browser.png', '/docs/_home/product
 }
 // Release highlights and enduring capabilities must survive independently.
 const release = html.match(/<section id="release"[\s\S]*?<\/section>/)?.[0];
-for (const term of ['语音输入', '沙箱浏览器', '凭据保险库', '知识检索', '文档重建与向量索引', '升级须知', '07-releases/v0.9.1.html#voice', '07-releases/v0.9.1.html#document-progress']) {
+for (const term of ['模型用量', 'Wiki 恢复', '来源说明', '文档重解析', '智能体如何结束重复调用', '企业微信微盘', '表格查询与 MCP', '升级须知']) {
   assert.ok(release?.includes(term), `Missing release highlight: ${term}`);
 }
-for (const shot of ['release-v091-voice', 'release-v091-dictation', 'release-v091-login', 'release-v091-vault-fill', 'release-v091-vault', 'release-v091-search', 'release-v091-source']) {
+for (const anchor of ['models', 'wiki', 'sources', 'reparse', 'agent-loops', 'wecom', 'tools', 'upgrade-notes']) {
+  assert.ok(release.includes(`href="/docs/07-releases/v0.9.3.html#${anchor}"`), `Missing release link: ${anchor}`);
+}
+const productSizes = readScreenshotSizes(join(output, 'docs/_home/product'));
+for (const shot of ['release-v093-usage', 'release-v093-wiki-recovery', 'release-v093-wiki-sources', 'release-v093-reparse']) {
   assert.ok(release.includes(`src="/docs/_home/product/${shot}.png"`), `Missing release screenshot: ${shot}`);
+  assert.deepEqual(productSizes[`/screenshots/${shot}.png`], { width: 1920, height: 1056 },
+    `Use a full 1920 × 1056 product capture for the release gallery: ${shot}`);
 }
 for (const { id, guides, images } of [
+  { id: 'chat-experience', guides: ['18-chat-experience.html'], images: ['release-v091-voice', 'release-v091-dictation', 'release-v091-login', 'release-v091-vault-fill', 'release-v091-vault', 'release-v091-search', 'release-v091-source'] },
   { id: 'work-assistant', guides: ['26-weknora-assistant.html', '26-weknora-assistant.html#collaboration'], images: ['assistant-overview', 'assistant-release-guide', 'agent-collaboration'] },
   { id: 'automations', guides: ['27-automations.html', '28-agent-permissions.html'], images: ['automation-conversation', 'automation-setup', 'assistant-permissions'] },
 ]) {

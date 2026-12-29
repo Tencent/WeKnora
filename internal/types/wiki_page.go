@@ -446,6 +446,14 @@ const WikiFolderRootID = ""
 // out a skeleton and file pages into it later. The tree is an adjacency list
 // (ParentID, "" = root); Path is the materialized "/"-joined name chain kept
 // purely for cheap display/sort. A wiki page's placement is WikiPage.FolderID.
+// Wiki folder column limits, counted in characters as stored by Postgres.
+const (
+	// MaxWikiFolderNameRunes matches wiki_folders.name varchar(255).
+	MaxWikiFolderNameRunes = 255
+	// MaxWikiFolderPathRunes matches wiki_folders.path varchar(1024).
+	MaxWikiFolderPathRunes = 1024
+)
+
 type WikiFolder struct {
 	ID              string         `json:"id" gorm:"type:varchar(36);primaryKey" extensions:"x-agent=folder_id"`
 	TenantID        uint64         `json:"tenant_id" gorm:"index"`

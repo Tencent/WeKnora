@@ -760,7 +760,8 @@ definitions:
           type: string
         type: object
       dynamic_headers:
-        description: DynamicHeaders lists header and session secret names, never values.
+        description: DynamicHeaders lists header and source names (session secrets
+          or built-in values), never values.
         items:
           $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader'
         type: array
@@ -3352,9 +3353,9 @@ definitions:
       data_analysis_enabled:
         description: |-
           ===== Data Analysis Settings =====
-          Whether to run the legacy in-pipeline DuckDB SQL data-analysis stage when
+          Whether to run the in-pipeline structured data-analysis stage when
           the retrieved chunks include CSV/Excel files. This issues an extra LLM
-          call to generate a SQL query and is disabled by default because most
+          call to plan a table query and is disabled by default because most
           quick-answer / RAG-style agents do not want the added latency.
         type: boolean
       embedding_top_k:
@@ -3446,6 +3447,12 @@ definitions:
           Maximum iterations for the ReAct loop. Zero is unset (filled with a
           default). A negative value is unlimited: the loop runs until the model
           stops, the user cancels, or another guard fires.
+        type: integer
+      max_tool_output_chars:
+        description: |-
+          MaxToolOutputChars caps one tool result of the agent, in characters.
+          Zero derives it from the model's context window
+          (tools.MaxToolOutputForRun): 24000 up to a 200,000-token window, more above.
         type: integer
       mcp_auth_wait_timeout:
         description: |-
@@ -6047,24 +6054,31 @@ definitions:
       header:
         type: string
       name:
+        description: |-
+          Name is a session secret name, or a built-in value such as
+          "principal.id" when Source is "builtin".
         type: string
       required:
         description: |-
           Required makes a call fail, before any approval prompt and without
-          contacting the server, when the session has no value for Name.
+          contacting the server, when the session has no value for Name. It
+          applies to session secrets only.
         type: boolean
       source:
         allOf:
         - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeaderSource'
         enum:
         - session_secret
+        - builtin
     type: object
   github_com_Tencent_WeKnora_internal_types.MCPDynamicHeaderSource:
     enum:
     - session_secret
+    - builtin
     type: string
     x-enum-varnames:
     - MCPDynamicHeaderSourceSessionSecret
+    - MCPDynamicHeaderSourceBuiltin
   github_com_Tencent_WeKnora_internal_types.MCPEnvVars:
     additionalProperties:
       type: string
@@ -12952,7 +12966,8 @@ definitions:
           type: string
         type: object
       dynamic_headers:
-        description: Session secrets sent as request headers on tool calls
+        description: Session secrets and built-in caller values sent as request headers
+          on tool calls
         items:
           $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader'
         type: array

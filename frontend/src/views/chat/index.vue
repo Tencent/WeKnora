@@ -253,6 +253,7 @@ import type { ChatMessage, ChatMessageImage, ChatSessionDetail } from '@/api/cha
 import { forkableMessageIds } from './forkPoint';
 import { rewindSkipMessage } from './rewindNotice';
 import { rewindPrefillText, rewindBlockedByOutgoingWork, canReplaceRewindTranscript, shouldApplyRewindLocally, rewindHistoryHasMore, keepMessagesThroughRewindPoint, rewindableMessageIds, rewindHttpConflictCode, rewindConflictI18nKey } from './rewindView';
+import { restoreRejectedFirstMessage } from './firstMessageDraft';
 import { getSuggestedQuestions, type SuggestedQuestion } from "@/api/agent/index";
 import { questionOriginFromSuggestion, type SendMessageOptions } from '@/utils/questionOrigin';
 import { deleteTemporaryAttachment, uploadTemporaryAttachment } from '@/api/chat/temporary-attachments';
@@ -1697,6 +1698,9 @@ const sendMsg = async (
     }
     if (composerLocked.value) return
     const reasoningEffort = props.embeddedMode ? undefined : (useSettingsStoreInstance.reasoningEffortOverride || undefined);
+    const sendSessionId = session_id.value;
+    const sendVersion = chatLoadVersion;
+    const isCurrentSend = () => sendVersion === chatLoadVersion && sendSessionId === session_id.value;
     stopStream();
     prepareForNewOutgoingMessage();
     activitySessionId.value = String(session_id.value);
@@ -1715,17 +1719,32 @@ const sendMsg = async (
     const imageAttachments: Array<{ data: string }> = [];
     const userImages: ChatMessageImage[] = [];
     const imageAttachmentIds: string[] = [];
+    const localAttachments = attachmentFiles.filter(attachment => !attachment.documentId);
+    // Roll back only documents created by this send, even if the route has changed.
+    const rollbackUploads = async () => {
+        const ids = [...imageAttachmentIds];
+        for (const attachment of localAttachments) {
+            if (!attachment.documentId) continue;
+            ids.push(attachment.documentId);
+            delete attachment.documentId;
+        }
+        await Promise.allSettled(ids.map(id => deleteTemporaryAttachment(sendSessionId, id)));
+    };
     if (imageFiles && imageFiles.length > 0) {
         for (const file of imageFiles) {
+            if (!isCurrentSend()) break;
             let dataURI: string;
             try {
                 dataURI = await fileToBase64(file);
             } catch (e) {
+                await rollbackUploads();
+                if (!isCurrentSend()) return;
                 console.error('[Image] Failed to read images:', e);
                 loading.value = false;
                 isReplying.value = false;
                 return;
             }
+            if (!isCurrentSend()) break;
             userImages.push({ url: dataURI });
             if (props.embeddedMode) {
                 imageAttachments.push({ data: dataURI });
@@ -1733,7 +1752,7 @@ const sendMsg = async (
             }
             try {
                 const upload = await uploadTemporaryAttachment(
-                    session_id.value, file, selectedAgentId, selectedAgentSourceTenantId, 'auto'
+                    sendSessionId, file, selectedAgentId, selectedAgentSourceTenantId, 'auto'
                 );
                 imageAttachmentIds.push(upload.data.id);
             } catch (e) {
@@ -1743,29 +1762,38 @@ const sendMsg = async (
         }
     }
 
-    // The create-chat page cannot upload before its session exists. Once it
-    // navigates here, move those local files through the same asynchronous
-    // upload/parse flow before starting the first stream.
-    const localAttachments = (attachmentFiles || []).filter(attachment => !attachment.documentId);
+    if (!isCurrentSend()) {
+        await rollbackUploads();
+        return;
+    }
+
+    // A new chat can only upload its local files once the session exists.
     if (!props.embeddedMode && localAttachments.length > 0) {
-        try {
-            // Only upload to obtain a document ID; parsing continues in the
-            // background and is awaited by the backend (shown on the timeline).
-            await Promise.all(localAttachments.map(async (attachment) => {
-                attachment.status = 'uploading';
-                const upload = await uploadTemporaryAttachment(
-                    session_id.value, attachment.file, selectedAgentId, selectedAgentSourceTenantId, 'auto'
-                );
-                attachment.documentId = upload.data.id;
-                attachment.status = upload.data.status;
-            }));
-        } catch (error) {
-            console.error('[Attachment] Temporary document upload failed:', error);
-            await Promise.all(localAttachments
-                .filter((attachment): attachment is AttachmentFile & { documentId: string } => Boolean(attachment.documentId))
-                .map(attachment => deleteTemporaryAttachment(session_id.value, attachment.documentId).catch(() => undefined)));
-            const uploadErr = error as { message?: string } | undefined;
-            MessagePlugin.error(uploadErr?.message || t('chat.attachmentParseFailed'));
+        // Wait for every upload ID before rollback. A sibling can succeed after
+        // the first rejection. Parsing still happens in the background.
+        const results = await Promise.allSettled(localAttachments.map(async (attachment) => {
+            attachment.status = 'uploading';
+            const upload = await uploadTemporaryAttachment(
+                sendSessionId, attachment.file, selectedAgentId, selectedAgentSourceTenantId, 'auto'
+            );
+            attachment.documentId = upload.data.id;
+            attachment.status = upload.data.status;
+        }));
+        const failure = results.find(result => result.status === 'rejected');
+        if (failure || !isCurrentSend()) {
+            await rollbackUploads();
+            if (!failure || !isCurrentSend()) return;
+            const uploadErr = failure.reason as { message?: string } | undefined;
+            console.error('[Attachment] Temporary document upload failed:', uploadErr);
+            const errorMessage = uploadErr?.message || t('chat.attachmentParseFailed');
+            restoreRejectedFirstMessage(
+                inputFieldRef.value,
+                value,
+                imageFiles,
+                attachmentFiles,
+                errorMessage,
+            );
+            MessagePlugin.error(errorMessage);
             loading.value = false;
             isReplying.value = false;
             return;
@@ -2044,6 +2072,11 @@ const handleSessionMutation = (event: Event) => {
     }
     if (detail.messagesCleared) {
         chatLoadVersion++;
+        // A pending upload is now stale and can no longer release the composer.
+        if (!isStreaming.value && !currentAssistantMessageId.value) {
+            loading.value = false;
+            isReplying.value = false;
+        }
         historyLoading.value = false;
         messagesList.splice(0);
         steerQueue.value = [];

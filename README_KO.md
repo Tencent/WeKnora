@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://weknora.weixin.qq.com"><img alt="공식 웹사이트" src="https://img.shields.io/badge/website-weknora.weixin.qq.com-b8863b?style=flat-square&labelColor=101f38"></a>
   <a href="https://weknora.weixin.qq.com/docs/"><img alt="문서" src="https://img.shields.io/badge/docs-중국어-b8863b?style=flat-square&labelColor=101f38"></a>
-  <a href="./CHANGELOG.md"><img alt="릴리스" src="https://img.shields.io/badge/release-v0.9.1-b8863b?style=flat-square&labelColor=101f38"></a>
+  <a href="./CHANGELOG.md"><img alt="릴리스" src="https://img.shields.io/badge/release-v0.9.3-b8863b?style=flat-square&labelColor=101f38"></a>
   <a href="./LICENSE"><img alt="라이선스" src="https://img.shields.io/badge/license-MIT-b8863b?style=flat-square&labelColor=101f38"></a>
   <a href="https://github.com/Tencent/WeKnora/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/Tencent/WeKnora?style=flat-square&labelColor=101f38&color=b8863b"></a>
   <br/>
@@ -148,13 +148,13 @@ docker compose down     # 서비스 중지
 기존 배포가 있고 새 release를 다운로드한 경우:
 
 ```bash
-# .env에서 WEKNORA_VERSION을 대상 버전(예: v0.9.1)으로 설정하거나 latest 유지
+# .env에서 WEKNORA_VERSION을 대상 버전(예: v0.9.3)으로 설정하거나 latest 유지
 docker compose pull     # WEKNORA_VERSION에 맞는 이미지 가져오기
 docker compose up -d    # 새 이미지로 컨테이너 재생성
 ```
 
 > [!NOTE]
-> `docker compose up -d`만 실행하면 로컬 캐시 이미지가 재사용되어 Web UI 버전이 다운로드한 release와 일치하지 않을 수 있습니다. 업그레이드하기 전에 [업그레이드 안내](https://weknora.weixin.qq.com/docs/07-releases/v0.9.1#upgrade-notes)를 확인하세요.
+> `docker compose up -d`만 실행하면 로컬 캐시 이미지가 재사용되어 Web UI 버전이 다운로드한 release와 일치하지 않을 수 있습니다. 업그레이드하기 전에 [업그레이드 안내](./docs/release-v0.9.3-announcement.md#upgrade-notes)를 확인하세요.
 
 ### 기타 배포 방식
 
@@ -176,7 +176,16 @@ docker compose up -d    # 새 이미지로 컨테이너 재생성
 
 ## 최신 업데이트
 
-### v0.9.1 <sub>· [릴리스 노트](https://weknora.weixin.qq.com/docs/07-releases/v0.9.1)</sub>
+### v0.9.3 <sub>· 2026-12-25 · [릴리스 노트](./docs/release-v0.9.3-announcement.md)</sub>
+
+- **[모델 사용량과 예산](./docs/release-v0.9.3-announcement.md#model-usage-and-budgets)** 에이전트, 지식 베이스, 예약 작업별로 사용량을 확인하세요. 예산 알림과 사용 한도를 설정하고 장애 시 사용할 대체 채팅 모델을 지정할 수 있습니다.
+- **[반복되는 도구 호출 중단](./docs/release-v0.9.3-announcement.md#when-an-agent-gets-stuck)** 같은 오류가 반복되거나 여러 도구를 번갈아 호출해도 새 정보가 없으면 에이전트가 호출을 멈추고 기존 결과를 바탕으로 답변을 시도합니다.
+- **[Wiki 복구](./docs/release-v0.9.3-announcement.md#wiki-recovery)** 저장된 작업 계획을 바탕으로 미완료 페이지부터 다시 처리합니다. 긴 주제 페이지에서는 출처별 설명과 인용을 따로 볼 수 있습니다.
+- **[문서 재분석](./docs/release-v0.9.3-announcement.md#reprocessing-documents)** 문서별 설정을 확인하고 재분석하는 동안 새 색인이 준비될 때까지 기존 내용을 검색할 수 있습니다. API로 저장된 청크를 재사용해 색인만 다시 만들 수도 있습니다. WPS 파일도 지원합니다.
+- **[WeCom Drive와 MCP](./docs/release-v0.9.3-announcement.md#wecom-drive-and-mcp)** 선택한 파일과 온라인 문서를 동기화할 수 있습니다. MCP 도구 호출 시 세션 비밀 값이나 호출자 정보를 전달할 수 있습니다.
+- **[업그레이드 안내](./docs/release-v0.9.3-announcement.md#upgrade-notes)** DocReader 인증과 데이터베이스 마이그레이션을 확인하세요. 표를 조회할 때는 구조화된 인수를 받는 `query_table`을 사용합니다. `database_query` 도구는 삭제되었습니다.
+
+### v0.9.1 <sub>· 2026-11-24 · [릴리스 노트](https://weknora.weixin.qq.com/docs/07-releases/v0.9.1)</sub>
 
 - **[채팅 음성 입력](https://weknora.weixin.qq.com/docs/07-releases/v0.9.1#voice)** 에이전트에서 오디오 업로드를 켜고 음성 인식 모델을 선택하세요. 마이크를 누른 채 말하고 손을 떼면 입력창에 텍스트가 나타납니다. 보내기 전에 고칠 수 있습니다.
 - **[샌드박스 브라우저](https://weknora.weixin.qq.com/docs/07-releases/v0.9.1#sandbox)** 세션 데스크톱에서 사이트에 로그인하면 에이전트가 같은 페이지에서 작업을 이어갑니다.
@@ -403,7 +412,7 @@ weknora chat "설계 문서를 요약해 줘"
 | [설정](https://weknora.weixin.qq.com/docs/01-getting-started/04-configuration) | 환경 변수와 모델 설정 |
 | [문제 해결 FAQ](https://weknora.weixin.qq.com/docs/01-getting-started/05-troubleshooting) | 자주 발생하는 문제와 해결 방법 |
 | [API 문서](https://weknora.weixin.qq.com/docs/04-api/01-api-overview) | REST API 개요 |
-| [릴리스 노트](https://weknora.weixin.qq.com/docs/07-releases/v0.9.1) | 버전별 변경 사항 |
+| [릴리스 노트](./docs/release-v0.9.3-announcement.md) | 버전별 변경 사항 |
 
 ## 개발자 가이드
 
