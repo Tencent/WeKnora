@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // @ts-nocheck
 import { marked } from "marked";
-import markedKatex from 'marked-katex-extension';
+import { ensureMarkdownMathOnGlobalMarked } from '@/utils/markedMath';
 import 'katex/dist/katex.min.css';
 
 import { highlightCode } from "@/utils/highlight";
@@ -497,17 +497,9 @@ marked.use({
   breaks: true,      // 启用单行换行转 <br>
   gfm: true,         // 启用 GitHub Flavored Markdown
 });
-marked.use(markedKatex({ throwOnError: false, nonStandard: true }));
+ensureMarkdownMathOnGlobalMarked();
 ensureLiteralSingleTildeOnGlobalMarked();
 
-const preprocessMathDelimiters = (rawText: string): string => {
-  if (!rawText || typeof rawText !== 'string') {
-    return '';
-  }
-  return rawText
-    .replace(/\\\[([\s\S]*?)\\\]/g, '$$$$$1$$$$')
-    .replace(/\\\(([\s\S]*?)\\\)/g, '$$$1$$');
-};
 const renderer = new marked.Renderer();
 const CHUNK_PAGE_SIZE = KNOWLEDGE_CHUNK_PAGE_SIZE;
 const chunkPage = ref(1);
@@ -896,9 +888,7 @@ const processMarkdown = (markdownText) => {
 
   // 保留表格单元格中的 <br>，不转成换行，避免打散表格；其他区域原样交给 marked 处理
 
-  // 先预处理数学定界符，再做安全预处理
-  const mathSafeText = preprocessMathDelimiters(processedText);
-  const safeMarkdown = safeMarkdownToHTML(mathSafeText);
+  const safeMarkdown = safeMarkdownToHTML(processedText);
 
   // 使用标记渲染
   // Do not register this renderer globally. DocumentPreview uses the same

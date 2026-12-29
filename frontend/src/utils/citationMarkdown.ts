@@ -232,6 +232,9 @@ const FENCED_CODE_DELIMITER_RE = /^ {0,3}(`{3,}|~{3,})(\s*\S.*)?\s*$/
 /** A line that is only a `$ … $` display-math delimiter (optionally with the body on the same line). */
 const DISPLAY_MATH_DELIMITER_RE = /^\s*\$\$.*\$\$\s*$|^\s*\$\$\s*$/
 
+/** Native math closers and whole-line bracket math must also retain their line. */
+const ESCAPED_MATH_DELIMITER_RE = /^\s*(?:\\\]|\\\)|\\\[.*\\\])\s*$/
+
 function isFencedCodeDelimiterLine(line: string): boolean {
   return FENCED_CODE_DELIMITER_RE.test(line)
 }
@@ -239,12 +242,12 @@ function isFencedCodeDelimiterLine(line: string): boolean {
 /**
  * Display-math blocks must also keep the blank line before a citation tag.
  *
- * marked-katex-extension matches a block as `$\n…\n$` followed by a newline
- * or end-of-input. Appending `<kb/>` to the closing `$` line breaks that
- * condition, and the block degrades to raw LaTeX with throwOnError disabled.
+ * Both dollar and escaped-math block tokenizers require a newline or end-of-input
+ * after the closing delimiter. Appending a citation there would break the block
+ * boundary and leave raw LaTeX instead of the formula.
  */
 function isDisplayMathDelimiterLine(line: string): boolean {
-  return DISPLAY_MATH_DELIMITER_RE.test(line)
+  return DISPLAY_MATH_DELIMITER_RE.test(line) || ESCAPED_MATH_DELIMITER_RE.test(line)
 }
 
 /** Lines whose trailing newline carries meaning and must not absorb a citation tag. */
@@ -269,7 +272,7 @@ export function joinCitationTagsToPreviousLine(content: string): string {
   }
 
   // Blank lines before citations: join to the previous content. Fenced-code
-  // delimiters are the only exception because ``` / ~~~ must stay on their own line.
+  // and math delimiters must stay on their own line.
   result = result.replace(/\n[ \t]*\n+([ \t]*<(?:kb|web)\b)/gi, (match, kbStart, offset, full) => {
     const before = full.slice(0, offset)
     const lastLine = before.split('\n').filter((line: string) => line.trim()).pop() || ''

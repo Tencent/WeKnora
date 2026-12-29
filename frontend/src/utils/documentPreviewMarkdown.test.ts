@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { DOMParser } from '@xmldom/xmldom'
+import { Marked } from 'marked'
 
 import {
   isSafePreviewImageHref,
@@ -133,4 +135,60 @@ test('plain bullets are not affected by the task checkbox override', () => {
 
   assert.match(html, /<li>普通项<\/li>/)
   assert.ok(!html.includes('task-checkbox'))
+})
+
+
+test('preview math leaves code literals and Mermaid source unchanged', async t => {
+  const tick = String.fromCharCode(96)
+  const fence = tick.repeat(3)
+  const code = 'const pattern = /\\(hello\\)/; // \\[A-Z\\]'
+  const cases: [string, string, string][] = [
+    ['backtick fence', fence + 'js\n' + code + '\n' + fence, code],
+    ['long fence', tick.repeat(4) + '\n' + fence + '\n' + code + '\n' + tick.repeat(4), fence + '\n' + code],
+    ['tilde fence', '~~~\n' + code + '\n~~~', code],
+    ['indented code', '    ' + code, code],
+    ['inline code', tick + code + tick, code],
+    ['multiple-backtick code span', tick.repeat(2) + ' a' + tick + '\\(hello\\) ' + tick.repeat(2), 'a' + tick + '\\(hello\\)'],
+    ['list code', '- item\n\n  ' + fence + '\n  ' + code + '\n  ' + fence, code],
+    ['quoted code', '> ' + fence + '\n> ' + code + '\n> ' + fence, code],
+    ['unfinished fence', fence + '\n' + code, code],
+    ['raw HTML block', '<pre><code>' + code + '</code></pre>', code],
+    ['Mermaid', fence + 'mermaid\nflowchart LR\nA["\\(literal\\)"] --> B\n' + fence, 'flowchart LR\nA["\\(literal\\)"] --> B'],
+  ]
+  for (const [name, markdown, expected] of cases) {
+    await t.test(name, () => {
+      const html = renderDocumentPreviewMarkdown(markdown, value => value, { renderMermaid: true })
+      const dom = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html')
+      assert.equal(dom.getElementsByTagName('code')[0]?.textContent, expected)
+      assert.doesNotMatch(html, /class="katex/)
+    })
+  }
+})
+
+test('preview math keeps ordinary formulas, native HTML escapes, and URL destinations', () => {
+  for (const source of [
+    '\\(a+b\\)', '\\[x^2\\]', '\\[\nx^2\n\\]', '\\(\nx^2\n\\)',
+    '$a+b$', '$$\nx^2\n$$',
+    '\\[\r\nx^2\r\n\\]', '\\(\r\na+b\r\n\\)',
+    '- Formula \\(a+b\\)', '> Formula \\[x^2\\]',
+    '- \\[\n  x^2\n  \\]', '> \\(\n> a+b\n> \\)',
+  ]) {
+    assert.match(renderDocumentPreviewMarkdown(source, value => value), /class="katex/)
+  }
+  const htmlCode = '<code>/\\(literal\\)/</code>'
+  assert.equal(
+    renderDocumentPreviewMarkdown(htmlCode, value => value),
+    new Marked({ breaks: true, gfm: true }).parse(htmlCode),
+  )
+  const destinations = renderDocumentPreviewMarkdown(
+    '[label](https://example.com/\\(literal\\)) ![image](https://example.com/\\[literal\\].png)',
+    value => value,
+  )
+  const dom = new DOMParser().parseFromString('<body>' + destinations + '</body>', 'text/html')
+  assert.equal(dom.getElementsByTagName('a')[0]?.getAttribute('href'), 'https://example.com/(literal)')
+  assert.equal(dom.getElementsByTagName('img')[0]?.getAttribute('src'), 'https://example.com/[literal].png')
+  const tick = String.fromCharCode(96)
+  const mixed = renderDocumentPreviewMarkdown(tick + '\\(literal\\)' + tick + ' and \\(x^2\\)', value => value)
+  assert.match(mixed, /<code>\\\(literal\\\)<\/code>/)
+  assert.match(mixed, /class="katex/)
 })
