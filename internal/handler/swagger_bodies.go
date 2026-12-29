@@ -199,6 +199,8 @@ type SuccessErrorResponse struct {
 
 // ListParserEnginesResponse is the JSON body written by this handler.
 type ListParserEnginesResponse struct {
+	RemoteEnginesStatus string `json:"remote_engines_status" enums:"ok,cached,stale,failed,disconnected"`
+
 	DocreaderTransport string                   `json:"docreader_transport"`
 	Connected          bool                     `json:"connected"`
 	Code               int                      `json:"code"`

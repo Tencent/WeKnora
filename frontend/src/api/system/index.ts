@@ -154,6 +154,7 @@ export interface ParserEnginesResponse {
   /** 连接方式：grpc | http，由服务端环境/配置决定 */
   docreader_transport?: string
   connected?: boolean
+  remote_engines_status?: 'ok' | 'cached' | 'stale' | 'failed' | 'disconnected'
 }
 
 export function getParserEngines(): Promise<ParserEnginesResponse> {

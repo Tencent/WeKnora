@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -39,6 +40,7 @@ type runtimeKnowledgeCanceller interface {
 
 // SystemHandler handles system-related requests
 type SystemHandler struct {
+	discovery        atomic.Pointer[engineDiscovery]
 	documentProgress *service.DocumentProgressService
 	cfg              *config.Config
 	neo4jDriver      neo4j.Driver
@@ -457,9 +459,12 @@ func (h *SystemHandler) ListParserEngines(c *gin.Context) {
 
 	reader, docreaderAddr, docreaderTransport := h.resolveDocReader(c.Request.Context(), overrides)
 	connected := reader != nil && reader.IsConnected()
-	remoteEngines := h.fetchRemoteEngines(c.Request.Context(), reader, overrides)
-	engines := docparser.ListAllEngines(connected, overrides, remoteEngines)
-	c.JSON(200, gin.H{"code": 0, "msg": "success", "data": engines, "docreader_addr": docreaderAddr, "docreader_transport": docreaderTransport, "connected": connected})
+	remote := h.discoverEngines(c, reader, overrides, false)
+	engines := docparser.ListAllEngines(connected, overrides, remote.engines)
+	c.JSON(200, ListParserEnginesResponse{
+		Msg: "success", Data: engines, DocreaderAddr: docreaderAddr, DocreaderTransport: docreaderTransport,
+		Connected: connected, RemoteEnginesStatus: remote.status,
+	})
 }
 
 // ReconnectDocReader reconnects the process-wide document converter to a new (or same) DocReader address.
@@ -469,7 +474,7 @@ func (h *SystemHandler) ListParserEngines(c *gin.Context) {
 // @Accept       json
 // @Produce      json
 // @Param        request  body  object{addr string} true "DocReader 地址"
-// @Success      200
+// @Success      200  {object}  handler.ListParserEnginesResponse
 // @Router       /system/docreader/reconnect [post]
 func (h *SystemHandler) ReconnectDocReader(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -511,6 +516,7 @@ func (h *SystemHandler) ReconnectDocReader(c *gin.Context) {
 		return
 	}
 
+	h.discovery.Store(&engineDiscovery{})
 	activeAddr, docreaderTransport := h.getDocReaderConnInfo()
 	if activeAddr == "" {
 		activeAddr = docparser.RedactDocReaderAddr(addr)
@@ -531,16 +537,17 @@ func (h *SystemHandler) ReconnectDocReader(c *gin.Context) {
 			}
 		}
 	}
-	remoteEngines := h.fetchRemoteEngines(ctx, h.documentReader, overrides)
-	engines := docparser.ListAllEngines(true, overrides, remoteEngines)
+	remote := h.discoverEngines(c, h.documentReader, overrides, true)
+	engines := docparser.ListAllEngines(true, overrides, remote.engines)
 
 	c.JSON(200, gin.H{
-		"code":                0,
-		"msg":                 "连接成功",
-		"data":                engines,
-		"docreader_addr":      activeAddr,
-		"docreader_transport": docreaderTransport,
-		"connected":           true,
+		"code":                  0,
+		"msg":                   "连接成功",
+		"data":                  engines,
+		"docreader_addr":        activeAddr,
+		"docreader_transport":   docreaderTransport,
+		"connected":             true,
+		"remote_engines_status": remote.status,
 	})
 }
 
@@ -585,7 +592,7 @@ func (h *SystemHandler) emitDocReaderReconnectAudit(
 // @Accept       json
 // @Produce      json
 // @Param        body  body  object  true  "解析引擎配置（与保存接口同结构）"
-// @Success      200
+// @Success      200  {object}  handler.ListParserEnginesResponse
 // @Router       /system/parser-engines/check [post]
 func (h *SystemHandler) CheckParserEngines(c *gin.Context) {
 	var body types.ParserEngineConfig
@@ -613,9 +620,12 @@ func (h *SystemHandler) CheckParserEngines(c *gin.Context) {
 	}
 	reader, docreaderAddr, docreaderTransport := h.resolveDocReader(c.Request.Context(), overrides)
 	connected := reader != nil && reader.IsConnected()
-	remoteEngines := h.fetchRemoteEngines(c.Request.Context(), reader, overrides)
-	engines := docparser.ListAllEngines(connected, overrides, remoteEngines)
-	c.JSON(200, gin.H{"code": 0, "msg": "success", "data": engines, "docreader_addr": docreaderAddr, "docreader_transport": docreaderTransport, "connected": connected})
+	remote := h.discoverEngines(c, reader, overrides, true)
+	engines := docparser.ListAllEngines(remote.status == "ok", overrides, remote.engines)
+	c.JSON(200, ListParserEnginesResponse{
+		Msg: "success", Data: engines, DocreaderAddr: docreaderAddr, DocreaderTransport: docreaderTransport,
+		Connected: connected, RemoteEnginesStatus: remote.status,
+	})
 }
 
 func (h *SystemHandler) resolveDocReader(ctx context.Context, overrides map[string]string) (interfaces.DocumentReader, string, string) {
@@ -635,21 +645,6 @@ func transportFromDocReaderAddr(addr string) string {
 		return "https"
 	}
 	return "http"
-}
-
-// fetchRemoteEngines queries the remote docreader for its engine list.
-// Returns nil on any error (e.g. not connected), letting the caller
-// fall back to Go's static registry only.
-func (h *SystemHandler) fetchRemoteEngines(ctx context.Context, reader interfaces.DocumentReader, overrides map[string]string) []types.ParserEngineInfo {
-	if reader == nil || !reader.IsConnected() {
-		return nil
-	}
-	engines, err := reader.ListEngines(ctx, overrides)
-	if err != nil {
-		logger.Warnf(ctx, "Failed to fetch remote engines from docreader: %v", err)
-		return nil
-	}
-	return engines
 }
 
 // getKeywordIndexEngine returns the keyword index engine name
