@@ -50,6 +50,45 @@ func cleanupUnboundInlineImages(
 	}
 }
 
+func sameImageLocation(stored, edit *types.ImageInfo) bool {
+	return stored != nil && stored.URL != "" && stored.URL == edit.URL && stored.OriginalURL == edit.OriginalURL
+}
+
+// Some parsers store all images on the parent, others only on image children.
+// Never add a submitted file reference to a chunk that did not already own it.
+func imageForTextEdit(parent *types.Chunk, children []*types.Chunk, edit *types.ImageInfo) (*types.ImageInfo, error) {
+	var images []*types.ImageInfo
+	if parent.ImageInfo != "" {
+		if err := json.Unmarshal([]byte(parent.ImageInfo), &images); err != nil {
+			return nil, werrors.NewForbiddenError("invalid stored image information")
+		}
+	}
+	for _, saved := range images {
+		if !sameImageLocation(saved, edit) {
+			continue
+		}
+		saved.Caption, saved.OCRText = edit.Caption, edit.OCRText
+		payload, err := json.Marshal(images)
+		if err != nil {
+			return nil, err
+		}
+		parent.ImageInfo = string(payload)
+		return saved, nil
+	}
+	for _, child := range children {
+		switch child.ChunkType {
+		case types.ChunkTypeImageCaption, types.ChunkTypeImageOCR, types.ChunkTypeImageVector:
+			var info []*types.ImageInfo
+			if json.Unmarshal([]byte(child.ImageInfo), &info) == nil &&
+				len(info) == 1 && sameImageLocation(info[0], edit) {
+				info[0].Caption, info[0].OCRText = edit.Caption, edit.OCRText
+				return info[0], nil
+			}
+		}
+	}
+	return nil, werrors.NewForbiddenError("image does not belong to this chunk")
+}
+
 func (s *knowledgeService) UpdateImageInfo(
 	ctx context.Context,
 	knowledgeID string,
@@ -66,9 +105,8 @@ func (s *knowledgeService) UpdateImageInfo(
 		logger.Errorf(ctx, "Failed to unmarshal image info: %v", err)
 		return err
 	}
-	if len(images) != 1 {
-		logger.Warnf(ctx, "Expected exactly one image info, got %d", len(images))
-		return nil
+	if len(images) != 1 || images[0] == nil {
+		return werrors.NewBadRequestError("expected exactly one image")
 	}
 	image := images[0]
 
@@ -83,7 +121,6 @@ func (s *knowledgeService) UpdateImageInfo(
 		chunk.KnowledgeBaseID != knowledge.KnowledgeBaseID {
 		return werrors.NewForbiddenError("chunk does not belong to its knowledge document")
 	}
-	chunk.ImageInfo = imageInfo
 	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
 	chunkChildren, err := s.chunkService.ListChunkByParentID(ctx, tenantID, chunkID)
 	if err != nil {
@@ -98,7 +135,18 @@ func (s *knowledgeService) UpdateImageInfo(
 			return werrors.NewForbiddenError("image child does not belong to its document")
 		}
 	}
-	logger.Infof(ctx, "Found %d chunks with parent chunk ID: %s", len(chunkChildren), chunkID)
+	// An edit can change the text only. Rebuild the child payload from the
+	// persisted image so its locator, provenance and positions stay intact.
+	stored, err := imageForTextEdit(chunk, chunkChildren, image)
+	if err != nil {
+		return err
+	}
+	image = stored
+	childInfo, err := json.Marshal([]*types.ImageInfo{image})
+	if err != nil {
+		return err
+	}
+	imageInfo = string(childInfo)
 
 	// Iterate through each chunk and update its content based on the image information
 	updateChunk := []*types.Chunk{chunk}
@@ -116,12 +164,7 @@ func (s *knowledgeService) UpdateImageInfo(
 			logger.Warnf(ctx, "Failed to unmarshal image %s info: %v", child.ID, err)
 			continue
 		}
-		if len(cImageInfo) == 0 {
-			continue
-		}
-		if cImageInfo[0].OriginalURL != image.OriginalURL {
-			logger.Warnf(ctx, "Skipping chunk ID: %s, image URL mismatch: %s != %s",
-				child.ID, cImageInfo[0].OriginalURL, image.OriginalURL)
+		if len(cImageInfo) != 1 || !sameImageLocation(cImageInfo[0], image) {
 			continue
 		}
 
