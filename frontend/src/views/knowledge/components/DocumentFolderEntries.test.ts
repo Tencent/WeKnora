@@ -92,6 +92,11 @@ function hostRenderer() {
     querySelector: () => teleportTarget,
     createElement: (tag) => hostElement(tag),
     insert(child, parent, anchor) {
+      // Vue reuses insert for moves during a keyed reorder.
+      if (child.parent) {
+        const oldIndex = child.parent.children.indexOf(child)
+        if (oldIndex >= 0) child.parent.children.splice(oldIndex, 1)
+      }
       child.parent = parent
       const index = anchor ? parent.children.indexOf(anchor) : -1
       if (index >= 0) parent.children.splice(index, 0, child)
@@ -219,47 +224,76 @@ function mountCards(overrides: Record<string, unknown> = {}) {
   })
 }
 
-test('the list renders one folder row before the document rows', () => {
+test('the list distinguishes URL imports from uploads and keeps connector labels', () => {
+  const view = mountList({
+    items: [
+      { ...documents[0], type: 'file_url', channel: 'web' },
+      { ...documents[1], type: 'file', channel: 'web' },
+      { ...documents[0], id: 'doc-3', type: 'file_url', channel: 'feishu' },
+    ],
+  })
+  try {
+    const sources = allElements(view.root).filter((element) => classesOf(element).includes('row-source'))
+    assert.deepEqual(sources.map(textOf), ['URL Import', 'Upload', 'Feishu'])
+  } finally {
+    view.unmount()
+  }
+})
+
+test('the list renders folder tiles above the document table', () => {
   const opened: string[] = []
   const view = mountList({ onOpenFolder: (path: string) => opened.push(path) })
   try {
-    const rows = allElements(view.root).filter((element) => classesOf(element).includes('doc-list-row'))
-    const folderRows = rows.filter((row) => row.props['data-folder-path'] !== undefined)
-    const documentRows = rows.filter((row) => row.props['data-folder-path'] === undefined)
+    const folderTiles = allElements(view.root).filter((element) => classesOf(element).includes('doc-folder-tile'))
+    const documentRows = allElements(view.root).filter((element) => classesOf(element).includes('doc-list-row'))
 
-    assert.equal(folderRows.length, 1)
+    assert.equal(folderTiles.length, 1)
     assert.equal(documentRows.length, 2)
-    assert.ok(rows.indexOf(folderRows[0]) < rows.indexOf(documentRows[0]), 'folder row comes first')
-    assert.equal(folderRows[0].props['data-folder-path'], folder.path)
-    assert.match(textOf(folderRows[0]), /2024使用培训视频/)
-    // The folder takes no part in batch selection: its checkbox cell stays empty.
+    assert.equal(folderTiles[0].props['data-folder-path'], folder.path)
+    assert.match(textOf(folderTiles[0]), /2024使用培训视频/)
+    const headings = allElements(view.root).filter((element) => classesOf(element).includes('doc-section-header'))
+    assert.equal(headings.length, 2)
+    assert.match(textOf(headings[0]), /Folders|文件夹/)
+    assert.match(textOf(headings[1]), /Documents|文档/)
     assert.equal(
-      allElements(folderRows[0]).filter((element) => classesOf(element).includes('doc-list-check')).length,
+      allElements(folderTiles[0]).filter((element) => classesOf(element).includes('doc-list-check')).length,
       0,
     )
+    assert.equal(
+      documentRows.filter((row) => row.props['data-folder-path'] !== undefined).length,
+      0,
+      'folders are not table rows',
+    )
 
-    folderRows[0].props.onClick({ stopPropagation() {} })
+    folderTiles[0].props.onClick({ stopPropagation() {} })
     assert.deepEqual(opened, [folder.path])
   } finally {
     view.unmount()
   }
 })
 
-test('the card grid renders one folder card before the document cards', () => {
+test('the card grid renders one folder tile above the document cards', () => {
   const opened: string[] = []
   const view = mountCards({ onOpenFolder: (path: string) => opened.push(path) })
   try {
-    const cards = allElements(view.root).filter((element) => classesOf(element).includes('knowledge-card'))
-    const folderCards = cards.filter((card) => card.props['data-folder-path'] !== undefined)
-    const documentCards = cards.filter((card) => card.props['data-folder-path'] === undefined)
+    const folderTiles = allElements(view.root).filter((element) => classesOf(element).includes('doc-folder-tile'))
+    const documentCards = allElements(view.root).filter((element) => classesOf(element).includes('knowledge-card'))
 
-    assert.equal(folderCards.length, 1)
+    assert.equal(folderTiles.length, 1)
     assert.equal(documentCards.length, 2)
-    assert.ok(cards.indexOf(folderCards[0]) < cards.indexOf(documentCards[0]), 'folder card comes first')
-    assert.equal(folderCards[0].props['data-folder-path'], folder.path)
-    assert.match(textOf(folderCards[0]), /2024使用培训视频/)
+    assert.equal(folderTiles[0].props['data-folder-path'], folder.path)
+    assert.match(textOf(folderTiles[0]), /2024使用培训视频/)
+    const headings = allElements(view.root).filter((element) => classesOf(element).includes('doc-section-header'))
+    assert.equal(headings.length, 2)
+    assert.match(textOf(headings[0]), /Folders|文件夹/)
+    assert.match(textOf(headings[1]), /Documents|文档/)
+    assert.equal(
+      allElements(view.root).find((element) => classesOf(element).includes('knowledge-card') && element.props['data-folder-path']),
+      undefined,
+      'folders are not document cards',
+    )
 
-    folderCards[0].props.onClick({ stopPropagation() {} })
+    folderTiles[0].props.onClick({ stopPropagation() {} })
     assert.deepEqual(opened, [folder.path])
   } finally {
     view.unmount()
@@ -270,20 +304,55 @@ test('no folder rows or cards are rendered when the caller filters them out', ()
   const list = mountList({ subFolders: [] })
   try {
     const rows = allElements(list.root).filter((element) => classesOf(element).includes('doc-list-row'))
+    assert.equal(allElements(list.root).filter((element) => classesOf(element).includes('doc-folder-tile')).length, 0)
     assert.equal(rows.filter((row) => row.props['data-folder-path'] !== undefined).length, 0)
     assert.equal(rows.length, 2)
+    assert.equal(allElements(list.root).filter((element) => classesOf(element).includes('doc-section-header')).length, 0)
   } finally {
     list.unmount()
   }
 
   const cards = mountCards({ subFolders: [] })
   try {
+    const folderTiles = allElements(cards.root).filter((element) => classesOf(element).includes('doc-folder-tile'))
     const cardElements = allElements(cards.root).filter((element) => classesOf(element).includes('knowledge-card'))
-    assert.equal(cardElements.filter((card) => card.props['data-folder-path'] !== undefined).length, 0)
+    assert.equal(folderTiles.length, 0)
     assert.equal(cardElements.length, 2)
+    assert.equal(allElements(cards.root).filter((element) => classesOf(element).includes('doc-section-header')).length, 0)
   } finally {
     cards.unmount()
   }
+})
+
+test('grid popups use the refreshed document and close when the trigger moves', async (t) => {
+  const [a, b] = documents
+  const items = vue.reactive([a, { ...b, parse_status: 'pending' }])
+  const events: [boolean, string, string][] = []
+  const view = mountCards({
+    items, canEdit: true,
+    onMenuVisibleChange: (visible: boolean, item: typeof a) => events.push([visible, item.id, item.parse_status]),
+  })
+  t.after(view.unmount)
+  const triggers = () => allElements(view.root).filter(el => classesOf(el).includes('more-wrap'))
+  const popup = (index: number) => triggers()[index].parent!.props
+
+  items.splice(0, 2, b, a)
+  await vue.nextTick()
+  assert.equal(triggers().length, 2)
+  popup(0)['onUpdate:visible'](true)
+  await vue.nextTick()
+  assert.deepEqual(events, [[true, b.id, 'completed']])
+  assert.deepEqual(triggers().map(el => el.props['aria-expanded']), [true, false])
+  assert.equal(popup(0).visible, true)
+  assert.equal(popup(1).visible, false)
+
+  items[0] = { ...b }
+  await vue.nextTick()
+  assert.equal(popup(0).visible, true, 'same position, refreshed data')
+  items.reverse()
+  await vue.nextTick()
+  assert.deepEqual(triggers().map(el => el.props['aria-expanded']), [false, false])
+  assert.deepEqual(events.at(-1), [false, b.id, 'completed'])
 })
 
 test('an absent folder list renders no folder rows and does not crash', () => {
@@ -301,5 +370,17 @@ test('an absent folder list renders no folder rows and does not crash', () => {
     assert.equal(cardElements.length, 2)
   } finally {
     cards.unmount()
+  }
+})
+
+test('DingTalk Drive documents retain their source label in the list', () => {
+  const view = mountList({
+    subFolders: [],
+    items: [{ ...documents[0], channel: 'dingtalk_drive' }],
+  })
+  try {
+    assert.match(textOf(view.root), /DingTalk Drive/)
+  } finally {
+    view.unmount()
   }
 })

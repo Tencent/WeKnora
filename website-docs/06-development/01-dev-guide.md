@@ -81,7 +81,7 @@ VITE_DEV_PROXY_TARGET=https://kb.example.com npm run dev
 
 | 服务 | 镜像 | 端口（默认） | 启动条件 |
 | --- | --- | --- | --- |
-| `postgres` | `paradedb/paradedb:v0.25.11-pg17`（自带 pg_search/BM25） | `5432` | 默认启动 |
+| `postgres` | `paradedb/paradedb:v0.26.1-pg17`（自带 pg_search/BM25） | `5432` | 默认启动 |
 | `redis` | `redis:7.0-alpine`（`--requirepass`） | `6379` | 默认启动 |
 | `docreader` | 本地构建 `docker/Dockerfile.docreader` | `50051`（gRPC） | 默认启动 |
 | `searxng`（+`searxng-init`） | `searxng/searxng:latest` | `127.0.0.1:8888` | `--searxng` / `--full`（compose profile `searxng`） |
@@ -137,7 +137,8 @@ make package-mac-app  # 打 macOS .app（scripts/package-mac-app.sh）
 | `fmt` | `go fmt ./...` |
 | `lint` | `golangci-lint run` |
 | `deps` | `go mod download` |
-| `docs` | `swag init`（参数见 Makefile，含 `--overridesFile ./docs/swag.overrides`）生成 Swagger 文档 |
+| `docs` | `go run ./scripts/swagger-gen -o ./docs`（固定 `go.mod` 中的 `swag` 版本，含 `./docs/swag.overrides`）生成 `docs/swagger.json` 与 `docs/swagger.yaml`（`docs/docs.go` 通过 `//go:embed swagger.json` 复用） |
+| `docs-check` | `go test ./docs/...`，校验 Swagger 生成物与 Go 注解同步及路由/Schema 契约 |
 | `install-swagger` | 安装 `swag` CLI |
 
 ### Docker 镜像与服务管理 {#_3-2-docker-镜像与服务管理}

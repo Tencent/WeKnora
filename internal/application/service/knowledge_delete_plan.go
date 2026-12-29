@@ -2,8 +2,11 @@ package service
 
 import (
 	"context"
+	"errors"
+	"reflect"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -137,6 +140,10 @@ func (s *knowledgeService) planKnowledgeDelete(ctx context.Context, ids []string
 		}
 		if _, ok := plan.kbs[row.KnowledgeBaseID]; !ok {
 			kb, err := knowledgeWriteKB(ctx, s.kbService, row)
+			if isCleanup && errors.Is(err, repository.ErrKnowledgeBaseNotFound) {
+				// The KB delete owns its documents once the KB is gone.
+				continue
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -168,4 +175,75 @@ func (s *knowledgeService) planKnowledgeDelete(ctx context.Context, ids []string
 		return nil, err
 	}
 	return plan, nil
+}
+
+// markDeleting queues one cleanup pass for exactly the rows we claimed, even
+// when a later row in the batch fails its compare-and-swap.
+func (s *knowledgeService) markDeleting(plan *knowledgeDeletePlan) error {
+	ctx := plan.ctx
+	cleaner, batch := s.taskInspector.(interfaces.KnowledgeTaskCleaner)
+	limits := make(map[string]int)
+	defer func() {
+		if len(limits) == 0 {
+			return
+		}
+		if batch {
+			cleaner.ScheduleKnowledgeCleanup(ctx, plan.knowledge[0].TenantID, limits)
+			return
+		}
+		for id := range limits {
+			s.dequeueKnowledgeTasks(ctx, id)
+		}
+	}()
+
+	for _, row := range plan.knowledge {
+		inFlight := isInFlightParseStatus(row.ParseStatus)
+		var limit int
+		if batch && inFlight && !plan.rowsDeleted {
+			limit = s.tracker().LatestAttempt(ctx, row.ID) + 1
+		}
+		if !plan.rowsDeleted {
+			if err := s.claimKnowledgeDelete(ctx, row); err != nil {
+				return err
+			}
+		}
+		row.ParseStatus = types.ParseStatusDeleting
+		if inFlight {
+			limits[row.ID] = limit
+		}
+	}
+	return nil
+}
+
+func (s *knowledgeService) claimKnowledgeDelete(ctx context.Context, row *types.Knowledge) error {
+	after := *row
+	after.ParseStatus = types.ParseStatusDeleting
+	err := s.repo.UpdateKnowledgeForTransfer(ctx, row, &after)
+	if err != nil && row.ParseStatus == types.ParseStatusFinalizing {
+		// A completed child changes updated_at. Retry once only if the
+		// counter went down and every other field (including KB binding,
+		// transfer metadata and resource references) still matches the plan.
+		current, readErr := s.repo.GetKnowledgeByID(ctx, row.TenantID, row.ID)
+		if readErr != nil || current == nil || current.PendingSubtasksCount >= row.PendingSubtasksCount {
+			return err
+		}
+		expected := *row
+		expected.UpdatedAt, expected.PendingSubtasksCount = current.UpdatedAt, current.PendingSubtasksCount
+		// The last slot also promotes the same row to completed.
+		if current.PendingSubtasksCount == 0 && current.ParseStatus == types.ParseStatusCompleted &&
+			current.ProcessedAt != nil && current.ProcessedAt.Equal(current.UpdatedAt) {
+			expected.ParseStatus, expected.ErrorMessage = types.ParseStatusCompleted, ""
+			expected.ProcessedAt = current.ProcessedAt
+		}
+		if !reflect.DeepEqual(&expected, current) {
+			return err
+		}
+		after = *current
+		after.ParseStatus = types.ParseStatusDeleting
+		err = s.repo.UpdateKnowledgeForTransfer(ctx, current, &after)
+	}
+	if err == nil {
+		*row = after
+	}
+	return err
 }

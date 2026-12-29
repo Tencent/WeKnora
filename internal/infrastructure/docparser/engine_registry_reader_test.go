@@ -110,3 +110,26 @@ func TestListAllEnginesIncludesAnydoc(t *testing.T) {
 	}
 	t.Fatal("anydoc engine not found in the engine list")
 }
+
+// A knowledge base rule that pins xlsx to the self-hosted MinerU engine must
+// build the MinerU reader instead of falling through to the docreader.
+func TestNewReaderRoutesXlsxToMinerU(t *testing.T) {
+	deps := ReaderDeps{
+		Remote:    &stubRemote{},
+		Overrides: map[string]string{"mineru_endpoint": "http://mineru.example:8000"},
+	}
+	reader, err := NewReader(context.Background(), MinerUEngineName, "xlsx", false, deps)
+	if err != nil {
+		t.Fatalf("NewReader: %v", err)
+	}
+	gated, ok := reader.(*gatedParseReader)
+	if !ok {
+		t.Fatalf("reader = %T, want *gatedParseReader", reader)
+	}
+	if gated.engine != MinerUEngineName {
+		t.Fatalf("gate engine = %q, want %q", gated.engine, MinerUEngineName)
+	}
+	if _, ok := gated.inner.(*MinerUReader); !ok {
+		t.Fatalf("inner reader = %T, want *MinerUReader", gated.inner)
+	}
+}

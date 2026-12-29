@@ -20,8 +20,16 @@
                   {{ $t('agent.createAgent') }}
                 </t-button>
               </t-tooltip>
-              <AssistantActionButton v-if="authStore.hasRole('contributor')" icon-only
-                :label="$t('assistant.create.agentTitle')" :query="$t('assistant.prompts.startAgentCreation')" />
+              <t-tooltip v-if="authStore.hasRole('contributor') && assistantStore.pageAccess"
+                :content="$t('assistant.create.agentHint')" placement="bottom">
+                <t-button variant="text" theme="default" size="small" class="header-action-btn"
+                  style="--wails-draggable: no-drag" @click="assistantCreateVisible = true">
+                  <template #icon>
+                    <ResourceIcon type="assistant" :size="16" />
+                  </template>
+                  {{ $t('assistant.create.agentAction') }}
+                </t-button>
+              </t-tooltip>
             </div>
           </div>
           <p class="header-subtitle" style="--wails-draggable: drag">{{ $t('agent.subtitle') }}</p>
@@ -247,7 +255,7 @@
                         <t-icon name="folder" size="14px" />
                       </div>
                     </t-tooltip>
-                    <t-tooltip v-if="agent.config?.mcp_services?.length || agent.config?.mcp_selection_mode === 'all'"
+                    <t-tooltip v-if="agentUsesMcp(agent.config)"
                       :content="$t('agent.features.mcp')" placement="top">
                       <div class="feature-badge mcp">
                         <t-icon name="extension" size="14px" />
@@ -412,7 +420,7 @@
                         <t-icon name="folder" size="14px" />
                       </div>
                     </t-tooltip>
-                    <t-tooltip v-if="agent.config?.mcp_services?.length || agent.config?.mcp_selection_mode === 'all'"
+                    <t-tooltip v-if="agentUsesMcp(agent.config)"
                       :content="$t('agent.features.mcp')" placement="top">
                       <div class="feature-badge mcp">
                         <t-icon name="extension" size="14px" />
@@ -547,7 +555,7 @@
                       <div class="feature-badge knowledge"><t-icon name="folder" size="14px" /></div>
                     </t-tooltip>
                     <t-tooltip
-                      v-if="shared.agent?.config?.mcp_services?.length || shared.agent?.config?.mcp_selection_mode === 'all'"
+                      v-if="agentUsesMcp(shared.agent?.config)"
                       :content="$t('agent.features.mcp')" placement="top">
                       <div class="feature-badge mcp"><t-icon name="extension" size="14px" /></div>
                     </t-tooltip>
@@ -589,6 +597,13 @@
             </template>
             <span>{{ $t('agent.createAgent') }}</span>
           </t-button>
+          <t-button v-if="authStore.hasRole('contributor') && assistantStore.pageAccess" variant="outline"
+            class="agent-create-btn" @click="assistantCreateVisible = true">
+            <template #icon>
+              <ResourceIcon type="assistant" :size="16" />
+            </template>
+            {{ $t('assistant.create.agentAction') }}
+          </t-button>
         </EmptyState>
 
         <!-- 空状态：收藏 / 最近 — 不放创建按钮，参见 KnowledgeBaseList 的同处理由 -->
@@ -622,6 +637,13 @@
               </span>
             </template>
             <span>{{ $t('agent.createAgent') }}</span>
+          </t-button>
+          <t-button v-if="authStore.hasRole('contributor') && assistantStore.pageAccess" variant="outline"
+            class="agent-create-btn" @click="assistantCreateVisible = true">
+            <template #icon>
+              <ResourceIcon type="assistant" :size="16" />
+            </template>
+            {{ $t('assistant.create.agentAction') }}
           </t-button>
         </EmptyState>
         <!-- 空状态：空间下 -->
@@ -698,6 +720,8 @@
       </div>
     </Transition>
 
+    <AssistantCreateDialog v-model:visible="assistantCreateVisible" kind="agent" @manual="handleCreateAgent" />
+
     <!-- 智能体编辑器弹窗 -->
     <AgentEditorModal :visible="editorVisible" :mode="editorMode" :agent="editingAgent"
       :initialSection="editorInitialSection"
@@ -712,6 +736,7 @@
 
 <script setup lang="ts">
 import { useAssistantDataChange } from '@/utils/assistantDataChange'
+import { agentUsesMcp } from '../../utils/agentMcp'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { MessagePlugin, Icon as TIcon } from 'tdesign-vue-next'
@@ -728,7 +753,8 @@ import { useSettingsStore } from '@/stores/settings'
 import { useMenuStore } from '@/stores/menu'
 import type { SharedAgentInfo, OrganizationSharedAgentItem } from '@/api/organization'
 import AgentEditorModal from './AgentEditorModal.vue'
-import AssistantActionButton from '@/components/assistant/AssistantActionButton.vue'
+import AssistantCreateDialog from '@/components/assistant/AssistantCreateDialog.vue'
+import { useAssistantStore } from '@/stores/assistant'
 import { useAssistantPageContext } from '@/composables/useAssistantPageContext'
 import ContextualGuide from '@/components/ContextualGuide.vue'
 import TenantModelsGuide from '@/components/TenantModelsGuide.vue'
@@ -756,6 +782,8 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const assistantStore = useAssistantStore()
+const assistantCreateVisible = ref(false)
 const uiStore = useUIStore()
 const orgStore = useOrganizationStore()
 const chatResources = useChatResourcesStore()
@@ -1150,22 +1178,33 @@ const handleOpenAgentEditor = (event: CustomEvent) => {
   }
 }
 
+let spaceAgentsRequestSeq = 0
+
 // 选中空间时请求该空间内全部智能体（含我共享的）
 watch(spaceSelection, (val) => {
-  if (val === 'all' || val === 'mine' || !val) {
+  const requestSeq = ++spaceAgentsRequestSeq
+  if (!val || RESERVED_SCOPES.has(val)) {
     spaceAgentsList.value = []
+    spaceAgentsLoading.value = false
     return
   }
+  spaceAgentsList.value = []
   spaceAgentsLoading.value = true
   listOrganizationSharedAgents(val).then((res) => {
+    if (requestSeq !== spaceAgentsRequestSeq) return
     if (res.success && res.data) {
       spaceAgentsList.value = res.data
       spaceAgentCountByOrg.value = { ...spaceAgentCountByOrg.value, [val]: res.data.length }
     } else {
       spaceAgentsList.value = []
     }
+  }).catch(() => {
+    if (requestSeq !== spaceAgentsRequestSeq) return
+    spaceAgentsList.value = []
   }).finally(() => {
-    spaceAgentsLoading.value = false
+    if (requestSeq === spaceAgentsRequestSeq) {
+      spaceAgentsLoading.value = false
+    }
   })
 }, { immediate: true })
 
@@ -1184,6 +1223,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  spaceAgentsRequestSeq++
   window.removeEventListener('openAgentEditor', handleOpenAgentEditor as EventListener)
 })
 
@@ -1636,7 +1676,8 @@ watch(keyword, () => { collapsedAgentSections.value = new Set() })
   }
 
   :deep(.t-icon),
-  :deep(.btn-icon-wrapper) {
+  :deep(.btn-icon-wrapper),
+  :deep(.resource-icon) {
     color: var(--td-brand-color);
     display: inline-flex;
     align-items: center;

@@ -8,6 +8,27 @@ const source = readFileSync(new URL('./Input-field.vue', import.meta.url), 'utf8
 const focusCode = source.slice(source.indexOf('const focusInput ='), source.indexOf('const onInput ='))
 const sendCode = source.slice(source.indexOf('const createSession ='), source.indexOf('const updateAgentModeDropdownPosition ='))
 
+test('a late first-message rejection leaves a newer draft and its focus untouched', () => {
+  const expose = source.slice(source.indexOf('defineExpose('), source.indexOf('</script>'))
+  const state = {
+    query: { value: '' }, isComposing: { value: false },
+    uploadedImages: { value: [] }, uploadedAttachments: { value: [] },
+    attachmentUploadRef: { value: { restore: () => assert.fail('replaced attachments') } },
+    focusInput: () => assert.fail('stole focus'), defineExpose: methods => methods,
+  }
+  const { restoreDraft } = vm.runInNewContext(ts.transpile(expose), state)
+  for (const [field, value] of [
+    [state.query, 'new question'], [state.isComposing, true],
+    [state.uploadedImages, [{ preview: 'blob:new' }]], [state.uploadedAttachments, [{ id: 'new' }]],
+  ]) {
+    const previous = field.value
+    field.value = value
+    restoreDraft('old question')
+    assert.equal(field.value, value)
+    field.value = previous
+  }
+})
+
 test('host page navigation preserves the assistant draft and uploads but clears the main chat composer', () => {
   const start = source.indexOf('onBeforeRouteUpdate(')
   const routeCode = source.slice(start, source.indexOf('defineExpose(', start))
@@ -42,7 +63,7 @@ for (const mode of ['normal', 'embedded', 'after', 'inject']) {
       allSelectedItems: { value: [] }, selectedModelId: { value: 'model' },
       composerModelId: { value: 'host-model' },
       selectedAgent: { value: { config: {} } },
-      settingsStore: {}, chatResources: { isLoaded: () => true },
+      settingsStore: {}, chatResources: { isLoaded: () => true }, ensureModelSelection() {},
       collectAgentNotReadyReasons: () => ({ keys: [], labels: [] }),
       attachmentUploadRef: { value: null },
       emit: (name, _query, model) => {

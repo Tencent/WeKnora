@@ -110,16 +110,15 @@ func TestLoadFromExcel_MultiSheet(t *testing.T) {
 		[]string{"Sales", "Inventory"},
 	)
 
-	tool := &DataAnalysisTool{
-		BaseTool:  dataAnalysisTool,
+	tool := &TableLoader{
 		db:        db,
 		sessionID: "test-multi-sheet",
 	}
 
 	ctx := context.Background()
-	schema, err := tool.LoadFromExcel(ctx, path, "t_multi_sheet")
+	schema, err := tool.loadFromExcel(ctx, path, "t_multi_sheet")
 	if err != nil {
-		t.Fatalf("LoadFromExcel: %v", err)
+		t.Fatalf("loadFromExcel: %v", err)
 	}
 	t.Cleanup(func() { tool.Cleanup(ctx) })
 
@@ -203,16 +202,15 @@ func TestLoadFromExcel_SingleSheet(t *testing.T) {
 		[]string{"Data"},
 	)
 
-	tool := &DataAnalysisTool{
-		BaseTool:  dataAnalysisTool,
+	tool := &TableLoader{
 		db:        db,
 		sessionID: "test-single-sheet",
 	}
 
 	ctx := context.Background()
-	schema, err := tool.LoadFromExcel(ctx, path, "t_single")
+	schema, err := tool.loadFromExcel(ctx, path, "t_single")
 	if err != nil {
-		t.Fatalf("LoadFromExcel: %v", err)
+		t.Fatalf("loadFromExcel: %v", err)
 	}
 	t.Cleanup(func() { tool.Cleanup(ctx) })
 
@@ -254,16 +252,15 @@ func TestLoadFromExcel_QuotedSheetName(t *testing.T) {
 		[]string{sheet},
 	)
 
-	tool := &DataAnalysisTool{
-		BaseTool:  dataAnalysisTool,
+	tool := &TableLoader{
 		db:        db,
 		sessionID: "test-quoted",
 	}
 
 	ctx := context.Background()
-	schema, err := tool.LoadFromExcel(ctx, path, "t_quoted")
+	schema, err := tool.loadFromExcel(ctx, path, "t_quoted")
 	if err != nil {
-		t.Fatalf("LoadFromExcel: %v", err)
+		t.Fatalf("loadFromExcel: %v", err)
 	}
 	t.Cleanup(func() { tool.Cleanup(ctx) })
 

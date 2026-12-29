@@ -8,7 +8,7 @@
             </div>
             <div class="logo_actions">
                 <t-tooltip v-if="assistantStore.entry === 'sidebar'" :content="assistantName" placement="bottom">
-                    <AssistantButton icon-only :icon-size="18" :label="assistantName"
+                    <AssistantButton data-guide="assistant-entry" icon-only :icon-size="18" :label="assistantName"
                         :active="assistantStore.visible" @click="assistantStore.toggle()" />
                 </t-tooltip>
                 <t-tooltip placement="bottom">
@@ -82,7 +82,7 @@
                     </div>
                 </t-tooltip>
                 <t-tooltip v-if="assistantStore.entry === 'sidebar'" :content="assistantName" placement="right">
-                    <AssistantButton class="assistant-sidebar-entry" icon-only :icon-size="18"
+                    <AssistantButton data-guide="assistant-entry" class="assistant-sidebar-entry" icon-only :icon-size="18"
                         :label="assistantName" :active="assistantStore.visible" @click="assistantStore.toggle()" />
                 </t-tooltip>
             </div>
@@ -198,15 +198,15 @@
         <div v-if="batchMode && !uiStore.sidebarCollapsed" class="batch-inline-footer">
             <div class="batch-footer-left">
                 <t-checkbox :checked="isAllBatchSelected" :indeterminate="isBatchIndeterminate"
-                    @change="toggleBatchSelectAll">
+                    :disabled="batchDeleting" @change="toggleBatchSelectAll">
                     {{ t('batchManage.selectAll') }}
                 </t-checkbox>
             </div>
             <div class="batch-footer-right">
-                <t-button size="small" variant="text" @click="exitBatchMode">
+                <t-button size="small" variant="text" :disabled="batchDeleting" @click="exitBatchMode">
                     {{ t('batchManage.cancel') }}
                 </t-button>
-                <t-button size="small" theme="danger" variant="base" :disabled="batchSelectedIds.length === 0"
+                <t-button size="small" theme="danger" variant="base" :disabled="batchDeleting || batchSelectedIds.length === 0"
                     :loading="batchDeleting" @click="handleInlineBatchDelete">
                     {{ t('batchManage.delete') }}{{ batchSelectedIds.length > 0 ? `(${batchDisplayCount})` : '' }}
                 </t-button>
@@ -225,7 +225,7 @@
 import { storeToRefs } from 'pinia';
 import { onMounted, onUnmounted, watch, computed, ref, h, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { getSessionsList, batchDelSessions, deleteAllSessions, getSession } from "@/api/chat/index";
+import { getSessionsList, batchDelSessions, getSession } from "@/api/chat/index";
 import { useChatResourcesStore } from '@/stores/chatResources';
 import { listAllIMChannels } from '@/api/agent/index';
 import SessionSidebarRow from './SessionSidebarRow.vue';
@@ -273,6 +273,7 @@ import {
 } from './sessionSidebarSourceFilter';
 import { logout as logoutApi } from '@/api/auth';
 import { useMenuStore } from '@/stores/menu';
+import { useSettingsStore } from '@/stores/settings';
 import { useSessionActivityStore } from '@/stores/sessionActivity';
 import { useAuthStore } from '@/stores/auth';
 import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities';
@@ -368,7 +369,9 @@ const sessionListCanScroll = ref(false);
 const visibleChannelBuckets = computed(() =>
     bucketOrder.value
         .map((key) => sessionBuckets.value[key])
-        .filter((bucket): bucket is SidebarSessionBucket => !!bucket && isChannelBucket(bucket) && bucketVisible(bucket)),
+        .filter((bucket): bucket is SidebarSessionBucket =>
+            !!bucket && isChannelBucket(bucket) && bucketVisible(bucket, activeSessionBucketKey.value),
+        ),
 );
 const showSessionSourceFilter = computed(() =>
     shouldShowSessionSourceFilter(visibleChannelBuckets.value.length),
@@ -401,11 +404,9 @@ const batchMode = ref(false)
 const batchSelectedIds = ref<string[]>([])
 const batchDeleting = ref(false)
 
-const allSessionIds = computed(() => {
-    const chatMenu = (menuArr.value as unknown as MenuItem[]).find((item: MenuItem) => item.path === 'creatChat');
-    if (!chatMenu?.children) return [];
-    return (chatMenu.children as any[]).map((s: any) => s.id);
-})
+const allSessionIds = computed(() =>
+    (activeBucket.value?.items ?? []).map((s) => s.id)
+)
 
 const isAllBatchSelected = computed(() =>
     allSessionIds.value.length > 0 && batchSelectedIds.value.length === allSessionIds.value.length
@@ -415,9 +416,13 @@ const isBatchIndeterminate = computed(() =>
     batchSelectedIds.value.length > 0 && batchSelectedIds.value.length < allSessionIds.value.length
 )
 
-const batchDisplayCount = computed(() =>
-    isAllBatchSelected.value ? total.value : batchSelectedIds.value.length
-)
+const batchDisplayCount = computed(() => batchSelectedIds.value.length)
+
+watch(activeSessionBucketKey, () => {
+    if (!batchDeleting.value) {
+        batchSelectedIds.value = []
+    }
+})
 
 // 是否可以访问所有空间
 const canAccessAllTenants = computed(() => authStore.canAccessAllTenants);
@@ -607,16 +612,19 @@ const mouseleaveBotDown = () => {
 }
 
 const enterBatchMode = () => {
+    if (batchDeleting.value) return
     batchMode.value = true
     batchSelectedIds.value = []
 }
 
 const exitBatchMode = () => {
+    if (batchDeleting.value) return
     batchMode.value = false
     batchSelectedIds.value = []
 }
 
 const toggleBatchSelect = (id: string) => {
+    if (batchDeleting.value) return
     const idx = batchSelectedIds.value.indexOf(id)
     if (idx > -1) {
         batchSelectedIds.value.splice(idx, 1)
@@ -626,61 +634,76 @@ const toggleBatchSelect = (id: string) => {
 }
 
 const toggleBatchSelectAll = (checked: boolean) => {
+    if (batchDeleting.value) return
     batchSelectedIds.value = checked ? [...allSessionIds.value] : []
 }
 
 const handleInlineBatchDelete = () => {
-    if (batchSelectedIds.value.length === 0) return
-    const isDeleteAll = isAllBatchSelected.value
-    const displayCount = batchDisplayCount.value
+    if (batchDeleting.value || batchSelectedIds.value.length === 0) return;
+    const selectedIds = [...batchSelectedIds.value];
+    const targetBucketKey = activeSessionBucketKey.value;
+    let submitted = false;
     const confirmDialog = DialogPlugin.confirm({
         header: t('batchManage.deleteConfirmTitle'),
-        body: isDeleteAll
-            ? t('batchManage.deleteAllConfirmBody') || t('batchManage.deleteConfirmBody', { count: displayCount })
-            : t('batchManage.deleteConfirmBody', { count: displayCount }),
+        body: t('batchManage.deleteConfirmBody', { count: selectedIds.length }),
         confirmBtn: { content: t('batchManage.delete'), theme: 'danger' as const },
         cancelBtn: t('batchManage.cancel'),
         theme: 'warning',
+        confirmOnEnter: false,
+        onClose: () => {
+            if (!batchDeleting.value) confirmDialog.destroy();
+        },
         onConfirm: async () => {
-            batchDeleting.value = true
+            if (submitted || batchDeleting.value) return;
+            submitted = true;
+            batchDeleting.value = true;
             try {
-                let res: any
-                if (isDeleteAll) {
-                    res = await deleteAllSessions()
-                } else {
-                    res = await batchDelSessions([...batchSelectedIds.value])
-                }
+                confirmDialog.update({
+                    confirmLoading: true,
+                    closeOnEscKeydown: false,
+                    closeOnOverlayClick: false,
+                    closeBtn: false,
+                    cancelBtn: { content: t('batchManage.cancel'), disabled: true },
+                });
+                const res = await batchDelSessions(selectedIds);
                 if (res && res.success === true) {
-                    if (isDeleteAll) {
-                        usemenuStore.clearMenuArr();
-                        total.value = 0;
-                        await getMessageList();
-                    } else {
-                        let next = sessionBuckets.value;
-                        for (const id of batchSelectedIds.value) {
-                            next = removeSessionFromBuckets(next, id);
-                        }
-                        sessionBuckets.value = next;
-                        syncMenuStoreFromBuckets();
+                    let next = sessionBuckets.value;
+                    for (const id of selectedIds) next = removeSessionFromBuckets(next, id);
+                    const updatedBucket = next[targetBucketKey];
+                    const shouldRefill = Boolean(
+                        updatedBucket && !updatedBucket.loading && bucketHasMore(updatedBucket)
+                    );
+                    if (shouldRefill && updatedBucket && updatedBucket.items.length === 0) {
+                        next = {
+                            ...next,
+                            [targetBucketKey]: { ...updatedBucket, loaded: false, page: 0 },
+                        };
                     }
+                    sessionBuckets.value = next;
+                    syncMenuStoreFromBuckets();
                     const currentChatId = route.params.chatid as string;
-                    if (currentChatId && (isDeleteAll || batchSelectedIds.value.includes(currentChatId))) {
+                    if (currentChatId && selectedIds.includes(currentChatId))
                         router.push('/platform/creatChat');
+                    batchSelectedIds.value = [];
+                    batchMode.value = false;
+                    MessagePlugin.success(t('batchManage.deleteSuccess'));
+                    if (shouldRefill) {
+                        void loadBucketPage(targetBucketKey, 1)
+                            .then(() => ensureBucketFillsViewport(targetBucketKey))
+                            .catch(() => {});
                     }
-                    batchSelectedIds.value = []
-                    MessagePlugin.success(t('batchManage.deleteSuccess'))
-                    exitBatchMode()
                 } else {
-                    MessagePlugin.error(t('batchManage.deleteFailed'))
+                    MessagePlugin.error(t('batchManage.deleteFailed'));
                 }
             } catch {
-                MessagePlugin.error(t('batchManage.deleteFailed'))
+                MessagePlugin.error(t('batchManage.deleteFailed'));
+            } finally {
+                batchDeleting.value = false;
+                confirmDialog.destroy();
             }
-            batchDeleting.value = false
-            confirmDialog.destroy()
         },
-    })
-}
+    });
+};
 
 const handleSessionMenuClick = (data: { value: string }, item: any) => {
     if (data?.value === 'delete') {
@@ -1229,6 +1252,8 @@ const gotopage = async (path: string) => {
         return;
     } else {
         if (path === 'creatChat') {
+            // 再次点击当前「新对话」时路由不会变化，仍需清空上一条草稿的引用。
+            if (isInCreatChat.value) useSettingsStore().clearChatReferences()
             // 如果在知识库详情页，跳转到全局对话创建页
             if (isInKnowledgeBase.value) {
                 router.push('/platform/creatChat')

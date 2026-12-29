@@ -85,7 +85,7 @@ func TestStreamFinalAnswer_RejectsOversizedInput(t *testing.T) {
 }
 
 // A final-synthesis failure after the iteration budget is exhausted must stay
-// observable by the caller: handleMaxIterations must propagate the error
+// observable by the caller: synthesizeFinalAnswer must propagate the error
 // instead of swallowing it behind IsComplete=true and a nil error.
 func TestHandleMaxIterations_PropagatesSynthesisError(t *testing.T) {
 	want := errors.New("synthetic final-synthesis failure")
@@ -145,6 +145,34 @@ func finalSynthesisChunks(chunks ...types.StreamResponse) <-chan types.StreamRes
 	}
 	close(ch)
 	return ch
+}
+
+func TestStreamFinalAnswer_DisablesThinking(t *testing.T) {
+	for _, configured := range []string{"unset", "disabled", "enabled"} {
+		t.Run(configured, func(t *testing.T) {
+			model := &finalSynthesisChat{}
+			engine := newTestEngine(t, model, withMaxIterations(8))
+			if configured != "unset" {
+				thinking := configured == "enabled"
+				engine.config.Thinking = &thinking
+			}
+			model.synthesize = func(
+				_ context.Context, _ []chat.Message, opts *chat.ChatOptions,
+			) (<-chan types.StreamResponse, error) {
+				level, requested := opts.Reasoning()
+				require.True(t, requested, "final synthesis must override the provider default")
+				require.Equal(t, api.ReasoningOff, level)
+				return finalSynthesisChunks(types.StreamResponse{
+					ResponseType: types.ResponseTypeAnswer, Content: "Final summary.", FinishReason: "stop", Done: true,
+				}), nil
+			}
+			state := &types.AgentState{CurrentRound: 8}
+			_, err := engine.executeLoop(t.Context(), state, "Summarize", emptyMessages(), nil, "session", "message")
+			require.NoError(t, err)
+			require.Len(t, model.finals, 1)
+			require.Equal(t, "Final summary.", state.FinalAnswer)
+		})
+	}
 }
 
 func finalSynthesisInputTokens(e *AgentEngine, messages []chat.Message, opts *chat.ChatOptions) int {
@@ -583,4 +611,30 @@ func TestMaxIterationsPropagatesSynthesisFailureAndStillCompletes(t *testing.T) 
 	require.Equal(t, state.FinalAnswer, completions[0].FinalAnswer)
 	require.Equal(t, state.RoundSteps, completions[0].AgentSteps)
 	require.Equal(t, "message", completions[0].MessageID)
+}
+
+func TestFinalSynthesisRejectsFurtherToolCalls(t *testing.T) {
+	model := &finalSynthesisChat{mockChat: mockChat{responses: repeatedProbeResponses(6)}}
+	model.synthesize = func(
+		context.Context, []chat.Message, *chat.ChatOptions,
+	) (<-chan types.StreamResponse, error) {
+		return finalSynthesisChunks(
+			types.StreamResponse{ResponseType: types.ResponseTypeAnswer, Content: "I'll check again."},
+			toolCallResponse("probe", `{}`).chunks[0],
+		), nil
+	}
+	engine := newTestEngine(t, model, withMaxIterations(-1))
+	engine.toolRegistry = agentRegistryForTest(t, "probe")
+	recorder := &truncationRecorder{}
+	recorder.attach(engine.eventBus)
+	state := &types.AgentState{}
+	_, err := engine.executeLoop(t.Context(), state, "task", emptyMessages(), nil, "s", "m")
+	require.ErrorContains(t, err, "final answer synthesis requested tools")
+	require.Len(t, model.finals, 1)
+	require.Equal(t, 6, countTotalToolCalls(state.RoundSteps))
+	require.Equal(t, repeatedToolRoundsStoppedAnswer, state.FinalAnswer)
+	events := recorder.snapshot()
+	require.NotEmpty(t, events)
+	require.True(t, events[len(events)-1].Replace)
+	require.False(t, events[len(events)-1].Done)
 }

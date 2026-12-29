@@ -54,6 +54,12 @@ func (f *fakeWikiPageService) SearchPages(_ context.Context, kbID, query string,
 	return f.searchResults[kbID], nil
 }
 
+func (f *fakeWikiPageService) SearchPagesLiteral(
+	ctx context.Context, kbID, query string, limit int,
+) ([]*types.WikiPage, error) {
+	return f.SearchPages(ctx, kbID, query, limit)
+}
+
 func (f *fakeWikiPageService) resetCalls() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -477,7 +483,7 @@ func TestWikiSearchKeepsRegexDefaultWithLiteralFallback(t *testing.T) {
 		}
 	}
 	got := service.searchQueries["kb-1"]
-	want := []string{`stardust|skyvault`, `C\+\+ v1\.2`, `a\.b`, `^entity/.*`}
+	want := []string{`stardust|skyvault`, `C++ v1.2`, `a.b`, `^entity/.*`}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("backend patterns = %v, want %v", got, want)
 	}
@@ -502,5 +508,33 @@ func TestWikiSearchAcceptsLegacyArrayAndSingleKBArguments(t *testing.T) {
 	}
 	if !strings.Contains(res.Output, "[[concept/legacy|concept/legacy]]") {
 		t.Fatalf("output = %s", res.Output)
+	}
+}
+
+func TestWikiReadPageFiltersSharedSourceSections(t *testing.T) {
+	page := newTestWikiPage("kb-1", "entity/hub")
+	page.SourceRefs = types.StringArray{"first|甲", "second|乙"}
+	page.Contributions = []types.WikiPageContribution{
+		{KnowledgeID: "first", Content: "甲独立说明"},
+		{KnowledgeID: "second", Content: "乙独立说明"},
+	}
+	svc := &fakeWikiPageService{pages: map[string]*types.WikiPage{wikiPageKey("kb-1", page.Slug): page}}
+	knowledge := &scopeKnowledgeService{tags: map[string][]*types.KnowledgeTag{"first": {testKnowledgeTag("one")}}}
+	for _, tc := range []struct {
+		scope WikiScope
+		both  bool
+	}{
+		{WikiScope{KnowledgeIDs: []string{"first"}}, false},
+		{WikiScope{TagIDs: []string{"one"}}, false},
+		{WikiScope{KnowledgeIDs: []string{"second"}, TagIDs: []string{"one"}}, true},
+		{WikiScope{}, true},
+	} {
+		tc.scope.KnowledgeBaseID = "kb-1"
+		reader := NewWikiReadPageTool(svc, knowledge, []WikiScope{tc.scope}, NewWikiRouteResolver())
+		result, err := reader.Execute(t.Context(), json.RawMessage(`{"slugs":["entity/hub"]}`))
+		if err != nil || result == nil || !result.Success || !strings.Contains(result.Output, "甲独立说明") ||
+			strings.Contains(result.Output, "乙独立说明") != tc.both {
+			t.Fatalf("scope=%+v, result=%+v err=%v", tc.scope, result, err)
+		}
 	}
 }

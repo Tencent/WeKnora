@@ -15,6 +15,9 @@ import (
 
 // KnowledgeBase represents a knowledge base
 type KnowledgeBase struct {
+	// IndexingStrategy reports enabled indexes. Nil means the server omitted it.
+	IndexingStrategy *IndexingStrategy `json:"indexing_strategy,omitempty"`
+
 	ID                    string                 `json:"id"`
 	Name                  string                 `json:"name"` // Name must be unique within the same tenant
 	Type                  string                 `json:"type"`
@@ -41,16 +44,39 @@ type KnowledgeBase struct {
 	ProcessingCount int64 `json:"processing_count"`
 }
 
-// KnowledgeBaseConfig represents knowledge base configuration
+// KnowledgeBaseConfig represents knowledge base configuration.
+// Pointer fields left nil are omitted from the request, which the server
+// treats as no change. In particular ImageProcessingConfig must stay a
+// pointer: as a value it was always sent, and the server replaces the
+// whole image configuration with whatever object it receives, so an
+// update that only meant to change chunking silently cleared the image
+// pipeline settings configured in the web UI.
 type KnowledgeBaseConfig struct {
-	ChunkingConfig        ChunkingConfig        `json:"chunking_config"`
-	ImageProcessingConfig ImageProcessingConfig `json:"image_processing_config"`
-	FAQConfig             *FAQConfig            `json:"faq_config"`
-	AutoTagConfig         *AutoTagConfig        `json:"auto_tag_config,omitempty"`
+	ChunkingConfig           ChunkingConfig              `json:"chunking_config"`
+	ImageProcessingConfig    *ImageProcessingConfig      `json:"image_processing_config,omitempty"`
+	FAQConfig                *FAQConfig                  `json:"faq_config,omitempty"`
+	WikiConfig               *WikiConfig                 `json:"wiki_config,omitempty"`
+	AutoTagConfig            *AutoTagConfig              `json:"auto_tag_config,omitempty"`
+	ProfileConfig            *KnowledgeBaseProfileConfig `json:"profile_config,omitempty"`
+	IndexingStrategy         *IndexingStrategy           `json:"indexing_strategy,omitempty"`
+	EmbeddingModelID         *string                     `json:"embedding_model_id,omitempty"`
+	SummaryModelID           *string                     `json:"summary_model_id,omitempty"`
+	StorageBackendID         *string                     `json:"storage_backend_id,omitempty"`
+	ASRConfig                *ASRConfig                  `json:"asr_config,omitempty"`
+	ExtractConfig            *ExtractConfig              `json:"extract_config,omitempty"`
+	QuestionGenerationConfig *QuestionGenerationConfig   `json:"question_generation_config,omitempty"`
 }
 
 // ChunkingConfig represents document chunking configuration
 type ChunkingConfig struct {
+	EnableParentChild         bool     `json:"enable_parent_child,omitempty"`
+	ParentChunkSize           int      `json:"parent_chunk_size,omitempty"`
+	ChildChunkSize            int      `json:"child_chunk_size,omitempty"`
+	Strategy                  string   `json:"strategy,omitempty"`
+	TokenLimit                int      `json:"token_limit,omitempty"`
+	Languages                 []string `json:"languages,omitempty"`
+	TableMetadataInstructions string   `json:"table_metadata_instructions,omitempty"`
+
 	ChunkSize    int      `json:"chunk_size"`    // Chunk size
 	ChunkOverlap int      `json:"chunk_overlap"` // Overlap size
 	Separators   []string `json:"separators"`    // Separators
@@ -72,9 +98,85 @@ type FAQConfig struct {
 	QuestionIndexMode string `json:"question_index_mode"`
 }
 
-// ImageProcessingConfig represents image processing configuration
+// ImageProcessingConfig represents image processing configuration.
+// The fields mirror the server-side struct in internal/types; leaving any
+// of them out here meant a client round-trip dropped them on save.
 type ImageProcessingConfig struct {
 	ModelID string `json:"model_id"` // Multimodal model ID
+	// ImageActions overrides the built-in attribute to work table.
+	// Nil keeps the server default.
+	ImageActions *ImageActionsConfig `json:"image_actions,omitempty"`
+	// ImageAttrsEnabled turns the attribute-observed image pipeline on.
+	ImageAttrsEnabled bool `json:"image_attrs_enabled,omitempty"`
+	// ImagePipelineID selects the image pipeline by id, for example
+	// default or smartocr. Empty follows ImageAttrsEnabled.
+	ImagePipelineID string `json:"image_pipeline,omitempty"`
+	// ImagePipelineParams holds the tunables of the selected pipeline,
+	// keyed by slot.
+	ImagePipelineParams map[string]any `json:"image_pipeline_params,omitempty"`
+	// ImageVectorEnabled indexes each image by its own vector when the
+	// embedding model takes images.
+	ImageVectorEnabled bool `json:"image_vector_enabled,omitempty"`
+}
+
+// ImageActionsConfig is the attribute policy for image processing.
+type ImageActionsConfig struct {
+	OCR ImageOCRAction `json:"ocr"`
+}
+
+// ImageOCRAction is the OCR clause of the image_actions policy.
+type ImageOCRAction struct {
+	// On is the list of attribute conditions that enable OCR. Matching
+	// any one turns OCR on.
+	On []ImageAttrCondition `json:"on"`
+}
+
+// ImageAttrCondition is one attribute match: attr Prop equals Is.
+type ImageAttrCondition struct {
+	Prop string `json:"prop"`
+	Is   string `json:"is"`
+}
+
+// WikiConfig stores wiki-specific configuration.
+type WikiConfig struct {
+	// AutoGenerate disables background Wiki generation when false.
+	// Omitted means true.
+	AutoGenerate *bool `json:"auto_generate,omitempty"`
+	// SynthesisModelID is the model that writes Wiki pages. Empty uses
+	// the summary model.
+	SynthesisModelID string `json:"synthesis_model_id"`
+	// MaxPagesPerIngest limits pages created or updated per ingest.
+	// 0 means no limit.
+	MaxPagesPerIngest int `json:"max_pages_per_ingest"`
+	// ExtractionGranularity is focused, standard or exhaustive. Empty
+	// means standard.
+	ExtractionGranularity string `json:"extraction_granularity,omitempty"`
+	// ContentInstructions sets tone and emphasis for generated Wiki prose.
+	ContentInstructions string `json:"content_instructions,omitempty"`
+	// ExtractionInstructions tells page extraction which concepts to keep.
+	ExtractionInstructions string `json:"extraction_instructions,omitempty"`
+	// IngestBatchSize processes this many pending ops per batch.
+	// 0 falls back to the server default.
+	IngestBatchSize int `json:"ingest_batch_size,omitempty"`
+	// IngestMapParallel sets the errgroup limit for the Map phase.
+	// 0 falls back to the server default.
+	IngestMapParallel int `json:"ingest_map_parallel,omitempty"`
+	// IngestReduceParallel sets the errgroup limit for the Reduce phase.
+	// 0 falls back to the server default.
+	IngestReduceParallel int `json:"ingest_reduce_parallel,omitempty"`
+	// IngestMaxInflight caps how many ingest batches for this KB may run
+	// concurrently. 0 falls back to the server default.
+	IngestMaxInflight int `json:"ingest_max_inflight,omitempty"`
+}
+
+// KnowledgeBaseProfileConfig controls automatic generation of the
+// knowledge-base description from per-document profiles.
+type KnowledgeBaseProfileConfig struct {
+	Enabled bool `json:"enabled"`
+	// ModelID overrides the summary model. Empty uses the summary model.
+	ModelID string `json:"model_id,omitempty"`
+	// CustomInstructions is extra guidance for the description.
+	CustomInstructions string `json:"custom_instructions,omitempty"`
 }
 
 // VLMConfig represents the VLM configuration
@@ -123,14 +225,21 @@ type GraphRelation struct {
 
 // ParserEngineRule maps a set of file types to a specific parser engine.
 type ParserEngineRule struct {
+	XLSXFirstRowAsHeader *bool `json:"xlsx_first_row_as_header,omitempty"`
+
 	FileTypes []string `json:"file_types"`
 	Engine    string   `json:"engine"`
 }
 
 // QuestionGenerationConfig controls LLM-generated questions per chunk during parsing.
 type QuestionGenerationConfig struct {
-	Enabled       bool `json:"enabled"`
-	QuestionCount int  `json:"question_count"`
+	// ModelID selects a chat model for questions. Empty inherits the
+	// summary model.
+	ModelID       string `json:"model_id,omitempty"`
+	Enabled       bool   `json:"enabled"`
+	QuestionCount int    `json:"question_count"`
+	// CustomInstructions describes who the questions are for.
+	CustomInstructions string `json:"custom_instructions,omitempty"`
 }
 
 // AutoTagConfig controls optional automatic association of existing knowledge
@@ -219,6 +328,8 @@ const (
 // produced each result. Per-channel thresholds (vector_threshold,
 // keyword_threshold) filter pre-fusion at retrieval time, before RRF runs.
 type SearchResult struct {
+	SourceLocators []SourceLocator `json:"source_locators,omitempty"`
+
 	ID                string            `json:"id"`
 	Content           string            `json:"content"`
 	KnowledgeID       string            `json:"knowledge_id"`

@@ -75,11 +75,11 @@ func runtimeMayBypassAdminConsoleRead(
 	case types.PrincipalAPITenant, types.PrincipalAPIExternalUser:
 		ownerID := types.SessionOwnerIDFromContext(ctx)
 		return types.IsAPISessionOwnerID(session.UserID) && session.UserID == ownerID
-	case types.PrincipalEmbedSession:
+	case types.PrincipalEmbedSession, types.PrincipalEmbedVisitor, types.PrincipalEmbedUser:
 		// An embed widget runs as a Viewer but is the legitimate owner of its own
 		// channel session (verified upstream by ensureEmbedSession, including the
-		// signed handle). Allow it to read exactly the session it owns; the owner
-		// scope in repo.Get already confines it to that single row.
+		// signed handle). Allow it to read only sessions it owns; the owner
+		// scope in repo.Get confines it to matching rows.
 		ownerID := types.SessionOwnerIDFromContext(ctx)
 		return session.UserID == ownerID
 	default:
@@ -343,6 +343,17 @@ func (s *sessionService) SetSessionOwnerID(ctx context.Context, tenantID uint64,
 		return apperrors.ErrSessionNotFound
 	}
 	return nil
+}
+
+// ListEmbedVisitorSessions returns sessions strictly owned by a host-bound
+// embed visitor within one embed channel, newest first.
+func (s *sessionService) ListEmbedVisitorSessions(
+	ctx context.Context, tenantID uint64, ownerID, channelDescription string, limit int,
+) ([]*types.EmbedVisitorSessionItem, error) {
+	if tenantID == 0 || strings.TrimSpace(ownerID) == "" || strings.TrimSpace(channelDescription) == "" {
+		return []*types.EmbedVisitorSessionItem{}, nil
+	}
+	return s.sessionRepo.ListByExactOwnerAndDescription(ctx, tenantID, ownerID, channelDescription, limit)
 }
 
 // GetSessionsByTenant retrieves all sessions for the current tenant
@@ -953,6 +964,9 @@ func (s *sessionService) destroyBoundSandbox(ctx context.Context, sessionID stri
 	if sessionID == "" {
 		return
 	}
+	if releaser, ok := s.hostSandbox.(sandbox.SessionStateReleaser); ok {
+		releaser.ReleaseSessionState(ctx, sessionID)
+	}
 	// Resolve the workspace's own manager: the sandbox to release lives on
 	// whichever backend that workspace is configured for, not necessarily the
 	// process-wide default.
@@ -1038,7 +1052,7 @@ func (s *sessionService) releaseForkSnapshots(ctx context.Context, sessions []*t
 }
 
 // GenerateTitle generates a title for the current conversation content
-// modelID: optional model ID to use for title generation (if empty, uses first available KnowledgeQA model)
+// modelID: optional model ID; when empty, uses the workspace utility/chat default.
 func (s *sessionService) GenerateTitle(ctx context.Context,
 	session *types.Session, messages []types.Message, modelID string,
 ) (string, error) {
@@ -1078,22 +1092,16 @@ func (s *sessionService) GenerateTitle(ctx context.Context,
 		return "", stderrors.New("no user message found")
 	}
 
-	// Use provided modelID, or fallback to first available KnowledgeQA model
+	// Use provided modelID, or fall back to the workspace utility/default chat model
 	if modelID == "" {
 		models, err := s.modelService.ListModels(ctx)
 		if err != nil {
 			logger.ErrorWithFields(ctx, err, nil)
 			return "", fmt.Errorf("failed to list models: %w", err)
 		}
-		for _, model := range models {
-			if model == nil {
-				continue
-			}
-			if model.Type == types.ModelTypeKnowledgeQA {
-				modelID = model.ID
-				logger.Infof(ctx, "Using first available KnowledgeQA model for title: %s", modelID)
-				break
-			}
+		if model := types.PickUtilityModel(models); model != nil {
+			modelID = model.ID
+			logger.Infof(ctx, "Using workspace default KnowledgeQA model for title: %s", modelID)
 		}
 		if modelID == "" {
 			logger.Error(ctx, "No KnowledgeQA model found")

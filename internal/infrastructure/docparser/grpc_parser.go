@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -18,7 +19,15 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+// Match the HTTP upload envelope allowance: legal file bytes still need room
+// for protobuf field tags, filenames, parser overrides and response framing.
+const grpcMessageEnvelopeSlack = 1 << 20
+
 func getMaxMessageSize() int {
+	return getMaxFileSize() + grpcMessageEnvelopeSlack
+}
+
+func getMaxFileSize() int {
 	if sizeStr := os.Getenv("MAX_FILE_SIZE_MB"); sizeStr != "" {
 		if size, err := strconv.Atoi(sizeStr); err == nil && size > 0 {
 			return size * 1024 * 1024
@@ -33,23 +42,32 @@ type GRPCDocumentReader struct {
 	conn   *grpc.ClientConn
 	client proto.DocReaderClient
 	addr   string
+	closed bool
 }
 
 func NewGRPCDocumentReader(addr string) (*GRPCDocumentReader, error) {
 	p := &GRPCDocumentReader{}
+	addr = strings.TrimSpace(addr)
 	if addr != "" {
-		if err := p.connect(addr); err != nil {
+		conn, err := p.dial(addr)
+		if err != nil {
 			return nil, err
 		}
+		p.conn = conn
+		p.client = proto.NewDocReaderClient(conn)
+		p.addr = addr
 	}
 	return p, nil
 }
 
-func (p *GRPCDocumentReader) connect(addr string) error {
-	authConfig := docclient.LoadAuthConfigFromEnv()
+func (p *GRPCDocumentReader) dial(addr string) (*grpc.ClientConn, error) {
+	authConfig, err := docclient.LoadAuthConfigForAddress(addr)
+	if err != nil {
+		return nil, err
+	}
 	opts, err := authConfig.BuildDialOptions(getMaxMessageSize())
 	if err != nil {
-		return fmt.Errorf("failed to build docreader dial options: %w", err)
+		return nil, fmt.Errorf("failed to build docreader dial options: %w", err)
 	}
 	if authConfig.TLSEnabled {
 		logger.Infof(context.Background(), "TLS enabled for docreader gRPC client")
@@ -64,27 +82,58 @@ func (p *GRPCDocumentReader) connect(addr string) error {
 	start := time.Now()
 	conn, err := grpc.Dial("dns:///"+addr, opts...)
 	if err != nil {
-		return fmt.Errorf("failed to connect to docreader: %w", err)
+		return nil, fmt.Errorf("failed to connect to docreader: %w", err)
 	}
 	logger.Infof(context.Background(), "Connected to docreader in %v", time.Since(start))
+	return conn, nil
+}
 
+// Reconnect dials and probes addr before atomically replacing the active gRPC
+// connection, keeping the existing connection intact if probing fails.
+func (p *GRPCDocumentReader) Reconnect(addr string) error {
+	addr = strings.TrimSpace(addr)
+	if addr == "" {
+		return fmt.Errorf("docreader address cannot be empty")
+	}
+	conn, err := p.dial(addr)
+	if err != nil {
+		return err
+	}
+
+	// Verify the candidate server is actually reachable (TCP + TLS + auth)
+	// before swapping out the healthy connection. Unimplemented still proves
+	// the remote gRPC server responded for older docreader builds.
+	probeCtx, cancel := context.WithTimeout(context.Background(), reconnectProbeTimeout)
+	_, probeErr := proto.NewDocReaderClient(conn).ListEngines(probeCtx, &proto.ListEnginesRequest{})
+	cancel()
+	if probeErr != nil && status.Code(probeErr) != codes.Unimplemented {
+		_ = conn.Close()
+		return fmt.Errorf("docreader probe failed: %w", probeErr)
+	}
+
+	p.mu.Lock()
+	if p.closed {
+		p.mu.Unlock()
+		_ = conn.Close()
+		return fmt.Errorf("docreader client is closed")
+	}
+	oldConn := p.conn
 	p.conn = conn
 	p.client = proto.NewDocReaderClient(conn)
 	p.addr = addr
+	p.mu.Unlock()
+
+	if oldConn != nil {
+		_ = oldConn.Close()
+	}
 	return nil
 }
 
-func (p *GRPCDocumentReader) Reconnect(addr string) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	if p.conn != nil {
-		_ = p.conn.Close()
-		p.conn = nil
-		p.client = nil
-		p.addr = ""
-	}
-	return p.connect(addr)
+// Addr returns the currently configured gRPC DocReader address.
+func (p *GRPCDocumentReader) Addr() string {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.addr
 }
 
 func (p *GRPCDocumentReader) IsConnected() bool {
@@ -93,11 +142,32 @@ func (p *GRPCDocumentReader) IsConnected() bool {
 	return p.conn != nil
 }
 
+// GetVersionInfo queries the running docreader rather than assuming its image
+// matches the app build. Older docreaders return Unimplemented to the caller.
+func (p *GRPCDocumentReader) GetVersionInfo(ctx context.Context) (string, string, error) {
+	p.mu.RLock()
+	client := p.client
+	p.mu.RUnlock()
+	if client == nil {
+		return "", "", errNotConnected
+	}
+	info, err := client.GetInfo(ctx, &proto.GetInfoRequest{})
+	if err != nil {
+		return "", "", err
+	}
+	return info.GetVersion(), info.GetCommitId(), nil
+}
+
 func (p *GRPCDocumentReader) Close() error {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.conn != nil {
-		return p.conn.Close()
+	p.closed = true
+	oldConn := p.conn
+	p.conn = nil
+	p.client = nil
+	p.addr = ""
+	p.mu.Unlock()
+	if oldConn != nil {
+		return oldConn.Close()
 	}
 	return nil
 }
@@ -110,6 +180,12 @@ func (p *GRPCDocumentReader) Read(ctx context.Context, req *types.ReadRequest) (
 	p.mu.RUnlock()
 	if client == nil {
 		return nil, errNotConnected
+	}
+
+	maxFileSize := getMaxFileSize()
+	if len(req.FileContent) > maxFileSize {
+		return nil, status.Errorf(codes.ResourceExhausted,
+			"docreader file content size %d exceeds maximum %d", len(req.FileContent), maxFileSize)
 	}
 
 	protoReq := &proto.ReadRequest{

@@ -1,17 +1,21 @@
 package repository
 
 import (
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm"
 )
 
 func knowledgeBaseModelUsageBindings(kb *types.KnowledgeBase, modelID string) []types.ModelUsageBinding {
-	bindings := make([]types.ModelUsageBinding, 0, 7)
+	bindings := make([]types.ModelUsageBinding, 0, 8)
 	if kb.EmbeddingModelID == modelID {
 		bindings = append(bindings, types.ModelUsageBindingEmbeddingModel)
 	}
 	if kb.SummaryModelID == modelID {
 		bindings = append(bindings, types.ModelUsageBindingSummaryModel)
+	}
+	if kb.QuestionGenerationConfig != nil && kb.QuestionGenerationConfig.ModelID == modelID {
+		bindings = append(bindings, types.ModelUsageBindingQuestionModel)
 	}
 	if kb.ImageProcessingConfig.ModelID == modelID {
 		bindings = append(bindings, types.ModelUsageBindingImageProcessingModel)
@@ -58,15 +62,16 @@ func customAgentModelUsageBindings(agent *types.CustomAgent, modelID string) []t
 // scopeKnowledgeBasesByModelID filters knowledge_bases rows that reference
 // modelID in any model-binding field.
 func scopeKnowledgeBasesByModelID(db *gorm.DB, modelID string) *gorm.DB {
-	if db.Dialector.Name() == "postgres" {
+	if dialect.IsPostgres(db) {
 		return db.Where(
 			"embedding_model_id = ? OR summary_model_id = ? OR "+
 				"image_processing_config->>'model_id' = ? OR "+
 				"vlm_config->>'model_id' = ? OR "+
 				"asr_config->>'model_id' = ? OR "+
 				"wiki_config->>'synthesis_model_id' = ? OR "+
-				"auto_tag_config->>'model_id' = ?",
-			modelID, modelID, modelID, modelID, modelID, modelID, modelID,
+				"auto_tag_config->>'model_id' = ? OR "+
+				"question_generation_config->>'model_id' = ?",
+			modelID, modelID, modelID, modelID, modelID, modelID, modelID, modelID,
 		)
 	}
 	return db.Where(
@@ -75,15 +80,16 @@ func scopeKnowledgeBasesByModelID(db *gorm.DB, modelID string) *gorm.DB {
 			"json_extract(vlm_config, '$.model_id') = ? OR "+
 			"json_extract(asr_config, '$.model_id') = ? OR "+
 			"json_extract(wiki_config, '$.synthesis_model_id') = ? OR "+
-			"json_extract(auto_tag_config, '$.model_id') = ?",
-		modelID, modelID, modelID, modelID, modelID, modelID, modelID,
+			"json_extract(auto_tag_config, '$.model_id') = ? OR "+
+			"json_extract(question_generation_config, '$.model_id') = ?",
+		modelID, modelID, modelID, modelID, modelID, modelID, modelID, modelID,
 	)
 }
 
 // scopeCustomAgentsByModelID filters custom_agents rows whose config JSON
 // references modelID in any model-binding field.
 func scopeCustomAgentsByModelID(db *gorm.DB, modelID string) *gorm.DB {
-	if db.Dialector.Name() == "postgres" {
+	if dialect.IsPostgres(db) {
 		return db.Where(
 			"config->>'model_id' = ? OR config->>'rerank_model_id' = ? OR "+
 				"config->>'vlm_model_id' = ? OR config->>'asr_model_id' = ? OR "+
@@ -104,7 +110,7 @@ func scopeCustomAgentsByModelID(db *gorm.DB, modelID string) *gorm.DB {
 }
 
 func scopeCustomAgentsBySandboxConfigID(db *gorm.DB, configID string) *gorm.DB {
-	if db.Dialector.Name() == "postgres" {
+	if dialect.IsPostgres(db) {
 		return db.Where("config->>'sandbox_config_id' = ?", configID)
 	}
 	return db.Where("json_extract(config, '$.sandbox_config_id') = ?", configID)

@@ -60,7 +60,8 @@ func (c *Client) url() string {
 }
 
 type response struct {
-	Data []struct {
+	Usage api.EmbeddingUsage `json:"usage"`
+	Data  []struct {
 		Embedding []float32 `json:"embedding"`
 		// Index is a pointer so that an absent field reads as absent rather
 		// than as 0. OpenAI, vLLM and TEI send it; some minimal compatible
@@ -212,6 +213,7 @@ func (c *Client) post(ctx context.Context, body map[string]any, want int) ([][]f
 	if err != nil {
 		return nil, err
 	}
+	decoded.Usage.Record(ctx)
 	if decoded.Error != nil && decoded.Error.Message != "" {
 		return nil, fmt.Errorf("embedding API error: %s", decoded.Error.Message)
 	}

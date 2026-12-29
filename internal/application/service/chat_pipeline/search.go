@@ -323,6 +323,9 @@ func removePartialOverlaps(ctx context.Context, results []*types.SearchResult) [
 				"dropped_id": entries[victim].result.ID,
 				"contained":  contained,
 			})
+			if victim == i {
+				break
+			}
 		}
 	}
 
@@ -386,6 +389,46 @@ func targetReportsEmbedFailure(kb *types.KnowledgeBase) bool {
 		return false
 	}
 	return kb.IsVectorEnabled()
+}
+
+// imageQueryEmbedder is the optional capability of a knowledge base service
+// that can embed a query image. It is asserted rather than added to
+// interfaces.KnowledgeBaseService so adapters and test doubles that only serve
+// text queries keep compiling.
+type imageQueryEmbedder interface {
+	GetQueryImageEmbedding(ctx context.Context, kbID string, img []byte) ([]float32, error)
+}
+
+// queryVector embeds the query for vector recall. A query image takes the
+// image vector space the index stored image_vector chunks in; text otherwise.
+// An image the model cannot embed is an error, never a silent text fallback:
+// the caller asked to match a picture, and a text query answers something else.
+func (p *PluginSearch) queryVector(
+	ctx context.Context, kbID, queryText string, queryImage []byte,
+) ([]float32, error) {
+	if len(queryImage) == 0 {
+		return p.knowledgeBaseService.GetQueryEmbedding(ctx, kbID, queryText)
+	}
+	imageEmbedder, ok := p.knowledgeBaseService.(imageQueryEmbedder)
+	if !ok {
+		return nil, fmt.Errorf("this deployment cannot embed a query image")
+	}
+	return imageEmbedder.GetQueryImageEmbedding(ctx, kbID, queryImage)
+}
+
+// splitFullKBIDsByFAQ partitions full-KB targets into FAQ bases and document
+// bases. FAQ bases are indexed for semantic search only, while document bases
+// add keyword recall; retrieving them in separate HybridSearch calls keeps the
+// FAQ vector scores out of the document vector+keyword RRF ranking.
+func splitFullKBIDsByFAQ(kbIDs []string, kbMap map[string]*types.KnowledgeBase) (faqKBIDs, docKBIDs []string) {
+	for _, kbID := range kbIDs {
+		if kb := kbMap[kbID]; kb != nil && kb.Type == types.KnowledgeBaseTypeFAQ {
+			faqKBIDs = append(faqKBIDs, kbID)
+			continue
+		}
+		docKBIDs = append(docKBIDs, kbID)
+	}
+	return faqKBIDs, docKBIDs
 }
 
 // searchByTargets performs KB searches using pre-computed SearchTargets.
@@ -457,15 +500,59 @@ func (p *PluginSearch) searchByTargets(
 		go func(modelKey string, targets []*types.SearchTarget) {
 			defer wg.Done()
 
-			// Compute embedding once for this model group. When that fails, retain
-			// only targets that have a real keyword index; vector-only targets must
-			// propagate the embedding failure instead of looking like empty recall.
+			// An image query needs the image vector space; no text embedding can
+			// stand in for it. When the model key is unresolved the group cannot
+			// share one embedding call, so embed per target rather than letting
+			// HybridSearch run with QueryText alone.
+			if len(chatManage.QueryImage) > 0 && modelKey == "" && !chatManage.DisableVectorMatch {
+				var innerWg sync.WaitGroup
+				for _, target := range targets {
+					innerWg.Add(1)
+					go func(t *types.SearchTarget) {
+						defer innerWg.Done()
+						emb, err := p.queryVector(ctx, t.KnowledgeBaseID, queryText, chatManage.QueryImage)
+						if err != nil {
+							recordError(fmt.Errorf(
+								"knowledge base %s cannot embed the query image: %w",
+								t.KnowledgeBaseID, err,
+							))
+							return
+						}
+						recordError(p.searchSingleTarget(
+							ctx, chatManage, t, queryText, emb, false, &mu, &results,
+						))
+					}(target)
+				}
+				innerWg.Wait()
+				return
+			}
+
+			// Compute embedding once for this model group. When a text query's
+			// embedding fails, retain only targets that have a real keyword index;
+			// vector-only targets must propagate the failure instead of looking
+			// like empty recall. An image query never degrades to text: the
+			// picture did not participate in a keyword search.
 			var queryEmbedding []float32
 			disableVector := chatManage.DisableVectorMatch
 			searchableTargets := targets
 			if modelKey != "" && !disableVector {
-				emb, err := p.knowledgeBaseService.GetQueryEmbedding(ctx, targets[0].KnowledgeBaseID, queryText)
+				emb, err := p.queryVector(ctx, targets[0].KnowledgeBaseID, queryText, chatManage.QueryImage)
 				if err != nil {
+					if len(chatManage.QueryImage) > 0 {
+						for _, target := range targets {
+							recordError(fmt.Errorf(
+								"knowledge base %s cannot embed the query image: %w",
+								target.KnowledgeBaseID, err,
+							))
+						}
+						pipelineWarn(ctx, "Search", "group_image_embed_failed", map[string]interface{}{
+							"model_key":      modelKey,
+							"kb_id":          targets[0].KnowledgeBaseID,
+							"error":          err.Error(),
+							"failed_targets": len(targets),
+						})
+						return
+					}
 					searchableTargets = make([]*types.SearchTarget, 0, len(targets))
 					for _, target := range targets {
 						kb := kbMap[target.KnowledgeBaseID]
@@ -500,25 +587,41 @@ func (p *PluginSearch) searchByTargets(
 				}
 			}
 
+			faqKBIDs, docKBIDs := splitFullKBIDsByFAQ(fullKBIDs, kbMap)
+
 			pipelineInfo(ctx, "Search", "group_plan", map[string]interface{}{
 				"model_key":          modelKey,
 				"combined_kb_count":  len(fullKBIDs),
+				"faq_kb_count":       len(faqKBIDs),
+				"doc_kb_count":       len(docKBIDs),
 				"individual_targets": len(knowledgeTargets),
 				"vector_len":         len(queryEmbedding),
 			})
 
 			var innerWg sync.WaitGroup
 
-			// Combined search: one HybridSearch call spanning all full-KB targets
-			if len(fullKBIDs) > 0 {
+			// Combined search: separate FAQ bases from document bases. A single
+			// HybridSearch call spanning both fuses the FAQ vector-only list with
+			// the document vector+keyword lists through weighted RRF, so a FAQ hit
+			// can score at most the vector weight while double-hit document chunks
+			// score higher, and the MatchCount cut then drops the FAQ before rerank.
+			// The agent search tool already keeps FAQ bases on their own call.
+			combinedKBIDs := make([][]string, 0, 2)
+			if len(docKBIDs) > 0 {
+				combinedKBIDs = append(combinedKBIDs, docKBIDs)
+			}
+			if len(faqKBIDs) > 0 {
+				combinedKBIDs = append(combinedKBIDs, faqKBIDs)
+			}
+			for _, batchKBIDs := range combinedKBIDs {
 				innerWg.Add(1)
-				go func() {
+				go func(kbIDs []string) {
 					defer innerWg.Done()
 
 					params := types.SearchParams{
 						QueryText:             queryText,
 						QueryEmbedding:        queryEmbedding,
-						KnowledgeBaseIDs:      fullKBIDs,
+						KnowledgeBaseIDs:      kbIDs,
 						VectorThreshold:       chatManage.VectorThreshold,
 						KeywordThreshold:      chatManage.KeywordThreshold,
 						MatchCount:            chatManage.EmbeddingTopK,
@@ -526,23 +629,23 @@ func (p *PluginSearch) searchByTargets(
 						DisableVectorMatch:    disableVector,
 						DisableKeywordsMatch:  chatManage.DisableKeywordsMatch,
 					}
-					res, err := p.knowledgeBaseService.HybridSearch(ctx, fullKBIDs[0], params)
+					res, err := p.knowledgeBaseService.HybridSearch(ctx, kbIDs[0], params)
 					if err != nil {
 						pipelineWarn(ctx, "Search", "combined_kb_search_error", map[string]interface{}{
-							"kb_ids": fullKBIDs,
+							"kb_ids": kbIDs,
 							"error":  err.Error(),
 						})
 						recordError(err)
 						return
 					}
 					pipelineInfo(ctx, "Search", "combined_kb_result", map[string]interface{}{
-						"kb_ids":    fullKBIDs,
+						"kb_ids":    kbIDs,
 						"hit_count": len(res),
 					})
 					mu.Lock()
 					results = append(results, res...)
 					mu.Unlock()
-				}()
+				}(batchKBIDs)
 			}
 
 			// Individual search: per-target handling for specific-knowledge targets
@@ -667,7 +770,13 @@ func (p *PluginSearch) searchWebIfEnabled(ctx context.Context, chatManage *types
 			"max_results": webConfig.MaxResults,
 		},
 	})
-	webResults, err := p.webSearchService.Search(webCtx, providerID, webConfig, chatManage.RewriteQuery)
+	var webResults []*types.WebSearchResult
+	client, err := p.webSearchService.Resolve(webCtx, providerID)
+	if err == nil {
+		webResults, err = client.Search(webCtx, types.WebSearchRequest{
+			Query: chatManage.RewriteQuery, MaxResults: webConfig.MaxResults, IncludeDate: webConfig.IncludeDate,
+		})
+	}
 	webSpan.Finish(map[string]interface{}{
 		"hit_count": len(webResults),
 	}, nil, err)
@@ -682,10 +791,8 @@ func (p *PluginSearch) searchWebIfEnabled(ctx context.Context, chatManage *types
 	// questions := []string{strings.TrimSpace(chatManage.RewriteQuery)}
 	// Load session-scoped temp KB state from Redis using WebSearchStateRepository
 	// tempKBID, seen, ids := p.webSearchStateService.GetWebSearchTempKBState(ctx, chatManage.SessionID)
-	// compressed, kbID, newSeen, newIDs, err := p.webSearchService.CompressWithRAG(
-	// 	ctx, chatManage.SessionID, tempKBID, questions, webResults, webConfig,
-	// 	p.knowledgeBaseService, p.knowledgeService, seen, ids,
-	// )
+	// state := &types.WebSearchCompressionState{TempKBID: tempKBID, SeenURLs: seen, KnowledgeIDs: ids}
+	// compressed, err := p.webResultCompressor.Compress(ctx, state, questions, webResults, webConfig)
 	// if err != nil {
 	// 	pipelineWarn(ctx, "Search", "web_compress_error", map[string]interface{}{
 	// 		"error": err.Error(),
@@ -693,7 +800,8 @@ func (p *PluginSearch) searchWebIfEnabled(ctx context.Context, chatManage *types
 	// } else {
 	// 	webResults = compressed
 	// 	// Persist temp KB state back into Redis using WebSearchStateRepository
-	// 	p.webSearchStateService.SaveWebSearchTempKBState(ctx, chatManage.SessionID, kbID, newSeen, newIDs)
+	// 	p.webSearchStateService.SaveWebSearchTempKBState(
+	// 		ctx, chatManage.SessionID, state.TempKBID, state.SeenURLs, state.KnowledgeIDs)
 	// }
 	res := searchutil.ConvertWebSearchResults(webResults)
 	pipelineInfo(ctx, "Search", "web_hits", map[string]interface{}{

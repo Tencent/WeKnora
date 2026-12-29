@@ -3,8 +3,10 @@ package repository
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
@@ -167,20 +169,40 @@ func (r *userRepository) DeleteUserRetiringSessions(ctx context.Context, id stri
 	})
 }
 
-// ListUsers lists users with pagination
-func (r *userRepository) ListUsers(ctx context.Context, offset, limit int) ([]*types.User, error) {
+// applyUserKeywordFilter adds a dialect-aware, LIKE-escaped substring match
+// against username or email.
+func applyUserKeywordFilter(db *gorm.DB, keyword string) *gorm.DB {
+	userLike := "LOWER(username) LIKE LOWER(?) ESCAPE ?"
+	mailLike := "LOWER(email) LIKE LOWER(?) ESCAPE ?"
+	if dialect.IsPostgres(db) {
+		userLike = "username ILIKE ? ESCAPE ?"
+		mailLike = "email ILIKE ? ESCAPE ?"
+	}
+	searchPattern := "%" + escapeLikeKeyword(keyword) + "%"
+	return db.Where("("+userLike+" OR "+mailLike+")", searchPattern, likeEscapeChar, searchPattern, likeEscapeChar)
+}
+
+// ListUsers lists users with pagination and an optional username/email filter.
+// Both active and disabled users are included so administrators can locate
+// disabled accounts across pages. Ties on created_at are broken by id ASC for
+// deterministic pagination.
+func (r *userRepository) ListUsers(ctx context.Context, query string, offset, limit int) ([]*types.User, error) {
 	var users []*types.User
-	query := r.db.WithContext(ctx).Order("created_at DESC")
+	dbQuery := r.db.WithContext(ctx)
+	if q := strings.TrimSpace(query); q != "" {
+		dbQuery = applyUserKeywordFilter(dbQuery, q)
+	}
+	dbQuery = dbQuery.Order("created_at DESC, id ASC")
 
 	if limit > 0 {
-		query = query.Limit(limit)
+		dbQuery = dbQuery.Limit(limit)
 	}
 
 	if offset > 0 {
-		query = query.Offset(offset)
+		dbQuery = dbQuery.Offset(offset)
 	}
 
-	if err := query.Find(&users).Error; err != nil {
+	if err := dbQuery.Find(&users).Error; err != nil {
 		return nil, err
 	}
 	return users, nil
@@ -223,7 +245,7 @@ func (r *userRepository) ListSystemAdmins(ctx context.Context, offset, limit int
 // revocation: all admin rows by ID, then the target user. SQLite has no row
 // locks, so acquire its writer lock before reading the administrator set.
 func lockSystemAdmins(tx *gorm.DB) ([]types.User, error) {
-	if tx.Name() == "sqlite" {
+	if dialect.IsSQLite(tx) {
 		if err := tx.Model(&types.User{}).Where("is_system_admin = ?", true).
 			UpdateColumn("is_system_admin", true).Error; err != nil {
 			return nil, err
@@ -235,12 +257,10 @@ func lockSystemAdmins(tx *gorm.DB) ([]types.User, error) {
 }
 
 func lockUserRows(tx *gorm.DB) *gorm.DB {
-	switch tx.Name() {
-	case "postgres", "mysql":
+	if dialect.IsPostgres(tx) {
 		return tx.Clauses(clause.Locking{Strength: "UPDATE"})
-	default:
-		return tx
 	}
+	return tx
 }
 
 func activeSystemAdminCount(admins []types.User) int {
@@ -280,7 +300,7 @@ func (r *userRepository) SetUserActive(ctx context.Context, userID, actorID stri
 			}
 		}
 		user.IsActive = active
-		user.UpdatedAt = time.Now()
+		user.UpdatedAt = time.Now().UTC()
 		if err := tx.Model(&user).Updates(map[string]any{
 			"is_active": active, "updated_at": user.UpdatedAt,
 		}).Error; err != nil {
@@ -366,18 +386,7 @@ func (r *userRepository) SearchUsers(ctx context.Context, query string, limit in
 	// build), which has no ILIKE. The keyword is escaped either way: % and _
 	// are LIKE wildcards, so an unescaped search for "a_b" also matches "axb"
 	// and "%" returns every user.
-	isPostgres := r.db.Name() == "postgres"
-	userLike := "LOWER(username) LIKE LOWER(?) ESCAPE ?"
-	mailLike := "LOWER(email) LIKE LOWER(?) ESCAPE ?"
-	if isPostgres {
-		userLike = "username ILIKE ? ESCAPE ?"
-		mailLike = "email ILIKE ? ESCAPE ?"
-	}
-	escaped := escapeLikeKeyword(query)
-	searchPattern := "%" + escaped + "%"
-
-	dbQuery := r.db.WithContext(ctx).
-		Where(userLike+" OR "+mailLike, searchPattern, likeEscapeChar, searchPattern, likeEscapeChar).
+	dbQuery := applyUserKeywordFilter(r.db.WithContext(ctx), query).
 		Where("is_active = ?", true).
 		Order("username ASC")
 
@@ -405,6 +414,11 @@ func NewAuthTokenRepository(db *gorm.DB) interfaces.AuthTokenRepository {
 
 // CreateToken creates an auth token
 func (r *authTokenRepository) CreateToken(ctx context.Context, token *types.AuthToken) error {
+	if token != nil {
+		token.ExpiresAt = normalizeTimeUTC(token.ExpiresAt)
+		token.CreatedAt = normalizeTimeUTC(token.CreatedAt)
+		token.UpdatedAt = normalizeTimeUTC(token.UpdatedAt)
+	}
 	return r.db.WithContext(ctx).Create(token).Error
 }
 
@@ -443,6 +457,11 @@ func (r *authTokenRepository) GetTokensByUserID(ctx context.Context, userID stri
 
 // UpdateToken updates a token
 func (r *authTokenRepository) UpdateToken(ctx context.Context, token *types.AuthToken) error {
+	if token != nil {
+		token.ExpiresAt = normalizeTimeUTC(token.ExpiresAt)
+		token.CreatedAt = normalizeTimeUTC(token.CreatedAt)
+		token.UpdatedAt = normalizeTimeUTC(token.UpdatedAt)
+	}
 	return r.db.WithContext(ctx).Save(token).Error
 }
 
@@ -453,7 +472,7 @@ func (r *authTokenRepository) DeleteToken(ctx context.Context, id string) error 
 
 // DeleteExpiredTokens deletes all expired tokens
 func (r *authTokenRepository) DeleteExpiredTokens(ctx context.Context) error {
-	return r.db.WithContext(ctx).Where("expires_at < NOW()").Delete(&types.AuthToken{}).Error
+	return r.db.WithContext(ctx).Where("expires_at < ?", time.Now().UTC()).Delete(&types.AuthToken{}).Error
 }
 
 // RevokeTokensByUserID revokes all tokens for a user

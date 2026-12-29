@@ -26,7 +26,11 @@ func (r *optionalSummaryKnowledgeRepo) UpdateKnowledgeColumn(
 	return nil
 }
 
-func (r *optionalSummaryKnowledgeRepo) CompleteProcessingWithoutSubtasks(context.Context, string) (bool, error) {
+func (r *optionalSummaryKnowledgeRepo) CompleteProcessingWithoutSubtasks(
+	context.Context,
+	string,
+	int,
+) (bool, error) {
 	if r.completionErr != nil {
 		return false, r.completionErr
 	}
@@ -41,13 +45,19 @@ func (r *optionalSummaryKnowledgeRepo) CompleteProcessingWithoutSubtasks(context
 func TestKnowledgePostProcessOptionalSummary(t *testing.T) {
 	t.Setenv("NEO4J_ENABLE", "true")
 	for _, tt := range []struct {
-		name      string
-		summary   *bool
-		question  bool
-		graph     bool
-		wiki      bool
-		wantTasks []string
+		name         string
+		summary      *bool
+		legacy       bool
+		question     bool
+		graph        bool
+		wiki         bool
+		autoGenerate *bool
+		wantTasks    []string
 	}{
+		{
+			name:   "upload snapshot inherits graph on and questions off",
+			legacy: true, summary: new(false), graph: true, wantTasks: []string{types.TypeChunkExtract},
+		},
 		{name: "legacy defaults generate summary", wantTasks: []string{types.TypeSummaryGeneration}},
 		{
 			name:      "explicitly enabled",
@@ -73,6 +83,14 @@ func TestKnowledgePostProcessOptionalSummary(t *testing.T) {
 			wiki:      true,
 			wantTasks: []string{types.TypeWikiIngest},
 		},
+		{
+			name:         "manual-only Wiki preserves other enrichment",
+			summary:      processConfigBoolPtr(false),
+			question:     true,
+			wiki:         true,
+			autoGenerate: processConfigBoolPtr(false),
+			wantTasks:    []string{types.TypeQuestionGeneration},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			knowledge := &types.Knowledge{
@@ -81,6 +99,9 @@ func TestKnowledgePostProcessOptionalSummary(t *testing.T) {
 			require.NoError(t, knowledge.SetProcessOverrides(&types.KnowledgeProcessOverrides{
 				SummaryEnabled: tt.summary,
 			}))
+			if tt.legacy {
+				knowledge.Metadata = types.JSON(legacyUploadMetadata)
+			}
 			repo := &optionalSummaryKnowledgeRepo{
 				wikiEnqueueFailureKnowledgeRepo: wikiEnqueueFailureKnowledgeRepo{knowledge: knowledge},
 			}
@@ -90,6 +111,7 @@ func TestKnowledgePostProcessOptionalSummary(t *testing.T) {
 				IndexingStrategy: types.IndexingStrategy{
 					VectorEnabled: true, GraphEnabled: tt.graph, WikiEnabled: tt.wiki,
 				},
+				WikiConfig:               &types.WikiConfig{AutoGenerate: tt.autoGenerate},
 				QuestionGenerationConfig: &types.QuestionGenerationConfig{Enabled: tt.question},
 				ExtractConfig:            &types.ExtractConfig{Enabled: tt.graph},
 			}

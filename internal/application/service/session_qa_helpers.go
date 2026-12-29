@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -22,6 +23,28 @@ func applyRequestReasoningEffort(override string, thinking **bool, effort *strin
 	enabled := level.Enabled()
 	*thinking = &enabled
 	*effort = string(level)
+}
+
+// summaryConfigFromConfig copies conversation.summary from config.yaml into the
+// per-request summary settings. Knowledge QA and evaluation both start from it,
+// so the sampling options the chat pipeline forwards (top_p, frequency and
+// presence penalty, seed) are no longer dropped.
+func summaryConfigFromConfig(c *config.SummaryConfig) types.SummaryConfig {
+	return types.SummaryConfig{
+		MaxTokens:           c.MaxTokens,
+		RepeatPenalty:       c.RepeatPenalty,
+		TopK:                c.TopK,
+		TopP:                c.TopP,
+		FrequencyPenalty:    c.FrequencyPenalty,
+		PresencePenalty:     c.PresencePenalty,
+		Prompt:              c.Prompt,
+		ContextTemplate:     c.ContextTemplate,
+		NoMatchPrefix:       c.NoMatchPrefix,
+		Temperature:         c.Temperature,
+		Seed:                c.Seed,
+		MaxCompletionTokens: c.MaxCompletionTokens,
+		Thinking:            c.Thinking,
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -392,4 +415,27 @@ func (s *sessionService) restrictMentionsToAgentScope(
 		len(kbIDs), len(filteredKBs), len(knowledgeIDs), len(filteredKnowledge))
 
 	return filteredKBs, filteredKnowledge
+}
+
+// resolveKnowledgeQARerankModel fills the KnowledgeQA pipeline's rerank model
+// the same way the retrieval API path resolves it (issue #1800): the tenant's
+// RetrievalConfig, else the tenant's first rerank model. Nothing populated
+// RerankModelID on this path, so the rerank stage skipped with
+// "empty_model_id" and quick answers returned the full retrieval order while
+// the search API reranked the same tenant setting. Agent overrides win by
+// construction — callers only ask here when the override left it empty.
+func (s *sessionService) resolveKnowledgeQARerankModel(ctx context.Context, current string) string {
+	if current != "" {
+		return current
+	}
+	var rc *types.RetrievalConfig
+	if tenantInfo, ok := types.TenantInfoFromContext(ctx); ok && tenantInfo != nil {
+		rc = tenantInfo.RetrievalConfig
+	}
+	modelID, _, err := resolveRerankModelID(ctx, s.modelService, "", rc)
+	if err != nil {
+		logger.Warnf(ctx, "Rerank model resolution failed, KnowledgeQA runs unranked: %v", err)
+		return ""
+	}
+	return modelID
 }

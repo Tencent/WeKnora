@@ -114,6 +114,25 @@ func TestRemovePartialOverlapsKeepsDistinctNumbers(t *testing.T) {
 	assertResultIDs(t, got, "limit-200000", "limit-300000")
 }
 
+func TestRemovePartialOverlapsStopsComparingRemovedOuterChunk(t *testing.T) {
+	got := removePartialOverlaps(context.Background(), []*types.SearchResult{
+		{ID: "combined", Content: "alpha beta gamma", Score: 0.5},
+		{ID: "first-half", Content: "alpha beta", Score: 0.9},
+		{
+			ID:        "second-half",
+			Content:   "beta gamma",
+			Score:     0.3,
+			ImageInfo: `[{"URL":"https://img.example/2.png"}]`,
+		},
+	})
+	assertResultIDs(t, got, "first-half", "second-half")
+	for _, r := range got {
+		if r.ID == "second-half" && !strings.Contains(r.ImageInfo, "https://img.example/2.png") {
+			t.Fatalf("second-half lost its ImageInfo: %q", r.ImageInfo)
+		}
+	}
+}
+
 func assertResultIDs(t *testing.T, results []*types.SearchResult, want ...string) {
 	t.Helper()
 	got := make([]string, len(results))

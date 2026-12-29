@@ -16,10 +16,12 @@ export async function flush() {
   await vue.nextTick()
 }
 
-export function fixture(t: TestContext) {
+export function fixture(
+  t: TestContext,
+  storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = { getItem: () => null, setItem() {}, removeItem() {} },
+) {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const window = Object.assign(new EventTarget(), { innerHeight: 900, innerWidth: 1200, setTimeout, clearTimeout })
-  const storage = { getItem: () => null, setItem() {}, removeItem() {} }
   const globals = {
     window, CustomEvent, setTimeout, clearTimeout, setInterval, clearInterval,
     localStorage: storage, sessionStorage: storage,
@@ -31,7 +33,8 @@ export function fixture(t: TestContext) {
     runInNewContext(ts.transpileModule(source, {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     }).outputText, {
-      exports, console, ...globals,
+      // Vue checks Set props with instanceof against the component's realm.
+      exports, console, Set, ...globals,
       require(name: string) {
         if (name in dependencies) return dependencies[name]
         if (fallback) return fallback(name)

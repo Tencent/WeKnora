@@ -49,9 +49,9 @@ const props = defineProps<{
   /** Every folder of the knowledge base, for the "move to folder" picker. */
   folderOptions?: FolderOption[];
   /**
-   * Direct sub-folders of the folder being browsed. They lead the grid, the way
-   * a file manager shows folders before files. Filtering searches the subtree
-   * for documents, so the caller passes an empty list.
+   * Direct sub-folders of the folder being browsed, shown as chips above
+   * the document cards when the sidebar tree is collapsed. Filtering
+   * searches the subtree for documents, so the caller passes an empty list.
    */
   subFolders?: FolderEntry[];
   /**
@@ -93,22 +93,35 @@ const cardSummaries = computed(() => new Map(props.items.map(item => [item.id, f
 // the "move to knowledge base" sub-menu next to it.
 const folderPickerItemId = ref<string | null>(null);
 
-// --- Menu index tracking ---
-const activeMenuIndex = ref(-1);
-const onMenuVisibleChange = (visible: boolean, item: KnowledgeCard, index: number) => {
-  // Let the popup own the trigger click. Opening it in the button's click
-  // handler makes the popup interpret that same click as a request to close.
-  if (visible) {
-    dismissCardPopover();
-    if (activeMenuIndex.value !== index) folderPickerItemId.value = null;
-    activeMenuIndex.value = index;
-  } else {
-    // Closing the previous card must not dismiss a newly opened card's menu.
-    if (activeMenuIndex.value !== index) return;
-    activeMenuIndex.value = -1;
-    folderPickerItemId.value = null;
-  }
-  emit('menu-visible-change', visible, item);
+// --- Menu document tracking ---
+const activeMenuId = ref<string | null>(null);
+const menuAnchor = computed(() => {
+  const id = activeMenuId.value;
+  if (id === null || props.batchMode || !props.canEdit) return null;
+  const index = props.items.findIndex(item => item.id === id);
+  return index < 0 ? null : { index, item: props.items[index] };
+});
+
+const closeMenu = (item = menuAnchor.value?.item) => {
+  // A late close from a previous card must not dismiss the current menu.
+  if (!item || activeMenuId.value !== item.id) return;
+  activeMenuId.value = null;
+  folderPickerItemId.value = null;
+  emit('menu-visible-change', false, item);
+};
+
+// A keyed popup can retain its old screen position after a refresh. Close it
+// and reset the parent's move flow if its trigger moves or disappears.
+watch(menuAnchor, (current, previous) => {
+  if (previous && previous.index !== current?.index) closeMenu(previous.item);
+});
+
+const onMenuVisibleChange = (visible: boolean, item: KnowledgeCard) => {
+  if (!visible) return closeMenu(item);
+  dismissCardPopover();
+  if (activeMenuId.value !== item.id) closeMenu();
+  activeMenuId.value = item.id;
+  emit('menu-visible-change', true, item);
 };
 
 // --- Parse status helpers ---
@@ -163,8 +176,11 @@ const channelLabelMap: Record<string, string> = {
   feishu: 'knowledgeBase.channelFeishu',
   gitlab: 'knowledgeBase.channelGitLab',
   seafile: 'knowledgeBase.channelSeafile',
+  nextcloud: 'knowledgeBase.channelNextcloud',
+  wecom_drive: 'knowledgeBase.channelWecomDrive',
   confluence: 'knowledgeBase.channelConfluence',
   dingtalk: 'knowledgeBase.channelDingtalk',
+  dingtalk_drive: 'knowledgeBase.channelDingtalkDrive',
   slack: 'knowledgeBase.channelSlack',
   im: 'knowledgeBase.channelIm',
   ima: 'knowledgeBase.channelIma',
@@ -261,7 +277,7 @@ const calculatePopoverPositionFromCard = (cardElement: HTMLElement): { x: number
 };
 
 const onCardMouseEnter = (ev: MouseEvent, item: KnowledgeCard) => {
-  if (props.batchMode || activeMenuIndex.value !== -1) return;
+  if (props.batchMode || activeMenuId.value !== null) return;
   if (cardHoverTimer) {
     clearTimeout(cardHoverTimer);
     cardHoverTimer = null;
@@ -294,7 +310,10 @@ const onCardMouseLeave = () => {
 // Browsing to another folder swaps the item collection without necessarily
 // dispatching mouseleave on a card that Vue removes.
 watch(() => props.items, dismissCardPopover);
-onBeforeUnmount(dismissCardPopover);
+onBeforeUnmount(() => {
+  dismissCardPopover();
+  closeMenu();
+});
 
 const onOpenFolder = (path: string) => {
   dismissCardPopover();
@@ -302,17 +321,15 @@ const onOpenFolder = (path: string) => {
 };
 
 const onFolderPicked = (item: KnowledgeCard, path: string) => {
-  folderPickerItemId.value = null;
   if (item.isMore !== undefined) item.isMore = false;
-  activeMenuIndex.value = -1;
+  closeMenu(item);
   emit('move-to-folder', item, path);
 };
 
 const editTags = (item: KnowledgeCard) => {
   dismissCardPopover();
-  activeMenuIndex.value = -1;
   item.isMore = false;
-  emit('menu-visible-change', false, item);
+  closeMenu(item);
   tagEditorId.value = item.id;
 };
 
@@ -326,7 +343,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
   // Don't close menu for move — it triggers the sub-flow
   if (action !== 'move') {
     if (item.isMore !== undefined) item.isMore = false;
-    activeMenuIndex.value = -1;
+    closeMenu(item);
   }
   emit('action', action, item);
 };
@@ -334,40 +351,42 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
 
 <template>
   <div class="doc-card-view">
-
-    <div class="doc-card-list doc-card-list-animated">
-    <div
-      v-for="folder in subFolderCards"
-      :key="`folder:${folder.path}`"
-      class="knowledge-card folder-card"
-      :data-folder-path="folder.path"
-      role="button"
-      tabindex="0"
-      @click="onOpenFolder(folder.path)"
-      @keydown.enter="onOpenFolder(folder.path)"
-    >
-      <div class="card-content">
-        <div class="card-content-nav">
-          <div class="card-file-icon folder-card-icon">
-            <t-icon name="folder" size="28px" />
-          </div>
-          <span class="card-content-title folder-card-title" :title="folder.path">{{ folder.name }}</span>
-        </div>
-        <div class="card-preview">
-          <div class="card-content-txt folder-card-count"
+    <section v-if="subFolderCards.length" class="doc-section">
+      <h3 class="doc-section-header">
+        <span>{{ t('knowledgeBase.folderTree.folderSection') }}</span>
+        <span class="doc-section-count">{{ subFolderCards.length }}</span>
+      </h3>
+      <nav class="doc-folder-strip" :aria-label="t('knowledgeBase.folderTree.folderSection')">
+        <button
+          v-for="folder in subFolderCards"
+          :key="`folder:${folder.path}`"
+          type="button"
+          class="doc-folder-tile"
+          :data-folder-path="folder.path"
+          :title="folder.path"
+          @click="onOpenFolder(folder.path)"
+        >
+          <t-icon name="folder" class="doc-folder-tile__icon" size="20px" />
+          <span class="doc-folder-tile__name">{{ folder.name }}</span>
+          <span class="doc-folder-tile__count"
             :title="t('knowledgeBase.folderTree.countHint', { direct: folder.document_count, total: folder.total_count })">
-            <t-icon name="file" size="12px" />
-            <span>{{ t('knowledgeBase.folderTree.folderCardCount', { count: folder.total_count }) }}</span>
-          </div>
-        </div>
-      </div>
-    </div>
+            {{ t('knowledgeBase.folderTree.folderCardCount', { count: folder.total_count }) }}
+          </span>
+        </button>
+      </nav>
+    </section>
 
+    <section v-if="items.length" class="doc-section">
+      <h3 v-if="subFolderCards.length" class="doc-section-header">
+        <span>{{ t('knowledgeBase.folderTree.documentSection') }}</span>
+        <span class="doc-section-count">{{ items.length }}</span>
+      </h3>
+      <div class="doc-card-list doc-card-list-animated">
     <div
       class="knowledge-card"
       :class="{ 'is-selected': selectedIds.has(item.id), 'batch-mode': batchMode }"
       :data-select-id="item.id"
-      v-for="(item, index) in items"
+      v-for="item in items"
       :key="item.id"
       @click="onCardClick(item)"
     >
@@ -391,9 +410,9 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
           </div>
           <t-popup
             v-else-if="canEdit"
-            :visible="activeMenuIndex === index"
+            :visible="activeMenuId === item.id"
             overlayClassName="card-more"
-            :on-visible-change="(v: boolean) => onMenuVisibleChange(v, item, index)"
+            @update:visible="(v: boolean) => onMenuVisibleChange(v, item)"
             trigger="click"
             destroy-on-close
             placement="bottom-right"
@@ -401,10 +420,10 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
             <button
               type="button"
               :aria-label="`${item.file_name} · ${t('knowledgeBase.columnActions')}`"
-              :aria-expanded="activeMenuIndex === index"
+              :aria-expanded="activeMenuId === item.id"
               class="more-wrap"
               @click.stop
-              :class="[activeMenuIndex === index ? 'active-more' : '']"
+              :class="[activeMenuId === item.id ? 'active-more' : '']"
             >
               <t-icon name="more" size="16px" />
             </button>
@@ -614,7 +633,8 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
         <span v-else class="card-time" :title="t('knowledgeBase.columnUpdatedAt')">{{ formatDocTime(item.updated_at) }}</span>
       </div>
     </div>
-    </div>
+      </div>
+    </section>
   </div>
 
   <!-- Hover popover -->
@@ -695,6 +715,90 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
   padding-top: 12px;
 }
 
+.doc-section + .doc-section {
+  margin-top: 16px;
+}
+
+.doc-section-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0 2px;
+  color: var(--td-text-color-secondary);
+  font-size: var(--app-text-sm);
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.doc-section-count {
+  color: var(--td-text-color-placeholder);
+  font-variant-numeric: tabular-nums;
+}
+
+.doc-folder-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.doc-folder-tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--app-radius-md);
+  background: var(--td-bg-color-secondarycontainer);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--app-motion-base) ease;
+
+  &:hover {
+    background: color-mix(in srgb, var(--td-text-color-primary) 12%, var(--td-bg-color-secondarycontainer));
+  }
+
+  &:hover .doc-folder-tile__icon {
+    color: var(--td-text-color-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--app-focus-border);
+    outline-offset: 2px;
+  }
+}
+
+.doc-folder-tile__icon {
+  flex-shrink: 0;
+  color: var(--td-text-color-secondary);
+  transition: color var(--app-motion-base) ease;
+}
+
+.doc-folder-tile__name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--td-text-color-primary);
+  font-size: var(--app-text-md);
+  font-weight: 500;
+  line-height: 22px;
+}
+
+.doc-folder-tile__count {
+  flex-shrink: 0;
+  color: var(--td-text-color-placeholder);
+  font-size: var(--app-text-xs);
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
 .doc-card-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
@@ -714,13 +818,14 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
   border-radius: var(--app-radius-md);
   background: var(--td-bg-color-container);
   cursor: pointer;
-  transition: border-color var(--app-motion-base) ease, box-shadow var(--app-motion-base) ease;
+  transition: background-color var(--app-motion-base) ease;
   &:hover {
-    border-color: var(--app-selection-border);
-    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.035);
+    background: var(--td-bg-color-container-hover);
   }
 
-  &.is-selected { border-color: var(--app-selection-border); background: var(--td-bg-color-container); box-shadow: none; }
+  &.is-selected {
+    background: var(--app-selection-bg);
+  }
 
   .card-content { min-width: 0; }
   .card-content-nav { display: flex; align-items: flex-start; gap: 7px; height: 36px; margin-bottom: 4px; }
@@ -809,7 +914,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
     line-height: 18px;
   }
   .card-time { flex-shrink: 0; margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .card-tags-anchor { flex: 1; min-width: 0; width: auto; }
+  .card-tags-anchor { flex: 0 1 auto; min-width: 0; width: auto; }
   .card-folder {
     display: inline-flex;
     align-items: center;
@@ -828,24 +933,6 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
     .t-icon { flex-shrink: 0; }
   }
 
-  /* A folder card uses the same shell as a document card, so the grid rhythm
-     and the hover treatment stay identical; only its body is folder-specific. */
-  &.folder-card {
-    .folder-card-icon {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--td-warning-color);
-    }
-    .folder-card-title { cursor: pointer; }
-    .folder-card-count {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      color: var(--td-text-color-placeholder);
-      .t-icon { flex-shrink: 0; }
-    }
-  }
 }
 
 .card-tags {
@@ -875,10 +962,22 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
     text-overflow: ellipsis;
     cursor: pointer;
     &:disabled { cursor: default; }
-    &:not(:disabled):hover { color: var(--td-brand-color); border-color: var(--app-selection-border); background: var(--app-selection-bg); }
+    &:not(:disabled):hover { color: var(--td-text-color-primary); border-color: var(--td-component-stroke); background: var(--td-bg-color-container-hover); }
   }
   .card-tag-chip { display: block; min-width: 0; }
-  .card-tag-add { max-width: none; padding: 0; border-color: transparent; color: var(--td-text-color-placeholder); background: transparent; }
+  .card-tag-add {
+    width: auto;
+    max-width: 100%;
+    padding: 0;
+    border-color: transparent;
+    color: var(--td-text-color-placeholder);
+    background: transparent;
+    &:not(:disabled):hover {
+      color: var(--td-text-color-secondary);
+      border-color: transparent;
+      background: transparent;
+    }
+  }
   .card-tag-overflow { flex-shrink: 0; }
 }
 .card-tag-menu-action { width: 100%; border: 0; background: transparent; font-family: inherit; text-align: left; }

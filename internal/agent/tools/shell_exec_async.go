@@ -2,10 +2,12 @@ package tools
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"strings"
 	"time"
@@ -243,11 +245,13 @@ func (t *ShellExecAsyncTool) Execute(ctx context.Context, args json.RawMessage) 
 	// itself is wrapped in its own cd, and the exec cwd is the session layout
 	// root the manager picks (never "/"; shared machines reject that).
 	// A brace group keeps a later ";" (skill PATH setup) from running when cd fails.
-	execCommand = commandInWorkDir(workDir, execCommand)
+	// The seat pin sits inside the group, so a failed cd does not claim a screen.
+	execCommand = commandInWorkDir(workDir, sandbox.WithSessionDisplay(execCommand))
 
 	request := ShellJobSubmitRequest{
 		Command:        execCommand,
 		DisplayCommand: command,
+		ProgramStdin:   programStdin(command, input.Stdin),
 		WorkDir:        workDir,
 		Env:            env,
 		Description:    shellJobLabel(input.Description, command),
@@ -267,6 +271,10 @@ func (t *ShellExecAsyncTool) Execute(ctx context.Context, args json.RawMessage) 
 	}
 
 	submission, err := t.submitter.SubmitShellJob(ctx, ref, request)
+	if !submission.Background {
+		// Inline commands may have changed files even when they failed.
+		noteSandboxMutation()
+	}
 	if err != nil {
 		if errors.Is(err, interfaces.ErrActivityLimit) ||
 			strings.Contains(err.Error(), interfaces.ErrActivityLimit.Error()) {
@@ -286,12 +294,31 @@ func (t *ShellExecAsyncTool) Execute(ctx context.Context, args json.RawMessage) 
 	if err != nil {
 		return &types.ToolResult{Success: false, Error: "encode shell job result: " + err.Error()}, nil
 	}
-	return &types.ToolResult{
+	result := &types.ToolResult{
 		Success:     true,
 		Output:      string(raw),
 		OutputFiles: submission.Result.OutputFiles,
 		Data:        map[string]interface{}{"shell_job": body},
-	}, nil
+	}
+	if !submission.Background && submission.Result.Terminal {
+		// A command that finished inline has no live handle to follow up.
+		// Keep all fields in the reply, including the ID for diagnostics.
+		stable := maps.Clone(body)
+		delete(stable, "work_id")
+		delete(stable, "started_at")
+		delete(stable, "duration_ms")
+		result.ShellOutputDigest = shellResultDigest(stable)
+	}
+	return result, nil
+}
+
+func shellResultDigest(evidence any) *[sha256.Size]byte {
+	data, err := json.Marshal(evidence)
+	if err != nil {
+		return nil
+	}
+	sum := sha256.Sum256(data)
+	return &sum
 }
 
 func asyncOutputBaseline(

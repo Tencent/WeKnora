@@ -43,7 +43,8 @@ func listKnowledgeBasesTool() mcp.Tool {
 func searchKnowledgeTool() mcp.Tool {
 	return mcp.NewTool(types.MCPEndpointToolSearchKnowledge,
 		mcp.WithDescription("Search the knowledge bases in scope and return the most relevant passages with their "+
-			"document ids and titles. mode hybrid (default) combines semantic and keyword retrieval; semantic "+
+			"document ids, titles, and, when available, source filenames and locations. "+
+			"Mode hybrid (default) combines semantic and keyword retrieval; semantic "+
 			"ranks by meaning; keyword matches exact terms, identifiers, codes or names."),
 		mcp.WithString("query", mcp.Required(), mcp.Description("A natural-language question, topic, or the exact "+
 			"terms to match")),
@@ -161,7 +162,11 @@ func (s *Server) handleSearchKnowledge(ctx context.Context, req mcp.CallToolRequ
 	if err != nil || strings.TrimSpace(query) == "" {
 		return mcp.NewToolResultError("query is required"), nil
 	}
-	kbs, err := s.selectKnowledgeBases(ctx, ep, req.GetStringSlice("knowledge_base_ids", nil))
+	selectors, err := optionalKnowledgeBaseSelectors(req)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	kbs, err := s.selectKnowledgeBases(ctx, ep, selectors)
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
@@ -218,7 +223,11 @@ func (s *Server) handleGrepChunks(ctx context.Context, req mcp.CallToolRequest) 
 	if err != nil || strings.TrimSpace(query) == "" {
 		return mcp.NewToolResultError("query is required"), nil
 	}
-	kbs, err := s.selectKnowledgeBases(ctx, ep, req.GetStringSlice("knowledge_base_ids", nil))
+	selectors, err := optionalKnowledgeBaseSelectors(req)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	kbs, err := s.selectKnowledgeBases(ctx, ep, selectors)
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}

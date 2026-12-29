@@ -28,9 +28,16 @@ export function ensureMessageCreatedAt<T extends MessageWithTimestamp>(
   return message
 }
 
+export interface ServerTurnTimestampPayload {
+  assistant_created_at?: unknown
+  created_at?: unknown
+  user_created_at?: unknown
+  user_message_id?: unknown
+}
+
 export function bindServerTurnTimestamps(
   messages: MessageWithTimestamp[],
-  payload: Record<string, unknown> | undefined,
+  payload: ServerTurnTimestampPayload | undefined,
   assistant?: MessageWithTimestamp,
 ): void {
   if (!payload) return

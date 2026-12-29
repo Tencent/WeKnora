@@ -1,0 +1,632 @@
+.wiki-reader-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.wiki-reader-meta-text {
+  font-size: var(--app-text-md);
+  color: var(--td-text-color-placeholder);
+}
+
+.graph-navigation-hint {
+  position: absolute;
+  left: 20px;
+  bottom: 16px;
+  pointer-events: none;
+  color: var(--td-text-color-placeholder);
+  font-size: var(--app-text-sm);
+  padding: 5px 9px;
+  background: var(--td-bg-color-container);
+  border-radius: var(--app-radius-xs);
+  z-index: 1;
+}
+
+.graph-focus-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100% - 360px);
+  padding: 6px 6px 6px 14px;
+  background: var(--td-bg-color-container);
+  border: 1px solid var(--td-component-stroke);
+  border-radius: var(--app-radius-pill);
+  box-shadow: var(--td-shadow-1);
+  font-size: var(--app-text-md);
+  color: var(--td-text-color-primary);
+  z-index: 2;
+  transition: left var(--app-motion-base) ease;
+
+  &.focus-bar-shifted {
+    left: calc(50% - 240px);
+  }
+}
+
+.graph-focus-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--app-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &:hover {
+    background: var(--td-bg-color-container-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--td-brand-color);
+    outline-offset: 1px;
+  }
+}
+
+span.graph-focus-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+
+  &:hover {
+    background: transparent;
+  }
+}
+
+.graph-focus-back {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--app-radius-pill);
+  background: var(--td-brand-color-light);
+  color: var(--td-brand-color);
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--td-brand-color-focus);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--td-brand-color);
+    outline-offset: 1px;
+  }
+
+  kbd {
+    padding: 0 4px;
+    border: 1px solid currentColor;
+    border-radius: var(--app-radius-xs);
+    font: inherit;
+    font-size: var(--app-text-xs);
+    line-height: 16px;
+    opacity: 0.7;
+  }
+}
+
+.wiki-graph-canvas :deep(.graph-cluster-outline) {
+  fill-opacity: 0.45;
+  stroke-opacity: 0;
+  transition: fill-opacity var(--app-motion-fast) ease, stroke-opacity var(--app-motion-fast) ease, opacity var(--app-motion-fast) ease;
+
+  &.is-hovered {
+    fill-opacity: 0.8;
+    stroke-opacity: 0.8;
+  }
+
+  &.is-dimmed {
+    opacity: 0.3;
+  }
+
+  // Previews the group a switch target leads to.
+  &.is-dimmed.is-hovered {
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.wiki-graph-canvas :deep(.hide-edge-markers line) {
+  marker-start: none;
+  marker-end: none;
+}
+
+.wiki-graph-canvas :deep(.graph-root.is-highlighting > g > g[data-graph-node]) {
+  opacity: 0.2;
+
+  &.is-highlight-context {
+    opacity: 1;
+  }
+}
+
+.wiki-graph-canvas :deep(.graph-root.is-group-focused > g > g[data-graph-node]) {
+  opacity: 1;
+
+  &:not(.is-group-member) {
+    opacity: 0.12;
+  }
+}
+
+.wiki-graph-canvas :deep(.graph-root.is-group-focused line) {
+  stroke-opacity: 0.05;
+
+  &.is-group-edge {
+    stroke-opacity: var(--graph-edge-opacity, 0.42);
+  }
+}
+
+.wiki-graph-canvas :deep(.graph-root.is-highlighting line) {
+  stroke: var(--graph-edge-color);
+  stroke-width: var(--graph-edge-width);
+  stroke-opacity: 0.08;
+
+  &.is-highlighted {
+    stroke: var(--graph-highlight-color, #0052d9);
+    stroke-width: 1.5;
+    stroke-opacity: 0.85;
+  }
+}
+
+.wiki-graph-canvas :deep(.graph-cluster-caption) {
+  cursor: zoom-in;
+  outline: none;
+
+  text {
+    paint-order: stroke;
+    stroke: var(--td-bg-color-container);
+    stroke-width: 4px;
+    stroke-linejoin: round;
+  }
+
+  .graph-caption-pill {
+    display: none;
+  }
+
+  &:hover text,
+  &:focus-visible text {
+    fill: var(--td-brand-color);
+    text-decoration: underline;
+  }
+
+  &.is-outside-focus {
+    cursor: pointer;
+
+    .graph-caption-pill {
+      display: inline;
+      fill: var(--td-bg-color-container);
+      stroke: var(--td-component-border);
+      stroke-width: 1px;
+      transition: stroke var(--app-motion-instant) ease;
+    }
+
+    text {
+      fill: var(--td-text-color-secondary);
+      font-weight: 500;
+      stroke: none;
+    }
+
+    &:hover,
+    &:focus-visible {
+      .graph-caption-pill {
+        stroke: var(--td-brand-color);
+      }
+
+      text {
+        fill: var(--td-brand-color);
+        text-decoration: none;
+      }
+    }
+  }
+}
+
+.graph-unlinked-toggle {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+.wiki-graph {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+}
+
+.wiki-graph-empty {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 20;
+  background: var(--td-bg-color-container);
+}
+
+.help-glyph-icon {
+  font-size: var(--app-text-base) !important;
+  font-weight: 600;
+  line-height: 14px !important;
+  text-align: center;
+  width: 14px;
+  color: inherit;
+}
+
+.wiki-graph-help {
+  min-width: 240px;
+  max-width: 320px;
+
+  .help-section-title {
+    font-size: var(--app-text-xs);
+    line-height: 14px;
+    color: var(--td-text-color-placeholder);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 8px;
+    user-select: none;
+  }
+
+  .help-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .help-row {
+    display: grid;
+    grid-template-columns: 110px 1fr;
+    gap: 12px;
+    font-size: var(--app-text-sm);
+    line-height: 16px;
+  }
+
+  .help-key {
+    color: var(--td-text-color-primary);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .help-desc {
+    color: var(--td-text-color-secondary);
+  }
+}
+
+.wiki-graph-search-container {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  z-index: 10;
+  width: 320px;
+}
+
+.wiki-graph-search {
+  width: 100%;
+  box-shadow: var(--td-shadow-1);
+  border-radius: var(--app-radius-xs);
+}
+
+:deep(.wiki-graph-drawer) {
+  box-shadow: -4px 0 16px rgba(0, 0, 0, 0.08);
+}
+
+.graph-search-select {
+  background: var(--td-bg-color-container) !important;
+  opacity: 0.95;
+}
+
+.wiki-graph-canvas {
+  width: 100%;
+  height: 100%;
+  min-height: 500px;
+}
+
+.wiki-graph-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.wiki-graph-search-row :deep(.t-popup__reference) {
+  display: inline-flex;
+}
+
+.wiki-graph-search-row .wiki-graph-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.wiki-graph-help-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  background: transparent;
+  border: none;
+  color: var(--td-text-color-placeholder);
+  font-size: var(--app-text-2xl);
+  cursor: pointer;
+  user-select: none;
+  transition: color var(--app-motion-fast) ease;
+}
+
+.wiki-graph-help-trigger:hover {
+  color: var(--td-brand-color);
+}
+
+.wiki-graph-legend {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 256px;
+  max-width: calc(100% - 32px);
+  box-sizing: border-box;
+  background: var(--td-bg-color-container);
+  border: 1px solid var(--td-component-stroke);
+  border-radius: var(--app-radius-sm);
+  padding: 10px 12px;
+  box-shadow: var(--td-shadow-1);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  z-index: 10;
+  opacity: 0.95;
+  transition: right var(--app-motion-slow) cubic-bezier(0.645, 0.045, 0.355, 1);
+}
+
+.wiki-graph-legend.legend-shifted {
+  right: calc(480px + 16px);
+}
+
+.legend-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--app-text-xs);
+  color: var(--td-text-color-secondary);
+
+  &.clickable {
+    cursor: pointer;
+    transition: all var(--app-motion-fast);
+
+    &:hover {
+      color: var(--td-text-color-primary);
+    }
+  }
+
+  &.disabled {
+    color: var(--td-text-color-placeholder);
+    text-decoration: line-through;
+    opacity: 0.5;
+  }
+}
+
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.legend-familiar-ring {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  border: 2px solid #0052d9;
+  background: transparent;
+}
+
+.legend-divider {
+  height: 1px;
+  background: var(--td-component-stroke);
+  margin: 0 -12px;
+}
+
+.legend-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.legend-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+
+  .legend-detail-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: var(--app-text-xs);
+    line-height: 14px;
+    color: var(--td-text-color-secondary);
+  }
+
+  .legend-detail-value {
+    color: var(--td-text-color-primary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .legend-detail-hint {
+    font-size: var(--app-text-xs);
+    line-height: 16px;
+    color: var(--td-text-color-placeholder);
+  }
+
+  :deep(.t-slider) {
+    width: 100%;
+  }
+
+  :deep(.t-slider__container) {
+    margin-bottom: 24px;
+  }
+
+  :deep(.t-slider__mark-text) {
+    font-size: var(--app-text-xs);
+    color: var(--td-text-color-secondary);
+  }
+}
+
+.legend-action {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--app-text-xs);
+  line-height: 14px;
+  color: var(--td-text-color-secondary);
+  cursor: pointer;
+  user-select: none;
+  transition: all var(--app-motion-fast);
+
+  &:hover {
+    color: var(--td-brand-color);
+
+    .legend-action-icon {
+      color: var(--td-brand-color);
+    }
+  }
+
+  &.active {
+    color: var(--td-brand-color);
+
+    .legend-action-icon {
+      color: var(--td-brand-color);
+    }
+  }
+}
+
+.wiki-graph-truncation-hint {
+  font-size: var(--app-text-xs);
+  line-height: 14px;
+  color: var(--td-text-color-placeholder);
+  user-select: none;
+  max-width: 280px;
+}
+
+.wiki-graph-status-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 100%;
+  padding-top: 8px;
+  border-top: 1px dashed var(--td-component-stroke);
+  user-select: none;
+
+  .status-card-header {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--app-text-xs);
+    line-height: 14px;
+    color: var(--td-text-color-placeholder);
+
+    .t-icon {
+      font-size: var(--app-text-sm);
+    }
+  }
+
+  .status-card-title {
+    font-weight: 500;
+  }
+
+  .status-card-primary {
+    font-size: var(--app-text-sm);
+    line-height: 16px;
+    color: var(--td-text-color-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .status-card-secondary {
+    font-size: var(--app-text-xs);
+    line-height: 14px;
+    color: var(--td-text-color-secondary);
+    overflow-wrap: anywhere;
+  }
+}
+
+.wiki-drawer-neighbor-hint {
+  font-size: var(--app-text-sm);
+  line-height: 16px;
+  color: var(--td-text-color-secondary);
+  user-select: none;
+}
+
+.legend-action-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  font-size: var(--app-text-md);
+  line-height: 1;
+  color: var(--td-text-color-placeholder);
+  transition: color var(--app-motion-fast);
+
+  .t-icon {
+    font-size: var(--app-text-md);
+    line-height: 1;
+  }
+}
+
+@keyframes node-active-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.8;
+  }
+
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+.node-active-ring {
+  transform-origin: 0 0;
+  animation: node-active-pulse 1.5s cubic-bezier(0.25, 0.46, 0.45, 0.94) infinite;
+}

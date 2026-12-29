@@ -57,6 +57,8 @@ func TestIsTransientLLMError_TransportSubstrings(t *testing.T) {
 		{"send request: broken pipe", true},
 		{"send request: tls handshake timeout", true},
 		{"send request: unexpected EOF", true},
+		{"decode response: unexpected end of JSON input", true},
+		{"parse model output: unexpected end of JSON input", false},
 		// Not transient: the error is actionable (missing model id,
 		// malformed tool call, etc.) — retry is just wasted budget.
 		{"model not configured for tool use", false},
@@ -112,6 +114,8 @@ func TestIsTransientLLMError_RateLimit403(t *testing.T) {
 		want bool
 	}{
 		{"qpm gateway", `API request failed with status 403: {"code":"0x04030020","message":"调用频率（qpm）超限"}`, true},
+		{"HTTP gateway", "HTTP 403 Forbidden: rate limit", true},
+		{"SDK gateway", "status code: 403, throttled", true},
 		{"qps gateway", `API request failed with status 403: {"message":"qps exceeded"}`, true},
 		{"rate limit", "API request failed with status 403: rate limit reached", true},
 		{"too many requests", "API request failed with status 403: too many requests", true},

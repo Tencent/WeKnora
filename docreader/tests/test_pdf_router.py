@@ -35,6 +35,11 @@ def _char(ch, x0, x1, y0, y1):
     return {"x0": x0, "x1": x1, "y0": y0, "y1": y1, "ch": ch}
 
 
+def _advance_char(ch, x0, x1, ax0, ax1, y0=0, y1=10):
+    """A glyph carrying both its ink box (x0/x1) and its advance box (ax0/ax1)."""
+    return {"x0": x0, "x1": x1, "ax0": ax0, "ax1": ax1, "y0": y0, "y1": y1, "ch": ch}
+
+
 def _line(text, h):
     return {"text": text, "h": h}
 
@@ -388,6 +393,25 @@ class ReadingOrderTest(unittest.TestCase):
             _char("4", 14, 18, 0, 10),
         ]
         self.assertEqual(_join_line_glyphs(chars), "124")
+
+    def test_join_line_glyphs_measures_gaps_on_the_advance_box(self):
+        # "report ID": I's ink box is 1.16 wide but its advance is 3.34, so an
+        # ink-box measurement sees a 2.05 gap before D.  That beats the line's
+        # ink threshold (1.66) and splits the token into "I D".  On the advance
+        # box the two glyphs abut exactly, so the token stays intact.
+        chars = [
+            _advance_char("I", 1.10, 2.26, 0.00, 3.34),
+            _advance_char("D", 4.31, 11.43, 3.34, 12.00),
+        ]
+        self.assertEqual(_join_line_glyphs(chars), "ID")
+
+    def test_join_line_glyphs_without_an_advance_box_uses_ink(self):
+        # Callers that build glyphs by hand keep the ink-box behaviour.
+        chars = [
+            _char("I", 1.10, 2.26, 0, 10),
+            _char("D", 4.31, 11.43, 0, 10),
+        ]
+        self.assertEqual(_join_line_glyphs(chars), "I D")
 
     def test_join_line_glyphs_keeps_large_numeric_cell_gap(self):
         chars = [
@@ -805,7 +829,8 @@ class Gpt3PaperLayoutTest(unittest.TestCase):
                 page.close()
         # Margin sidebar must not appear as one-glyph-per-line prefix.
         self.assertNotRegex(layout[:300], r"^0\n2\n0\n2")
-        self.assertIn("Few-Shot Learners", layout)
+        self.assertIn("Language Models are Few-Shot Learners", layout)
+        self.assertIn("Tom B. Brown", layout)
 
         doc = PDFParser(file_name="gpt3.pdf", file_type="pdf").parse_into_text(content)
         self.assertIn("Language Models are Few-Shot Learners", doc.content)
@@ -845,6 +870,42 @@ class ScanEnglishDictLayoutTest(unittest.TestCase):
             pdf.close()
         self.assertIn("This is a digital copy of a book", text)
         self.assertNotIn("Thisisadigitalcopyofabook", text)
+
+
+class MixedGlyphHeightLayoutTest(unittest.TestCase):
+    """Regression: one line must not split by letter shape (tight glyph boxes)."""
+
+    def test_apostrophe_and_ascenders_stay_on_one_line(self):
+        import pypdfium2 as pdfium
+        import pypdfium2.raw as pdfium_r
+
+        from docreader.parser.pdf_parser import _extract_layout_text
+        from docreader.tests.test_source_locator_pdf import pdf_fixture
+
+        text = "Lumiere's camera was portable and quickly set up by day."
+        pdf = pdfium.PdfDocument(pdf_fixture([{"lines": [(text, 60, 700)]}]))
+        try:
+            layout = _extract_layout_text(pdf[0], pdfium_r)
+        finally:
+            pdf.close()
+        self.assertEqual(layout.strip(), text.replace("'", "\u2019"))
+
+    def test_words_positioned_without_space_glyphs_are_spaced(self):
+        import pypdfium2 as pdfium
+        import pypdfium2.raw as pdfium_r
+
+        from docreader.parser.pdf_parser import _extract_layout_text
+        from docreader.tests.test_source_locator_pdf import pdf_fixture
+
+        # Each word is its own text object at Helvetica 14pt metrics, one
+        # space width apart, as LaTeX and OCR text layers emit them.
+        words = [("Tom", 60.0, 700), ("B.", 91.9, 700), ("Brown", 109.0, 700)]
+        pdf = pdfium.PdfDocument(pdf_fixture([{"lines": words}]))
+        try:
+            layout = _extract_layout_text(pdf[0], pdfium_r)
+        finally:
+            pdf.close()
+        self.assertEqual(layout.strip(), "Tom B. Brown")
 
 
 class PDFRouterIntegrationTest(unittest.TestCase):
