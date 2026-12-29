@@ -41,3 +41,17 @@ func TestValidateRuntimeVectorStoreAddressesAllowsNonNetworkEngines(t *testing.T
 		}
 	}
 }
+
+func TestRuntimeWeaviateAppliesAddressDefaultsBeforeValidation(t *testing.T) {
+	whitelistOnly(t, "localhost", "true")
+	store := types.VectorStore{
+		EngineType: types.WeaviateRetrieverEngineType, ConnectionConfig: types.ConnectionConfig{Host: "localhost:8080"},
+	}
+	if err := validateRuntimeVectorStoreAddresses(store); err == nil {
+		t.Fatal("unapproved default gRPC host was accepted")
+	}
+	store.ConnectionConfig.GrpcAddress = "localhost:50051"
+	if err := validateRuntimeVectorStoreAddresses(store); err != nil {
+		t.Fatal(err)
+	}
+}

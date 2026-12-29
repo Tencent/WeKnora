@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	sdk "github.com/weaviate/weaviate-go-client/v5/weaviate"
@@ -161,4 +162,17 @@ func TestEnsureCollectionDoesNotRecheckOtherFailures(t *testing.T) {
 
 	require.Error(t, repo.ensureCollection(context.Background(), 1024))
 	assert.Equal(t, 1, server.probes)
+}
+
+func TestGRPCTargetHonorsDialPolicy(t *testing.T) {
+	t.Setenv("SSRF_DNS_WHITELIST_ONLY", "true")
+	utils.SetSSRFWhitelistFromRaw("weaviate")
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
+	for _, addr := range []string{"", "127.0.0.1:8080", "other.example:50051", "weaviate:"} {
+		_, err := grpcTarget(t.Context(), addr)
+		require.Error(t, err, addr)
+	}
+	got, err := grpcTarget(t.Context(), "weaviate:50051")
+	require.NoError(t, err)
+	require.Equal(t, "weaviate:50051", got)
 }
