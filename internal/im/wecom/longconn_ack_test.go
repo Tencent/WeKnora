@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -50,16 +51,19 @@ func newReplyAckClient(t *testing.T, respond func(*ws.Conn, wsFrame)) *LongConnC
 	}))
 	t.Cleanup(server.Close)
 	ready := make(chan struct{})
+	var once sync.Once
 	client := &LongConnClient{
 		endpoint: "ws" + strings.TrimPrefix(server.URL, "http"),
 		handler: func(context.Context, *im.IncomingMessage) error {
-			close(ready)
+			once.Do(func() { close(ready) })
 			return nil
 		},
 	}
 	stopped := make(chan error, 1)
-	go func() { stopped <- client.connectAndRun(context.Background()) }()
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() { stopped <- client.Start(ctx) }()
 	t.Cleanup(func() {
+		cancel()
 		client.Stop()
 		select {
 		case <-stopped:
@@ -268,4 +272,135 @@ func TestReplyWaitsForAuthenticationBeforeSending(t *testing.T) {
 		&im.ReplyMessage{Content: "answer"})
 	require.ErrorContains(t, err, "not ready")
 	require.Empty(t, client.pendingReplies)
+}
+
+// Commands fall back to SendReply immediately when an update or finalization fails.
+func TestCommandFallbackAfterFailedStream(t *testing.T) {
+	for _, mode := range []string{"missing first ACK", "rejected second frame"} {
+		t.Run(mode, func(t *testing.T) {
+			frames := make(chan streamReplyBody, 8)
+			client := newReplyAckClient(t, func(conn *ws.Conn, frame wsFrame) {
+				var body streamReplyBody
+				if err := json.Unmarshal(frame.Body, &body); err != nil {
+					t.Error(err)
+					return
+				}
+				frames <- body
+				if mode == "missing first ACK" && len(frames) == 1 {
+					return
+				}
+				ack := wsFrame{Headers: frame.Headers}
+				if mode == "rejected second frame" && len(frames) == 2 {
+					ack.ErrCode = 45009
+				}
+				_ = conn.WriteJSON(ack)
+			})
+			ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+			defer cancel()
+			msg := &im.IncomingMessage{Extra: map[string]string{"req_id": "command"}}
+			id, err := client.StartStream(ctx, msg)
+			require.NoError(t, err)
+			err = client.UpdateStreamContent(ctx, msg, id, "cleared")
+			if mode == "missing first ACK" {
+				require.ErrorContains(t, err, "timed out")
+			} else {
+				require.NoError(t, err)
+				require.ErrorContains(t, client.FinalizeStream(ctx, msg, id, "cleared"), "45009")
+			}
+			require.NoError(t, client.SendReply(ctx, msg, &im.ReplyMessage{Content: "cleared"}))
+			require.Empty(t, client.streamBufs)
+			first := <-frames
+			require.False(t, first.Stream.Finish)
+			if mode == "rejected second frame" {
+				require.True(t, (<-frames).Stream.Finish)
+			}
+			fallback := <-frames
+			require.True(t, fallback.Stream.Finish)
+			require.Equal(t, "cleared", fallback.Stream.Content)
+			require.Empty(t, frames)
+		})
+	}
+}
+
+func TestFinalizeSendsOnlyOneCompleteFrame(t *testing.T) {
+	frames := make(chan streamReplyBody, 8)
+	client := newReplyAckClient(t, func(conn *ws.Conn, frame wsFrame) {
+		var body streamReplyBody
+		if err := json.Unmarshal(frame.Body, &body); err != nil {
+			t.Error(err)
+			return
+		}
+		frames <- body
+		ack := wsFrame{Headers: frame.Headers}
+		if !body.Stream.Finish {
+			ack.ErrCode = 45009
+		}
+		_ = conn.WriteJSON(ack)
+	})
+	ctx := t.Context()
+	msg := &im.IncomingMessage{Extra: map[string]string{"req_id": "qa"}}
+	id, err := client.StartStream(ctx, msg)
+	require.NoError(t, err)
+	// QA continues after a rejected preview and always calls EndStream.
+	require.ErrorContains(t, client.UpdateStreamContent(ctx, msg, id, "preview"), "45009")
+	require.False(t, (<-frames).Stream.Finish)
+	finalizeErr := client.FinalizeStream(ctx, msg, id, "whole answer")
+	require.NoError(t, client.EndStream(ctx, msg, id))
+	if finalizeErr != nil {
+		require.NoError(t, client.SendReply(ctx, msg, &im.ReplyMessage{Content: "whole answer"}))
+	}
+	require.Len(t, frames, 1)
+	final := <-frames
+	require.Equal(t, id, final.Stream.ID)
+	require.True(t, final.Stream.Finish)
+	require.Equal(t, "whole answer", final.Stream.Content)
+}
+
+func TestCancelReplyDoesNotInterruptAnotherRequest(t *testing.T) {
+	firstSent, bothSent := make(chan struct{}), make(chan struct{})
+	release := make(chan struct{})
+	client := newReplyAckClient(t, func(conn *ws.Conn, frame wsFrame) {
+		if frame.Headers["req_id"] == "keep" {
+			close(bothSent)
+			<-release
+			// The cancelled request's late ACK must not satisfy its retry.
+			_ = conn.WriteJSON(wsFrame{Headers: map[string]string{"req_id": "cancel"}})
+			_ = conn.WriteJSON(wsFrame{Headers: frame.Headers})
+			return
+		}
+		select {
+		case <-firstSent:
+			_ = conn.WriteJSON(wsFrame{Headers: frame.Headers, ErrCode: 45009})
+		default:
+			close(firstSent)
+		}
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	send := func(ctx context.Context, id string) error {
+		return client.SendReply(ctx, &im.IncomingMessage{Extra: map[string]string{"req_id": id}},
+			&im.ReplyMessage{Content: "answer"})
+	}
+	first, second := make(chan error, 1), make(chan error, 1)
+	go func() { first <- send(ctx, "cancel") }()
+	select {
+	case <-firstSent:
+	case <-time.After(2 * time.Second):
+		t.Fatal("first frame missing")
+	}
+	go func() { second <- send(t.Context(), "keep") }()
+	select {
+	case <-bothSent:
+	case <-time.After(2 * time.Second):
+		close(release)
+		t.Fatal("second frame missing")
+	}
+	cancel()
+	err := <-first
+	retry := make(chan error, 1)
+	go func() { retry <- send(t.Context(), "cancel") }()
+	close(release)
+	require.ErrorIs(t, err, context.Canceled)
+	require.NoError(t, <-second)
+	require.ErrorContains(t, <-retry, "45009")
 }
