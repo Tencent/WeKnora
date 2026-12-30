@@ -693,3 +693,24 @@ func TestWorkspaceMCPCreateRejectsReservedIdentity(t *testing.T) {
 	}
 	require.Empty(t, repo.store)
 }
+
+func TestUpdateMCPServiceBindsOAuthMetadata(t *testing.T) {
+	utils.SetSSRFWhitelistFromRaw("127.0.0.1")
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
+	ctx := context.Background()
+	svc, repo := newTestService()
+	id := seedService(t, repo, "", "")
+	config := &types.MCPAuthConfig{
+		AuthType: types.MCPAuthOAuth, ClientSecret: "stored", AuthServerMetadataURL: "https://127.0.0.1/metadata",
+	}
+	repo.store[id].AuthConfig = config
+	upd := &types.MCPService{
+		ID: id, TenantID: 1, AuthConfig: &types.MCPAuthConfig{AuthServerMetadataURL: "https://127.0.0.1/other"},
+	}
+	require.ErrorIs(t, svc.UpdateMCPService(ctx, upd, nil), types.ErrMCPOAuthEndpointMove)
+	require.Equal(t, "https://127.0.0.1/metadata", repo.store[id].AuthConfig.AuthServerMetadataURL)
+	upd.AuthConfig.AuthServerMetadataURL = ""
+	require.NoError(t, svc.UpdateMCPService(ctx, upd, nil))
+	require.Equal(t, "https://127.0.0.1/metadata", repo.store[id].AuthConfig.AuthServerMetadataURL)
+	require.Equal(t, "stored", repo.store[id].AuthConfig.ClientSecret)
+}

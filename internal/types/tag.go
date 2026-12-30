@@ -7,6 +7,9 @@ import (
 	"gorm.io/gorm"
 )
 
+// MaxKnowledgeTagNameRunes matches knowledge_tags.name varchar(128).
+const MaxKnowledgeTagNameRunes = 128
+
 // KnowledgeTag represents a tag (category) under a specific knowledge base.
 // Tags are scoped by knowledge base (and tenant) and are used to categorize
 // Knowledge (documents) and FAQ Chunks.

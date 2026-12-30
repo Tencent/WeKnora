@@ -119,10 +119,9 @@ func TestFetcherUsesBrowserFallbackForClientRenderedPage(t *testing.T) {
 	}))
 	defer server.Close()
 
+	whitelistOnly(t, "127.0.0.1,::1", "false")
 	fetcher := newTestFetcher(server.Client())
-	fetcher.resolveIPs = func(context.Context, string) ([]net.IP, error) {
-		return []net.IP{net.ParseIP("93.184.216.34")}, nil
-	}
+	fetcher.resolveIPs = lookupPublicDNS
 	fetcher.renderBrowser = func(context.Context, pinnedTarget) (string, error) {
 		return `<html><body><main>rendered product specifications</main></body></html>`, nil
 	}
@@ -139,10 +138,9 @@ func TestFetcherReportsBrowserDeadlineAsRetryableTimeout(t *testing.T) {
 	}))
 	defer server.Close()
 
+	whitelistOnly(t, "127.0.0.1,::1", "false")
 	fetcher := newTestFetcher(server.Client())
-	fetcher.resolveIPs = func(context.Context, string) ([]net.IP, error) {
-		return []net.IP{net.ParseIP("93.184.216.34")}, nil
-	}
+	fetcher.resolveIPs = lookupPublicDNS
 	fetcher.renderBrowser = func(context.Context, pinnedTarget) (string, error) {
 		return "", fmt.Errorf("chromium render failed: %w", context.DeadlineExceeded)
 	}
@@ -201,10 +199,9 @@ func TestFetcherReturnsErrorWhenBrowserFallbackFailsOnSPA(t *testing.T) {
 	}))
 	defer server.Close()
 
+	whitelistOnly(t, "127.0.0.1,::1", "false")
 	fetcher := newTestFetcher(server.Client())
-	fetcher.resolveIPs = func(context.Context, string) ([]net.IP, error) {
-		return []net.IP{net.ParseIP("93.184.216.34")}, nil
-	}
+	fetcher.resolveIPs = lookupPublicDNS
 	fetcher.renderBrowser = func(context.Context, pinnedTarget) (string, error) {
 		return "", errors.New("browser unavailable")
 	}

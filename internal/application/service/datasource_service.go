@@ -16,6 +16,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/access"
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/datasource"
+	"github.com/Tencent/WeKnora/internal/datasource/connector/rss"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
@@ -167,7 +168,18 @@ func (s *DataSourceService) ListDataSources(ctx context.Context, kbID string) ([
 
 // UpdateDataSource updates an existing data source
 func (s *DataSourceService) UpdateDataSource(ctx context.Context, ds *types.DataSource) (*types.DataSource, error) {
-	return s.updateDataSource(ctx, ds, nil, nil)
+	return s.updateDataSource(ctx, ds, nil, nil, "")
+}
+
+// UpdateRSSDataSource is used only by the credential endpoint. Neither the
+// old headers nor the old feeds should take part in validating a replacement.
+func (s *DataSourceService) UpdateRSSDataSource(
+	ctx context.Context, ds *types.DataSource, authHeaders string,
+) (*types.DataSource, error) {
+	if ds == nil || ds.Type != types.ConnectorTypeRSS || len(ds.Config) == 0 || strings.TrimSpace(authHeaders) == "" {
+		return nil, datasource.ErrInvalidConfig
+	}
+	return s.updateDataSource(ctx, ds, nil, nil, authHeaders)
 }
 
 // PatchDataSourceSyncSettings preserves worker state and settings omitted by the caller.
@@ -177,11 +189,11 @@ func (s *DataSourceService) PatchDataSourceSyncSettings(
 	if before == nil || after == nil || before.ID != after.ID || len(fields) == 0 {
 		return nil, datasource.ErrDataSourceInvalid
 	}
-	return s.updateDataSource(ctx, after, before, fields)
+	return s.updateDataSource(ctx, after, before, fields, "")
 }
 
 func (s *DataSourceService) updateDataSource(
-	ctx context.Context, ds, before *types.DataSource, fields []string,
+	ctx context.Context, ds, before *types.DataSource, fields []string, rssHeaders string,
 ) (*types.DataSource, error) {
 	if ds == nil || ds.ID == "" {
 		return nil, datasource.ErrDataSourceInvalid
@@ -210,22 +222,24 @@ func (s *DataSourceService) updateDataSource(
 		return nil, err
 	}
 
+	if rssHeaders != "" && existing.Type != types.ConnectorTypeRSS {
+		return nil, datasource.ErrInvalidConfig
+	}
+	if ds.Type == "" {
+		ds.Type = existing.Type
+	}
 	if existing.Type == types.ConnectorTypeSharePoint || ds.Type == types.ConnectorTypeSharePoint {
-		if ds.Type != "" && existing.Type != ds.Type {
+		if existing.Type != ds.Type {
 			return nil, datasource.ErrInvalidConfig
 		}
-		ds.Type = existing.Type
 		if ds.SyncMode == "" {
 			ds.SyncMode = existing.SyncMode
 		}
 		ds.LastSyncCursor = nil
 		ds.LastSyncResult = nil
 	}
-	// Credentials NEVER flow through this endpoint — they live behind the
-	// /credentials subresource. Force-preserve the stored credentials map
-	// regardless of what the body says. Log a warning if a stale caller
-	// passes one so we can spot them and migrate later. Non-credential
-	// fields of Config (Type / ResourceIDs / Settings) flow through.
+	// Only /credentials can set secrets. Ignore inline credentials and
+	// preserve saved RSS headers only for previously authorized origins.
 	var mergedCfg, existingParsedCfg *types.DataSourceConfig
 	reuseConfig := ds.Type == types.ConnectorTypeSharePoint && len(ds.Config) == 0
 	if reuseConfig {
@@ -234,10 +248,10 @@ func (s *DataSourceService) updateDataSource(
 	if len(ds.Config) > 0 {
 		incomingCfg, parseIncErr := ds.ParseConfig()
 		existingCfg, parseExErr := existing.ParseConfig()
-		if ds.Type == types.ConnectorTypeSharePoint && (parseIncErr != nil || parseExErr != nil || incomingCfg == nil) {
+		if parseIncErr != nil || parseExErr != nil || (ds.Type == types.ConnectorTypeSharePoint && incomingCfg == nil) {
 			return nil, datasource.ErrInvalidConfig
 		}
-		if parseIncErr == nil && parseExErr == nil && incomingCfg != nil {
+		if incomingCfg != nil {
 			if !reuseConfig && incomingCfg.HasCredentials() {
 				logger.Warnf(ctx,
 					"deprecated: credentials in PUT /datasource/%s body are ignored; use PUT /credentials instead",
@@ -259,10 +273,16 @@ func (s *DataSourceService) updateDataSource(
 					existingCfg.SharePointDeletionEpoch = merged.SharePointDeletionEpoch
 				}
 			}
-			if existingCfg != nil {
+			merged.Credentials = nil
+			switch {
+			case rssHeaders != "":
+				merged.Credentials = map[string]any{"auth_headers": rssHeaders}
+			case ds.Type == types.ConnectorTypeRSS || existing.Type == types.ConnectorTypeRSS:
+				if existing.Type == ds.Type && rss.CanReuseHeaders(existingCfg, &merged) {
+					merged.Credentials = existingCfg.Credentials
+				}
+			case existingCfg != nil:
 				merged.Credentials = existingCfg.Credentials
-			} else {
-				merged.Credentials = nil
 			}
 			merged.StripNonSecretCredentials(ds.Type)
 			if ds.Type == types.ConnectorTypeSharePoint {
@@ -296,16 +316,12 @@ func (s *DataSourceService) updateDataSource(
 	}
 	// Paused drafts can pass credentials-only validation before a sync scope is selected.
 	connectorType := ds.Type
-	if connectorType == "" {
-		connectorType = existing.Type
-	}
 	activatingDraft := existing.Status == types.DataSourceStatusPaused &&
 		effectiveStatus == types.DataSourceStatusActive &&
 		(supportsPausedDraft(connectorType) || connectorType == types.ConnectorTypeDingTalk)
 	validateSharePoint := connectorType == types.ConnectorTypeSharePoint && configActuallyChanged
-	if activatingDraft || validateSharePoint || hasCreds && (ds.Type != existing.Type || configActuallyChanged) {
+	if rssHeaders != "" || activatingDraft || validateSharePoint || hasCreds && (ds.Type != existing.Type || configActuallyChanged) {
 		candidate := *ds
-		candidate.Type = connectorType
 		if len(candidate.Config) == 0 {
 			candidate.Config = existing.Config
 		}
@@ -344,9 +360,13 @@ func (s *DataSourceService) updateDataSource(
 	}
 
 	logger.Infof(ctx, "data source updated: id=%s", ds.ID)
+	changed := []string{"settings"}
+	if rssHeaders != "" {
+		changed = append(changed, "credentials")
+	}
 	recordKBActivity(ctx, s.audit, ds.TenantID, ds.KnowledgeBaseID, types.AuditActionDataSourceUpdated,
 		"data_source", ds.ID, types.AuditOutcomeSuccess,
-		map[string]any{"name": ds.Name, "type": ds.Type, "changed_fields": []string{"settings"}})
+		map[string]any{"name": ds.Name, "type": ds.Type, "changed_fields": changed})
 	return ds, nil
 }
 
@@ -401,6 +421,7 @@ func (s *DataSourceService) UpdateDataSourceCredentials(
 			}
 		}
 	}
+	parsed.RestoreRSSFeedURLs(existing.Type)
 	parsed.Credentials = credentials
 	parsed.StripNonSecretCredentials(existing.Type)
 	blob, err := parsed.ToJSON()
@@ -450,6 +471,7 @@ func (s *DataSourceService) ClearDataSourceCredentials(ctx context.Context, id s
 	if parsed == nil {
 		return nil
 	}
+	parsed.RestoreRSSFeedURLs(existing.Type)
 	parsed.StripNonSecretCredentials(existing.Type)
 	if existing.Type == types.ConnectorTypeSharePoint {
 		// Decryption failures are represented by blank fields. Erasing a broken
@@ -1267,6 +1289,17 @@ func fetchFailureSyncError(item *types.FetchedItem, rawMsg string) types.SyncIte
 	return e
 }
 
+func recordSyncDeletionFailure(
+	ctx context.Context, result *types.SyncResult, ds *types.DataSource, item *types.FetchedItem, err error,
+) {
+	result.Failed++
+	result.DeletionFailed++
+	logger.Errorf(ctx, "failed to hard-delete knowledge for external_id=%s (ds=%s): %v", item.ExternalID, ds.ID, err)
+	recordSyncError(result, types.SyncItemError{
+		Title: item.Title, Code: "deletion_failed", Message: "Deletion failed; see server logs",
+	})
+}
+
 // applyFetchedItem writes a single fetched item into the knowledge base and
 // updates result counters. It is the shared core of the batch loop and the
 // streaming handler so item classification (deleted / empty / ingest outcome)
@@ -1317,6 +1350,21 @@ func (s *DataSourceService) applyFetchedItem(
 			return false, nil
 		}
 		if existing == nil {
+			if ds.Type == types.ConnectorTypeDingTalkDrive {
+				// A previous attempt may have finished the soft delete before hard deletion failed.
+				removed, err := repo.HardDeleteSoftDeletedKnowledgeBySource(
+					ctx, ds.TenantID, ds.KnowledgeBaseID, ds.ID, item.ExternalID,
+				)
+				if err != nil {
+					recordSyncDeletionFailure(ctx, result, ds, item, err)
+					return false, nil
+				}
+				if removed {
+					result.Deleted++
+					recordSyncDeletedItem(result, ds, nil, item)
+					return false, nil
+				}
+			}
 			// Deletion is idempotent: the source item may already have been
 			// removed manually or by an earlier sync.
 			s.sweepStaleSubtree(ctx, ds, item)
@@ -1327,9 +1375,7 @@ func (s *DataSourceService) applyFetchedItem(
 			return false, nil
 		}
 		if deleteErr := s.knowledgeService.DeleteKnowledge(ctx, existing.ID); deleteErr != nil {
-			// The cursor is already past this item, so a failed deletion normally
-			// retries only on a later full sync. Counted separately so the
-			// sync-log message can warn the operator about this gap.
+			// Track deletion failures separately so the sync log can explain when they retry.
 			result.Failed++
 			result.DeletionFailed++
 			logger.Errorf(ctx, "failed to delete knowledge %s for external_id=%s (ds=%s): %v",
@@ -1342,15 +1388,7 @@ func (s *DataSourceService) applyFetchedItem(
 			return false, nil
 		}
 		if herr := repo.HardDeleteKnowledge(ctx, ds.TenantID, existing.ID); herr != nil {
-			result.Failed++
-			result.DeletionFailed++
-			logger.Errorf(ctx, "failed to hard-delete knowledge %s for external_id=%s (ds=%s): %v",
-				existing.ID, item.ExternalID, ds.ID, herr)
-			recordSyncError(result, types.SyncItemError{
-				Title:   item.Title,
-				Code:    "deletion_failed",
-				Message: "Deletion failed; see server logs",
-			})
+			recordSyncDeletionFailure(ctx, result, ds, item, herr)
 			return false, nil
 		}
 		s.sweepStaleSubtree(ctx, ds, item)
@@ -1365,6 +1403,10 @@ func (s *DataSourceService) applyFetchedItem(
 			logger.Warnf(ctx, "item %q (external_id=%s) fetch failed: %s", item.Title, item.ExternalID, errMsg)
 			result.Failed++
 			recordSyncError(result, fetchFailureSyncError(item, errMsg))
+			// DingTalk Drive leaves failed downloads eligible for the next scheduled run.
+			if ds.Type == types.ConnectorTypeDingTalkDrive {
+				return true, nil
+			}
 			code := item.Metadata["error_reason_code"]
 			return code == "dingtalk_document_too_large" || code == "wecom_drive_file_too_large" ||
 				(ds.Type == types.ConnectorTypeSharePoint && (code == "sharepoint_file_too_large" ||
@@ -1617,10 +1659,14 @@ func (h *streamSyncHandler) Emit(ctx context.Context, item types.FetchedItem) er
 		if h.ds.Type == types.ConnectorTypeSharePoint && h.result.Skipped > skippedBefore {
 			return datasource.ErrItemSkipped
 		}
-		// WeCom Drive and SharePoint fingerprint accepted documents. Report even non-blocking
-		// rejections so a failed import stays eligible for the next sync.
-		if h.isolateItemFailures && h.result.Failed > failedBefore &&
-			(h.ds.Type == types.ConnectorTypeWecomDrive || h.ds.Type == types.ConnectorTypeSharePoint) {
+		// Drive connectors fingerprint accepted documents. Report even non-blocking
+		// rejections so a failed import or deletion stays eligible for the next sync.
+		tracksFileRevisions := h.ds.Type == types.ConnectorTypeWecomDrive ||
+			h.ds.Type == types.ConnectorTypeDingTalkDrive || h.ds.Type == types.ConnectorTypeSharePoint
+		if h.isolateItemFailures && tracksFileRevisions && h.result.Failed > failedBefore {
+			if h.ds.Type == types.ConnectorTypeDingTalkDrive && item.IsDeleted {
+				h.nonBlockingFailures++
+			}
 			return datasource.ErrItemIngestFailed
 		}
 		if h.result.Created > createdBefore || h.result.Updated > updatedBefore {
@@ -1631,6 +1677,9 @@ func (h *streamSyncHandler) Emit(ctx context.Context, item types.FetchedItem) er
 	if h.isolateItemFailures && !isGlobalIngestAbortError(err) {
 		h.consecutiveIngestFailures++
 		if h.consecutiveIngestFailures < maxConsecutiveIsolatedIngestFailures {
+			if h.ds.Type == types.ConnectorTypeDingTalkDrive {
+				h.nonBlockingFailures++
+			}
 			return fmt.Errorf("%w: %w", datasource.ErrItemIngestFailed, err)
 		}
 	}
@@ -1868,17 +1917,19 @@ func (s *DataSourceService) processSyncStreaming(
 	// Surface per-document failures as a partial sync (not silent success), so
 	// the sync-log drawer's failure detail explains which docs didn't make it —
 	// the visibility gap behind "status normal but not everything syncs"
-	// (Tencent/WeKnora#2136). Fetch failures abort the stream before the failed
-	// page is checkpointed, so the next run retries them; deletion failures are
-	// past the cursor and only retry on a full sync in the normal case (see
-	// applyFetchedItem).
+	// (Tencent/WeKnora#2136).
 	status := types.SyncLogStatusSuccess
 	errMsg := ""
 	if result.Failed > 0 {
 		status = types.SyncLogStatusPartial
 		errMsg = fmt.Sprintf("%d document(s) failed to sync", result.Failed)
 		if result.DeletionFailed > 0 {
-			errMsg += fmt.Sprintf("; %d deletion failure(s) will only retry on the next full sync", result.DeletionFailed)
+			if ds.Type == types.ConnectorTypeDingTalkDrive {
+				errMsg += fmt.Sprintf("; %d deletion failure(s) will retry on the next sync", result.DeletionFailed)
+			} else {
+				errMsg += fmt.Sprintf("; %d deletion failure(s) will only retry on the next full sync",
+					result.DeletionFailed)
+			}
 		}
 	}
 	if err := s.updateSyncRunResult(ctx, ds, syncLog, result, resultJSON, status, errMsg, wasPaused); err != nil {

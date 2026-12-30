@@ -1230,3 +1230,50 @@ func TestSharePointPausedDraftUpdateWithoutStatusValidatesCredentialsOnly(t *tes
 func (r *processSyncSyncLogRepo) TryStartSync(ctx context.Context, log *types.SyncLog) error {
 	return r.Create(ctx, log)
 }
+
+func TestDataSourceRSSBindsHeadersToFeedOrigins(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name, urls string
+		keep       bool
+	}{
+		{"same origin", "https://feeds.example/second", true},
+		{"explicit default port", "https://FEEDS.example:443/second", true},
+		{"remove a feed", "https://feeds.example/items", true},
+		{"new origin", "https://new.example/items", false},
+		{"add another origin", "https://feeds.example/items,https://new.example/rss", false},
+		{"change port", "https://feeds.example:8443/items", false},
+		{"change scheme", "http://feeds.example/items", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newSQLiteDataSourceDeleteFixture(t)
+			registry := datasource.NewConnectorRegistry()
+			require.NoError(t, registry.Register(draftTestConnector{connectorType: types.ConnectorTypeRSS}))
+			svc := &DataSourceService{dsRepo: f.dsRepo, scheduler: f.scheduler, connectorRegistry: registry}
+			config := &types.DataSourceConfig{
+				Type:        types.ConnectorTypeRSS,
+				Settings:    map[string]any{"feed_urls": "https://feeds.example/items, https://existing.example/rss"},
+				Credentials: map[string]any{"auth_headers": "X-Test: stored"},
+			}
+			var err error
+			f.ds.Type = types.ConnectorTypeRSS
+			f.ds.Config, err = config.ToJSON()
+			require.NoError(t, err)
+			require.NoError(t, f.dsRepo.Update(ctx, f.ds))
+			update := *f.ds
+			update.Type = "" // a partial edit inherits the stored connector
+			config.Settings["feed_urls"] = tc.urls
+			config.Credentials = nil
+			update.Config, err = config.ToJSON()
+			require.NoError(t, err)
+			_, err = svc.UpdateDataSource(ctx, &update)
+			require.NoError(t, err)
+			stored, err := f.dsRepo.FindByID(ctx, update.ID)
+			require.NoError(t, err)
+			got, err := stored.ParseConfig()
+			require.NoError(t, err)
+			require.Equal(t, tc.urls, got.Settings["feed_urls"])
+			require.Equal(t, tc.keep, got.HasConfiguredCredentials(types.ConnectorTypeRSS))
+		})
+	}
+}

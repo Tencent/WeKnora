@@ -75,7 +75,7 @@ func TestFAQImportCommitsOnlyToLiveDocument(t *testing.T) {
 			processErr := f.svc.executeFAQImport(f.ctx, progress.TaskID, f.kb.ID, &types.FAQBatchUpsertPayload{
 				Mode:    types.FAQBatchModeAppend,
 				Entries: []types.FAQEntryPayload{{StandardQuestion: "new FAQ", Answers: []string{"answer"}, TagID: 11}},
-			}, f.kb.TenantID, 0, progress)
+			}, f.kb.TenantID, nil, progress)
 			require.Len(t, engine.indexed, 1)
 			var tenant types.Tenant
 			require.NoError(t, f.db.First(&tenant, 7).Error)
@@ -142,7 +142,7 @@ func TestFAQImportPreservesEnabledStateInStorageAndIndex(t *testing.T) {
 			}
 			progress := &types.FAQImportProgress{TaskID: "enabled-import", KBID: f.kb.ID, KnowledgeID: "faq"}
 			require.NoError(t, f.svc.executeFAQImport(f.ctx, progress.TaskID, f.kb.ID,
-				&types.FAQBatchUpsertPayload{Mode: mode, Entries: entries}, f.kb.TenantID, 0, progress))
+				&types.FAQBatchUpsertPayload{Mode: mode, Entries: entries}, f.kb.TenantID, nil, progress))
 			var saved []types.Chunk
 			require.NoError(t, f.db.Where("knowledge_id = ?", "faq").Order("seq_id").Find(&saved).Error)
 			require.Len(t, saved, 3)

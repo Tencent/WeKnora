@@ -5,6 +5,8 @@ import { ref, shallowRef, watch, onMounted, onUnmounted, onErrorCaptured, nextTi
 import { getKnowledgeDetails, listKnowledgeFiles, previewKnowledgeFile } from '@/api/knowledge-base/index';
 import { previewTemporaryAttachment } from '@/api/chat/temporary-attachments';
 import { downloadArtifact } from '@/api/chat';
+import { downloadEmbedArtifact } from '@/api/embed';
+import { planArtifactDownload, type EmbedArtifactAccess } from '@/utils/artifactDownloadRequest';
 import { highlightCode } from '@/utils/highlight';
 import 'katex/dist/katex.min.css';
 import { useI18n } from 'vue-i18n';
@@ -64,6 +66,7 @@ const props = defineProps<{
   attachmentId?: string;
   messageId?: string;
   artifactIndex?: number;
+  embed?: EmbedArtifactAccess;
   fileType: string;
   fileName: string;
   active: boolean;
@@ -274,9 +277,10 @@ function getHighlightLang(ft: string): string {
 
 async function renderDocx(blob: Blob) {
   const { renderAsync } = await import('docx-preview');
-  if (docxContainer.value) {
-    docxContainer.value.innerHTML = '';
-    await renderAsync(blob, docxContainer.value, undefined, {
+  const container = docxContainer.value;
+  if (container) {
+    container.innerHTML = '';
+    await renderAsync(blob, container, undefined, {
       className: 'docx-preview-wrapper',
       inWrapper: true,
       ignoreWidth: false,
@@ -290,7 +294,12 @@ async function renderDocx(blob: Blob) {
       renderAltChunks: false,
       useBase64URL: true,
     });
-    if (docxContainer.value) await indexEmbeddedSourceImages(docxContainer.value);
+    // DOCX relationships supply link destinations outside the Markdown sanitizer.
+    for (const link of container.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+      if (link.getAttribute('href')?.startsWith('#')) continue;
+      if (!['https:', 'http:', 'mailto:'].includes(link.protocol)) link.removeAttribute('href');
+    }
+    if (docxContainer.value === container) await indexEmbeddedSourceImages(container);
   }
 }
 
@@ -469,6 +478,11 @@ async function resolveMarkdownFileAccess(
   sourceKey: string,
   generation: number,
 ): Promise<ProtectedFileAccessContext | undefined> {
+  const embedChannelId = (props.embed?.channelId || '').trim();
+  const embedToken = (props.embed?.token || '').trim();
+  if (embedChannelId && embedToken) {
+    return { mode: 'embed', channelId: embedChannelId, token: embedToken };
+  }
   const kbId = (props.knowledgeBaseId || resolvedKnowledgeBaseId || '').trim();
   if (kbId) {
     return { mode: 'knowledgeBase', kbId };
@@ -570,7 +584,26 @@ async function fetchPreviewBlob(): Promise<Blob> {
     Number.isInteger(props.artifactIndex) &&
     (props.artifactIndex as number) >= 0
   ) {
-    return downloadArtifact(props.sessionId, props.messageId, props.artifactIndex as number);
+    const plan = planArtifactDownload(
+      {
+        sessionId: props.sessionId,
+        messageId: props.messageId,
+        ...(props.embed ? { embed: props.embed } : {}),
+      },
+      props.artifactIndex as number,
+    );
+    if (plan.mode === 'embed') {
+      return downloadEmbedArtifact(
+        plan.channelId,
+        plan.token,
+        plan.sessionId,
+        plan.messageId,
+        plan.index,
+        plan.sessionSig,
+        plan.visitorId,
+      );
+    }
+    return downloadArtifact(plan.sessionId, plan.messageId, plan.index);
   }
   throw new Error('Missing preview source');
 }
@@ -1017,15 +1050,61 @@ function locateText(request: SourceLocateRequest): SourceLocateResult {
   return locateQuote(code, box, evidenceQuotes(request));
 }
 
+function mergeOverlappingRanges(ranges: Range[]): Range[] {
+  if (ranges.length <= 1) return ranges;
+  const sorted = [...ranges].sort((a, b) => {
+    const startCmp = a.compareBoundaryPoints(Range.START_TO_START, b);
+    return startCmp !== 0 ? startCmp : a.compareBoundaryPoints(Range.END_TO_END, b);
+  });
+  const merged: Range[] = [];
+  for (const range of sorted) {
+    const prev = merged[merged.length - 1];
+    // END_TO_START compares range.start against prev.end (<= 0 means overlapping or touching).
+    if (prev && range.compareBoundaryPoints(Range.END_TO_START, prev) <= 0) {
+      if (range.compareBoundaryPoints(Range.END_TO_END, prev) > 0) {
+        prev.setEnd(range.endContainer, range.endOffset);
+      }
+      continue;
+    }
+    merged.push(range.cloneRange());
+  }
+  return merged;
+}
+
 function locateMarkdown(request: SourceLocateRequest): SourceLocateResult {
   const box = previewContent.value;
   if (!box) return NOT_FOUND;
-  const markdown = request.sourceMarkdown ?? request.scope ?? request.quotes[0] ?? '';
-  const match = findMarkdownSourceRange(box, markdown, request.sentence);
-  if (!match) return NOT_FOUND;
-  commitMarks(match.ranges || [match.range], []);
-  reveal(box, match.range);
-  return { found: true, precise: match.exact, ...(!match.exact ? { granularity: 'block' } : {}) };
+  const markdowns = request.sourceMarkdowns?.length
+    ? request.sourceMarkdowns.filter((text) => typeof text === 'string' && text.trim().length > 0)
+    : [request.sourceMarkdown ?? request.scope ?? request.quotes[0] ?? ''];
+  if (!markdowns.length) return NOT_FOUND;
+
+  const isMulti = markdowns.length > 1;
+  const ranges: Range[] = [];
+  let firstRange: Range | null = null;
+  let allExact = true;
+  let missed = false;
+
+  for (const markdown of markdowns) {
+    const match = findMarkdownSourceRange(box, markdown, request.sentence);
+    if (!match) {
+      missed = true;
+      continue;
+    }
+    if (!firstRange) firstRange = match.range;
+    allExact = allExact && match.exact;
+    ranges.push(...(match.ranges || [match.range]));
+  }
+
+  if (!firstRange || !ranges.length) return NOT_FOUND;
+  commitMarks(mergeOverlappingRanges(ranges), []);
+  reveal(box, firstRange);
+  return {
+    found: true,
+    precise: allExact && (!isMulti || !missed),
+    ...(isMulti && missed ? { reason: 'partial' } : {}),
+    ...(!allExact ? { granularity: 'block' } : {}),
+  };
 }
 
 function locateImage(request: SourceLocateRequest): SourceLocateResult {
@@ -1103,7 +1182,21 @@ watch(
 );
 
 watch(
-  () => [props.active, props.knowledgeId, props.sessionId, props.attachmentId, props.messageId, props.artifactIndex, props.sourceBlob, props.fileName, props.fileType],
+  () => [
+    props.active,
+    props.knowledgeId,
+    props.sessionId,
+    props.attachmentId,
+    props.messageId,
+    props.artifactIndex,
+    props.embed?.channelId,
+    props.embed?.token,
+    props.embed?.sessionSig,
+    props.embed?.visitorId,
+    props.sourceBlob,
+    props.fileName,
+    props.fileType,
+  ],
   ([active]) => {
     if (active && getPreviewSourceKey()) {
       loadPreview();

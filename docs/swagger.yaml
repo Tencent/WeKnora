@@ -18229,14 +18229,14 @@ paths:
     put:
       consumes:
       - application/json
-      description: 整体写入 credentials 映射，必须非空
+      description: 整体写入非空 credentials 映射。RSS 可改用 rss_update 一次校验并保存订阅设置和新请求头。
       parameters:
       - description: 数据源 ID
         in: path
         name: id
         required: true
         type: string
-      - description: '{credentials: {字段: 值}}（必须非空）'
+      - description: credentials 或 rss_update（source、auth_headers）
         in: body
         name: request
         required: true
@@ -18817,7 +18817,8 @@ paths:
       - application/json
       description: Validate connectivity to an external data source using type + credentials
       parameters:
-      - description: type and credentials
+      - description: type and credentials, optional rss_source_id for edits using
+          saved headers
         in: body
         name: request
         required: true

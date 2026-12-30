@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -84,6 +85,29 @@ func TestUploadRecursive_WalksAllFiles(t *testing.T) {
 	got := out.String()
 	for _, w := range []string{"a.pdf", "b.pdf", "c.pdf", "Uploaded 3"} {
 		assert.Contains(t, got, w)
+	}
+}
+
+func TestWalkMatches_FollowsOnlyExplicitRootLink(t *testing.T) {
+	base := t.TempDir()
+	mkTree(t, base, "corpus/a.md", "corpus/sub/b.md", "corpus/ignore.txt", "outside/other.md")
+	corpus := filepath.Join(base, "corpus")
+	alias := filepath.Join(base, "current")
+	if err := os.Symlink("corpus", alias); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("cannot create directory symlink: %v", err)
+		}
+		t.Fatal(err)
+	}
+	require.NoError(t, os.Symlink(filepath.Join(base, "outside"), filepath.Join(corpus, "external")))
+	require.NoError(t, os.Symlink(filepath.Join(base, "outside", "other.md"), filepath.Join(corpus, "linked.md")))
+
+	for _, root := range []string{corpus, alias} {
+		t.Run(filepath.Base(root), func(t *testing.T) {
+			got, err := walkMatches(root, "*.md")
+			require.NoError(t, err)
+			assert.Equal(t, []string{filepath.Join(root, "a.md"), filepath.Join(root, "sub", "b.md")}, got)
+		})
 	}
 }
 

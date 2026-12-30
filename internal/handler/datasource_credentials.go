@@ -55,24 +55,30 @@ func (h *DataSourceCredentialsHandler) ownDataSource(c *gin.Context) (*types.Dat
 		return nil, false
 	}
 	if err := types.AuthorizeTenantAPIKeyKnowledgeBases(ctx, ds.KnowledgeBaseID); err != nil {
-		_ = c.Error(errors.NewForbiddenError(err.Error()))
+		_ = c.Error(err)
 		return nil, false
 	}
 	return ds, true
 }
 
 type dataSourceCredentialsPutRequest struct {
-	Credentials map[string]interface{} `json:"credentials" binding:"required"`
+	Credentials map[string]interface{} `json:"credentials"`
+	// An older server rejects this shape rather than sending the new headers
+	// to the previously saved destination.
+	RSSUpdate *struct {
+		Source      types.DataSource `json:"source"`
+		AuthHeaders string           `json:"auth_headers" binding:"required"`
+	} `json:"rss_update"`
 }
 
 // Put godoc
 // @Summary      设置数据源凭据
-// @Description  整体写入 credentials 映射，必须非空
+// @Description  整体写入非空 credentials 映射。RSS 可改用 rss_update 一次校验并保存订阅设置和新请求头。
 // @Tags         数据源
 // @Accept       json
 // @Produce      json
 // @Param        id       path      string                  true  "数据源 ID"
-// @Param        request  body      map[string]interface{}  true  "{credentials: {字段: 值}}（必须非空）"
+// @Param        request  body      map[string]interface{}  true  "credentials 或 rss_update（source、auth_headers）"
 // @Success      200      {object}  handler.DataResponse{data=dto.CredentialsResponse}  "写入后的凭据状态"
 // @Failure      400      {object}  errors.AppError         "请求参数错误"
 // @Failure      404      {object}  errors.AppError         "数据源不存在"
@@ -90,12 +96,29 @@ func (h *DataSourceCredentialsHandler) Put(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	if len(req.Credentials) == 0 {
+	ctx := c.Request.Context()
+	var updated *types.DataSource
+	var err error
+	if edit := req.RSSUpdate; edit != nil {
+		if len(req.Credentials) != 0 || ds.Type != types.ConnectorTypeRSS || edit.Source.Type != ds.Type {
+			_ = c.Error(errors.NewBadRequestError("invalid RSS credential update"))
+			return
+		}
+		// Never copy identity, worker state or deletion fields from the editor.
+		source := &types.DataSource{
+			ID: ds.ID, TenantID: ds.TenantID, KnowledgeBaseID: ds.KnowledgeBaseID, Type: ds.Type,
+			Name: edit.Source.Name, Config: edit.Source.Config, Status: edit.Source.Status,
+			SyncSchedule: edit.Source.SyncSchedule, SyncMode: edit.Source.SyncMode,
+			ConflictStrategy: edit.Source.ConflictStrategy, SyncDeletions: edit.Source.SyncDeletions,
+		}
+		updated, err = h.service.UpdateRSSDataSource(ctx, source, edit.AuthHeaders)
+	} else if len(req.Credentials) == 0 {
 		c.Error(errors.NewBadRequestError(
 			"credentials map must be non-empty; to remove credentials use DELETE /credentials/credentials"))
 		return
+	} else {
+		updated, err = h.service.UpdateDataSourceCredentials(ctx, ds.ID, req.Credentials)
 	}
-	updated, err := h.service.UpdateDataSourceCredentials(c.Request.Context(), ds.ID, req.Credentials)
 	if stderrors.Is(err, datasource.ErrRateLimited) {
 		_ = c.Error(errors.NewTooManyRequestsError(dataSourceRateLimitMessage))
 		return

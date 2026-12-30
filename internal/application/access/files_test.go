@@ -224,3 +224,60 @@ func TestNonArtifactReferencesStillAuthorizeFromContent(t *testing.T) {
 	}
 	require.True(t, MessageReferencesFile(message, kbImage))
 }
+
+type scopedMessageCatalog struct {
+	fileCatalog
+	origins *types.MessageFileBindings
+}
+
+func (c scopedMessageCatalog) GetMessageFileBindings(
+	_ context.Context, owner uint64, ref, id string,
+) (*types.MessageFileBindings, error) {
+	if owner != 1 || id != "message" || ref == "" {
+		return nil, errors.New("wrong message binding")
+	}
+	return c.origins, nil
+}
+
+func TestMessageFileFollowsCurrentKeyScope(t *testing.T) {
+	const ref = "resource://AbCdEfGhIjKlMnOpQrStUv"
+	message := &types.Message{
+		ID: "message", AgentTenantID: 1, Role: "assistant", Content: ref,
+		Artifacts: types.MessageArtifacts{{URL: ref, FileName: "file"}},
+	}
+	catalog := scopedMessageCatalog{
+		fileCatalog: fileCatalog{&types.StoredResource{TenantID: 1, PhysicalPath: "local://1/exports/file.png"}},
+	}
+	scoped := func(kb string) context.Context {
+		return types.WithTenantAPIKeyScope(callerContext(), types.TenantAPIKeyScope{
+			KnowledgeBaseIDs: types.StringArray{kb},
+		})
+	}
+	for _, tc := range []struct {
+		name    string
+		ctx     context.Context
+		origins *types.MessageFileBindings
+		allowed bool
+	}{
+		{"unrestricted", callerContext(), nil, true},
+		{"authorized", scoped("a"), &types.MessageFileBindings{KnowledgeBaseIDs: []string{"a"}}, true},
+		{"narrowed", scoped("b"), &types.MessageFileBindings{KnowledgeBaseIDs: []string{"a"}}, false},
+		{"unbound", scoped("b"), &types.MessageFileBindings{}, false},
+		{"missing origins", scoped("b"), nil, false},
+		{"shared blob", scoped("b"), &types.MessageFileBindings{KnowledgeBaseIDs: []string{"a", "b"}}, true},
+		{"owned artifact", scoped("b"), &types.MessageFileBindings{MessageArtifact: true}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			catalog.origins = tc.origins
+			_, err := AuthorizeMessageFile(tc.ctx, message, ref, nil, catalog, MessageKBShareAuthorizer{})
+			_, artifactErr := ResolveMessageArtifact(tc.ctx, message, 0, nil, catalog, MessageKBShareAuthorizer{})
+			for _, got := range []error{err, artifactErr} {
+				if tc.allowed {
+					require.NoError(t, got)
+				} else {
+					require.ErrorIs(t, got, ErrForbidden)
+				}
+			}
+		})
+	}
+}

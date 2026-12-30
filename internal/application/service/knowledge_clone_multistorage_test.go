@@ -317,3 +317,170 @@ func TestCleanupKnowledgeResourcesPreservesSourceFileMatchingImageInfo(t *testin
 	require.NoError(t, err, "cleanupKnowledgeResources must never delete knowledge.FilePath")
 	_ = rc.Close()
 }
+
+func TestCloneChunkRefusesForeignLegacyImage(t *testing.T) {
+	f := transferFixture(t, access.KBTransferClone)
+	files := filesvc.NewLocalFileService(t.TempDir(), "")
+	f.svc.fileSvc = files
+	ref, err := files.SaveBytes(f.ctx, []byte("private"), 99, "image.png", false)
+	require.NoError(t, err)
+	info := mustImageInfoJSON(t, []types.ImageInfo{{URL: ref, OriginalURL: ref}})
+	require.NoError(t, f.db.Model(&types.Chunk{}).Where("id = ?", "chunk").Update("image_info", info).Error)
+	dst := &types.Knowledge{ID: "copy", TenantID: 7, KnowledgeBaseID: "other"}
+	require.NoError(t, f.db.Create(dst).Error)
+	src, err := f.repo.GetKnowledgeByID(f.ctx, 7, "doc")
+	require.NoError(t, err)
+	require.ErrorIs(t, f.svc.CloneChunk(f.ctx, src, dst), access.ErrForbidden)
+}
+
+func TestImageEditKeepsStoredFileIdentity(t *testing.T) {
+	f := newDocumentWriteFixture(t)
+	old := types.ImageInfo{URL: "local://7/exports/figure.png", OriginalURL: "figure.png"}
+	info := mustImageInfoJSON(t, []types.ImageInfo{old})
+	require.NoError(t, f.db.Model(&types.Chunk{}).Where("id = ?", "chunk").Update("image_info", info).Error)
+	edit := old
+	edit.URL = "local://7/exports/different.png"
+	err := f.svc.UpdateImageInfo(f.ctx, "doc", "chunk", mustImageInfoJSON(t, []types.ImageInfo{edit}))
+	require.ErrorContains(t, err, "image does not belong")
+	var stored types.Chunk
+	require.NoError(t, f.db.First(&stored, "id = ?", "chunk").Error)
+	require.JSONEq(t, info, stored.ImageInfo)
+	require.Error(t, f.svc.UpdateImageInfo(f.ctx, "doc", "chunk", "[null]"))
+}
+
+func TestCloneImageSourceRequiresDocumentOwnership(t *testing.T) {
+	f := transferFixture(t, access.KBTransferClone)
+	catalog, _ := cloneRollbackStorage(t, f)
+	img, err := f.svc.fileSvc.SaveBytes(f.ctx, []byte("image"), 7, "source.png", false)
+	require.NoError(t, err)
+	require.NoError(t, catalog.Bind(f.ctx, img, types.ResourceOwnerKnowledge, "doc", types.ResourceRelationSourceFile))
+	require.NoError(t, f.db.Model(&types.Knowledge{}).Where("id = ?", "doc").Update("file_path", img).Error)
+	other, err := f.svc.fileSvc.SaveBytes(f.ctx, []byte("another image"), 7, "figure.png", false)
+	require.NoError(t, err)
+	require.NoError(t, catalog.Bind(f.ctx, other, types.ResourceOwnerKnowledge, "other-doc",
+		types.ResourceRelationExtractedImage))
+
+	resolve := f.svc.cloneImageSource(f.ctx, f.kbs.values["kb"], "doc")
+	requireCloneImageReadable(f.ctx, t, resolve(img), img)
+	for _, ref := range []string{other, "local://7/imports/other.file"} {
+		_, err = resolve(ref).GetFile(f.ctx, ref)
+		require.ErrorIs(t, err, access.ErrForbidden)
+	}
+	requireCloneImageReadable(f.ctx, t, f.svc.fileSvc, other)
+}
+
+func TestImageEditPreservesOtherImagesAndMetadata(t *testing.T) {
+	f := newDocumentWriteFixture(t)
+	images := []types.ImageInfo{
+		{URL: "local://7/exports/one.png", OriginalURL: "one.png", Caption: "first"},
+		{URL: "local://7/exports/two.png", OriginalURL: "two.png", StartPos: 8, SHA256: "stored"},
+	}
+	require.NoError(t, f.db.Model(&types.Chunk{}).Where("id = ?", "chunk").
+		Update("image_info", mustImageInfoJSON(t, images)).Error)
+	edit := images[1]
+	edit.Caption, edit.SHA256, edit.StartPos = "second", "client value", 42
+	require.NoError(t, f.svc.UpdateImageInfo(f.ctx, "doc", "chunk", mustImageInfoJSON(t, []types.ImageInfo{edit})))
+
+	var parent, child types.Chunk
+	require.NoError(t, f.db.First(&parent, "id = ?", "chunk").Error)
+	require.NoError(t, f.db.First(&child, "parent_chunk_id = ?", "chunk").Error)
+	images[1].Caption = "second"
+	require.JSONEq(t, mustImageInfoJSON(t, images), parent.ImageInfo)
+	require.JSONEq(t, mustImageInfoJSON(t, images[1:]), child.ImageInfo)
+	require.Equal(t, "second", child.Content)
+	wrongImage := images[0]
+	wrongImage.Caption = "would edit a different image"
+	payload := mustImageInfoJSON(t, []types.ImageInfo{wrongImage})
+	require.ErrorContains(t, f.svc.UpdateImageInfo(f.ctx, "doc", child.ID, payload), "image does not belong")
+	require.NoError(t, f.db.First(&parent, "id = ?", "chunk").Error)
+	require.JSONEq(t, mustImageInfoJSON(t, images), parent.ImageInfo)
+}
+
+func TestImageEditPreservesEachCopyAndLegacyReference(t *testing.T) {
+	const ref = "local://7/exports/photo.png"
+	for name, img := range map[string]types.ImageInfo{"stored": {URL: ref}, "original only": {OriginalURL: ref}} {
+		t.Run(name, func(t *testing.T) {
+			f := newDocumentWriteFixture(t)
+			img.Caption, img.OCRText = "old", "lines"
+			parent := mustImageInfoJSON(t, []types.ImageInfo{img})
+			require.NoError(t, f.db.Model(&types.Chunk{}).Where("id = ?", "chunk").Update("image_info", parent).Error)
+			kinds := []types.ChunkType{types.ChunkTypeImageCaption, types.ChunkTypeImageOCR, types.ChunkTypeImageVector}
+			for i, kind := range kinds {
+				img.StartPos, img.SHA256 = i+1, "stored"
+				content := img.Caption
+				if kind == types.ChunkTypeImageOCR {
+					content = img.OCRText
+				}
+				require.NoError(t, f.db.Create(&types.Chunk{
+					ID: string(kind), TenantID: 7, KnowledgeID: "doc", KnowledgeBaseID: "kb",
+					ParentChunkID: "chunk", ChunkType: kind, Content: content, IsEnabled: true,
+					ImageInfo: mustImageInfoJSON(t, []types.ImageInfo{img}),
+				}).Error)
+			}
+			edit := img
+			edit.Caption, edit.SHA256 = "new", "client value"
+			payload := mustImageInfoJSON(t, []types.ImageInfo{edit})
+			require.NoError(t, f.svc.UpdateImageInfo(f.ctx, "doc", "chunk", payload))
+			for i, kind := range kinds {
+				var child types.Chunk
+				require.NoError(t, f.db.First(&child, "id = ?", string(kind)).Error)
+				img.StartPos, img.Caption = i+1, "new"
+				require.JSONEq(t, mustImageInfoJSON(t, []types.ImageInfo{img}), child.ImageInfo)
+				if kind == types.ChunkTypeImageOCR {
+					require.Equal(t, "lines", child.Content)
+				} else {
+					require.Equal(t, "new", child.Content)
+				}
+			}
+			// An edit can address the caption child itself.
+			edit.Caption = ""
+			captionID := string(types.ChunkTypeImageCaption)
+			payload = mustImageInfoJSON(t, []types.ImageInfo{edit})
+			require.NoError(t, f.svc.UpdateImageInfo(f.ctx, "doc", captionID, payload))
+			var nested int64
+			require.NoError(t, f.db.Model(&types.Chunk{}).Where("parent_chunk_id = ?", captionID).Count(&nested).Error)
+			require.Zero(t, nested)
+			var vector types.Chunk
+			require.NoError(t, f.db.First(&vector, "id = ?", string(types.ChunkTypeImageVector)).Error)
+			require.Equal(t, "lines", vector.Content)
+		})
+	}
+}
+
+func TestImageEditPreservesOmittedTextAndUnknownFields(t *testing.T) {
+	f := newDocumentWriteFixture(t)
+	const before = `[{"url":"local://7/exports/a.png","caption":"old","ocr_text":"lines","source_page":7}]`
+	require.NoError(t, f.db.Model(&types.Chunk{}).Where("id = ?", "chunk").Update("image_info", before).Error)
+	const edit = `[{"url":"local://7/exports/a.png","caption":"corrected","source_page":99}]`
+	require.NoError(t, f.svc.UpdateImageInfo(f.ctx, "doc", "chunk", edit))
+	var parent types.Chunk
+	require.NoError(t, f.db.First(&parent, "id = ?", "chunk").Error)
+	const after = `[{"url":"local://7/exports/a.png","caption":"corrected","ocr_text":"lines","source_page":7}]`
+	require.JSONEq(t, after, parent.ImageInfo)
+}
+
+func TestCloneImageSourceLegacyOriginalOnly(t *testing.T) {
+	f := transferFixture(t, access.KBTransferClone)
+	catalog, _ := cloneRollbackStorage(t, f)
+	ref, err := f.svc.fileSvc.SaveBytes(f.ctx, []byte("original"), 7, "source.png", false)
+	require.NoError(t, err)
+	info := mustImageInfoJSON(t, []types.ImageInfo{{OriginalURL: ref}})
+	copyImage := func() (string, error) {
+		resolver := f.svc.cloneImageSource(f.ctx, f.kbs.values["kb"], "doc")
+		mapped, _, err := cloneChunkImageInfo(
+			f.ctx, resolver, &countingFileService{}, info, 7, "copy", map[string]string{}, nil)
+		return mapped, err
+	}
+	_, err = copyImage()
+	require.ErrorIs(t, err, access.ErrForbidden)
+	require.NoError(t, catalog.Bind(
+		f.ctx, ref, types.ResourceOwnerKnowledge, "doc", types.ResourceRelationExtractedImage))
+	mapped, err := copyImage()
+	require.NoError(t, err)
+	var got []types.ImageInfo
+	require.NoError(t, json.Unmarshal([]byte(mapped), &got))
+	require.Len(t, got, 1)
+	require.NotEmpty(t, got[0].URL)
+	require.Equal(t, got[0].URL, got[0].OriginalURL)
+	require.NotEqual(t, ref, got[0].URL)
+}

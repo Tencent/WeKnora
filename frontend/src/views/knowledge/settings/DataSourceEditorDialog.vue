@@ -13,6 +13,7 @@ import {
   type SharePointPreview,
   getDataSource,
   updateDataSource,
+  updateRSSDataSource,
   triggerSync,
   validateConnection,
   validateCredentials,
@@ -187,6 +188,17 @@ function hydrateRssFeedUrlsFromConfig(config: { settings?: Record<string, any>; 
   return { ...settings, feed_urls: ids.join('\n') }
 }
 
+function rssFeedsChanged(): boolean {
+  if (form.value.type !== 'rss' || !isEdit.value) return false
+  const saved = hydrateRssFeedUrlsFromConfig(props.dataSource?.config || {})
+  return String(saved.feed_urls || '').trim() !== String(form.value.config.settings.feed_urls || '').trim()
+}
+
+function rssFeedUrls() {
+  return new Set(String(form.value.config.settings.feed_urls || '')
+    .split(/[,\r\n]/).map(url => url.trim()).filter(Boolean))
+}
+
 function addRssAuthHeader() {
   rssAuthHeaders.value.push({ key: '', value: '' })
 }
@@ -197,7 +209,7 @@ function removeRssAuthHeader(idx: number) {
 
 function needsConnectionTest(): boolean {
   if (form.value.type === 'sharepoint' && sharePointAuthMode.value === 'delegated') return !credentialsConfigured.value
-  return !(isEdit.value && credentialsConfigured.value && !replaceCredentialsMode.value)
+  return rssFeedsChanged() || !(isEdit.value && credentialsConfigured.value && !replaceCredentialsMode.value)
 }
 
 function hydrateConfluenceCredentialsFromSettings() {
@@ -547,14 +559,14 @@ function seafileWithin(id: string, parent: string): boolean {
     (parentPath === '/' || path === parentPath || path.startsWith(parentPath + '/'))
 }
 
-function dingtalkWithin(sel: string, ancestorId: string): boolean {
-  if (!sel.startsWith('dingtalk:v1?')) return false
+function dingtalkWithin(sel: string, ancestorId: string, prefix = 'dingtalk:v1?'): boolean {
+  if (!sel.startsWith(prefix)) return false
   try {
-    const selParams = new URL('https://weknora.local/?' + sel.slice('dingtalk:v1?'.length)).searchParams
+    const selParams = new URL('https://weknora.local/?' + sel.slice(prefix.length)).searchParams
     const selWs = selParams.get('workspace')
     if (!selWs) return false
-    if (!ancestorId.startsWith('dingtalk:v1?')) return selWs === ancestorId
-    const ancParams = new URL('https://weknora.local/?' + ancestorId.slice('dingtalk:v1?'.length)).searchParams
+    if (!ancestorId.startsWith(prefix)) return selWs === ancestorId
+    const ancParams = new URL('https://weknora.local/?' + ancestorId.slice(prefix.length)).searchParams
     const ancNode = ancParams.get('node')
     return selWs === ancParams.get('workspace') && !!ancNode && selParams.getAll('ancestor').includes(ancNode)
   } catch {
@@ -569,6 +581,7 @@ function isSelectionWithin(type: string, sel: string, ancestorId: string): boole
   if (isFeishuFamilyConnector(type)) return !ancestorId.includes(':') && sel.startsWith(`${ancestorId}:`)
   if (type === 'confluence') return !ancestorId.includes(':') && sel.startsWith(`page:${ancestorId}:`)
   if (type === 'dingtalk') return dingtalkWithin(sel, ancestorId)
+  if (type === 'dingtalk_drive') return dingtalkWithin(sel, ancestorId, 'dingtalk-drive:v1?')
   return false
 }
 
@@ -1220,6 +1233,19 @@ const connectorDefs = computed<ConnectorDef[]>(() => [
     ],
   },
   {
+    type: 'dingtalk_drive',
+    available: true,
+    docUrl: 'https://open.dingtalk.com/document/development/dingpan-document',
+    permissionDocUrl: 'https://open.dingtalk.com/document/development/queries-a-space-list',
+    permissionPageUrl: 'https://open-dev.dingtalk.com/',
+    requiredPermissions: ['Drive.Space.Read', 'Storage.File.Read', 'Storage.DownloadInfo.Read'],
+    fields: [
+      { key: 'client_id', labelKey: 'datasource.field.clientId', placeholder: 'dingxxxxxxxx' },
+      { key: 'client_secret', labelKey: 'datasource.field.clientSecret', placeholder: '', secret: true },
+      { key: 'operator_id', labelKey: 'datasource.field.operatorId', placeholder: '', hintKey: 'datasource.field.driveOperatorIdHint' },
+    ],
+  },
+  {
     // Tencent IMA (ima.qq.com). Uses the OpenAPI at /openapi/wiki/v1 with two
     // static headers (ima-openapi-clientid + ima-openapi-apikey); no OAuth.
     type: 'ima',
@@ -1516,15 +1542,23 @@ watch(
   { deep: true },
 )
 
-watch(
+watch([
+  () => form.value.type,
   () => form.value.config.settings.feed_urls,
-  () => {
-    if (needsConnectionTest()) {
-      testResult.value = ''
-      testErrorMsg.value = ''
-    }
-  },
-)
+  () => form.value.config.credentials.auth_headers,
+], ([type], [previousType]) => {
+  if (type !== 'rss' && previousType !== 'rss') return
+  // Going back to change feeds or headers invalidates both the probe and
+  // the paused picker draft. A normal PUT cannot replace the draft's secrets.
+  invalidateDrawerSession()
+  testResult.value = ''
+  testErrorMsg.value = ''
+  if (!isEdit.value) {
+    void discardDraft(draftId)
+    const feeds = rssFeedUrls()
+    selectedResourceIds.value = selectedResourceIds.value.filter(id => type === 'rss' && feeds.has(id))
+  }
+}, { flush: 'sync' })
 
 function selectType(def: ConnectorDef) {
   if (!def.available || authorizingSharePoint.value) return
@@ -1600,7 +1634,7 @@ async function testConnection() {
     // connection when keeping its credentials; test replacements directly
     // without persisting them until the user saves the data source.
     if (isEdit.value && tempDsId.value && !needsConnectionTest()) {
-      if (!['wecom_drive', 'sharepoint'].includes(form.value.type)) {
+      if (!['wecom_drive', 'sharepoint', 'rss'].includes(form.value.type)) {
         await updateDataSource(tempDsId.value, {
           ...form.value,
           knowledge_base_id: props.kbId,
@@ -1613,7 +1647,8 @@ async function testConnection() {
         // validate-credentials is credentials-only; feed URLs live in settings.
         creds.feed_urls = form.value.config.settings.feed_urls
       }
-      await validateCredentials(form.value.type, creds)
+      const useSavedHeaders = form.value.type === 'rss' && isEdit.value && credentialsConfigured.value && !creds.auth_headers
+      await validateCredentials(form.value.type, creds, useSavedHeaders ? tempDsId.value : undefined)
     }
     if (!current()) return false
     testResult.value = 'success'
@@ -1740,6 +1775,14 @@ async function loadResources() {
   unavailableResourceIds.value = []
   try {
     syncConfluencePublicFieldsToSettings()
+    // Saved resources still describe the old feeds until the edit is committed.
+    // Feed IDs are the URLs themselves, so preview the edited selection locally.
+    if (rssFeedsChanged()) {
+      const urls = rssFeedUrls()
+      resources.value = Array.from(urls, url => ({ external_id: url, name: url, url, type: 'feed', description: '' }))
+      selectedResourceIds.value = selectedResourceIds.value.filter(id => urls.has(id))
+      return
+    }
     // No id means the form cannot be created yet (a blank connector type, or a
     // missing knowledge base): the tree simply does not load, and nothing is
     // reported — the request that would have produced that error is not sent.
@@ -2180,10 +2223,7 @@ function prevStep() {
 // Create mode: credentials flow inline so the initial data source row
 // already carries them.
 //
-// Edit mode: credentials NEVER flow through the main PUT — they go via the
-// /credentials subresource, committed before the main submit (see
-// commitCredentialsIfNeeded). Sending an empty map keeps the backend
-// validator happy.
+// Edits use the dedicated credentials endpoint for all secret values.
 function buildConfigPayload(): Record<string, unknown> {
   syncGitLabProjectsToSettings()
   syncConfluencePublicFieldsToSettings()
@@ -2200,15 +2240,13 @@ function buildConfigPayload(): Record<string, unknown> {
     }
   }
   return {
-    credentials: isEdit.value || (form.value.type === 'sharepoint' && draftId.value) ? {} : { ...form.value.config.credentials },
+    credentials: isEdit.value || (form.value.type === 'sharepoint' && draftId.value) || (form.value.type === 'rss' && tempDsId.value) ? {} : { ...form.value.config.credentials },
     resource_ids: form.value.config.resource_ids,
     settings: form.value.config.settings,
   }
 }
 
-// In edit mode, when the user opted in to Replace credentials and typed at
-// least one value, commit it to /credentials before the main PUT. Aborts
-// the whole submit on failure so we don't leave the row partially saved.
+// Only send replacement credentials explicitly entered in edit mode.
 async function commitCredentialsIfNeeded(dsId: string): Promise<boolean> {
   if (!isEdit.value || (!replaceCredentialsMode.value && credentialsConfigured.value)) return true
   syncRssAuthHeadersToCredentials()
@@ -2245,20 +2283,20 @@ async function handleSubmit() {
     let dataSourceId = tempDsId.value
 
     if (tempDsId.value) {
-      // Commit credential replacement BEFORE the main PUT so a validation
-      // failure on credentials doesn't leave us with an updated row that
-      // still points at the old broken token.
-      const credsOk = await commitCredentialsIfNeeded(tempDsId.value)
-      if (!credsOk) {
-        submitting.value = false
-        return
-      }
-      await updateDataSource(tempDsId.value, {
+      const headers = form.value.type === 'rss' && replaceCredentialsMode.value
+        ? serializeAuthHeaders(rssAuthHeaders.value) : ''
+      if (!headers && !await commitCredentialsIfNeeded(tempDsId.value)) return
+      const source = {
         ...form.value,
         config: buildConfigPayload(),
         knowledge_base_id: props.kbId,
         status: keepPaused ? 'paused' : 'active',
-      } as any)
+      } as Partial<DataSource>
+      if (headers) {
+        await updateRSSDataSource(tempDsId.value, source, headers)
+      } else {
+        await updateDataSource(tempDsId.value, source)
+      }
     } else {
       const res = await createDataSource({
         ...form.value,
@@ -2296,8 +2334,9 @@ async function handleSubmit() {
       emit('refresh')
     }
     showFormError(dataSourceError(e, t('datasource.saveFailed')))
+  } finally {
+    submitting.value = false
   }
-  submitting.value = false
 }
 
 function handleClose() {

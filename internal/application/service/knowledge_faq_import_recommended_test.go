@@ -35,7 +35,7 @@ func TestFAQImportPreservesRecommendationInStorageAndIndex(t *testing.T) {
 				TaskID: "recommendation-import", KBID: f.kb.ID, KnowledgeID: "faq",
 			}
 			require.NoError(t, f.svc.executeFAQImport(f.ctx, progress.TaskID, f.kb.ID,
-				&types.FAQBatchUpsertPayload{Mode: mode, Entries: entries}, f.kb.TenantID, 0, progress))
+				&types.FAQBatchUpsertPayload{Mode: mode, Entries: entries}, f.kb.TenantID, nil, progress))
 			var saved []types.Chunk
 			require.NoError(t, f.db.Where("knowledge_id = ?", "faq").Order("seq_id").Find(&saved).Error)
 			require.Len(t, saved, len(entries))
