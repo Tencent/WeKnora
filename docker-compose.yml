@@ -300,6 +300,11 @@ services:
       - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - REDIS_DB=${REDIS_DB:-}
       - REDIS_PREFIX=${REDIS_PREFIX:-}
+      # Redis Sentinel（同时配置以下两项时优先于 REDIS_ADDR）
+      - REDIS_SENTINEL_ADDRS=${REDIS_SENTINEL_ADDRS:-}
+      - REDIS_MASTER_NAME=${REDIS_MASTER_NAME:-}
+      - REDIS_SENTINEL_USERNAME=${REDIS_SENTINEL_USERNAME:-}
+      - REDIS_SENTINEL_PASSWORD=${REDIS_SENTINEL_PASSWORD:-}
       # Redis TLS（托管 Redis 加密传输；REDIS_USE_TLS=true 时生效，详见 .env.example）
       - REDIS_TLS_SERVER_NAME=${REDIS_TLS_SERVER_NAME:-}
       - REDIS_TLS_INSECURE_SKIP_VERIFY=${REDIS_TLS_INSECURE_SKIP_VERIFY:-}
@@ -629,7 +634,7 @@ services:
 
   # 修改的PostgreSQL配置
   postgres:
-    image: paradedb/paradedb:v0.26.1-pg17
+    image: paradedb/paradedb:v0.25.11-pg17
     container_name: WeKnora-postgres
     environment:
       - POSTGRES_USER=${DB_USER}
@@ -913,7 +918,7 @@ services:
   # 一次性初始化脚本：在已有的 WeKnora-postgres 里创建 langfuse 数据库（幂等，数据库已存在则跳过）
   # 复用 WeKnora-postgres 的 ParadeDB 镜像，避免多拉一个 postgres 镜像
   langfuse-db-init:
-    image: paradedb/paradedb:v0.26.1-pg17
+    image: paradedb/paradedb:v0.25.11-pg17
     container_name: WeKnora-langfuse-db-init
     depends_on:
       postgres:
