@@ -26,6 +26,7 @@ type wikiDurablePlan struct {
 	Updates        []SlugUpdate
 	Folders        []string
 	PlannedFolders map[string]string
+	DocSummaries   map[string]string
 }
 
 type wikiDurableDocument struct {
@@ -244,7 +245,31 @@ func decodeWikiDurablePlan(state *types.WikiIngestPlanState) (*wikiDurablePlan, 
 	if plan.Version != wikiIngestPlanVersion {
 		return nil, fmt.Errorf("unsupported wiki plan version %d", plan.Version)
 	}
+	for i := range plan.Updates {
+		if plan.Updates[i].DocSummary == "" {
+			plan.Updates[i].DocSummary = plan.DocSummaries[plan.Updates[i].KnowledgeID]
+		}
+	}
 	return &plan, nil
+}
+
+// compactWikiDurablePlan stores one shared DocSummary per document instead of
+// repeating it on every SlugUpdate, which pushes large plans past jsonb's limit.
+func compactWikiDurablePlan(plan wikiDurablePlan) wikiDurablePlan {
+	out := plan
+	out.Updates = append([]SlugUpdate(nil), plan.Updates...)
+	for i := range out.Updates {
+		u := &out.Updates[i]
+		if u.DocSummary == "" {
+			continue
+		}
+		if out.DocSummaries == nil {
+			out.DocSummaries = make(map[string]string)
+		}
+		out.DocSummaries[u.KnowledgeID] = u.DocSummary
+		u.DocSummary = ""
+	}
+	return out
 }
 
 func lostWikiProgress(err error) bool {
@@ -383,7 +408,7 @@ func (b *wikiProgressBatch) prepareDocument(
 				}
 			}
 		}
-		raw, err := json.Marshal(plan)
+		raw, err := json.Marshal(compactWikiDurablePlan(plan))
 		if err != nil {
 			return nil, nil, nil, err
 		}
