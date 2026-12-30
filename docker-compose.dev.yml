@@ -224,6 +224,33 @@ services:
       - neo4j
       - full
 
+  falkordb:
+    image: falkordb/falkordb:6.4.0
+    container_name: WeKnora-falkordb-dev
+    volumes:
+      # 官方镜像的数据目录是 /var/lib/falkordb/data（不是 /data）
+      - falkordb-data-dev:/var/lib/falkordb/data
+    environment:
+      # AOF 持久化，容器异常退出后图数据可恢复
+      - REDIS_ARGS=--appendonly yes
+    ports:
+      # 宿主 6379 已被开发环境默认启动的 redis 占用（REDIS_PORT），FalkorDB 映射到 6380；
+      # 容器内仍是 6379，dev.sh 本机模式会导出 FALKORDB_PORT=6380。
+      - "${FALKORDB_PORT:-6380}:6379"
+    healthcheck:
+      # FalkorDB 说 Redis 协议；redis-cli ping 通过即视为就绪。
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: always
+    networks:
+      - WeKnora-network-dev
+    profiles:
+      - falkordb
+      - full
+
   # Sandbox 镜像：仅用于 build/pull，非常驻服务；本地 app 执行 Skills 时按需 docker run 该镜像，用毕即释
   sandbox:
     image: wechatopenai/weknora-sandbox:${WEKNORA_VERSION:-latest}
@@ -601,6 +628,7 @@ volumes:
   redis_data_dev:
   minio_data_dev:
   neo4j-data-dev:
+  falkordb-data-dev:
   qdrant_data_dev:
   opensearch_data_dev:
   milvus_data_dev:

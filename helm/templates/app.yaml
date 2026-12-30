@@ -167,6 +167,23 @@ spec:
                   name: {{ include "weknora.secretName" . }}
                   key: NEO4J_PASSWORD
             {{- end }}
+            {{- if .Values.falkordb.enabled }}
+            # FalkorDB configuration (GraphRAG backend alternative to Neo4j)
+            # FALKORDB_ENABLE 与 NEO4J_ENABLE 互斥（同时开启启动报错）。
+            - name: FALKORDB_ENABLE
+              value: "true"
+            - name: FALKORDB_HOST
+              value: {{ include "weknora.serviceName" (dict "component" "falkordb" "context" .) | quote }}
+            - name: FALKORDB_PORT
+              value: "6379"
+            {{- if .Values.falkordb.password }}
+            - name: FALKORDB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "weknora.secretName" . }}
+                  key: FALKORDB_PASSWORD
+            {{- end }}
+            {{- end }}
             {{- with .Values.app.extraEnv }}
             # Additional environment variables
             {{- toYaml . | nindent 12 }}

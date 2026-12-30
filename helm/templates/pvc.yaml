@@ -62,6 +62,25 @@ spec:
 ---
 {{- end }}
 
+{{/* FalkorDB PVC */}}
+{{- if and .Values.falkordb.enabled .Values.falkordb.persistence.enabled (not .Values.falkordb.persistence.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "weknora.fullname" . }}-falkordb
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "weknora.componentLabels" (dict "component" "graph" "context" .) | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.falkordb.persistence.size }}
+  {{- include "weknora.storageClass" . | nindent 2 }}
+---
+{{- end }}
+
 {{/* Data Files PVC */}}
 {{- if and .Values.dataFiles.persistence.enabled (not .Values.dataFiles.persistence.existingClaim) }}
 apiVersion: v1

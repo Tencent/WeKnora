@@ -124,6 +124,7 @@ docker compose up -d    # コアサービスを起動
 | _(デフォルト)_ | コアサービス |
 | `full` | 全機能 |
 | `neo4j` | ナレッジグラフ (Neo4j) |
+| `falkordb` | ナレッジグラフ (FalkorDB、Neo4j の代替バックエンド) |
 | `minio` | オブジェクトストレージ (MinIO) |
 | `langfuse` | トレーシング (Langfuse) |
 
@@ -343,7 +344,7 @@ docker compose up -d    # 新しいイメージでコンテナを再作成
 | [Wiki](https://weknora.weixin.qq.com/docs/03-features/14-wiki) | エージェントが相互リンクされた Wiki ページとナレッジグラフを生成。ブラウザ内編集、バージョン差分とロールバック |
 | [スキルとサンドボックス](https://weknora.weixin.qq.com/docs/03-features/22-skills-sandbox) | ClawHub / SkillHub / Git / ZIP からインストールするスキルカタログ。セッション単位で永続する Docker / E2B / Cube サンドボックスと設定単位のネットワークポリシー。チャットの横にインタラクティブターミナルとグラフィカルデスクトップ |
 | [ナレッジベース](https://weknora.weixin.qq.com/docs/03-features/02-knowledge-base) | FAQ・ドキュメント・Wiki の 3 種類。フォルダーツリー、チャンク編集とバージョン履歴、アップロード単位の解析・チャンキング・マルチモーダル設定、自動タグ付け |
-| [検索](https://weknora.weixin.qq.com/docs/03-features/05-retrieval-engines) | キーワード + ベクトルのハイブリッド検索、リランク、親子チャンキング、GraphRAG（[Neo4j](https://weknora.weixin.qq.com/docs/03-features/09-knowledge-graph)）。リコール的中率と BLEU / ROUGE によるエンドツーエンド評価 |
+| [検索](https://weknora.weixin.qq.com/docs/03-features/05-retrieval-engines) | キーワード + ベクトルのハイブリッド検索、リランク、親子チャンキング、GraphRAG（[Neo4j または FalkorDB](https://weknora.weixin.qq.com/docs/03-features/09-knowledge-graph)）。リコール的中率と BLEU / ROUGE によるエンドツーエンド評価 |
 | [権限とセキュリティ](https://weknora.weixin.qq.com/docs/03-features/01-tenant-auth) | 4 階層ロールと監査ログを備えたワークスペース RBAC、スコープ付き API キー、OIDC、AES-256-GCM による資格情報の暗号化、SSRF 対策済みの外部通信とホワイトリスト限定モード |
 | [運用](https://weknora.weixin.qq.com/docs/03-features/16-observability) | Langfuse による Agent ステップ・トークン消費・パイプラインのトレーシング、ドキュメント解析タイムライン、Worker プール付きのタスクキューダッシュボード、バージョンアップ時の自動 DB マイグレーション |
 
