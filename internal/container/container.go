@@ -1586,6 +1586,15 @@ func newEnvMilvusClient(ctx context.Context, cfg *milvusclient.ClientConfig) (*m
 	return milvusclient.New(ctx, cfg)
 }
 
+// Client creation may fail before either cluster probe runs. Only retry
+// lookup failures that can clear without changing the configured address.
+func retryableOpenSearchError(err error) bool {
+	return errors.Is(err, openSearchRepo.ErrTransport) ||
+		errors.Is(err, openSearchRepo.ErrCircuitBreaker) ||
+		errors.Is(err, secutils.ErrSSRFHostResolution) ||
+		errors.Is(err, context.DeadlineExceeded)
+}
+
 func initRetrieveEngineRegistry(
 	db *gorm.DB, cfg *config.Config, auditSvc interfaces.AuditLogService,
 	storeRepo interfaces.VectorStoreRepository, engineFactory interfaces.EngineFactory,
@@ -1666,25 +1675,23 @@ func initRetrieveEngineRegistry(
 	}
 
 	if slices.Contains(retrieveDriver, "opensearch") {
-		cc := &types.ConnectionConfig{
-			Addr:               os.Getenv("OPENSEARCH_ADDR"),
-			Username:           os.Getenv("OPENSEARCH_USERNAME"),
-			Password:           os.Getenv("OPENSEARCH_PASSWORD"),
-			InsecureSkipVerify: strings.EqualFold(os.Getenv("OPENSEARCH_INSECURE_SKIP_VERIFY"), "true"),
-		}
-		client, err := openSearchRepo.NewOpenSearchClient(cc)
-		if err != nil {
-			log.Errorf("Create opensearch client failed: %v", err)
-		} else if repo, err := openSearchRepo.NewRepository(
-			context.Background(), client, "", nil, openSearchRepo.WithAuditSink(auditSink),
-		); err != nil {
-			log.Errorf("Create opensearch repository failed: %v", err)
-		} else if err := registry.Register(
-			retriever.NewKVHybridRetrieveEngine(repo, types.OpenSearchRetrieverEngineType),
-		); err != nil {
-			log.Errorf("Register opensearch retrieve engine failed: %v", err)
-		} else {
-			log.Infof("Register opensearch retrieve engine success")
+		if store := types.FindEnvVectorStore("opensearch", os.Getenv, "__env_opensearch__"); store != nil {
+			build := func(ctx context.Context) (interfaces.RetrieveEngineService, error) {
+				return createOpenSearchEngine(ctx, *store, auditSink)
+			}
+			startupCtx, cancel := context.WithTimeout(context.Background(), retriever.EngineBuildTimeout)
+			engine, err := build(startupCtx)
+			cancel()
+			if err != nil {
+				log.Errorf("Create opensearch repository failed: %v", err)
+				if reg, ok := registry.(*retriever.RetrieveEngineRegistry); ok && retryableOpenSearchError(err) {
+					reg.RetryEnvEngineOnLookup(store.EngineType, retryableOpenSearchError, build)
+				}
+			} else if err := registry.Register(engine); err != nil {
+				log.Errorf("Register opensearch retrieve engine failed: %v", err)
+			} else {
+				log.Infof("Register opensearch retrieve engine success")
+			}
 		}
 	}
 

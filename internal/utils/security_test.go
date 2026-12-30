@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"errors"
 	"net"
 	"os"
 	"strings"
@@ -46,7 +47,7 @@ func TestSSRFSafeURL(t *testing.T) {
 			wantOK:        false,
 			wantReasonSub: "hostname suffix .internal is restricted",
 		},
-		// --- All direct IPs are blocked by isSSRFSafeURL (strict mode) ---
+		// --- All direct IPs are blocked by checkSSRFSafeURL (strict mode) ---
 		{
 			name:          "direct IPv4 blocked",
 			rawURL:        "https://8.8.8.8/dns-query",
@@ -118,12 +119,12 @@ func TestSSRFSafeURL(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			ok, reason := isSSRFSafeURL(tt.rawURL)
-			if ok != tt.wantOK {
-				t.Fatalf("isSSRFSafeURL(%q) ok = %v, want %v, reason = %q", tt.rawURL, ok, tt.wantOK, reason)
+			err := checkSSRFSafeURL(tt.rawURL)
+			if (err == nil) != tt.wantOK {
+				t.Fatalf("checkSSRFSafeURL(%q) error = %v, want success %v", tt.rawURL, err, tt.wantOK)
 			}
-			if tt.wantReasonSub != "" && !strings.Contains(reason, tt.wantReasonSub) {
-				t.Fatalf("isSSRFSafeURL(%q) reason = %q, want contains %q", tt.rawURL, reason, tt.wantReasonSub)
+			if tt.wantReasonSub != "" && (err == nil || !strings.Contains(err.Error(), tt.wantReasonSub)) {
+				t.Fatalf("checkSSRFSafeURL(%q) error = %v, want contains %q", tt.rawURL, err, tt.wantReasonSub)
 			}
 		})
 	}
@@ -132,24 +133,23 @@ func TestSSRFSafeURL(t *testing.T) {
 func TestSSRFSafeURL_AllowPublicDomain(t *testing.T) {
 	t.Parallel()
 
-	ok, reason := isSSRFSafeURL("https://example.com/path")
-	if !ok {
+	if err := checkSSRFSafeURL("https://example.com/path"); err != nil {
 		// This path depends on runtime DNS/network. If DNS is unavailable, skip to keep CI stable.
-		if strings.Contains(reason, "DNS resolution failed") {
-			t.Skipf("skip due to DNS unavailable in test environment: %s", reason)
+		if errors.Is(err, ErrSSRFHostResolution) {
+			t.Skipf("skip due to DNS unavailable in test environment: %s", err)
 		}
 		// Proxied, NAT64 and sandboxed resolvers answer with an address from a
 		// benchmark or private range, which the guard is supposed to reject.
 		// The verdict is right, so the assertion cannot run on such a network.
-		if strings.Contains(reason, "resolves to restricted IP") {
-			t.Skipf("skip because this network resolves example.com to a restricted address: %s", reason)
+		if strings.Contains(err.Error(), "resolves to restricted IP") {
+			t.Skipf("skip because this network resolves example.com to a restricted address: %s", err)
 		}
-		t.Fatalf("expected public domain to be allowed, got ok=%v reason=%q", ok, reason)
+		t.Fatalf("expected public domain to be allowed, got %v", err)
 	}
 }
 
 // TestValidateURLForSSRF_IPv6Whitelist verifies that whitelisted IPv6 addresses
-// bypass the strict IP block in isSSRFSafeURL.
+// bypass the strict IP block in checkSSRFSafeURL.
 func TestValidateURLForSSRF_IPv6Whitelist(t *testing.T) {
 	tests := []struct {
 		name      string

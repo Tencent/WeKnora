@@ -1279,6 +1279,30 @@ func TestWrapTransport_GenericErrorYieldsTransport(t *testing.T) {
 	}
 }
 
+func TestClusterProbesClassifyProxyErrors(t *testing.T) {
+	t.Parallel()
+	for status, want := range map[int]error{
+		http.StatusUnauthorized:       ErrAuth,
+		http.StatusForbidden:          ErrAuth,
+		http.StatusNotFound:           ErrConfigInvalid,
+		http.StatusMethodNotAllowed:   ErrConfigInvalid,
+		http.StatusServiceUnavailable: ErrTransport,
+	} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				http.Error(w, "proxy error", status)
+			}))
+			defer ts.Close()
+			client := newTestClient(t, ts.URL)
+			for _, probe := range []func(context.Context, *osapi.Client) error{probeVersion, probeKNNPlugin} {
+				if err := probe(t.Context(), client); !errors.Is(err, want) {
+					t.Errorf("HTTP %d: expected %v, got %v", status, want, err)
+				}
+			}
+		})
+	}
+}
+
 func TestWrapTransport_401_YieldsErrAuth(t *testing.T) {
 	t.Parallel()
 	se := &opensearch.StructError{Status: 401, Err: opensearch.Err{Type: "security_exception"}}
