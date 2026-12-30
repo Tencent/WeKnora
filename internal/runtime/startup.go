@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/utils"
 )
@@ -93,6 +94,10 @@ var startupEnvVars = []envVarSpec{
 	{name: "STREAM_MANAGER_TYPE"},
 	{name: "REDIS_ADDR"},
 	{name: "REDIS_PASSWORD", sensitive: true},
+	{name: "REDIS_SENTINEL_ADDRS"},
+	{name: "REDIS_MASTER_NAME"},
+	{name: "REDIS_SENTINEL_USERNAME"},
+	{name: "REDIS_SENTINEL_PASSWORD", sensitive: true},
 	{name: "REDIS_USE_TLS"},
 	{name: "REDIS_TLS_SERVER_NAME"},
 	// Object storage
@@ -190,6 +195,9 @@ func ValidateStartupEnv() error {
 				"set it to a raw 32-byte value, `openssl rand -hex 16` (32 chars), "+
 				"a 64-char hex encoding, or a base64 encoding of 32 bytes",
 			len(raw))
+	}
+	if _, err := common.ParseRedisSentinelConfig(); err != nil {
+		return err
 	}
 	return nil
 }
