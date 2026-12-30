@@ -114,6 +114,42 @@ func TestGroupAndMerge_TrustedAdjacentJoinsSeamlessly(t *testing.T) {
 	assert.Equal(t, 200, results[0].EndAt)
 }
 
+func TestGroupAndMerge_KeepsAdjacentModelRecordsSeparate(t *testing.T) {
+	for _, tt := range []struct {
+		name, firstBody, secondBody, firstHeader, secondHeader string
+	}{
+		{
+			name:        "different heading breadcrumbs",
+			firstBody:   "M680dn uses cartridge RD-680.\n",
+			secondBody:  "M681dh uses cartridge BL-681.\n",
+			firstHeader: "# Catalog\n## M680dn", secondHeader: "# Catalog\n## M681dh",
+		},
+		{
+			name:       "legacy chunks with Markdown headings",
+			firstBody:  "## M680dn\nM680dn uses cartridge RD-680.\n",
+			secondBody: "## M681dh\nM681dh uses cartridge BL-681.\n",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			boundary := runeLen(tt.firstBody)
+			first := trustedResult("m680dn", 0, 0, boundary, tt.firstBody)
+			first.ContextHeader, first.Score = tt.firstHeader, 0.6
+			second := trustedResult("m681dh", 1, boundary, boundary+runeLen(tt.secondBody), tt.secondBody)
+			second.ContextHeader, second.Score = tt.secondHeader, 0.99
+
+			results := mergeGrouped(docChunks(first, second))
+
+			require.Len(t, results, 2)
+			assert.Equal(t, "m681dh", results[0].ID)
+			assert.Equal(t, tt.secondBody, results[0].Content)
+			assert.Equal(t, 0.99, results[0].Score)
+			assert.Equal(t, "m680dn", results[1].ID)
+			assert.Equal(t, tt.firstBody, results[1].Content)
+			assert.Equal(t, 0.6, results[1].Score)
+		})
+	}
+}
+
 func TestGroupAndMerge_TrustedGapStartsNewGroup(t *testing.T) {
 	// A real position gap means content in between is missing: chunks must
 	// stay separate instead of being joined with a fabricated separator.

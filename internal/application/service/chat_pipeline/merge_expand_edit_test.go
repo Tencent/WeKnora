@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/stretchr/testify/require"
 )
 
 type expandChunkRepo struct {
@@ -83,6 +84,45 @@ func TestExpandShortContextKeepsSourceCoordinates(t *testing.T) {
 		if !strings.Contains(got[0].Content, want) {
 			t.Fatalf("expanded content missing %q: %q", want, got[0].Content)
 		}
+	}
+}
+
+func TestExpandShortContextStopsAtModelRecordBoundary(t *testing.T) {
+	first := &types.Chunk{
+		ID: "m680dn", KnowledgeID: "doc", ChunkType: types.ChunkTypeText,
+		Content:     "## M680dn\nM680dn uses cartridge RD-680.",
+		NextChunkID: "m681dh",
+	}
+	second := &types.Chunk{
+		ID: "m681dh", KnowledgeID: "doc", ChunkType: types.ChunkTypeText,
+		Content:    "## M681dh\nM681dh uses cartridge BL-681.",
+		PreChunkID: "m680dn", NextChunkID: "m681dh-continuation",
+	}
+	continuation := &types.Chunk{
+		ID: "m681dh-continuation", KnowledgeID: "doc", ChunkType: types.ChunkTypeText,
+		Content: "The BL-681 cartridge fits in tray two.", PreChunkID: "m681dh",
+	}
+	plugin := &PluginMerge{chunkRepo: &expandChunkRepo{chunks: map[string]*types.Chunk{
+		first.ID: first, second.ID: second, continuation.ID: continuation,
+	}}}
+
+	for _, matched := range []*types.Chunk{first, second, continuation} {
+		t.Run(matched.ID, func(t *testing.T) {
+			result := &types.SearchResult{
+				ID: matched.ID, KnowledgeID: matched.KnowledgeID, ChunkType: string(matched.ChunkType),
+				Content: matched.Content,
+			}
+			got := plugin.expandShortContextWithNeighbors(t.Context(), []*types.SearchResult{result})
+			require.Len(t, got, 1)
+			if matched == first {
+				require.Equal(t, first.Content, got[0].Content)
+				return
+			}
+			require.Contains(t, got[0].Content, second.Content)
+			require.Contains(t, got[0].Content, continuation.Content)
+			require.NotContains(t, got[0].Content, "RD-680")
+			require.NotContains(t, got[0].SubChunkID, first.ID)
+		})
 	}
 }
 

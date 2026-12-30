@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"sort"
+	"strings"
 
+	"github.com/Tencent/WeKnora/internal/infrastructure/chunker"
 	"github.com/Tencent/WeKnora/internal/searchutil"
 	"github.com/Tencent/WeKnora/internal/sourceloc"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -130,6 +132,9 @@ const (
 // with a flat switch. It needs the group's running lastIndex for the untrusted
 // sequentiality check.
 func classifyMerge(lastChunk *types.SearchResult, lastIndex int, current *types.SearchResult) mergeSituation {
+	if crossesRecordBoundary(lastChunk.ContextHeader, current.ContextHeader, current.Content) {
+		return mergeSeparate
+	}
 	if chunkTrusted(lastChunk) && chunkTrusted(current) && current.StartAt >= lastChunk.StartAt {
 		switch {
 		case current.StartAt > lastChunk.EndAt:
@@ -150,6 +155,23 @@ func classifyMerge(lastChunk *types.SearchResult, lastIndex int, current *types.
 		return mergeSeparate
 	}
 	return mergeJoinText
+}
+
+// crossesRecordBoundary uses the heading paths saved by the splitter. Legacy
+// chunks may only have the heading in their body, at the start of a record.
+func crossesRecordBoundary(previousHeader, nextHeader, nextContent string) bool {
+	if previousHeader != "" && nextHeader != "" {
+		return previousHeader != nextHeader
+	}
+	for nextContent != "" {
+		line, rest, _ := strings.Cut(nextContent, "\n")
+		if strings.TrimSpace(line) != "" {
+			heading := strings.TrimLeft(line, " ")
+			return len(line)-len(heading) <= 3 && chunker.MarkdownHeadingPattern.MatchString(heading)
+		}
+		nextContent = rest
+	}
+	return false
 }
 
 // recordMergedChild records a merged chunk on the group result: appends its ID
