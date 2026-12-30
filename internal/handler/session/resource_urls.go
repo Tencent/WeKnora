@@ -63,19 +63,9 @@ func (h *Handler) resolveResourceRewriter(c *gin.Context) (*storageurl.Rewriter,
 	if err != nil {
 		return nil, resourceModeError(err)
 	}
-	return storageurl.NewRequestRewriter(ctx, mode, h.fileService, h.storageResolver), nil
-}
-
-// resolveStreamRewriter is resolveResourceRewriter plus the holdback buffer an
-// SSE response needs, because a storage reference can straddle two deltas. It
-// must be called before any SSE header is written so an invalid value is still
-// reportable as a normal JSON error.
-func (h *Handler) resolveStreamRewriter(c *gin.Context) (*storageurl.StreamRewriter, error) {
-	rewriter, err := h.resolveResourceRewriter(c)
-	if err != nil {
-		return nil, err
-	}
-	return storageurl.NewStreamRewriter(rewriter), nil
+	access := storageurl.NewRequestAccess(h.resourceCatalog, h.tenantService, h.agentShareService,
+		h.kbShareService, h.knowledgebaseService, nil)
+	return storageurl.NewRequestRewriter(ctx, mode, h.fileService, h.storageResolver, access), nil
 }
 
 // deltaResponseTypes are the SSE events whose Content is an incremental chunk

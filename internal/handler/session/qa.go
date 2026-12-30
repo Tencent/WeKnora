@@ -94,7 +94,7 @@ type qaRequestContext struct {
 	// resourceRewriter turns internal storage references in the outbound stream
 	// into directly loadable URLs when the caller asks for `resource_urls=public`.
 	// Disabled (a pass-through) in the default handle mode.
-	resourceRewriter *storageurl.StreamRewriter
+	resourceRewriter *storageurl.Rewriter
 
 	// steerSink bridges the engine's round-boundary drain to the steer
 	// sub-list and user-row persistence. Set by setupSSEStream for agent
@@ -254,7 +254,7 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 
 	// Resolve the storage-reference representation up front: once the SSE stream
 	// has started an invalid value can no longer be reported as a 400.
-	resourceRewriter, err := h.resolveStreamRewriter(c)
+	resourceRewriter, err := h.resolveResourceRewriter(c)
 	if err != nil {
 		logger.Warnf(ctx, "Rejected resource URL mode: %v", err)
 		return nil, nil, err
@@ -1517,6 +1517,7 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 		}
 	}
 
+	resourceRewriter := reqCtx.resourceRewriter.ForStream(reqCtx.assistantMessage)
 	// Setup SSE stream
 	streamCtx := h.setupSSEStream(reqCtx, generateTitle, mode)
 	streamCtx.releaseTurn = releaseQATurn
@@ -1716,7 +1717,7 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 	// Handle SSE events (blocking)
 	shouldWaitForTitle := generateTitle && reqCtx.session.Title == ""
 	h.handleAgentEventsForSSE(ctx, reqCtx.c, sessionID, reqCtx.assistantMessage.ID,
-		reqCtx.requestID, streamCtx.eventBus, shouldWaitForTitle, reqCtx.resourceRewriter)
+		reqCtx.requestID, streamCtx.eventBus, shouldWaitForTitle, resourceRewriter)
 }
 
 // runVLMAnalysisIfNeeded runs VLM image analysis within the async goroutine,

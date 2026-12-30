@@ -14,12 +14,16 @@ func publicRewriter(url string) *Rewriter {
 }
 
 func TestNewRequestRewriter_HandleModeIsDisabled(t *testing.T) {
-	w := NewRequestRewriter(context.Background(), ModeHandle, &stubFileService{}, nil)
+	w := NewRequestRewriter(context.Background(), ModeHandle, &stubFileService{}, nil, RequestAccess{})
 	assert.False(t, w.Enabled(), "the default mode must not resolve anything")
 }
 
 func TestNewRequestRewriter_PublicModeIsEnabled(t *testing.T) {
-	w := NewRequestRewriter(context.Background(), ModePublic, &stubFileService{}, nil)
+	ctx := types.WithCaller(context.Background(), types.Caller{TenantID: 1})
+	catalog := &resolverResourceCatalog{resources: map[string]*types.StoredResource{
+		"resource://xifDo7NTSL300Lp1goVutw": {TenantID: 1, PhysicalPath: "local://1/exports/test.png"},
+	}}
+	w := NewRequestRewriter(ctx, ModePublic, &stubFileService{}, nil, RequestAccess{Catalog: catalog})
 	require.True(t, w.Enabled())
 	assert.Equal(t, "https://cdn.example.com/resource://xifDo7NTSL300Lp1goVutw",
 		w.Ref(context.Background(), "resource://xifDo7NTSL300Lp1goVutw"))
