@@ -64,9 +64,13 @@ type deleteGraphTx struct {
 	neo4j.ManagedTransaction
 	results []deleteBatchResult
 	runs    int
+	queries []string
+	params  []map[string]any
 }
 
-func (tx *deleteGraphTx) Run(context.Context, string, map[string]any) (neo4j.Result, error) {
+func (tx *deleteGraphTx) Run(_ context.Context, query string, params map[string]any) (neo4j.Result, error) {
+	tx.queries = append(tx.queries, query)
+	tx.params = append(tx.params, params)
 	result := tx.results[tx.runs]
 	tx.runs++
 	return result, nil
@@ -88,4 +92,26 @@ func (r deleteBatchResult) Single(context.Context) (*neo4j.Record, error) {
 		Keys:   []string{"failedBatches", "failedOperations", "wasTerminated"},
 		Values: []any{r.failedBatches, r.failedOperations, r.terminated},
 	}, nil
+}
+
+func TestDelGraphBindsBothLabelsAsData(t *testing.T) {
+	tx := &deleteGraphTx{results: make([]deleteBatchResult, 2)}
+	repo := NewNeo4jRepository(deleteGraphDriver{tx: tx})
+	ns := types.NameSpace{KnowledgeBase: "kb-legacy name", Knowledge: "doc-1"}
+	require.NoError(t, repo.DelGraph(context.Background(), []types.NameSpace{ns}))
+	require.Len(t, tx.queries, 2)
+	for i, q := range tx.queries {
+		require.NotContains(t, q, "legacy name")
+		require.Contains(t, q, "$labels")
+		require.Equal(t, []string{"ENTITYkb_legacy name", "ENTITYdoc_1"}, tx.params[i]["labels"])
+		require.Equal(t, ns.Knowledge, tx.params[i]["knowledge_id"])
+	}
+}
+
+func TestDelGraphRejectsIncompleteBatchBeforeWriting(t *testing.T) {
+	tx := &deleteGraphTx{results: make([]deleteBatchResult, 4)}
+	repo := NewNeo4jRepository(deleteGraphDriver{tx: tx})
+	ns := types.NameSpace{KnowledgeBase: "kb", Knowledge: "doc"}
+	require.Error(t, repo.DelGraph(context.Background(), []types.NameSpace{ns, {Knowledge: "doc"}}))
+	require.Zero(t, tx.runs)
 }

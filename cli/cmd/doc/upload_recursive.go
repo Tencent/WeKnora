@@ -167,8 +167,14 @@ func escapesRoot(rel string) bool {
 // pattern. Order is filepath.WalkDir's lexical order (stdlib guarantee on
 // every supported FS), which is deterministic for test assertions.
 func walkMatches(root, pattern string) ([]string, error) {
+	// Read the directory named by the caller, even when it is a symlink.
+	// WalkDir on its children leaves links discovered inside the tree unfollowed.
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil, err
+	}
 	var out []string
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	visit := func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -192,9 +198,11 @@ func walkMatches(root, pattern string) ([]string, error) {
 			out = append(out, p)
 		}
 		return nil
-	})
-	if err != nil {
-		return nil, err
+	}
+	for _, entry := range entries {
+		if err := filepath.WalkDir(filepath.Join(root, entry.Name()), visit); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }

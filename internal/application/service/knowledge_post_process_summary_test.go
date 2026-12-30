@@ -47,12 +47,17 @@ func TestKnowledgePostProcessOptionalSummary(t *testing.T) {
 	for _, tt := range []struct {
 		name         string
 		summary      *bool
+		legacy       bool
 		question     bool
 		graph        bool
 		wiki         bool
 		autoGenerate *bool
 		wantTasks    []string
 	}{
+		{
+			name:   "upload snapshot inherits graph on and questions off",
+			legacy: true, summary: new(false), graph: true, wantTasks: []string{types.TypeChunkExtract},
+		},
 		{name: "legacy defaults generate summary", wantTasks: []string{types.TypeSummaryGeneration}},
 		{
 			name:      "explicitly enabled",
@@ -94,6 +99,9 @@ func TestKnowledgePostProcessOptionalSummary(t *testing.T) {
 			require.NoError(t, knowledge.SetProcessOverrides(&types.KnowledgeProcessOverrides{
 				SummaryEnabled: tt.summary,
 			}))
+			if tt.legacy {
+				knowledge.Metadata = types.JSON(legacyUploadMetadata)
+			}
 			repo := &optionalSummaryKnowledgeRepo{
 				wikiEnqueueFailureKnowledgeRepo: wikiEnqueueFailureKnowledgeRepo{knowledge: knowledge},
 			}

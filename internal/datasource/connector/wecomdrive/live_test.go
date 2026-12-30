@@ -75,7 +75,7 @@ func TestWeComDriveLive(t *testing.T) {
 var probeLabels = map[string]string{
 	"space": "微盘空间", "folder": "文件夹", "file": "普通文件",
 	"doc": "在线文档", "sheet": "在线表格", "smartsheet": "智能表格",
-	"children": "目录浏览", "recent": "最近浏览", "search": "搜索",
+	"children": "目录浏览", "search": "搜索",
 }
 
 // Keep page boundaries even when the connector filters out every item in a
@@ -94,8 +94,6 @@ func (v *driveProbeView) browse(ctx context.Context, api *client, out io.Writer,
 	switch {
 	case v.parent == "spaces":
 		kind = "space"
-	case v.parent == "":
-		kind = "recent"
 	case strings.HasPrefix(v.parent, "search:"):
 		kind = "search"
 	}
@@ -194,7 +192,7 @@ func probeDrive(ctx context.Context, api *client, in io.Reader, out io.Writer, h
 	list("")
 	input := bufio.NewScanner(in)
 	for {
-		_, _ = fmt.Fprintln(out, "\n微盘  s 空间 | r 最近 | /关键词 搜索")
+		_, _ = fmt.Fprintln(out, "\n微盘  s 空间 | /关键词 搜索")
 		_, _ = fmt.Fprint(out, "编号进入目录、下载普通文件或预览文档 | n 下一页或重试 | p 上一页 | b 返回 | u 链接 | q 退出\n> ")
 		if !input.Scan() {
 			break
@@ -208,11 +206,8 @@ func probeDrive(ctx context.Context, api *client, in io.Reader, out io.Writer, h
 		case cmd == "n" || cmd == "p":
 			list(cmd)
 			continue
-		case cmd == "s" || cmd == "r" || (strings.HasPrefix(cmd, "/") && len(cmd) > 1):
-			parent := ""
-			if cmd == "s" {
-				parent = "spaces"
-			}
+		case cmd == "s" || (strings.HasPrefix(cmd, "/") && len(cmd) > 1):
+			parent := "spaces"
 			if cmd[0] == '/' {
 				parent = "search:" + strings.TrimSpace(cmd[1:])
 			}
@@ -304,7 +299,7 @@ func probeDrive(ctx context.Context, api *client, in io.Reader, out io.Writer, h
 	}
 	_, _ = fmt.Fprintln(out, "\n验证结果（各项最后一次请求）")
 	ok := true
-	for _, kind := range []string{"space", "children", "recent", "search", "file", "doc", "sheet", "smartsheet"} {
+	for _, kind := range []string{"space", "children", "search", "file", "doc", "sheet", "smartsheet"} {
 		result := status[kind]
 		if result == "" {
 			result = "未测试"
@@ -404,9 +399,10 @@ func TestProbeDriveReselectAfterDownloadRateLimit(t *testing.T) {
 		attempts := 0
 		c := mockDrive(t, func(endpoint string, params map[string]any) any {
 			if endpoint == "/disk/files/list" {
-				if params["scope"] == "visible_spaces" {
-					return map[string]any{}
-				}
+				require.Equal(t, "visible_spaces", params["scope"])
+				return map[string]any{}
+			}
+			if endpoint == "/disk/files/search" {
 				return map[string]any{"files": []diskItem{{ID: "a", Type: "file", Name: "example.csv", Size: 4}}}
 			}
 			require.Equal(t, "/disk/files/download", endpoint)
@@ -420,7 +416,7 @@ func TestProbeDriveReselectAfterDownloadRateLimit(t *testing.T) {
 		start := time.Now()
 		var out strings.Builder
 		api := c.newClient("bot", "secret")
-		require.True(t, probeDrive(t.Context(), api, strings.NewReader("r\n1\n1\nq\n"), &out, nil))
+		require.True(t, probeDrive(t.Context(), api, strings.NewReader("/example\n1\n1\nq\n"), &out, nil))
 		require.Equal(t, 90*time.Second, time.Since(start))
 		require.Equal(t, 4, attempts)
 		require.Contains(t, out.String(), "重试后仍被限流")
@@ -437,9 +433,10 @@ func TestProbeDriveInvalidDownload(t *testing.T) {
 	t.Setenv("TMPDIR", tmp)
 	c := mockDrive(t, func(endpoint string, p map[string]any) any {
 		if endpoint == "/disk/files/list" {
-			if p["scope"] == "visible_spaces" {
-				return map[string]any{}
-			}
+			require.Equal(t, "visible_spaces", p["scope"])
+			return map[string]any{}
+		}
+		if endpoint == "/disk/files/search" {
 			return map[string]any{"files": []diskItem{
 				{ID: "bad", Name: "受限.txt", Type: "file"},
 				{ID: "empty", Name: "空.txt", Type: "file"},
@@ -457,7 +454,7 @@ func TestProbeDriveInvalidDownload(t *testing.T) {
 		}
 	})
 	var out strings.Builder
-	ok := probeDrive(t.Context(), c.newClient("bot", "secret"), strings.NewReader("r\n1\n2\n3\nq\n"), &out, nil)
+	ok := probeDrive(t.Context(), c.newClient("bot", "secret"), strings.NewReader("/txt\n1\n2\n3\nq\n"), &out, nil)
 	require.False(t, ok)
 	for _, want := range []string{"403", "文件为空", "expected 10 bytes, received 3", "普通文件  失败"} {
 		require.Contains(t, out.String(), want)
@@ -499,11 +496,6 @@ func TestProbeDrivePages(t *testing.T) {
 			require.Equal(t, []any{"first"}, previews)
 			second := diskItem{ID: "2", FolderID: "s", Name: "乙", Type: "word", DocID: "second"}
 			return map[string]any{"files": []diskItem{first, second}}
-		case "recent_files":
-			if p["cursor"] == nil {
-				return map[string]any{"has_more": true, "next_cursor": "private-recent"}
-			}
-			require.Equal(t, "private-recent", p["cursor"])
 		default:
 			require.Equal(t, "/disk/files/search", endpoint)
 			require.Equal(t, []any{"示例"}, p["keywords"])
@@ -515,7 +507,7 @@ func TestProbeDrivePages(t *testing.T) {
 		return map[string]any{}
 	})
 	var out strings.Builder
-	input := strings.NewReader("n\n1\nn\n1\nn\np\nn\n2\nb\nr\nn\n/示例\nn\nq\n")
+	input := strings.NewReader("n\n1\nn\n1\nn\np\nn\n2\nb\ns\nn\n/示例\nn\nq\n")
 	require.True(t, probeDrive(t.Context(), c.newClient("bot", "secret"), input, &out, nil))
 	require.Equal(t, 9, calls)
 	require.Equal(t, []any{"first", "second"}, previews)

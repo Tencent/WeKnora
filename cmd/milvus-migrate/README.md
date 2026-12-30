@@ -37,7 +37,7 @@ MILVUS_COLLECTION=weknora_embeddings_multilingual
 
 ## Windows PowerShell 注意事项
 
-WeKnora 的 `internal/utils` 使用 `pg_query_go` 解析 SQL，该依赖需要 CGO。直接执行 `go run` 时，如果当前会话的 `CGO_ENABLED=0`，会出现 `undefined: pg_query.Parse` 或 `undefined: pg_query.Deparse`。
+迁移程序依赖 `gojieba`，在 Windows 上构建时需要启用 CGO 并准备好 C 和 C++ 编译器。
 
 项目附带了 MSYS2 GCC，可以在当前 PowerShell 会话中临时启用 CGO 后再运行迁移。下面的设置只影响当前窗口，不会修改系统级 Go 配置：
 

@@ -38,6 +38,7 @@ func TestProcessQuestionGenerationPayloads(t *testing.T) {
 		id         string
 		ids        []string
 		count      int
+		disabled   bool
 		superseded bool
 		want       map[string]int
 	}{
@@ -48,6 +49,8 @@ func TestProcessQuestionGenerationPayloads(t *testing.T) {
 			name: "batch takes precedence and caps at ten", ids: []string{first}, id: second, count: 11,
 			want: map[string]int{first: 10},
 		},
+		{name: "disabled after enqueue", disabled: true},
+		{name: "batch disabled after enqueue", ids: []string{first}, disabled: true},
 		{name: "superseded batch", ids: []string{first}, superseded: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -55,6 +58,7 @@ func TestProcessQuestionGenerationPayloads(t *testing.T) {
 			doc := &types.Knowledge{
 				ID: uuid.NewString(), TenantID: h.tenant.ID, KnowledgeBaseID: h.kb.ID, Title: "知识库使用指南",
 				ParseStatus: types.ParseStatusFinalizing, PendingSubtasksCount: 1,
+				Metadata: types.JSON(legacyUploadMetadata),
 			}
 			require.NoError(t, h.db.Create(doc).Error)
 			for i, id := range []string{first, second} {
@@ -70,10 +74,12 @@ func TestProcessQuestionGenerationPayloads(t *testing.T) {
 			h.svc.modelService = questionTaskModels{h.models, model}
 			h.svc.config = newQuestionBudgetService().config
 			require.NoError(t, h.db.Model(h.kb).UpdateColumn("summary_model_id", model.GetModelID()).Error)
+			qg := &types.QuestionGenerationConfig{Enabled: !tc.disabled, QuestionCount: tc.count}
+			require.NoError(t, h.db.Model(h.kb).UpdateColumn("question_generation_config", qg).Error)
 			ctx := context.Background()
 			payload := types.QuestionGenerationPayload{
 				TenantID: doc.TenantID, KnowledgeBaseID: h.kb.ID, KnowledgeID: doc.ID,
-				ChunkID: tc.id, ChunkIDs: tc.ids, QuestionCount: tc.count,
+				ChunkID: tc.id, ChunkIDs: tc.ids, QuestionCount: 7, // stale enqueue-time value
 			}
 			if tc.superseded {
 				_, attempt, err := h.svc.spanTracker.OpenAttempt(ctx, doc.ID, "")

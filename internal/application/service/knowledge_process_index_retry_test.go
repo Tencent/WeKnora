@@ -3,9 +3,12 @@ package service
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/require"
@@ -146,4 +149,67 @@ func TestProcessChunksFailsKnowledgeOnLastBatchIndexAttempt(t *testing.T) {
 	require.Zero(t, engine.indexDeletes)
 	require.Len(t, engine.retired, 1)
 	require.Zero(t, chunks.purges, "a terminal index failure must retain soft-deleted history for recovery")
+}
+
+func TestProcessChunksFailsImmediatelyOnPermanentEmbeddingError(t *testing.T) {
+	ctx := types.WithTaskRetryMetadata(context.Background(), 0, 3)
+
+	tracker, db := setupSpanTrackerTest(t)
+	_, attempt, err := tracker.OpenAttempt(ctx, "knowledge-1", "")
+	require.NoError(t, err)
+	ctx = withAttempt(ctx, attempt)
+
+	knowledge := &types.Knowledge{
+		ID:              "knowledge-1",
+		TenantID:        1,
+		KnowledgeBaseID: "kb-1",
+		ParseStatus:     types.ParseStatusProcessing,
+	}
+	repo := &indexRetryKnowledgeRepo{parentChildKnowledgeRepo: parentChildKnowledgeRepo{knowledge: knowledge}}
+	chunks := &indexRetryChunkRepo{}
+	stubRepo := &vectorSaveStubRepo{}
+	embedder := &countingErrorEmbedder{err: &api.HTTPError{StatusCode: http.StatusGone, Body: "model retired"}}
+	hybridEngine := retriever.NewKVHybridRetrieveEngine(stubRepo, types.PostgresRetrieverEngineType)
+
+	tenant := &types.Tenant{
+		ID: 1,
+		RetrieverEngines: types.RetrieverEngines{Engines: []types.RetrieverEngineParams{{
+			RetrieverType:       types.VectorRetrieverType,
+			RetrieverEngineType: types.PostgresRetrieverEngineType,
+		}}},
+	}
+	ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenant)
+	svc := &knowledgeService{
+		repo:           repo,
+		spanTracker:    tracker,
+		chunkRepo:      chunks,
+		modelService:   parentChildModelService{embedder: embedder},
+		retrieveEngine: parentChildRetrieveRegistry{engine: hybridEngine},
+		graphEngine:    parentChildGraphRepo{},
+		tenantRepo:     parentChildTenantRepo{},
+		task:           parentChildTaskEnqueuer{},
+	}
+	kb := &types.KnowledgeBase{
+		ID:               "kb-1",
+		TenantID:         1,
+		EmbeddingModelID: "embedding-1",
+		IndexingStrategy: types.IndexingStrategy{VectorEnabled: true},
+	}
+
+	err = svc.processChunks(ctx, kb, knowledge, []types.ParsedChunk{
+		{Content: "document body", Seq: 0, Start: 0, End: 13, ParentIndex: -1},
+	})
+	require.NoError(t, err, "permanent embedding failure must acknowledge without retrying")
+	require.Equal(t, int32(1), embedder.calls.Load())
+
+	status, code, message := rootSpan(t, db, "knowledge-1", attempt)
+	require.Equal(t, types.SpanStatusFailed, status)
+	require.Equal(t, werrors.ErrCodeEmbeddingProviderFail, code)
+	require.Equal(t, "batch index failed", message)
+	require.NotEmpty(t, repo.updates)
+	last := repo.updates[len(repo.updates)-1]
+	require.Equal(t, types.ParseStatusFailed, last.ParseStatus)
+	require.Contains(t, last.ErrorMessage, "model retired")
+	require.Len(t, stubRepo.retired, 1)
+	require.Zero(t, chunks.purges)
 }

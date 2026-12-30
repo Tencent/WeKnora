@@ -329,6 +329,8 @@ func (c *OllamaChat) ChatStream(
 			// 发送错误响应
 			streamChan <- types.StreamResponse{
 				ResponseType: types.ResponseTypeError,
+				StreamCause:  err,
+				FinishReason: types.FinishReasonIncomplete,
 				Content:      err.Error(),
 				Done:         true,
 			}

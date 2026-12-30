@@ -649,6 +649,15 @@
                 </div>
 
               <footer class="modal-footer">
+                <t-button
+                  v-if="mode === 'reparse' || (mode === 'manual' && manualPreview?.knowledgeId)"
+                  class="reset-settings"
+                  theme="default"
+                  variant="text"
+                  @click="resetProcessSettings"
+                >
+                  {{ t('uploadConfirm.resetToKb') }}
+                </t-button>
                 <t-button theme="default" variant="outline" @click="handleCancel">
                   {{ t('uploadConfirm.cancel') }}
                 </t-button>
@@ -1029,12 +1038,20 @@ const isGraphDatabaseEnabled = computed(() => {
 })
 
 const isGraphSectionAvailable = computed(() => {
-  return isGraphDatabaseEnabled.value && uiState.value.graphEnabled
+  return isGraphDatabaseEnabled.value && (props.kbInfo?.indexing_strategy?.graph_enabled || uiState.value.graphEnabled)
 })
 
-const showMultimodalModelError = computed(() => {
-  return uiState.value.multimodalConfig.enabled && !uiState.value.multimodalConfig.vllmModelId
-})
+// Older KBs and documents can use an inline connection without a registered
+// model ID. Keep the endpoint and credentials out of new document settings.
+function inlineModelName(kbOrOverrides: any): string {
+  const cfg = kbOrOverrides?.vlm_config
+  return cfg?.base_url && cfg.model_name ? cfg.model_name : ''
+}
+const savedInlineVisionModel = ref('')
+const hasVisionModel = computed(() => !!(
+  uiState.value.multimodalConfig.vllmModelId || savedInlineVisionModel.value || inlineModelName(props.kbInfo)
+))
+const showMultimodalModelError = computed(() => uiState.value.multimodalConfig.enabled && !hasVisionModel.value)
 
 const showAsrModelError = computed(() => {
   return uiState.value.asrConfig.enabled && !uiState.value.asrConfig.modelId
@@ -1043,7 +1060,7 @@ const showAsrModelError = computed(() => {
 const issueSectionKeys = computed(() => {
   const keys = new Set<IssueSectionKey>()
   if (hasImages.value) {
-    if (!uiState.value.multimodalConfig.enabled || !uiState.value.multimodalConfig.vllmModelId) {
+    if (!uiState.value.multimodalConfig.enabled || !hasVisionModel.value) {
       keys.add('multimodal')
     }
   } else if (showMultimodalModelError.value) {
@@ -1146,8 +1163,7 @@ function getSectionNavStatus(
         return { status: t('uploadConfirm.statusOff'), statusTone: 'muted' }
       }
       return {
-        status: mm.vllmModelId ? getModelName(mm.vllmModelId) : t('uploadConfirm.notSet'),
-        statusTone: mm.vllmModelId ? undefined : 'warning',
+        status: mm.vllmModelId ? getModelName(mm.vllmModelId) : (savedInlineVisionModel.value || inlineModelName(props.kbInfo)),
       }
     }
     case 'asr': {
@@ -1195,7 +1211,7 @@ const canConfirm = computed(() => {
   if (props.mode === 'file' && batchItemCount.value === 0) return false
   if (props.mode === 'manual' && !props.manualPreview?.content?.trim()) return false
   if (hasImages.value) {
-    if (!uiState.value.multimodalConfig.enabled || !uiState.value.multimodalConfig.vllmModelId) {
+    if (!uiState.value.multimodalConfig.enabled || !hasVisionModel.value) {
       return false
     }
   }
@@ -1246,7 +1262,7 @@ function createDefaultUIState(): UploadUIState {
     imageVectorEnabled: false,
     imageActions: mergeImageActions(),
     asrConfig: { enabled: false, modelId: '', language: '' },
-    questionGenerationConfig: { enabled: true, questionCount: 3, customInstructions: '' },
+    questionGenerationConfig: { enabled: false, questionCount: 3, customInstructions: '' },
     nodeExtractConfig: {
       enabled: false,
       text: '',
@@ -1260,29 +1276,39 @@ function createDefaultUIState(): UploadUIState {
   }
 }
 
-function initFromKbInfo(kb: any) {
-  if (!kb) {
-    uiState.value = createDefaultUIState()
-    return
-  }
+// The dialog edits JSON data. Keep mutable rules, graph nodes and pipeline
+// parameters separate from both the KB cache and the original document.
+function copySettings<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value))
+}
 
-  uiState.value = {
+let defaults: KnowledgeProcessOverrides
+let opened: KnowledgeProcessOverrides
+let saved: KnowledgeProcessOverrides
+let resetRequested = false
+
+function initFromKbInfo(kb: any) {
+  saved = {}
+  savedInlineVisionModel.value = ''
+  resetRequested = false
+  uiState.value = kb ? copySettings<UploadUIState>({
     summaryEnabled: true,
     chunkingConfig: {
       chunkSize: kb.chunking_config?.chunk_size || 512,
-      chunkOverlap: kb.chunking_config?.chunk_overlap ?? 80,
+      chunkOverlap: !kb.chunking_config?.chunk_size && !kb.chunking_config?.chunk_overlap
+        ? 80 : kb.chunking_config?.chunk_overlap ?? 80,
       separators: kb.chunking_config?.separators || ['\n\n', '\n', '。', '！', '？', ';', '；'],
       parserEngineRules: kb.chunking_config?.parser_engine_rules || undefined,
       enableParentChild: kb.chunking_config?.enable_parent_child ?? false,
       parentChunkSize: kb.chunking_config?.parent_chunk_size || 4096,
       childChunkSize: kb.chunking_config?.child_chunk_size || 384,
-      strategy: kb.chunking_config?.strategy || 'auto',
+      strategy: kb.chunking_config?.strategy || 'legacy',
       tokenLimit: kb.chunking_config?.token_limit || 0,
       languages: kb.chunking_config?.languages || [],
       tableMetadataInstructions: kb.chunking_config?.table_metadata_instructions || '',
     },
     multimodalConfig: {
-      enabled: !!kb.vlm_config?.enabled,
+      enabled: !!kb.vlm_config?.enabled || !!inlineModelName(kb),
       vllmModelId: kb.vlm_config?.model_id || '',
       descriptionLanguage: kb.vlm_config?.description_language || '',
       customInstructions: kb.vlm_config?.custom_instructions || '',
@@ -1301,7 +1327,7 @@ function initFromKbInfo(kb: any) {
       language: kb.asr_config?.language || '',
     },
     questionGenerationConfig: {
-      enabled: kb.question_generation_config?.enabled ?? true,
+      enabled: kb.question_generation_config?.enabled ?? false,
       questionCount: kb.question_generation_config?.question_count || 3,
       customInstructions: kb.question_generation_config?.custom_instructions || '',
     },
@@ -1318,12 +1344,20 @@ function initFromKbInfo(kb: any) {
     },
     graphEnabled: kb.indexing_strategy?.graph_enabled ?? false,
     pdfForceScanned: false,
-  }
-  // 拉取后端属性注册表，驱动属性面板的动态渲染（已有 kbId）。
-  if (kb.id) loadImageAttrSchema(kb.id)
+  }) : createDefaultUIState()
+  defaults = copySettings(formSettings())
+  opened = defaults
+  if (kb?.id) loadImageAttrSchema(kb.id)
 }
 
-function buildProcessOverrides(): KnowledgeProcessOverrides {
+function resetProcessSettings() {
+  initFromKbInfo(props.kbInfo)
+  resetRequested = true
+  activeSection.value = getDefaultSection()
+}
+
+// This is a view of the controls, never a request payload.
+function formSettings(): KnowledgeProcessOverrides {
   const state = uiState.value
   const chunking = state.chunkingConfig
 
@@ -1343,20 +1377,8 @@ function buildProcessOverrides(): KnowledgeProcessOverrides {
       table_metadata_instructions: chunking.tableMetadataInstructions,
     },
     enable_multimodel: state.multimodalConfig.enabled,
-    // 旧观察开关跟随选中的方案（只有智能模式点亮它），与后端
-    // EffectiveProcessConfig 的派生规则一致；方案的显式选择随行下发。
-    image_attrs_enabled: state.imagePipeline === IMAGE_PIPELINE_SMARTOCR,
     image_vector_enabled: state.imageVectorEnabled,
-    image_actions: {
-      ocr: {
-        // The KB's own conditions (mergeImageActions keeps a custom list), so
-        // an upload never swaps an API-customised table for the default one.
-        // The table is the conditions and nothing else: what to do about an
-        // unobserved image is a setting of the pipeline, and it travels in
-        // image_pipeline_params with the rest of that pipeline's settings.
-        on: state.imageActions.ocr.on,
-      },
-    },
+    ...buildPipelineFields(state.imagePipeline, state.imagePipelineParams),
     vlm_config: {
       enabled: state.multimodalConfig.enabled,
       model_id: state.multimodalConfig.vllmModelId,
@@ -1384,20 +1406,6 @@ function buildProcessOverrides(): KnowledgeProcessOverrides {
     },
   }
 
-  // 方案的显式选择与私有参数由共享助手产出：没选方案、没有可调参数、或多模态
-  // 关着（此时本节的控件整个不显示，用户没得选）时整段不下发。
-  //
-  // 多模态关着时必须不下发：后端 EffectiveProcessConfig 一见到 image_pipeline
-  // 就会用方案 id 反推 ImageAttrsEnabled，那会把这里显式发的 false 顶回去，
-  // 于是「关掉多模态」对属性观察失去作用。这与知识库编辑器的写法规律一致。
-  Object.assign(
-    overrides,
-    buildPipelineFields(
-      state.multimodalConfig.enabled ? state.imagePipeline : '',
-      state.imagePipelineParams,
-    ),
-  )
-
   if (state.pdfForceScanned) {
     overrides.parser_engine_overrides = {
       pdf_force_scanned: 'true',
@@ -1407,13 +1415,74 @@ function buildProcessOverrides(): KnowledgeProcessOverrides {
   return overrides
 }
 
-function applyOverridesToState(o?: KnowledgeProcessOverrides | null) {
-  if (!o) return
+const sameSetting = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+// Start with saved choices, including API-only fields the form cannot edit.
+// Only a changed control adds or removes a pin. False, zero and [] are values.
+function editFields<T extends object>(result: T, base: T, initial: T, current: T, keys: (keyof T)[]) {
+  for (const key of keys) {
+    if (sameSetting(initial[key], current[key])) continue
+    if (current[key] == null || sameSetting(base[key], current[key])) delete result[key]
+    else result[key] = current[key]
+  }
+}
+
+function buildProcessOverrides(): KnowledgeProcessOverrides {
+  const current = formSettings()
+  const result = copySettings(saved)
+  editFields(result, defaults, opened, current, [
+    'summary_enabled', 'parser_engine_rules', 'enable_multimodel', 'image_vector_enabled', 'graph_enabled',
+  ])
+  for (const key of [
+    'chunking_config', 'vlm_config', 'asr_config', 'question_generation_config', 'extract_config', 'parser_engine_overrides',
+  ] as const) {
+    const section = { ...saved[key] }
+    const fields = new Set([...Object.keys(opened[key] ?? {}), ...Object.keys(current[key] ?? {})])
+    editFields<Record<string, unknown>>(section, { ...defaults[key] }, { ...opened[key] }, { ...current[key] }, [...fields])
+    if (Object.keys(section).length) Object.assign(result, { [key]: section })
+    else delete result[key]
+  }
+
+  // Switching a document with a legacy inline VLM override to a registered
+  // model (or back to the KB's registered model) drops stale inline endpoint fields.
+  const modelChanged = !sameSetting(current.vlm_config?.model_id, opened.vlm_config?.model_id)
+  if (result.vlm_config && (result.vlm_config.model_id || (modelChanged && current.vlm_config?.model_id))) {
+    const vlm = result.vlm_config as Record<string, unknown>
+    delete vlm.model_name
+    delete vlm.base_url
+    delete vlm.interface_type
+    if (!Object.keys(vlm).length) delete result.vlm_config
+  }
+
+  // A parser selection replaces both spellings. An empty list explicitly
+  // clears the KB rules, while removing the field restores inheritance.
+  if (!sameSetting(current.parser_engine_rules, opened.parser_engine_rules) && result.chunking_config) {
+    delete result.chunking_config.parser_engine_rules
+    if (!Object.keys(result.chunking_config).length) delete result.chunking_config
+  }
+
+  // Pipeline and parameters must move together, even for a params-only edit.
+  const pipeline = (o: KnowledgeProcessOverrides) => [o.image_pipeline, o.image_pipeline_params]
+  if (current.enable_multimodel && !sameSetting(pipeline(current), pipeline(opened))) {
+    delete result.image_attrs_enabled
+    delete result.image_pipeline
+    delete result.image_pipeline_params
+    if (!sameSetting(pipeline(current), pipeline(defaults))) {
+      Object.assign(result, buildPipelineFields(current.image_pipeline || '', current.image_pipeline_params))
+    }
+  }
+  return result
+}
+
+function applyOverridesToState(overrides?: KnowledgeProcessOverrides | null) {
+  if (!overrides) return
+  saved = copySettings(overrides)
+  const o = copySettings(overrides)
   const s = uiState.value
   if (o.summary_enabled != null) s.summaryEnabled = o.summary_enabled
   const cc = o.chunking_config
   if (cc) {
-    if (cc.chunk_size != null) s.chunkingConfig.chunkSize = cc.chunk_size
+    if (cc.chunk_size) s.chunkingConfig.chunkSize = cc.chunk_size
     if (cc.chunk_overlap != null) s.chunkingConfig.chunkOverlap = cc.chunk_overlap
     if (cc.separators) s.chunkingConfig.separators = cc.separators
     if (cc.enable_parent_child != null) s.chunkingConfig.enableParentChild = cc.enable_parent_child
@@ -1426,7 +1495,6 @@ function applyOverridesToState(o?: KnowledgeProcessOverrides | null) {
     if (cc.parser_engine_rules) s.chunkingConfig.parserEngineRules = cc.parser_engine_rules
   }
   if (o.parser_engine_rules) s.chunkingConfig.parserEngineRules = o.parser_engine_rules
-  if (o.enable_multimodel != null) s.multimodalConfig.enabled = o.enable_multimodel
   if (o.image_pipeline != null) {
     // 存量覆盖里可能是更名前的 caption_ocr / ob_cap_ocr，交给共享助手归一。
     s.imagePipeline = normalizeImagePipelineId(o.image_pipeline) || IMAGE_PIPELINE_DEFAULT
@@ -1442,10 +1510,18 @@ function applyOverridesToState(o?: KnowledgeProcessOverrides | null) {
   if (o.image_actions) s.imageActions = mergeImageActions(o.image_actions)
   if (o.vlm_config) {
     if (o.vlm_config.enabled != null) s.multimodalConfig.enabled = o.vlm_config.enabled
-    if (o.vlm_config.model_id != null) s.multimodalConfig.vllmModelId = o.vlm_config.model_id
+    if (o.vlm_config.model_id) {
+      s.multimodalConfig.vllmModelId = o.vlm_config.model_id
+    } else if (inlineModelName(o)) {
+      s.multimodalConfig.vllmModelId = ''
+      savedInlineVisionModel.value = inlineModelName(o)
+    } else if (o.vlm_config.model_id != null) {
+      s.multimodalConfig.vllmModelId = o.vlm_config.model_id
+    }
     if (o.vlm_config.description_language != null) s.multimodalConfig.descriptionLanguage = o.vlm_config.description_language
     if (o.vlm_config.custom_instructions != null) s.multimodalConfig.customInstructions = o.vlm_config.custom_instructions
   }
+  if (o.enable_multimodel != null) s.multimodalConfig.enabled = o.enable_multimodel
   if (o.asr_config) {
     if (o.asr_config.enabled != null) s.asrConfig.enabled = o.asr_config.enabled
     if (o.asr_config.model_id != null) s.asrConfig.modelId = o.asr_config.model_id
@@ -1473,6 +1549,7 @@ function applyOverridesToState(o?: KnowledgeProcessOverrides | null) {
   } else {
     s.pdfForceScanned = false
   }
+  opened = copySettings(formSettings())
 }
 
 async function loadModels() {
@@ -1526,6 +1603,8 @@ watch(
     initFromKbInfo(props.kbInfo)
     if (props.mode === 'reparse') {
       applyOverridesToState(props.reparsePreview?.processOverrides)
+    } else if (props.mode === 'manual') {
+      applyOverridesToState(props.manualPreview?.processOverrides)
     }
     activeSection.value = getDefaultSection()
     chunkingMoreOpen.value = false
@@ -1608,7 +1687,7 @@ const handleNodeExtractUpdate = (config: UploadUIState['nodeExtractConfig']) => 
 
 const validateBeforeConfirm = (): boolean => {
   if (hasImages.value) {
-    if (!uiState.value.multimodalConfig.enabled || !uiState.value.multimodalConfig.vllmModelId) {
+    if (!uiState.value.multimodalConfig.enabled || !hasVisionModel.value) {
       MessagePlugin.warning(t('uploadConfirm.vlmModelRequired'))
       uiState.value.multimodalConfig.enabled = true
       goToSection('multimodal')
@@ -1654,7 +1733,10 @@ const handleConfirm = () => {
     return
   }
 
-  const processConfig = buildProcessOverrides()
+  const overrides = buildProcessOverrides()
+  // Omission lets a reparse retain current server-side choices. Explicit {}
+  // means reset and must survive JSON serialization.
+  const processConfig = !resetRequested && sameSetting(overrides, saved) ? undefined : overrides
   if (props.mode === 'manual' && props.manualPreview) {
     emit('confirm', {
       processConfig,
@@ -2507,7 +2589,12 @@ const handleConfirm = () => {
   width: 100%;
 }
 
+.reset-settings {
+  margin-right: auto;
+}
+
 .modal-footer {
+  flex-wrap: wrap;
   display: flex;
   flex-shrink: 0;
   justify-content: flex-end;

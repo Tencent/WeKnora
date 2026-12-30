@@ -15,8 +15,7 @@ type allowedToolsWarnings struct {
 	// KeptUnknown are stored names no built-in tool answers to. They stay so
 	// the agent can still be saved, but the agent cannot call them.
 	KeptUnknown []string `json:"kept_unknown,omitempty"`
-	// Dropped are tools other agent settings decide on; listing them had no
-	// effect, so they are not stored.
+	// Dropped are switch-managed tools and retired names with no replacement.
 	Dropped []string `json:"dropped,omitempty"`
 }
 

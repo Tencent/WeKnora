@@ -210,6 +210,7 @@ export default {
     channelFeishuDrive: 'Feishu Drive',
     channelLarkDrive: 'Lark Drive',
     channelDingtalk: 'DingTalk',
+    channelDingtalkDrive: 'DingTalk Drive',
     channelSlack: 'Slack',
     channelIm: 'IM Channel',
     channelNotion: 'Notion',
@@ -478,7 +479,8 @@ export default {
     titleReparse: 'Confirm reparse',
     confirmReparse: 'Confirm and reparse',
     reparseSource: 'Document to reparse',
-    reparseHint: 'Reuses the last parse settings; adjust them here',
+    reparseHint: 'Uses current knowledge base settings and keeps document overrides.',
+    resetToKb: 'Reset to knowledge base settings',
     manualCharCount: '{count} characters'
   },
   knowledgeStages: {
@@ -1381,6 +1383,7 @@ export default {
       answerPlaceholder: 'Enter answer content, supports multi-line text, press Ctrl+Enter or click button to add',
       similarPlaceholder: 'Enter similar question and click plus icon to add',
       negativePlaceholder: 'Enter negative example and click plus icon to add',
+      pendingInput: 'Remove duplicate entries or check the item limits before saving.',
       answerRequired: 'Please provide at least one answer',
       emptyTitle: 'No FAQ entries',
       emptyDesc: 'Click "Create FAQ Entry" above to get started',

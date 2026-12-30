@@ -325,3 +325,29 @@ func TestShellExecAsyncCleanupRunsFromRegistry(t *testing.T) {
 	registry.Cleanup(context.Background())
 	require.Equal(t, 1, submitter.ended)
 }
+
+func TestShellExecAsyncLoopDigestDistinguishesBackgroundHandles(t *testing.T) {
+	run := func(id, stdout string, elapsed int, background bool) *types.ToolResult {
+		state := interfaces.WorkStateSucceeded
+		if background {
+			state = interfaces.WorkStateRunning
+		}
+		submitter := &fakeSubmitter{response: ShellJobSubmission{
+			Result: interfaces.WorkResult{
+				ID: id, State: state, Terminal: !background,
+				Payload: map[string]any{"started_at": id, "duration_ms": elapsed, "stdout": stdout},
+			},
+			Background: background,
+		}}
+		result, err := runAsyncTool(t, submitter, `{"command":"echo ok"}`)
+		require.NoError(t, err)
+		require.True(t, result.Success)
+		require.Contains(t, result.Output, id)
+		return result
+	}
+	first := run("sj_one", "ok", 10, false)
+	require.NotNil(t, first.ShellOutputDigest)
+	require.Equal(t, first.ShellOutputDigest, run("sj_two", "ok", 20, false).ShellOutputDigest)
+	require.NotEqual(t, first.ShellOutputDigest, run("sj_three", "changed", 30, false).ShellOutputDigest)
+	require.Nil(t, run("sj_live", "ok", 40, true).ShellOutputDigest)
+}

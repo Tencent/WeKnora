@@ -167,7 +167,8 @@ func EmbedAuth(
 			ID:   fmt.Sprintf("%d:%s", ch.TenantID, ch.ID),
 		}
 		extra := map[types.ContextKey]any{
-			types.EmbedChannelContextKey: ch,
+			types.EmbedChannelContextKey:  ch,
+			types.ModelActivityContextKey: types.ModelActivity{Source: "embed", ChannelID: ch.ID, AgentID: ch.AgentID},
 		}
 		if boundVisitorID != "" {
 			principal = types.EmbedUserPrincipal(ch.TenantID, ch.ID, boundVisitorID)

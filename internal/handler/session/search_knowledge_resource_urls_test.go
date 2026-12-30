@@ -42,10 +42,11 @@ func (s *stubSearchSessionService) SearchKnowledge(
 func TestSearchKnowledge_PublicResourceURLs(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	r.Use(middleware.ErrorHandler())
+	r.Use(middleware.ErrorHandler(), resourceURLTestCaller)
 	h := &Handler{
-		sessionService: &stubSearchSessionService{},
-		fileService:    &stubResourceFileService{},
+		resourceCatalog: resourceURLTestCatalog(),
+		sessionService:  &stubSearchSessionService{},
+		fileService:     &stubResourceFileService{},
 	}
 	r.POST("/knowledge-search", h.SearchKnowledge)
 

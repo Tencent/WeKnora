@@ -50,6 +50,18 @@ type ToolRequirement struct {
 	Auxiliary bool
 }
 
+// SatisfiedBy checks one tool against the combined capabilities of the
+// authorized search targets. Auxiliary affects KB selection only. Permissions
+// such as Wiki write access are checked separately.
+func (r ToolRequirement) SatisfiedBy(scope types.KBCapabilities) bool {
+	for _, c := range r.AllOf {
+		if !hasCap(scope, c) {
+			return false
+		}
+	}
+	return satisfiesAny(scope, r.AnyOf)
+}
+
 // ToolCapabilityRequirements maps tool names to their capability needs.
 // Keep this aligned with `frontend/src/utils/tool-capabilities.ts`.
 //
@@ -67,9 +79,8 @@ var ToolCapabilityRequirements = map[string]ToolRequirement{
 	"read_document":         documentReaderRequirement,
 	"list_documents":        documentReaderRequirement,
 	"query_knowledge_graph": {AllOf: []KBCapability{CapGraph}, ConsumesFiles: true},
-	"database_query":        {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
-	// Retired names keep their requirement so a stored allowlist that has not
-	// been normalized yet still derives the same KB filter.
+	// Names with successors keep their requirements for stored allowlists.
+	LegacyToolDataAnalysis:  {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
 	"knowledge_search":      {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
 	"grep_chunks":           {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
 	"list_knowledge_chunks": {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
@@ -88,8 +99,8 @@ var ToolCapabilityRequirements = map[string]ToolRequirement{
 	"wiki_update_issue":    {AllOf: []KBCapability{CapWiki}},
 
 	// ---- Data analysis (reads table summary/column chunks from RAG ingest) ----
-	"data_analysis": {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
-	"data_schema":   {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
+	"query_table": {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
+	"data_schema": {AnyOf: []KBCapability{CapVector, CapKeyword}, ConsumesFiles: true},
 }
 
 // documentReaderRequirement: document readers work on stored chunks, which
@@ -116,6 +127,15 @@ func hasCap(caps types.KBCapabilities, c KBCapability) bool {
 	return false
 }
 
+func satisfiesAny(caps types.KBCapabilities, anyOf []KBCapability) bool {
+	for _, c := range anyOf {
+		if hasCap(caps, c) {
+			return true
+		}
+	}
+	return len(anyOf) == 0
+}
+
 // KBFilter is the derived "KB must expose at least one of these capabilities"
 // predicate for a set of allowed tools (see DeriveKBFilterFromTools).
 type KBFilter struct {
@@ -126,10 +146,9 @@ type KBFilter struct {
 // (either no capability accumulated, or explicit zero value).
 func (f KBFilter) IsEmpty() bool { return len(f.AnyOf) == 0 }
 
-// DeriveKBFilterFromTools derives a capability filter such that a KB passes
-// iff at least ONE of the allowed tools has a requirement the KB satisfies.
-// Tools without any KB requirement don't contribute — if the allowed-tools
-// list contains only such tools, the returned filter is empty (accept all).
+// DeriveKBFilterFromTools selects KBs that can contribute a capability to
+// the scope. Registration checks each ToolRequirement against the combined
+// scope, where different KBs may supply different capabilities.
 func DeriveKBFilterFromTools(allowedTools []string) KBFilter {
 	seen := make(map[KBCapability]struct{})
 	auxiliary := make(map[KBCapability]struct{})
@@ -167,16 +186,7 @@ func DeriveKBFilterFromTools(allowedTools []string) KBFilter {
 // one capability that some tool in `allowedTools` requires. When the tool
 // set imposes no KB requirement at all, every KB is considered compatible.
 func KBSatisfiesToolRequirements(caps types.KBCapabilities, allowedTools []string) bool {
-	f := DeriveKBFilterFromTools(allowedTools)
-	if f.IsEmpty() {
-		return true
-	}
-	for _, c := range f.AnyOf {
-		if hasCap(caps, c) {
-			return true
-		}
-	}
-	return false
+	return satisfiesAny(caps, DeriveKBFilterFromTools(allowedTools).AnyOf)
 }
 
 // quickAnswerKBFilter is the implicit capability requirement for the
@@ -224,16 +234,7 @@ func DeriveKBFilterForAgent(agentMode string, allowedTools []string) KBFilter {
 // constraints of `agentMode` (currently: quick-answer requires vector or
 // keyword indexing on the KB).
 func KBSatisfiesAgentRequirements(caps types.KBCapabilities, agentMode string, allowedTools []string) bool {
-	f := DeriveKBFilterForAgent(agentMode, allowedTools)
-	if f.IsEmpty() {
-		return true
-	}
-	for _, c := range f.AnyOf {
-		if hasCap(caps, c) {
-			return true
-		}
-	}
-	return false
+	return satisfiesAny(caps, DeriveKBFilterForAgent(agentMode, allowedTools).AnyOf)
 }
 
 // ToolsConsumeFiles reports whether any tool in the allowed-tools list can
@@ -241,6 +242,8 @@ func KBSatisfiesAgentRequirements(caps types.KBCapabilities, agentMode string, a
 // the chat input (and potentially SearchKnowledge defensively on the
 // backend). An empty allowed-tools list is treated as "unknown → permissive".
 func ToolsConsumeFiles(allowedTools []string) bool {
+	// Discard retired names before applying the permissive unknown-tool fallback.
+	allowedTools = NormalizeAllowedTools(allowedTools)
 	if len(allowedTools) == 0 {
 		return true
 	}

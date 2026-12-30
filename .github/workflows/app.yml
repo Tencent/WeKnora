@@ -100,7 +100,7 @@ jobs:
     timeout-minutes: 45
     services:
       postgres:
-        image: paradedb/paradedb:v0.25.11-pg17
+        image: paradedb/paradedb:v0.26.1-pg17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: pg

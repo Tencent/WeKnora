@@ -66,3 +66,27 @@ func TestGetQueryImageEmbeddingUnembeddableImageIsBadRequest(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, appErr.HTTPCode)
 	require.Contains(t, appErr.Message, "not embeddable")
 }
+
+type queryMeterProbe struct {
+	textOnlyEmbedder
+	activity types.ModelActivity
+}
+
+func (m *queryMeterProbe) Embed(ctx context.Context, _ string) ([]float32, error) {
+	m.activity = types.ModelActivityFromContext(ctx)
+	return []float32{1}, nil
+}
+
+func TestQueryEmbeddingRecordsResolvedKB(t *testing.T) {
+	probe := &queryMeterProbe{}
+	svc := &knowledgeBaseService{
+		repo: &fakeKBRepo{rows: map[string]*types.KnowledgeBase{
+			"kb-text": {ID: "kb-text", TenantID: 1, EmbeddingModelID: "embed-1"},
+		}},
+		modelService: &imageRecallModels{model: probe},
+	}
+	ctx := types.WithModelActivity(ctxWithTenant(1), types.ModelActivity{Source: "chat", AgentID: "agent"})
+	_, err := svc.GetQueryEmbedding(ctx, "kb-text", "question")
+	require.NoError(t, err)
+	require.Equal(t, types.ModelActivity{Source: "chat", AgentID: "agent", KBID: "kb-text", KBOwner: 1}, probe.activity)
+}

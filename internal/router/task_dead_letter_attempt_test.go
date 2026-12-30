@@ -69,6 +69,11 @@ func TestDeadLetterCallbackRespectsSupersededAttempt(t *testing.T) {
 		{id: "legacy", payloadAttempt: 0, latestAttempt: 3, wantFailed: true},
 		{id: "legacy-over-versioned", payloadAttempt: 0, latestAttempt: 3, wantFailed: false},
 		{id: "recoverable", payloadAttempt: 2, latestAttempt: 2, wantFailed: false},
+		{id: "individual-image", payloadAttempt: 2, latestAttempt: 2},
+		{
+			id: "image-handoff", payloadAttempt: 2, latestAttempt: 2, wantFailed: true,
+			wantFinalized: []finalizedAttempt{{"image-handoff", 2, types.SpanStatusFailed}},
+		},
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			require.NoError(t, db.Create(&types.Knowledge{
@@ -95,7 +100,15 @@ func TestDeadLetterCallbackRespectsSupersededAttempt(t *testing.T) {
 					DedupKey: "2", Op: "publish", Payload: payload,
 				}).Error)
 			}
-			callback(context.Background(), asynq.NewTask(kind, payload), errors.New("timeout"))
+			taskErr := errors.New("timeout")
+			switch tc.id {
+			case "individual-image":
+				kind = types.TypeImageMultimodal
+			case "image-handoff":
+				kind = types.TypeImageMultimodal
+				taskErr = errors.Join(taskErr, service.ErrImagePostProcessHandoff)
+			}
+			callback(context.Background(), asynq.NewTask(kind, payload), taskErr)
 
 			row, err := repo.GetKnowledgeByID(context.Background(), 7, tc.id)
 			require.NoError(t, err)

@@ -62,11 +62,11 @@ type citationPipelineOutcome struct {
 	NewSlugCount   int
 }
 
-// extractCandidateSlugs runs Pass 0 of the chunk-cited pipeline: it scans the
-// full (reconstructed) document text and returns a lightweight skeleton of
-// every significant entity/concept. Unlike the legacy single-shot extraction,
-// this pass explicitly does NOT ask the LLM to paraphrase full facts per item;
-// those will come from the chunk-citation pass instead.
+// extractCandidateSlugs runs Pass 0 of the chunk-cited pipeline: it scans all
+// segments of the reconstructed document text and returns a lightweight
+// skeleton of every significant entity/concept. Unlike the legacy single-shot
+// extraction, this pass explicitly does NOT ask the LLM to paraphrase full
+// facts per item; those will come from the chunk-citation pass instead.
 //
 // Returns (entities, concepts, slugItems, error). On LLM or parse failure it
 // returns an error — the caller can then fall back to the legacy extractor.
@@ -74,64 +74,75 @@ func (s *wikiIngestService) extractCandidateSlugs(
 	ctx context.Context,
 	chatModel chat.Chat,
 	kbID string,
-	content, lang string,
+	segments []string,
+	lang string,
 	oldPageSlugs map[string]bool,
 	batchCtx *WikiBatchContext,
 ) ([]extractedItem, []extractedItem, map[string]extractedItem, error) {
-	var prevSlugsText string
-	if len(oldPageSlugs) > 0 {
-		var sb strings.Builder
-		for slug := range oldPageSlugs {
-			if !strings.HasPrefix(slug, "entity/") && !strings.HasPrefix(slug, "concept/") {
-				continue
+	prevSlugsText := formatPreviousSlugs(oldPageSlugs)
+	granularity := types.WikiExtractionStandard
+	extractionInstructions := ""
+	if batchCtx != nil {
+		granularity = batchCtx.ExtractionGranularity.Normalize()
+		extractionInstructions = batchCtx.ExtractionInstructions
+	}
+	granularityGuidance := agent.WikiGranularityGuidance(string(granularity))
+
+	entities, concepts, err := s.extractCombinedAcrossSegments(
+		ctx, segments, oldPageSlugs, false,
+		func(callCtx context.Context, segContent string) (string, error) {
+			raw, callErr := s.generateWithTemplate(callCtx, chatModel, agent.WikiCandidateSlugPrompt, map[string]string{
+				"Content":             segContent,
+				"Language":            lang,
+				"PreviousSlugs":       prevSlugsText,
+				"Granularity":         string(granularity),
+				"GranularityGuidance": granularityGuidance,
+				"CustomInstructions":  extractionInstructions,
+				"InstructionScope":    "wiki_extraction",
+			})
+			if callErr != nil {
+				return "", fmt.Errorf("candidate slug extraction failed: %w", callErr)
 			}
-			fmt.Fprintf(&sb, "- %s\n", slug)
-		}
-		prevSlugsText = sb.String()
-	}
-	if prevSlugsText == "" {
-		prevSlugsText = "(none — this is a new document)"
-	}
-
-	granularity := batchCtx.ExtractionGranularity.Normalize()
-	raw, err := s.generateWithTemplate(ctx, chatModel, agent.WikiCandidateSlugPrompt, map[string]string{
-		"Content":             content,
-		"Language":            lang,
-		"PreviousSlugs":       prevSlugsText,
-		"Granularity":         string(granularity),
-		"GranularityGuidance": agent.WikiGranularityGuidance(string(granularity)),
-		"CustomInstructions":  batchCtx.ExtractionInstructions,
-		"InstructionScope":    "wiki_extraction",
-	})
+			return raw, nil
+		},
+		func(callCtx context.Context, segContent string) (string, error) {
+			raw, callErr := s.generateWithTemplate(
+				callCtx, chatModel, agent.WikiKnowledgeExtractPrompt,
+				map[string]string{
+					"Content":            segContent,
+					"Language":           lang,
+					"PreviousSlugs":      prevSlugsText,
+					"CustomInstructions": extractionInstructions,
+					"InstructionScope":   "wiki_extraction",
+				},
+			)
+			if callErr != nil {
+				return "", fmt.Errorf("segment fallback extraction failed: %w", callErr)
+			}
+			return raw, nil
+		},
+	)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("candidate slug extraction failed: %w", err)
+		return nil, nil, nil, err
 	}
 
-	raw = cleanLLMJSON(raw)
-
-	var result combinedExtraction
-	if err := json.Unmarshal([]byte(raw), &result); err != nil {
-		logger.Warnf(ctx, "wiki ingest: failed to parse candidate slug JSON: %v\nRaw: %s", err, raw)
-		return nil, nil, nil, fmt.Errorf("parse candidate slug JSON: %w", err)
-	}
-
-	result.Entities, result.Concepts = s.deduplicateExtractedBatch(
-		ctx, chatModel, kbID, result.Entities, result.Concepts, batchCtx,
+	entities, concepts = s.deduplicateExtractedBatch(
+		ctx, chatModel, kbID, entities, concepts, batchCtx,
 	)
 
-	slugItems := make(map[string]extractedItem, len(result.Entities)+len(result.Concepts))
-	for _, item := range result.Entities {
+	slugItems := make(map[string]extractedItem, len(entities)+len(concepts))
+	for _, item := range entities {
 		if item.Slug != "" && item.Name != "" {
 			slugItems[item.Slug] = item
 		}
 	}
-	for _, item := range result.Concepts {
+	for _, item := range concepts {
 		if item.Slug != "" && item.Name != "" {
 			slugItems[item.Slug] = item
 		}
 	}
 
-	return result.Entities, result.Concepts, slugItems, nil
+	return entities, concepts, slugItems, nil
 }
 
 // chunkBatch groups chunks that will be sent in a single WikiChunkCitationPrompt call.
@@ -149,6 +160,10 @@ type chunkBatch struct {
 // The invocation-local table translates model output back to stable chunk IDs
 // before any result reaches application state.
 func splitChunksIntoCitationBatches(chunks []*types.Chunk) []chunkBatch {
+	return wikiCitationBatches(chunks, maxRunesPerCitationBatch)
+}
+
+func wikiCitationBatches(chunks []*types.Chunk, budget int) []chunkBatch {
 	// Only cite text chunks — image/ocr chunks are already merged into the
 	// text content via reconstructEnrichedContent and the LLM doesn't see
 	// them as standalone units.
@@ -194,7 +209,7 @@ func splitChunksIntoCitationBatches(chunks []*types.Chunk) []chunkBatch {
 		// isn't empty, flush first so the oversized chunk is not merged with
 		// already-queued ones. Oversized chunks still go through — they just
 		// get their own batch.
-		if len(current.chunks) > 0 && current.totalRuneLen+runeLen > maxRunesPerCitationBatch {
+		if len(current.chunks) > 0 && current.totalRuneLen+runeLen > budget {
 			flush()
 		}
 
@@ -262,7 +277,24 @@ func (s *wikiIngestService) classifyChunkCitations(
 	lang string,
 	batchCtx *WikiBatchContext,
 ) (map[string][]string, []newSlugFromCitation, int) {
-	batches := splitChunksIntoCitationBatches(chunks)
+	budget := min(maxRunesPerCitationBatch, wikiSegmentBudget(chatModel))
+	if window, _ := wikiModelLimits(chatModel); window > 0 {
+		// A single oversized chunk can span multiple calls. Keep its stable
+		// ID so all fragments still cite the original chunk.
+		var fragments []*types.Chunk
+		for _, chunk := range chunks {
+			if chunk == nil {
+				continue
+			}
+			for _, part := range splitWikiContentSegments(chunk.Content, budget) {
+				fragment := *chunk
+				fragment.Content = part
+				fragments = append(fragments, &fragment)
+			}
+		}
+		chunks = fragments
+	}
+	batches := wikiCitationBatches(chunks, budget)
 	if len(batches) == 0 || strings.TrimSpace(candidatesXML) == "" {
 		return map[string][]string{}, nil, 0
 	}
@@ -277,6 +309,9 @@ func (s *wikiIngestService) classifyChunkCitations(
 	eg.SetLimit(maxCitationBatchConcurrency)
 
 	for bi := range batches {
+		if ectx.Err() != nil {
+			break
+		}
 		batch := batches[bi]
 		batchIdx := bi
 		eg.Go(func() error {

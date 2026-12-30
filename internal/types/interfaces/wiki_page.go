@@ -265,6 +265,8 @@ type WikiPageService interface {
 
 // WikiPageRepository defines the wiki page data persistence interface.
 type WikiPageRepository interface {
+	ListPageContributions(context.Context, *types.WikiPage) ([]types.WikiPageContribution, error)
+
 	// Create inserts a new wiki page record.
 	Create(ctx context.Context, page *types.WikiPage) error
 
@@ -404,6 +406,9 @@ type WikiPageRepository interface {
 	// UpdateFolder rewrites a folder's mutable fields (name, parent_id, path,
 	// depth, sort_order, updated_at).
 	UpdateFolder(ctx context.Context, folder *types.WikiFolder) error
+	// UpdateFolders atomically rewrites several folders' mutable fields in one
+	// transaction, so a subtree move never leaves a half-updated hierarchy.
+	UpdateFolders(ctx context.Context, folders []*types.WikiFolder) error
 	// DeleteFolder soft-deletes a folder by id.
 	DeleteFolder(ctx context.Context, kbID string, id string) error
 	// CountPagesInFolder returns the number of live (non-archived) pages

@@ -23,6 +23,7 @@ type KnowledgeIndexStore interface {
 	CheckpointMovedParse(ctx context.Context, before, after *types.Knowledge,
 		root *types.KnowledgeProcessingSpan, setAttempt func(int) error) error
 	AdoptLegacyParse(ctx context.Context, k *types.Knowledge, root *types.KnowledgeProcessingSpan) (int, error)
+	IsAdoptedLegacyAttempt(ctx context.Context, id string, attempt int) (bool, error)
 	AllowLegacyPostProcess(ctx context.Context, id string, attempt int) (bool, error)
 	InstallFileSource(ctx context.Context, k *types.Knowledge, root *types.KnowledgeProcessingSpan,
 		values map[string]any) (FileRetirement, error)
@@ -632,6 +633,15 @@ func (r *knowledgeRepository) AdoptLegacyParse(
 		return err
 	})
 	return attempt, err
+}
+
+// IsAdoptedLegacyAttempt reports whether attempt was created by AdoptLegacyParse
+// for a pre-upgrade task whose queued payload carried attempt=0.
+func (r *knowledgeRepository) IsAdoptedLegacyAttempt(ctx context.Context, id string, attempt int) (bool, error) {
+	var root types.KnowledgeProcessingSpan
+	err := r.db.WithContext(ctx).Select("metadata").Where("knowledge_id = ? AND attempt = ? AND kind = ?",
+		id, attempt, types.SpanKindRoot).Limit(1).Find(&root).Error
+	return root.Metadata["adopted_legacy"] == true, err
 }
 
 // AllowLegacyPostProcess prevents a pre-upgrade task from borrowing a

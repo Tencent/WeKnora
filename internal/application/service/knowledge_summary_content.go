@@ -12,9 +12,11 @@ import (
 	chatpipeline "github.com/Tencent/WeKnora/internal/application/service/chat_pipeline"
 	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/searchutil"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/utils"
 )
 
 // defaultMaxInputChars is the default maximum characters used as input for
@@ -113,9 +115,21 @@ func parseDocumentSummaryOutput(content string) (*documentSummaryResult, error) 
 	}
 	jsonShaped := summaryReplyIsJSONShaped(content)
 	var out documentProfileOutput
-	if err := common.ParseLLMJsonResponse(content, &out); err != nil {
+	parseErr := common.ParseLLMJsonResponse(content, &out)
+	if parseErr != nil && jsonShaped {
+		// A model without response_format support can still emit ASCII
+		// quotes inside string values without escaping them; the quote that
+		// follows the quoted term then breaks the JSON mid-string. One
+		// repair pass is worth trying before the reply is rejected.
+		if repaired := common.RepairUnescapedQuotes(content); repaired != content {
+			if common.ParseLLMJsonResponse(repaired, &out) == nil {
+				parseErr = nil
+			}
+		}
+	}
+	if parseErr != nil {
 		if jsonShaped {
-			return nil, fmt.Errorf("%w: %w", errSummaryOutputNotParsable, err)
+			return nil, fmt.Errorf("%w: %w", errSummaryOutputNotParsable, parseErr)
 		}
 		// Legacy plain text: keep it as the summary with no profile.
 		return &documentSummaryResult{Summary: content}, nil
@@ -390,7 +404,12 @@ func (s *knowledgeService) getSummary(ctx context.Context,
 	)
 	thinking := false
 	modelCtx := types.WithLLMCallMetadata(ctx, "document_summary", "")
-	summary, err := summaryModel.Chat(modelCtx, []chat.Message{
+	// Custom prose templates must not be constrained to JSON.
+	var format json.RawMessage
+	if s.config.Conversation.GenerateSummaryPromptOutputFormat == "json" {
+		format = utils.GenerateSchema[documentProfileOutput]()
+	}
+	messages := []chat.Message{
 		{
 			Role:    "system",
 			Content: summaryPrompt,
@@ -399,11 +418,22 @@ func (s *knowledgeService) getSummary(ctx context.Context,
 			Role:    "user",
 			Content: contentWithMetadata,
 		},
-	}, &chat.ChatOptions{
+	}
+	opts := chat.ChatOptions{
 		Temperature: 0.3,
 		MaxTokens:   maxTokens,
 		Thinking:    &thinking,
-	})
+		Format:      format,
+	}
+	summary, err := summaryModel.Chat(modelCtx, messages, &opts)
+	if len(format) > 0 && responseFormatUnsupported(err) && modelCtx.Err() == nil {
+		if retryErr := api.BeforeRetry(modelCtx, err); retryErr != nil {
+			return nil, retryErr
+		}
+		fallback := opts
+		fallback.Format = nil
+		summary, err = summaryModel.Chat(modelCtx, messages, &fallback)
+	}
 	if err != nil {
 		logger.GetLogger(ctx).WithField("error", err).Errorf("GetSummary failed")
 		return nil, err

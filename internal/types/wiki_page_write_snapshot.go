@@ -49,6 +49,7 @@ func cloneWikiPageWriteSnapshot(page *WikiPage) *WikiPage {
 		return nil
 	}
 	out := *page
+	out.Contributions = nil // Derived on detail reads. ContributionVersion fences the stored rows.
 	out.Aliases = append(StringArray(nil), page.Aliases...)
 	out.CategoryPath = append(StringArray(nil), page.CategoryPath...)
 	out.SourceRefs = append(StringArray(nil), page.SourceRefs...)
