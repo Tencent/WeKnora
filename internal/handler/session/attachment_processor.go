@@ -111,12 +111,12 @@ func (p *AttachmentProcessor) ProcessAttachment(
 	} else if docparser.IsSimpleFormat(ext) {
 		if err := p.processWithDocParser(ctx, data, baseName, ext, attachment, tenantID); err != nil {
 			logger.Warnf(ctx, "SimpleFormatReader failed: %v", err)
-			attachment.Content = fmt.Sprintf("<error><message>Failed to parse document</message><details>%v</details></error>", err)
+			attachment.Content = "<error><message>Failed to parse document</message></error>"
 		}
 	} else {
 		if err := p.processWithDocumentReader(ctx, data, baseName, ext, attachment, tenantID); err != nil {
 			logger.Warnf(ctx, "DocumentReader failed: %v, keeping metadata only", err)
-			attachment.Content = fmt.Sprintf("<error><message>Failed to read document</message><details>%v</details></error>", err)
+			attachment.Content = "<error><message>Failed to read document</message></error>"
 		}
 	}
 
@@ -186,18 +186,7 @@ func (p *AttachmentProcessor) processWithDocParser(
 		return fmt.Errorf("SimpleFormatReader failed: %w", err)
 	}
 
-	// Resolve embedded image refs to storage URLs.
-	if len(result.ImageRefs) > 0 && p.imageResolver != nil {
-		updatedMarkdown, _, err := p.imageResolver.ResolveAndStore(ctx, result, p.fileService, tenantID)
-		if err != nil {
-			logger.Warnf(ctx, "image resolution failed: %v", err)
-		} else {
-			result.MarkdownContent = updatedMarkdown
-		}
-	}
-
-	p.applyLineTruncation(ctx, result.MarkdownContent, attachment)
-	return nil
+	return p.applyDocumentResult(ctx, result, attachment, tenantID)
 }
 
 // processAudioFile transcribes audio via ASR. Falls back to a placeholder when no ASR model is configured.
@@ -277,6 +266,19 @@ func (p *AttachmentProcessor) processWithDocumentReader(
 	})
 	if err != nil {
 		return fmt.Errorf("document parsing failed: %w", err)
+	}
+
+	return p.applyDocumentResult(ctx, result, attachment, tenantID)
+}
+
+func (p *AttachmentProcessor) applyDocumentResult(
+	ctx context.Context, result *types.ReadResult, attachment *types.MessageAttachment, tenantID uint64,
+) error {
+	if result == nil || result.Error != "" {
+		return fmt.Errorf("document reader did not return a successful result")
+	}
+	if strings.TrimSpace(result.MarkdownContent) == "" {
+		return fmt.Errorf("document reader returned no inline content")
 	}
 
 	// Resolve embedded image refs to storage URLs.
