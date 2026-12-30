@@ -386,7 +386,7 @@ func TestProcessDocumentEnqueuesOnlyInlineImagesWithinEachSyntaxBudget(t *testin
 	payload := types.DocumentProcessPayload{
 		TenantID: 1, KnowledgeID: knowledge.ID, KnowledgeBaseID: "kb-1",
 		FilePath: "input.md", FileName: "input.md", FileType: "md", Attempt: 1,
-		EnableMultimodel: true,
+		EnableMultimodel: false, // The KB was enabled after this task was queued.
 	}
 
 	err := svc.ProcessDocument(context.Background(), asynq.NewTask(

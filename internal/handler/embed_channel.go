@@ -598,6 +598,21 @@ func (h *EmbedChannelHandler) EmbedLoadMessages(c *gin.Context) {
 	h.messageHandler.LoadMessages(c)
 }
 
+// EmbedDownloadMessageArtifact streams a sandbox-generated artifact attached to
+// an assistant message in a signed embed session. ensureEmbedSession adds the
+// channel marker, visitor binding, and signed-handle checks; the delegated
+// handler enforces session ownership and artifact index bounds.
+func (h *EmbedChannelHandler) EmbedDownloadMessageArtifact(c *gin.Context) {
+	if err := h.ensureEmbedSession(c); err != nil {
+		return
+	}
+	if h.sessionHandler == nil {
+		_ = c.Error(apperrors.NewInternalServerError("session handler unavailable"))
+		return
+	}
+	h.sessionHandler.DownloadMessageArtifact(c)
+}
+
 func (h *EmbedChannelHandler) EmbedStopSession(c *gin.Context) {
 	if err := h.ensureEmbedSession(c); err != nil {
 		return
@@ -949,57 +964,40 @@ func patchEmbedChatPayload(body io.Reader, ch *types.EmbedChannel, agentMode boo
 		// rather than "invalid request body".
 		return nil, fmt.Errorf("%w: %w", errInvalidEmbedChatBody, err)
 	}
-	var payload map[string]any
+	var input map[string]json.RawMessage
 	if len(raw) > 0 {
-		if err := json.Unmarshal(raw, &payload); err != nil {
+		if err := json.Unmarshal(raw, &input); err != nil {
 			return nil, fmt.Errorf("%w: %v", errInvalidEmbedChatJSON, err)
 		}
 	}
-	if payload == nil {
-		payload = make(map[string]any)
+	// Build the delegated request from visitor-owned fields only. Passing
+	// through unknown keys would also let the downstream JSON decoder bind
+	// case variants of fields owned by the channel.
+	var webSearch bool
+	if ch.AllowWebSearch {
+		_ = json.Unmarshal(input["web_search_enabled"], &webSearch)
 	}
-	payload["agent_id"] = ch.AgentID
-	// The channel's agent belongs to the channel's workspace; a visitor-supplied
-	// source workspace would switch it to another workspace's share of that ID.
-	delete(payload, types.AgentSourceTenantIDParam)
-	payload["knowledge_base_ids"] = []string{}
-	// Visitors are anonymous and run as Viewer of the whole channel workspace.
-	// Explicit targets (documents, tags, @mentions) and a model override are
-	// only honored within an agent's scope for shared agents, so for a
-	// channel's own agent they would reach any KB or model of the workspace by
-	// ID. A question origin selects a KB like an @mention for agents that
-	// retrieve only when mentioned. The widget never sends any of them;
-	// retrieval follows the channel agent. (suggestion_attribution is sent,
-	// and is validated against the session's recorded suggestions.)
-	payload["knowledge_ids"] = []string{}
-	payload["tag_ids"] = []string{}
-	payload["mentioned_items"] = []any{}
-	payload["skill_names"] = []string{}
-	delete(payload, "summary_model_id")
-	delete(payload, "question_origin")
-	delete(payload, "page_context")
-	clientWebSearch := false
-	if v, ok := payload["web_search_enabled"].(bool); ok {
-		clientWebSearch = v
+	payload := map[string]any{
+		"agent_id":           ch.AgentID,
+		"agent_enabled":      agentMode,
+		"web_search_enabled": webSearch,
+		"knowledge_base_ids": []string{},
+		"knowledge_ids":      []string{},
+		"tag_ids":            []string{},
+		"mentioned_items":    []any{},
+		"skill_names":        []string{},
+		"mcp_service_ids":    []string{},
 	}
-	// Channel allow_web_search only exposes the visitor toggle; the client must opt in.
-	payload["web_search_enabled"] = ch.AllowWebSearch && clientWebSearch
-	if !ch.AllowFileUpload {
-		delete(payload, "images")
-		delete(payload, "attachment_uploads")
-		delete(payload, "attachment_ids")
+	fields := []string{"query", "disable_title", "suggestion_attribution"}
+	if ch.AllowFileUpload {
+		fields = append(fields, "images", "attachment_uploads", "attachment_ids")
 	}
-	payload["mcp_service_ids"] = []string{}
-	if agentMode {
-		payload["agent_enabled"] = true
-	} else {
-		payload["agent_enabled"] = false
+	for _, key := range fields {
+		if value, ok := input[key]; ok {
+			payload[key] = value
+		}
 	}
-	patched, err := json.Marshal(payload)
-	if err != nil {
-		return nil, err
-	}
-	return patched, nil
+	return json.Marshal(payload)
 }
 
 // GetEmbedChannel returns a single embed channel for management, including the

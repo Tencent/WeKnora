@@ -9,6 +9,7 @@ import (
 
 	"github.com/hibiken/asynq"
 
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
@@ -50,14 +51,34 @@ func (s *knowledgeService) ProcessKnowledgeListReembed(ctx context.Context, t *a
 	ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenant)
 
 	failures := make([]error, 0)
+	permanentFailures := 0
 	for _, id := range ids {
-		if err := s.reembedKnowledge(ctx, id); err != nil {
-			failures = append(failures, fmt.Errorf("knowledge %s: %w", secutils.SanitizeForLog(id), err))
+		err := s.reembedKnowledge(ctx, id)
+		if err == nil {
+			continue
+		}
+		failures = append(failures, fmt.Errorf("knowledge %s: %w", secutils.SanitizeForLog(id), err))
+		if !errors.Is(err, retriever.ErrPermanentEmbedding) {
+			continue
+		}
+		permanentFailures++
+		if retriever.IsServiceWidePermanentEmbeddingError(err) {
+			// The provider rejected the request in a way that applies to every
+			// knowledge entry (bad credentials, missing or retired model).
+			// Stop here instead of replaying the rest of the list against a
+			// provider that cannot answer.
+			break
 		}
 	}
 	logger.Infof(ctx, "Knowledge list re-embed task finished: %d knowledge, %d failed", len(ids), len(failures))
-	// Re-embedding is idempotent, so a failed task is left for asynq to retry
-	// as a whole instead of being marked non-retryable.
+	// Re-embedding is idempotent, so a task with any transient failure is
+	// left for asynq to retry as a whole. Skip retries only when every
+	// failure is permanent: a 400/422 may reject one knowledge entry while
+	// the remaining entries were still processed, and replaying the task
+	// cannot succeed until the model or the input changes.
+	if len(failures) > 0 && permanentFailures == len(failures) {
+		return fmt.Errorf("%w: %w", asynq.SkipRetry, errors.Join(failures...))
+	}
 	return errors.Join(failures...)
 }
 
@@ -65,6 +86,9 @@ func (s *knowledgeService) ProcessKnowledgeListReembed(ctx context.Context, t *a
 func (s *knowledgeService) reembedKnowledge(ctx context.Context, knowledgeID string) error {
 	tenantID := types.MustTenantIDFromContext(ctx)
 	knowledge, err := s.repo.GetKnowledgeByID(ctx, tenantID, knowledgeID)
+	if errors.Is(err, repository.ErrKnowledgeNotFound) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -74,6 +98,9 @@ func (s *knowledgeService) reembedKnowledge(ctx context.Context, knowledgeID str
 		return nil
 	}
 	kb, err := s.kbService.GetKnowledgeBaseByID(ctx, knowledge.KnowledgeBaseID)
+	if errors.Is(err, repository.ErrKnowledgeBaseNotFound) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -87,7 +114,9 @@ func (s *knowledgeService) reembedKnowledge(ctx context.Context, knowledgeID str
 		if err != nil {
 			return err
 		}
-		embeddingModel, err := s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
+		embeddingModel, err := getEmbeddingModelForTenant(
+			ctx, s.modelService, kb.EmbeddingModelID, kb.TenantID,
+		)
 		if err != nil {
 			return err
 		}
@@ -133,6 +162,10 @@ func (s *knowledgeService) reembedWindows(
 			continue
 		}
 		if err := reindex(current); err != nil {
+			// updateChunkVector reloads the KB and document in every window.
+			if errors.Is(err, repository.ErrKnowledgeNotFound) || errors.Is(err, repository.ErrKnowledgeBaseNotFound) {
+				return nil
+			}
 			return err
 		}
 	}
@@ -158,8 +191,5 @@ func (s *knowledgeService) reembedFAQChunks(
 		ids = append(ids, chunk.ID)
 		infos = append(infos, entries...)
 	}
-	if err := engine.DeleteByChunkIDList(ctx, ids, embedder.GetDimensions(), types.KnowledgeTypeFAQ); err != nil {
-		return err
-	}
-	return engine.BatchIndex(ctx, embedder, infos)
+	return engine.ReplaceByChunkIDList(ctx, embedder, ids, embedder.GetDimensions(), types.KnowledgeTypeFAQ, infos)
 }

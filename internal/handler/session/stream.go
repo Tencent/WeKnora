@@ -59,7 +59,7 @@ func (h *Handler) ContinueStream(c *gin.Context) {
 
 	// Resolve before any SSE header is written so an invalid resource_urls value
 	// is still reportable as a normal 400 JSON error.
-	resourceRewriter, err := h.resolveStreamRewriter(c)
+	rewriter, err := h.resolveResourceRewriter(c)
 	if err != nil {
 		logger.Warnf(ctx, "Rejected resource URL mode: %v", err)
 		_ = c.Error(err)
@@ -114,6 +114,7 @@ func (h *Handler) ContinueStream(c *gin.Context) {
 		return
 	}
 
+	resourceRewriter := rewriter.ForStream(message)
 	// Get initial events from stream (offset 0)
 	events, currentOffset, err := h.streamManager.GetEvents(ctx, sessionID, messageID, 0)
 	if err != nil {
@@ -170,7 +171,7 @@ func (h *Handler) ContinueStream(c *gin.Context) {
 	logger.Debugf(ctx, "Replaying %d existing events as %d frames", len(events), len(replay))
 	for _, evt := range replay {
 		emitStreamEvent(ctx, c, evt, message.RequestID, resourceRewriter)
-		if isFinalPersistenceError(evt) {
+		if evt.Type == types.ResponseType(event.EventStop) || isFinalPersistenceError(evt) {
 			return
 		}
 	}
@@ -216,7 +217,7 @@ func (h *Handler) ContinueStream(c *gin.Context) {
 				}
 
 				emitStreamEvent(ctx, c, evt, message.RequestID, resourceRewriter)
-				if isFinalPersistenceError(evt) {
+				if evt.Type == types.ResponseType(event.EventStop) || isFinalPersistenceError(evt) {
 					return
 				}
 			}

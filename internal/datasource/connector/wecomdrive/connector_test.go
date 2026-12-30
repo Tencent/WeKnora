@@ -52,6 +52,7 @@ func TestSelectionMustBeExplicit(t *testing.T) {
 		calls++
 		require.Equal(t, "/disk/files/list", endpoint)
 		require.Equal(t, float64(1), p["limit"])
+		require.Equal(t, "visible_spaces", p["scope"])
 		return map[string]any{}
 	})
 	ctx := t.Context()
@@ -90,13 +91,6 @@ func TestDiscovery(t *testing.T) {
 		case "folder_children":
 			require.Equal(t, "s", p["folder_id"])
 			return map[string]any{"files": []diskItem{{ID: "f", Name: "草稿", Type: "folder", FolderID: "s"}}}
-		case "recent_files":
-			entry := diskItem{ID: "r1", Name: "最近.xlsx", Type: "file"}
-			if p["cursor"] == nil {
-				return map[string]any{"files": []diskItem{entry}, "has_more": true, "next_cursor": "next"}
-			}
-			require.Equal(t, "next", p["cursor"])
-			return map[string]any{"files": []diskItem{entry, {ID: "r2", Name: "最近", Type: "sheet"}}}
 		}
 		t.Fatalf("unexpected request %v", p)
 		return nil
@@ -116,10 +110,31 @@ func TestDiscovery(t *testing.T) {
 	require.Equal(t, "doc:d", files[0].ExternalID)
 	require.Equal(t, "知识库/草稿", files[0].Metadata["path"])
 	require.Empty(t, files[0].URL)
-	recent, err := c.ListResources(t.Context(), config(), "")
+}
+
+func TestRootListsVisibleSpaces(t *testing.T) {
+	first := diskItem{ID: "one", Type: "space", Name: "Team"}
+	second := diskItem{ID: "two", Type: "space", Name: "Archive"}
+	c := mockDrive(t, func(endpoint string, params map[string]any) any {
+		require.Equal(t, "/disk/files/list", endpoint)
+		require.Equal(t, "visible_spaces", params["scope"])
+		require.NotContains(t, params, "folder_id")
+		if params["cursor"] == nil {
+			return map[string]any{"files": []diskItem{first}, "has_more": true, "next_cursor": "next"}
+		}
+		require.Equal(t, "next", params["cursor"])
+		return map[string]any{"files": []diskItem{first, second}}
+	})
+	root, err := c.ListResources(t.Context(), config(), "")
 	require.NoError(t, err)
-	require.Len(t, recent, 2)
-	require.Equal(t, "sheet:r2", recent[1].ExternalID)
+	require.Len(t, root, 2)
+	require.Equal(t, "space:two", root[1].ExternalID)
+	for _, parent := range []string{"", "spaces"} {
+		page, next, err := c.ListResourcesPage(t.Context(), config(), parent, "", 100)
+		require.NoError(t, err)
+		require.Equal(t, root[:1], page)
+		require.Equal(t, "next", next)
+	}
 }
 
 func TestPickerReadsOnePageEvenWhenFiltered(t *testing.T) {

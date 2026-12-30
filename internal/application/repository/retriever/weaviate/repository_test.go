@@ -3,6 +3,7 @@ package weaviate
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,9 +12,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	sdk "github.com/weaviate/weaviate-go-client/v5/weaviate"
+	"github.com/weaviate/weaviate/entities/models"
+	pb "github.com/weaviate/weaviate/grpc/generated/protocol/v1"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/metadata"
 )
 
 // weaviateErrorBody is how Weaviate words a refused schema request.
@@ -161,4 +168,60 @@ func TestEnsureCollectionDoesNotRecheckOtherFailures(t *testing.T) {
 
 	require.Error(t, repo.ensureCollection(context.Background(), 1024))
 	assert.Equal(t, 1, server.probes)
+}
+
+func TestGRPCTargetHonorsDialPolicy(t *testing.T) {
+	t.Setenv("SSRF_DNS_WHITELIST_ONLY", "true")
+	utils.SetSSRFWhitelistFromRaw("weaviate")
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
+	for _, addr := range []string{"", "127.0.0.1:8080", "other.example:50051", "weaviate:"} {
+		_, err := grpcTarget(t.Context(), addr)
+		require.Error(t, err, addr)
+	}
+	got, err := grpcTarget(t.Context(), "weaviate:50051")
+	require.NoError(t, err)
+	require.Equal(t, "weaviate:50051", got)
+}
+
+type batchServer struct {
+	pb.UnimplementedWeaviateServer
+	t *testing.T
+}
+
+func (s batchServer) BatchObjects(ctx context.Context, req *pb.BatchObjectsRequest) (*pb.BatchObjectsReply, error) {
+	assert.Equal(s.t, []string{"Bearer test-key"}, metadata.ValueFromIncomingContext(ctx, "authorization"))
+	assert.Len(s.t, req.Objects, 1)
+	return &pb.BatchObjectsReply{}, nil
+}
+
+func TestWeaviateClientAuthenticatesHTTPAndGRPC(t *testing.T) {
+	t.Setenv("SSRF_DNS_WHITELIST_ONLY", "true")
+	utils.SetSSRFWhitelistFromRaw("127.0.0.1")
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
+	meta := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "Bearer test-key", r.Header.Get("Authorization"))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"version":"1.32.0"}`))
+	}))
+	defer meta.Close()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	server := grpc.NewServer()
+	pb.RegisterWeaviateServer(server, batchServer{t: t})
+	go func() { _ = server.Serve(listener) }()
+	defer server.Stop()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	client, err := NewClient(ctx, types.ConnectionConfig{
+		Host: strings.TrimPrefix(meta.URL, "http://"), GrpcAddress: listener.Addr().String(), APIKey: "test-key",
+	})
+	require.NoError(t, err)
+	info, err := client.Misc().MetaGetter().Do(ctx)
+	require.NoError(t, err)
+	require.Equal(t, "1.32.0", info.Version)
+	result, err := client.Batch().ObjectsBatcher().WithObjects(&models.Object{
+		Class: "Sample", Properties: map[string]any{"title": "test"},
+	}).Do(ctx)
+	require.NoError(t, err)
+	require.Len(t, result, 1)
 }

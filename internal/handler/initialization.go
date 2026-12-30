@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/application/service"
 	chatpipeline "github.com/Tencent/WeKnora/internal/application/service/chat_pipeline"
 	"github.com/Tencent/WeKnora/internal/assets"
 	"github.com/Tencent/WeKnora/internal/config"
@@ -274,6 +275,13 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 	if err != nil {
 		_ = c.Error(err)
 		return
+	}
+
+	if size := req.DocumentSplitting.ChunkSize; size != nil {
+		if err := service.ValidateChunkSize(*size); err != nil {
+			_ = c.Error(err)
+			return
+		}
 	}
 
 	questionModelID, err := h.resolveQuestionGenerationModel(

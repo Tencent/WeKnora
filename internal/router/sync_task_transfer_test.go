@@ -16,6 +16,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/handler"
 	"github.com/Tencent/WeKnora/internal/middleware"
+	"github.com/Tencent/WeKnora/internal/storageurl"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/Tencent/WeKnora/internal/utils"
@@ -89,7 +90,7 @@ func newLiteTransferHarness(t *testing.T) *liteTransferHarness {
 	syncExec.RegisterHandler(types.TypeKnowledgeMove, kgService.ProcessKnowledgeMove)
 
 	kbHandler := handler.NewKnowledgeBaseHandler(
-		cfg, kbService, kgService, nil, nil, syncExec, nil, nil, localFiles, nil, nil,
+		cfg, kbService, kgService, nil, nil, syncExec, nil, nil, localFiles, nil, nil, storageurl.RequestAccess{},
 	)
 	kgHandler := handler.NewKnowledgeHandler(
 		cfg, kgService, kbService, nil, nil, chunkSvc, nil, nil, syncExec, nil, nil,

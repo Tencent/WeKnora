@@ -59,6 +59,30 @@ func TestBrowserOperationResultsAndRecovery(t *testing.T) {
 	}
 }
 
+func TestBrowserCooperationWaitRequiresPendingReceipt(t *testing.T) {
+	ctx := context.WithValue(t.Context(), types.TenantIDContextKey, uint64(7))
+	ctx = context.WithValue(ctx, types.UserIDContextKey, "alice")
+	for _, tc := range []struct {
+		action, receipt string
+		pending         bool
+	}{
+		{"wait", `{"ready":false}`, true},
+		{"wait", `{"ready":true}`, false},
+		{"wait", `{}`, false},
+		{"wait", `{"ready":"false"}`, false},
+		{"status", `{"ready":false}`, false},
+		{"sync", `{"observation":{"ready":false}}`, false},
+	} {
+		tool := NewBrowserSkillTool(nil, browserskill.Scope{Tenant: 7, User: "alice"}, "chat")
+		tool.manager = &browserLifecycleManager{response: json.RawMessage(tc.receipt)}
+		res, err := tool.Execute(ctx, json.RawMessage(`{"method":"cooperate","action":"`+tc.action+`"}`))
+		require.NoError(t, err)
+		require.True(t, res.Success, res.Error)
+		require.Equal(t, tc.pending, res.WaitPending, "%+v", tc)
+		require.Equal(t, tc.receipt, res.Output)
+	}
+}
+
 func TestBrowserErrorRecoveryHints(t *testing.T) {
 	for _, tc := range []struct{ method, code, data, hint string }{
 		{"tab_close", "permission_denied", `{"reason":"last_tab_requires_placeholder"}`, "The close was not sent"},

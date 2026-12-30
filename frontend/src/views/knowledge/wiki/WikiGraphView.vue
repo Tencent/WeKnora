@@ -180,6 +180,7 @@
         </div>
         <WikiMarkdownBody :html="graphDrawerContent" :knowledge-base-id="knowledgeBaseId"
           @navigate="handleGraphSearchSelect" @preview-image="url => emit('preview-image', url)" />
+        <WikiSourceNotes :page="graphDrawerPage" />
       </template>
     </t-drawer>
   </div>
@@ -191,6 +192,7 @@ import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { getWikiPage, getWikiGraph, searchWikiPages, type WikiGraphData, type WikiPage } from '@/api/wiki'
 import WikiEmptyState from './WikiEmptyState.vue'
+import WikiSourceNotes from './WikiSourceNotes.vue'
 import WikiMarkdownBody from './WikiMarkdownBody.vue'
 import { wikiPageTypeLabel } from './wikiPageTypes'
 import { GRAPH_DETAIL_MAX } from './wikiGraphLayout'

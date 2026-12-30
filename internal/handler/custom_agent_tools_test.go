@@ -63,6 +63,21 @@ func sendAgent(t *testing.T, svc *savingAgentService, method, allowedTools strin
 }
 
 func TestSavingAnAgentChecksItsToolList(t *testing.T) {
+	t.Run("updating an old database-only agent leaves an explicit empty list", func(t *testing.T) {
+		svc := &savingAgentService{stored: &types.CustomAgent{
+			ID: "agent-1", Config: types.CustomAgentConfig{AllowedTools: []string{"database_query"}},
+		}}
+		rec := sendAgent(t, svc, http.MethodPut, `["database_query"]`)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.Equal(t, []string{}, svc.saved.Config.AllowedTools)
+		var body struct {
+			Warnings allowedToolsWarnings `json:"allowed_tools_warnings"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+		require.Equal(t, []string{"database_query"}, body.Warnings.Dropped)
+		require.Empty(t, body.Warnings.KeptUnknown)
+	})
+
 	t.Run("create rejects names no tool answers to", func(t *testing.T) {
 		svc := &savingAgentService{}
 		rec := sendAgent(t, svc, http.MethodPost, `["thinking","serch_knowledge"]`)

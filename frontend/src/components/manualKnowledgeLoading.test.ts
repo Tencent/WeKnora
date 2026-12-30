@@ -57,6 +57,31 @@ function setup(t: TestContext, api: Record<string, unknown> = {}, ensure = async
   return { ...page, ui, messages, writes, open, hide }
 }
 
+test('formatting a loaded draft uses textarea offsets without changing untouched content', async t => {
+  const draft = detail('a')
+  draft.data.metadata.content = 'Project notes\r\nReview the release today.'
+  const p = setup(t, { getKnowledgeDetails: async () => draft })
+  await p.open('a')
+  assert.equal(p.vm.form.content, draft.data.metadata.content)
+  assert.equal(p.vm.isDirty(), false)
+
+  const start = 'Project notes\nReview the '.length
+  p.vm.setSelectionRange(start, start + 'release'.length)
+  p.vm.wrapSelection('**', '**', 'placeholder')
+  assert.equal(p.vm.form.content, 'Project notes\nReview the **release** today.')
+  assert.equal(p.vm.selectionRange.start, start + 2)
+  assert.equal(p.vm.selectionRange.end, start + 2 + 'release'.length)
+})
+
+test('a seeded draft starts at the textarea end even with mixed line endings', async t => {
+  const p = setup(t)
+  p.ui.openManualEditor({ mode: 'create', kbId: 'kb', content: 'One\rTwo\r\nThree' })
+  await flush()
+  assert.equal(p.vm.selectionRange.start, 'One\nTwo\nThree'.length)
+  p.vm.applyHeading(2)
+  assert.equal(p.vm.form.content, 'One\nTwo\n## Three')
+})
+
 test('a late document response cannot replace the current document then save its content to the wrong ID', async t => {
   const old = deferred()
   const p = setup(t, { getKnowledgeDetails: (id: string) => id === 'a' ? old.promise : Promise.resolve(detail(id)) })

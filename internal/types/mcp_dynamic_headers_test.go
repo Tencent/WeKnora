@@ -131,3 +131,39 @@ func TestMCPConfigFingerprintFirstDynamicHeader(t *testing.T) {
 	require.False(t, MatchesMCPConfig(s, legacy))
 	require.False(t, MatchesMCPConfig(s, before))
 }
+
+func builtinMapping(header, name string) MCPDynamicHeader {
+	return MCPDynamicHeader{Header: header, Source: MCPDynamicHeaderSourceBuiltin, Name: name}
+}
+
+func TestValidateMCPDynamicHeadersAcceptsBuiltinValues(t *testing.T) {
+	s := dynamicHeaderService(&MCPAuthConfig{DynamicHeaders: []MCPDynamicHeader{
+		scopeMapping("X-Scope-Token"),
+		builtinMapping("X-Caller-Type", MCPBuiltinPrincipalType),
+		builtinMapping("X-Caller-Id", MCPBuiltinPrincipalID),
+		builtinMapping("X-Acting-Via", MCPBuiltinActingVia),
+		builtinMapping("X-Conversation-Id", MCPBuiltinConversationID),
+	}}, nil)
+	require.NoError(t, ValidateMCPDynamicHeaders(s))
+}
+
+func TestValidateMCPDynamicHeadersRejectsInvalidBuiltinValues(t *testing.T) {
+	required := builtinMapping("X-Caller-Id", MCPBuiltinPrincipalID)
+	required.Required = true
+	cases := map[string]MCPDynamicHeader{
+		"unknown name":    builtinMapping("X-Caller", "user.email"),
+		"secret name":     builtinMapping("X-Caller", "scope_token"),
+		"empty name":      builtinMapping("X-Caller", ""),
+		"required":        required,
+		"reserved header": builtinMapping("Authorization", MCPBuiltinPrincipalID),
+		"secret source, dotted": {
+			Header: "X-Caller", Source: MCPDynamicHeaderSourceSessionSecret, Name: "principal.id",
+		},
+	}
+	for name, mapping := range cases {
+		t.Run(name, func(t *testing.T) {
+			s := dynamicHeaderService(&MCPAuthConfig{DynamicHeaders: []MCPDynamicHeader{mapping}}, nil)
+			require.ErrorIs(t, ValidateMCPDynamicHeaders(s), ErrInvalidMCPDynamicHeaders)
+		})
+	}
+}

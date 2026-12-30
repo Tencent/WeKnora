@@ -413,10 +413,10 @@ func (r *messageRepository) GetMessageByRequestID(
 
 // SearchMessagesByKeyword searches messages by keyword across sessions for a tenant
 func (r *messageRepository) SearchMessagesByKeyword(
-	ctx context.Context, tenantID uint64, ownerID, keyword string, sessionIDs []string, limit int,
+	ctx context.Context, tenantID uint64, params types.MessageSearchParams,
 ) ([]*types.MessageWithSession, error) {
-	if limit <= 0 {
-		limit = 20
+	if params.Limit <= 0 {
+		params.Limit = 20
 	}
 
 	// ILIKE is Postgres-only; SQLite (Lite build) lacks the keyword,
@@ -436,19 +436,24 @@ func (r *messageRepository) SearchMessagesByKeyword(
 		Joins("INNER JOIN sessions ON sessions.id = messages.session_id AND sessions.deleted_at IS NULL").
 		Where("sessions.tenant_id = ? AND sessions.kind = ''", tenantID).
 		Where("messages.deleted_at IS NULL").
-		Where(contentLikeExpr, "%"+escapeLikeKeyword(keyword)+"%", likeEscapeChar)
+		Where(contentLikeExpr, "%"+escapeLikeKeyword(params.Query)+"%", likeEscapeChar)
 
 	// Matches the scoping used when listing sessions, including the legacy
 	// allowance for tenant-level sessions created before per-user ownership.
-	if ownerID != "" {
-		query = query.Where("(sessions.user_id = ? OR sessions.user_id IS NULL OR sessions.user_id = '')", ownerID)
+	if params.OwnerID != "" {
+		query = query.Where(
+			"(sessions.user_id = ? OR sessions.user_id IS NULL OR sessions.user_id = '')", params.OwnerID,
+		)
 	}
 
-	if len(sessionIDs) > 0 {
-		query = query.Where("messages.session_id IN ?", sessionIDs)
+	if len(params.SessionIDs) > 0 {
+		query = query.Where("messages.session_id IN ?", params.SessionIDs)
+	}
+	if params.ExcludeSessionID != "" {
+		query = query.Where("messages.session_id <> ?", params.ExcludeSessionID)
 	}
 
-	if err := query.Order("messages.created_at DESC").Limit(limit).Find(&results).Error; err != nil {
+	if err := query.Order("messages.created_at DESC").Limit(params.Limit).Find(&results).Error; err != nil {
 		return nil, err
 	}
 	if err := attachArtifactsWithSession(ctx, r.db, results); err != nil {

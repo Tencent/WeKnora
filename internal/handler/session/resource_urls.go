@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/errors"
+	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/storageurl"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -62,19 +63,9 @@ func (h *Handler) resolveResourceRewriter(c *gin.Context) (*storageurl.Rewriter,
 	if err != nil {
 		return nil, resourceModeError(err)
 	}
-	return storageurl.NewRequestRewriter(ctx, mode, h.fileService, h.storageResolver), nil
-}
-
-// resolveStreamRewriter is resolveResourceRewriter plus the holdback buffer an
-// SSE response needs, because a storage reference can straddle two deltas. It
-// must be called before any SSE header is written so an invalid value is still
-// reportable as a normal JSON error.
-func (h *Handler) resolveStreamRewriter(c *gin.Context) (*storageurl.StreamRewriter, error) {
-	rewriter, err := h.resolveResourceRewriter(c)
-	if err != nil {
-		return nil, err
-	}
-	return storageurl.NewStreamRewriter(rewriter), nil
+	access := storageurl.NewRequestAccess(h.resourceCatalog, h.tenantService, h.agentShareService,
+		h.kbShareService, h.knowledgebaseService, nil)
+	return storageurl.NewRequestRewriter(ctx, mode, h.fileService, h.storageResolver, access), nil
 }
 
 // deltaResponseTypes are the SSE events whose Content is an incremental chunk
@@ -91,8 +82,9 @@ var deltaResponseTypes = map[types.ResponseType]bool{
 // event a run produces, and a completion may or may not follow it; flushing an
 // already-empty buffer is a no-op, so covering both is safe.
 var terminalResponseTypes = map[types.ResponseType]bool{
-	types.ResponseTypeComplete: true,
-	types.ResponseTypeError:    true,
+	types.ResponseTypeComplete:          true,
+	types.ResponseTypeError:             true,
+	types.ResponseType(event.EventStop): true,
 }
 
 // holdbackKey identifies one delta stream. The event id is the key clients

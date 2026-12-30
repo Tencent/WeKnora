@@ -398,7 +398,7 @@ func TestExecuteLoopLoopEndInjectDoesNotCloseAnswerBeforeContinue(t *testing.T) 
 }
 
 // Inject on the last in-budget round used to increment CurrentRound past the
-// cap and fall into handleMaxIterations, which synthesizes from the original
+// cap and fall into synthesizeFinalAnswer, which synthesizes from the original
 // query and never runs another ReAct round.
 func TestExecuteLoopLastRoundInjectRunsAnotherReActRound(t *testing.T) {
 	model := &mockChat{responses: []mockResponse{

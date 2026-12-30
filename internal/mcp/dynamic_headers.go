@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -12,9 +14,17 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
+// ToolHeaders are the headers one tools/call attempt adds. Secrets holds the
+// subset whose values are session secrets; only those trigger result echo
+// checks and upstream error hiding, since a tool may report the caller's own ID.
+type ToolHeaders struct {
+	Header  http.Header
+	Secrets http.Header
+}
+
 // ToolHeaderResolver reads credentials for one tools/call attempt. It must
 // never be kept on a shared client or used for metadata requests.
-type ToolHeaderResolver func(context.Context) (http.Header, error)
+type ToolHeaderResolver func(context.Context) (ToolHeaders, error)
 
 type toolHeadersKey struct{}
 
@@ -42,19 +52,21 @@ func (t *toolHeaderTransport) RoundTrip(req *http.Request) (*http.Response, erro
 // The SDK can issue multiple synchronous requests for a single CallTool.
 // Keep the resolver and all values sent by those requests local to that call.
 type toolHeaders struct {
-	resolve    ToolHeaderResolver
-	resolveErr error
-	sent       http.Header
+	resolve     ToolHeaderResolver
+	resolveErr  error
+	sent        http.Header
+	sentSecrets http.Header
 }
 
 func (h *toolHeaders) forRequest(ctx context.Context, base http.Header) (http.Header, error) {
-	headers, err := h.resolve(ctx)
+	resolved, err := h.resolve(ctx)
 	if err != nil {
 		// The SDK wraps transport failures. A local refusal is not an
 		// ambiguous remote execution and must retain its own diagnostic.
 		h.resolveErr = err
 		return nil, err
 	}
+	headers := resolved.Header
 	if len(headers) == 0 {
 		return base, nil
 	}
@@ -66,6 +78,9 @@ func (h *toolHeaders) forRequest(ctx context.Context, base http.Header) (http.He
 		value := headers.Get(key)
 		out.Set(key, value)
 		h.sent.Add(key, value)
+	}
+	for key := range resolved.Secrets {
+		h.sentSecrets.Add(key, resolved.Secrets.Get(key))
 	}
 	return out, nil
 }
@@ -99,12 +114,14 @@ func (e *MissingSessionSecretError) Error() string {
 }
 
 // DynamicHeaders builds the per-call headers that service maps from the
-// session's secrets. Secrets are read only when the service belongs to the
-// session's workspace: a shared agent runs services of the workspace that
-// shared it, and the borrower's secrets must not reach them. It returns nil
-// when the service maps none, and a
-// *MissingSessionSecretError when a required secret is unset. Errors never
-// contain a secret value.
+// session's secrets and from built-in values about the caller in ctx.
+// Secrets are read only when the service belongs to the session's workspace:
+// a shared agent runs services of the workspace that shared it, and the
+// borrower's secrets must not reach them. Built-in values identify the caller
+// but grant nothing, so they reach shared agents' services too; that is how
+// such a service tells its callers apart. It returns nil when the service
+// maps none, and a *MissingSessionSecretError when a required secret is
+// unset. Errors never contain a secret value.
 func (m *MCPManager) DynamicHeaders(
 	ctx context.Context, service *types.MCPService, sessionID string,
 ) (http.Header, error) {
@@ -130,8 +147,11 @@ func (m *MCPManager) DynamicHeaders(
 	var missing []string
 	for _, mapping := range mappings {
 		value := ""
-		if mapping.Source == types.MCPDynamicHeaderSourceSessionSecret {
+		switch mapping.Source {
+		case types.MCPDynamicHeaderSourceSessionSecret:
 			value = values[mapping.Name]
+		case types.MCPDynamicHeaderSourceBuiltin:
+			value = builtinHeaderValue(ctx, mapping.Name, service.ID, sessionID)
 		}
 		if value == "" {
 			if mapping.Required {
@@ -145,6 +165,53 @@ func (m *MCPManager) DynamicHeaders(
 		return nil, &MissingSessionSecretError{Service: service.Name, Names: missing}
 	}
 	return headers, nil
+}
+
+// SessionSecretHeaders returns the headers among headers that service fills
+// from session secrets.
+func SessionSecretHeaders(service *types.MCPService, headers http.Header) http.Header {
+	if service == nil || service.AuthConfig == nil || len(headers) == 0 {
+		return nil
+	}
+	secrets := http.Header{}
+	for _, mapping := range service.AuthConfig.DynamicHeaders {
+		if mapping.Source != types.MCPDynamicHeaderSourceSessionSecret {
+			continue
+		}
+		if value := headers.Get(mapping.Header); value != "" {
+			secrets.Set(mapping.Header, value)
+		}
+	}
+	return secrets
+}
+
+// builtinHeaderValue returns a built-in value about the caller or the
+// conversation, or "" when ctx has no caller or the value does not apply.
+func builtinHeaderValue(ctx context.Context, name, serviceID, sessionID string) string {
+	principal := types.MCPOAuthPrincipalFromContext(ctx)
+	switch name {
+	case types.MCPBuiltinPrincipalType:
+		return principal.Type
+	case types.MCPBuiltinPrincipalID:
+		return principal.ID
+	case types.MCPBuiltinActingVia:
+		return types.ActingViaFromContext(ctx)
+	case types.MCPBuiltinConversationID:
+		return conversationID(serviceID, sessionID)
+	}
+	return ""
+}
+
+// conversationID hashes the service and session IDs, so services cannot
+// match their values against each other and the session ID, which other APIs
+// accept, is not disclosed. Session IDs are random UUIDs, so the hash cannot
+// be reversed by guessing.
+func conversationID(serviceID, sessionID string) string {
+	if serviceID == "" || sessionID == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte("weknora-mcp-conversation\x00" + serviceID + "\x00" + sessionID))
+	return hex.EncodeToString(sum[:16])
 }
 
 func (m *MCPManager) sessionSecretSource() SessionSecretSource {

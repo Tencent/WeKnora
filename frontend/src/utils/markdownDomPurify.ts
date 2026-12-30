@@ -1,3 +1,5 @@
+import { parseCitationURL } from './citationMarkdown';
+
 export const domPurifyForbidTags = ['script', 'style', 'object', 'embed', 'form', 'input'] as const;
 export const domPurifyForbidAttr = ['onerror', 'onload', 'onclick', 'onmouseover', 'onfocus', 'onblur'] as const;
 
@@ -26,6 +28,9 @@ export const domPurifySecurityHooks = {
     if (element.tagName === 'SCRIPT') {
       element.remove();
       return;
+    }
+    if (element.hasAttribute('data-url') && !parseCitationURL(element.getAttribute('data-url'))) {
+      element.removeAttribute('data-url');
     }
     domPurifyForbidAttr.forEach((attr) => {
       if (element.hasAttribute(attr)) {

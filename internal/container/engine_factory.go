@@ -14,9 +14,6 @@ import (
 	"github.com/go-sql-driver/mysql" // 通过 database/sql 注册 mysql 驱动给 Doris 使用
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 	"github.com/qdrant/go-client/qdrant"
-	"github.com/weaviate/weaviate-go-client/v5/weaviate"
-	"github.com/weaviate/weaviate-go-client/v5/weaviate/auth"
-	wgrpc "github.com/weaviate/weaviate-go-client/v5/weaviate/grpc"
 	"google.golang.org/grpc"
 	"gorm.io/gorm"
 
@@ -73,7 +70,7 @@ func createEngineServiceFromStore(
 	case types.MilvusRetrieverEngineType:
 		return createMilvusEngine(ctx, store)
 	case types.WeaviateRetrieverEngineType:
-		return createWeaviateEngine(store)
+		return createWeaviateEngine(ctx, store)
 	case types.DorisRetrieverEngineType:
 		return createDorisEngine(store)
 	case types.SQLiteRetrieverEngineType:
@@ -120,10 +117,11 @@ func validateRuntimeVectorStoreAddresses(store types.VectorStore) error {
 		}
 		return check("qdrant address", endpoint)
 	case types.WeaviateRetrieverEngineType:
-		if err := check("weaviate HTTP address", cc.Host); err != nil {
+		host, grpcAddress := cc.WeaviateEndpoints()
+		if err := check("weaviate HTTP address", host); err != nil {
 			return err
 		}
-		return check("weaviate gRPC address", cc.GrpcAddress)
+		return check("weaviate gRPC address", grpcAddress)
 	default:
 		return fmt.Errorf("vector store engine %q has no SSRF address policy", store.EngineType)
 	}
@@ -283,36 +281,8 @@ func buildMilvusClientConfig(cc types.ConnectionConfig) milvusclient.ClientConfi
 	return milvusCfg
 }
 
-func createWeaviateEngine(store types.VectorStore) (interfaces.RetrieveEngineService, error) {
-	cc := store.ConnectionConfig
-	host := cc.Host
-	if host == "" {
-		host = "weaviate:8080"
-	}
-	grpcAddress := cc.GrpcAddress
-	if grpcAddress == "" {
-		grpcAddress = "weaviate:50051"
-	}
-	scheme := cc.Scheme
-	if scheme == "" {
-		scheme = "http"
-	}
-
-	weaviateCfg := weaviate.Config{
-		Host:             host,
-		ConnectionClient: utils.NewSSRFSafeHTTPClient(utils.DefaultSSRFSafeHTTPClientConfig()),
-		GrpcConfig: &wgrpc.Config{
-			Host: grpcAddress,
-		},
-		Scheme: scheme,
-	}
-	// Unlike the env path (which checks WEAVIATE_AUTH_ENABLED), the factory uses
-	// APIKey directly — if a user provides it, they intend to use it.
-	if cc.APIKey != "" {
-		weaviateCfg.AuthConfig = auth.ApiKey{Value: cc.APIKey}
-	}
-
-	client, err := weaviate.NewClient(weaviateCfg)
+func createWeaviateEngine(ctx context.Context, store types.VectorStore) (interfaces.RetrieveEngineService, error) {
+	client, err := weaviateRepo.NewClient(ctx, store.ConnectionConfig)
 	if err != nil {
 		return nil, fmt.Errorf("create weaviate client: %w", err)
 	}

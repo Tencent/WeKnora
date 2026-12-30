@@ -76,15 +76,9 @@ func (s *knowledgeBaseService) applyImageRecall(ctx context.Context,
 // embeddingTakesImages reports whether kb's embedding model embeds images,
 // which is what puts image vectors in its index.
 func (s *knowledgeBaseService) embeddingTakesImages(ctx context.Context, kb *types.KnowledgeBase) bool {
-	var (
-		model embedding.Embedder
-		err   error
+	model, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, kb.EmbeddingModelID, kb.TenantID,
 	)
-	if kb.TenantID != types.MustTenantIDFromContext(ctx) {
-		model, err = s.modelService.GetEmbeddingModelForTenant(ctx, kb.EmbeddingModelID, kb.TenantID)
-	} else {
-		model, err = s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
-	}
 	if err != nil {
 		// The query embedding already resolved this model, so a failure here
 		// is transient; searching as text-only is the safe fallback.

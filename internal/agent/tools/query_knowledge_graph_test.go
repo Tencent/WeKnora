@@ -33,7 +33,14 @@ func (s *stubKnowledgeBaseService) GetKnowledgeBaseByIDOnly(
 	if s.getKBPanicIDs[id] {
 		panic("test: knowledge base lookup panicked")
 	}
-	return s.kb, nil
+	if s.kb == nil {
+		return nil, nil
+	}
+	// Mirror GetKnowledgeBaseByIDOnly's normalization of legacy graph configs
+	// on a separate value for each concurrent lookup.
+	kb := *s.kb
+	kb.EnsureDefaults()
+	return &kb, nil
 }
 
 func (s *stubKnowledgeBaseService) GetKnowledgeBasesByIDsOnly(context.Context, []string) ([]*types.KnowledgeBase, error) {

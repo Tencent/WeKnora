@@ -50,7 +50,8 @@ var contextCloneAcrossDetach = map[ContextKey]bool{
 	TenantAPIKeyScopeContextKey: true,
 	// Display identity for which API key initiated work. Not a grant; dropping
 	// it would only lose activity attribution on detached goroutines.
-	AuditAPIKeyContextKey: true,
+	AuditAPIKeyContextKey:   true,
+	ModelActivityContextKey: true,
 
 	// Session scope. SessionTenantID re-scopes session/message lookups, while
 	// SandboxTenantID keys the session→sandbox binding to the session owner
@@ -86,7 +87,8 @@ var contextCloneAcrossDetach = map[ContextKey]bool{
 	// document affinity all run from a context descended from a CloneContext.
 	// Dropping this key would let an agent that cannot read memory keep
 	// writing to it.
-	MemoryDisabledContextKey: true,
+	MemoryDisabledContextKey:    true,
+	PrivateEvaluationContextKey: true,
 
 	// Marks model calls as coming from an asynq worker so the per-model chat
 	// concurrency governor throttles them, leaving interactive chat latency

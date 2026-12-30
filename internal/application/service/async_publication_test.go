@@ -370,3 +370,25 @@ func TestParsePublicationExcludesUnpublishedCandidates(t *testing.T) {
 	require.Len(t, hits, 1)
 	require.Contains(t, hits[0].Content, "visible text")
 }
+
+func TestPostProcessHandoffRetiresWithSoftDeletedKB(t *testing.T) {
+	h := newReparseE2EHarness(t)
+	doc, _ := h.ingestPDF(uuid.NewString(), "guide.pdf", "text", "summary")
+	ctx := h.writeCtx()
+	_, err := h.svc.ReparseKnowledge(ctx, doc.ID, nil)
+	require.NoError(t, err)
+	tasks := h.queue.takeTasks(types.TypeDocumentProcess)
+	require.Len(t, tasks, 1)
+	h.docReader.markdown = "updated"
+	require.NoError(t, h.svc.ProcessDocument(ctx, tasks[0]))
+	require.Len(t, h.queue.takeTasks(types.TypeKnowledgePostProcess), 1)
+	require.NoError(t, h.db.Where("id = ?", doc.KnowledgeBaseID).Delete(&types.KnowledgeBase{}).Error)
+	require.NoError(t, h.db.Model(&types.TaskPendingOp{}).Where("scope_id = ?", doc.ID).
+		UpdateColumn("claimed_at", nil).Error)
+	recovery := HousekeepingService{db: h.db, task: h.queue}
+	recovery.rearmPostProcess(ctx)
+	require.Empty(t, h.queue.takeTasks(types.TypeKnowledgePostProcess))
+	var remaining int64
+	require.NoError(t, h.db.Model(&types.TaskPendingOp{}).Where("scope_id = ?", doc.ID).Count(&remaining).Error)
+	require.Zero(t, remaining)
+}

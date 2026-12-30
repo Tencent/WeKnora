@@ -21,6 +21,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	secutils "github.com/Tencent/WeKnora/internal/utils"
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 	"github.com/redis/go-redis/v9"
@@ -123,6 +124,50 @@ func isImageExt(ext string) bool {
 	}
 }
 
+// cloneImageSource confines copies to the source document and its extracted
+// images. Legacy images without catalog bindings must be in the KB exports area.
+func (s *knowledgeService) cloneImageSource(
+	ctx context.Context, kb *types.KnowledgeBase, knowledgeID string,
+) func(string) interfaces.FileService {
+	resolve := s.newPathFileServiceResolver(ctx, kb, s.resolveFileService(ctx, kb))
+	// The catalog's derived-reference list deliberately omits the original file.
+	isSourceFile := func(ref string) bool {
+		doc, err := s.repo.GetKnowledgeByID(ctx, kb.TenantID, knowledgeID)
+		return err == nil && doc != nil && doc.KnowledgeBaseID == kb.ID && doc.FilePath == ref
+	}
+	var bound map[string]bool
+	return func(ref string) interfaces.FileService {
+		denied := errorFileService{err: access.ErrForbidden}
+		if _, registered := types.ParseResourcePath(ref); registered {
+			if s.resourceCatalog == nil {
+				return denied
+			}
+			if bound == nil {
+				refs, err := s.resourceCatalog.ListReferencesByOwner(ctx, types.ResourceOwnerKnowledge, knowledgeID)
+				if err != nil {
+					return errorFileService{err: err}
+				}
+				bound = make(map[string]bool, len(refs))
+				for _, r := range refs {
+					bound[r] = true
+				}
+			}
+			if !bound[ref] && !isSourceFile(ref) {
+				return denied
+			}
+			resource, err := s.resourceCatalog.Resolve(ctx, ref)
+			if err != nil || resource == nil || resource.TenantID != kb.TenantID {
+				return denied
+			}
+		} else if secutils.ValidateKBScopedStoragePath(ref, kb.TenantID) != nil {
+			if secutils.ValidateStoragePathTenant(ref, kb.TenantID) != nil || !isSourceFile(ref) {
+				return denied
+			}
+		}
+		return resolve(ref)
+	}
+}
+
 // cloneChunkImageInfo parses a chunk's image_info JSON, copies every referenced
 // object for (tenantID, knowledgeID), and returns the re-serialized image_info
 // plus copied resource URLs (including reused images, for ownership-aware
@@ -156,7 +201,15 @@ func cloneChunkImageInfo(
 	}
 
 	for _, img := range images {
-		if img == nil || img.URL == "" || isExternalHTTPURL(img.URL) {
+		if img == nil {
+			continue
+		}
+		// Legacy records may only have original_url. A stored object must go
+		// through the same ownership check and copy as an explicit URL.
+		if img.URL == "" && isStoredImageURL(img.OriginalURL) {
+			img.URL = img.OriginalURL
+		}
+		if img.URL == "" || isExternalHTTPURL(img.URL) {
 			continue
 		}
 		originalMatchedURL := img.OriginalURL == img.URL
@@ -322,8 +375,7 @@ func (s *knowledgeService) CloneChunk(ctx context.Context, src, dst *types.Knowl
 	if dstErr != nil {
 		return fmt.Errorf("resolve destination storage backend: %w", dstErr)
 	}
-	srcDefaultSvc := s.resolveFileService(ctx, sourceKB)
-	resolveSrcSvc := s.newPathFileServiceResolver(ctx, sourceKB, srcDefaultSvc)
+	resolveSrcSvc := s.cloneImageSource(ctx, sourceKB, src.ID)
 	resolveDstCleanupSvc := s.newPathFileServiceResolver(ctx, targetKB, dstSvc)
 	urlCache := map[string]string{}
 	var copiedURLs []string
@@ -472,7 +524,9 @@ func (s *knowledgeService) CloneChunk(ctx context.Context, src, dst *types.Knowl
 	if err != nil {
 		return err
 	}
-	embeddingModel, err := s.modelService.GetEmbeddingModel(ctx, dst.EmbeddingModelID)
+	embeddingModel, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, dst.EmbeddingModelID, dst.TenantID,
+	)
 	if err != nil {
 		return err
 	}
@@ -699,8 +753,6 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 		handleError(progress, dstErr, "Failed to resolve destination storage backend")
 		return fmt.Errorf("resolve destination storage backend: %w", dstErr)
 	}
-	srcDefaultSvc := s.resolveFileService(ctx, srcKB)
-	resolveSrcSvc := s.newPathFileServiceResolver(ctx, srcKB, srcDefaultSvc)
 	resolveDstCleanupSvc := s.newPathFileServiceResolver(ctx, dstKB, dstSvc)
 	imageURLCache := map[string]string{}
 
@@ -721,6 +773,7 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 		return nil
 	}
 	srcKnowledge := srcKnowledgeList[0]
+	resolveSrcSvc := s.cloneImageSource(ctx, srcKB, srcKnowledge.ID)
 
 	// Get chunk-level differences based on content_hash.
 	diff, err := s.chunkRepo.FAQChunkDiff(ctx, srcKB.TenantID, srcKB.ID, dstKB.TenantID, dstKB.ID)
@@ -815,7 +868,9 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 	}
 
 	// Get embedding model
-	embeddingModel, err := s.modelService.GetEmbeddingModel(ctx, dstKB.EmbeddingModelID)
+	embeddingModel, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, dstKB.EmbeddingModelID, dstKB.TenantID,
+	)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to get embedding model: %v", err)
 		handleError(progress, err, "Failed to get embedding model")
@@ -969,7 +1024,7 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 
 		// Index in vector store using existing method
 		// This will index standard question + similar questions based on FAQConfig
-		if err := s.indexFAQChunks(ctx, dstKB, dstKnowledge, newChunks, embeddingModel, false, false); err != nil {
+		if err := s.indexFAQChunks(ctx, dstKB, dstKnowledge, newChunks, embeddingModel, faqIndexClone); err != nil {
 			logger.Errorf(ctx, "Failed to index FAQ chunks: %v", err)
 			handleError(progress, err, "Failed to index FAQ entries")
 			return err
@@ -1558,7 +1613,9 @@ func (s *knowledgeService) moveKnowledgeReuseVectors(
 		if err != nil {
 			return err
 		}
-		model, err := s.modelService.GetEmbeddingModel(ctx, knowledge.EmbeddingModelID)
+		model, err := getEmbeddingModelForTenant(
+			ctx, s.modelService, knowledge.EmbeddingModelID, knowledge.TenantID,
+		)
 		if err != nil {
 			return err
 		}

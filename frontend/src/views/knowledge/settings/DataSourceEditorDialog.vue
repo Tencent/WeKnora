@@ -6,6 +6,7 @@ import {
   createDataSource,
   getDataSource,
   updateDataSource,
+  updateRSSDataSource,
   triggerSync,
   validateConnection,
   validateCredentials,
@@ -153,6 +154,17 @@ function hydrateRssFeedUrlsFromConfig(config: { settings?: Record<string, any>; 
   return { ...settings, feed_urls: ids.join('\n') }
 }
 
+function rssFeedsChanged(): boolean {
+  if (form.value.type !== 'rss' || !isEdit.value) return false
+  const saved = hydrateRssFeedUrlsFromConfig(props.dataSource?.config || {})
+  return String(saved.feed_urls || '').trim() !== String(form.value.config.settings.feed_urls || '').trim()
+}
+
+function rssFeedUrls() {
+  return new Set(String(form.value.config.settings.feed_urls || '')
+    .split(/[,\r\n]/).map(url => url.trim()).filter(Boolean))
+}
+
 function addRssAuthHeader() {
   rssAuthHeaders.value.push({ key: '', value: '' })
 }
@@ -162,7 +174,7 @@ function removeRssAuthHeader(idx: number) {
 }
 
 function needsConnectionTest(): boolean {
-  return !(isEdit.value && credentialsConfigured.value && !replaceCredentialsMode.value)
+  return rssFeedsChanged() || !(isEdit.value && credentialsConfigured.value && !replaceCredentialsMode.value)
 }
 
 function hydrateConfluenceCredentialsFromSettings() {
@@ -310,14 +322,14 @@ function seafileWithin(id: string, parent: string): boolean {
     (parentPath === '/' || path === parentPath || path.startsWith(parentPath + '/'))
 }
 
-function dingtalkWithin(sel: string, ancestorId: string): boolean {
-  if (!sel.startsWith('dingtalk:v1?')) return false
+function dingtalkWithin(sel: string, ancestorId: string, prefix = 'dingtalk:v1?'): boolean {
+  if (!sel.startsWith(prefix)) return false
   try {
-    const selParams = new URL('https://weknora.local/?' + sel.slice('dingtalk:v1?'.length)).searchParams
+    const selParams = new URL('https://weknora.local/?' + sel.slice(prefix.length)).searchParams
     const selWs = selParams.get('workspace')
     if (!selWs) return false
-    if (!ancestorId.startsWith('dingtalk:v1?')) return selWs === ancestorId
-    const ancParams = new URL('https://weknora.local/?' + ancestorId.slice('dingtalk:v1?'.length)).searchParams
+    if (!ancestorId.startsWith(prefix)) return selWs === ancestorId
+    const ancParams = new URL('https://weknora.local/?' + ancestorId.slice(prefix.length)).searchParams
     const ancNode = ancParams.get('node')
     return selWs === ancParams.get('workspace') && !!ancNode && selParams.getAll('ancestor').includes(ancNode)
   } catch {
@@ -331,6 +343,7 @@ function isSelectionWithin(type: string, sel: string, ancestorId: string): boole
   if (isFeishuFamilyConnector(type)) return !ancestorId.includes(':') && sel.startsWith(`${ancestorId}:`)
   if (type === 'confluence') return !ancestorId.includes(':') && sel.startsWith(`page:${ancestorId}:`)
   if (type === 'dingtalk') return dingtalkWithin(sel, ancestorId)
+  if (type === 'dingtalk_drive') return dingtalkWithin(sel, ancestorId, 'dingtalk-drive:v1?')
   return false
 }
 
@@ -628,7 +641,7 @@ const tempDsId = ref('')
 // Keep its paused preview separate from the ID used for the final update.
 const wecomPreviewId = ref('')
 const wecomKeyword = ref('')
-const wecomRoot = ref('')
+const wecomRoot = ref('spaces')
 const wecomFolders = ref<Resource[]>([])
 const wecomLoadError = ref('')
 const wecomNextCursor = ref<string>()
@@ -664,7 +677,7 @@ function resetWecomPicker(saved?: typeof wecomBeforeReplace) {
   loadingResources.value = false
   resources.value = []
   wecomKeyword.value = ''
-  wecomRoot.value = ''
+  wecomRoot.value = 'spaces'
   wecomFolders.value = []
   wecomLoadError.value = ''
   wecomNextCursor.value = undefined
@@ -674,6 +687,7 @@ function resetWecomPicker(saved?: typeof wecomBeforeReplace) {
 }
 
 function loadWecom(root = wecomRoot.value, folders = wecomFolders.value) {
+  if (root === 'spaces' && !folders.length) wecomKeyword.value = ''
   if (wecomRequest && root === wecomRoot.value &&
     folders.at(-1)?.external_id === wecomFolders.value.at(-1)?.external_id) return
   cancelWecomRequest()
@@ -695,7 +709,7 @@ async function loadWecomPage() {
   try {
     const dsId = await ensureTempDataSource()
     if (!dsId || signal.aborted) return
-    const page = await listResourcePage(dsId, parent || undefined, wecomNextCursor.value, signal)
+    const page = await listResourcePage(dsId, parent, wecomNextCursor.value, signal)
     if (signal.aborted) return
     for (const item of page.resources) {
       if (wecomListedIds.has(item.external_id)) continue
@@ -718,7 +732,7 @@ async function loadWecomPage() {
 
 function searchWecom() {
   const keyword = wecomKeyword.value.trim()
-  return loadWecom(keyword ? `search:${keyword}` : '', [])
+  return loadWecom(keyword ? `search:${keyword}` : 'spaces', [])
 }
 
 function toggleWecomResource(id: string, resource?: Resource) {
@@ -894,6 +908,19 @@ const connectorDefs = computed<ConnectorDef[]>(() => [
       { key: 'client_id', labelKey: 'datasource.field.clientId', placeholder: 'dingxxxxxxxx' },
       { key: 'client_secret', labelKey: 'datasource.field.clientSecret', placeholder: '', secret: true },
       { key: 'operator_id', labelKey: 'datasource.field.operatorId', placeholder: '', hintKey: 'datasource.field.operatorIdHint' },
+    ],
+  },
+  {
+    type: 'dingtalk_drive',
+    available: true,
+    docUrl: 'https://open.dingtalk.com/document/development/dingpan-document',
+    permissionDocUrl: 'https://open.dingtalk.com/document/development/queries-a-space-list',
+    permissionPageUrl: 'https://open-dev.dingtalk.com/',
+    requiredPermissions: ['Drive.Space.Read', 'Storage.File.Read', 'Storage.DownloadInfo.Read'],
+    fields: [
+      { key: 'client_id', labelKey: 'datasource.field.clientId', placeholder: 'dingxxxxxxxx' },
+      { key: 'client_secret', labelKey: 'datasource.field.clientSecret', placeholder: '', secret: true },
+      { key: 'operator_id', labelKey: 'datasource.field.operatorId', placeholder: '', hintKey: 'datasource.field.driveOperatorIdHint' },
     ],
   },
   {
@@ -1127,15 +1154,23 @@ watch(
   { deep: true },
 )
 
-watch(
+watch([
+  () => form.value.type,
   () => form.value.config.settings.feed_urls,
-  () => {
-    if (needsConnectionTest()) {
-      testResult.value = ''
-      testErrorMsg.value = ''
-    }
-  },
-)
+  () => form.value.config.credentials.auth_headers,
+], ([type], [previousType]) => {
+  if (type !== 'rss' && previousType !== 'rss') return
+  // Going back to change feeds or headers invalidates both the probe and
+  // the paused picker draft. A normal PUT cannot replace the draft's secrets.
+  invalidateDrawerSession()
+  testResult.value = ''
+  testErrorMsg.value = ''
+  if (!isEdit.value) {
+    discardDraft(tempDsId)
+    const feeds = rssFeedUrls()
+    selectedResourceIds.value = selectedResourceIds.value.filter(id => type === 'rss' && feeds.has(id))
+  }
+}, { flush: 'sync' })
 
 function selectType(def: ConnectorDef) {
   if (!def.available) return
@@ -1198,7 +1233,7 @@ async function testConnection() {
     // connection when keeping its credentials; test replacements directly
     // without persisting them until the user saves the data source.
     if (isEdit.value && tempDsId.value && !needsConnectionTest()) {
-      if (form.value.type !== 'wecom_drive') {
+      if (form.value.type !== 'wecom_drive' && form.value.type !== 'rss') {
         await updateDataSource(tempDsId.value, {
           ...form.value,
           knowledge_base_id: props.kbId,
@@ -1211,7 +1246,8 @@ async function testConnection() {
         // validate-credentials is credentials-only; feed URLs live in settings.
         creds.feed_urls = form.value.config.settings.feed_urls
       }
-      await validateCredentials(form.value.type, creds)
+      const useSavedHeaders = form.value.type === 'rss' && isEdit.value && credentialsConfigured.value && !creds.auth_headers
+      await validateCredentials(form.value.type, creds, useSavedHeaders ? tempDsId.value : undefined)
     }
     if (!current()) return false
     testResult.value = 'success'
@@ -1337,13 +1373,23 @@ async function loadResources() {
   unavailableResourceIds.value = []
   try {
     syncConfluencePublicFieldsToSettings()
+    // Saved resources still describe the old feeds until the edit is committed.
+    // Feed IDs are the URLs themselves, so preview the edited selection locally.
+    if (rssFeedsChanged()) {
+      const urls = rssFeedUrls()
+      resources.value = Array.from(urls, url => ({ external_id: url, name: url, url, type: 'feed', description: '' }))
+      selectedResourceIds.value = selectedResourceIds.value.filter(id => urls.has(id))
+      return
+    }
     // No id means the form cannot be created yet (a blank connector type, or a
     // missing knowledge base): the tree simply does not load, and nothing is
     // reported — the request that would have produced that error is not sent.
     const dsId = await ensureTempDataSource()
     if (!dsId) return
 
+    const ownSession = drawerSession
     const res = await listResources(dsId)
+    if (ownSession !== drawerSession) return
     resources.value = res?.data || res || []
     // Any parent that already arrived with children (connectors returning the
     // full tree, e.g. Notion) needs no further lazy fetch.
@@ -1641,10 +1687,7 @@ function prevStep() {
 // Create mode: credentials flow inline so the initial data source row
 // already carries them.
 //
-// Edit mode: credentials NEVER flow through the main PUT — they go via the
-// /credentials subresource, committed before the main submit (see
-// commitCredentialsIfNeeded). Sending an empty map keeps the backend
-// validator happy.
+// Edits use the dedicated credentials endpoint for all secret values.
 function buildConfigPayload(): Record<string, unknown> {
   syncGitLabProjectsToSettings()
   syncConfluencePublicFieldsToSettings()
@@ -1661,15 +1704,13 @@ function buildConfigPayload(): Record<string, unknown> {
     }
   }
   return {
-    credentials: isEdit.value ? {} : { ...form.value.config.credentials },
+    credentials: isEdit.value || (form.value.type === 'rss' && tempDsId.value) ? {} : { ...form.value.config.credentials },
     resource_ids: form.value.config.resource_ids,
     settings: form.value.config.settings,
   }
 }
 
-// In edit mode, when the user opted in to Replace credentials and typed at
-// least one value, commit it to /credentials before the main PUT. Aborts
-// the whole submit on failure so we don't leave the row partially saved.
+// Only send replacement credentials explicitly entered in edit mode.
 async function commitCredentialsIfNeeded(dsId: string): Promise<boolean> {
   if (!isEdit.value || !replaceCredentialsMode.value) return true
   syncRssAuthHeadersToCredentials()
@@ -1699,20 +1740,20 @@ async function handleSubmit() {
     let dataSourceId = tempDsId.value
 
     if (tempDsId.value) {
-      // Commit credential replacement BEFORE the main PUT so a validation
-      // failure on credentials doesn't leave us with an updated row that
-      // still points at the old broken token.
-      const credsOk = await commitCredentialsIfNeeded(tempDsId.value)
-      if (!credsOk) {
-        submitting.value = false
-        return
-      }
-      await updateDataSource(tempDsId.value, {
+      const headers = form.value.type === 'rss' && replaceCredentialsMode.value
+        ? serializeAuthHeaders(rssAuthHeaders.value) : ''
+      if (!headers && !await commitCredentialsIfNeeded(tempDsId.value)) return
+      const source = {
         ...form.value,
         config: buildConfigPayload(),
         knowledge_base_id: props.kbId,
         status: keepWecomPaused ? 'paused' : 'active',
-      } as any)
+      } as Partial<DataSource>
+      if (headers) {
+        await updateRSSDataSource(tempDsId.value, source, headers)
+      } else {
+        await updateDataSource(tempDsId.value, source)
+      }
     } else {
       const res = await createDataSource({
         ...form.value,
@@ -1749,8 +1790,9 @@ async function handleSubmit() {
       emit('refresh')
     }
     MessagePlugin.error(dataSourceError(e, t('datasource.saveFailed')))
+  } finally {
+    submitting.value = false
   }
-  submitting.value = false
 }
 
 function handleClose() {
@@ -2304,17 +2346,17 @@ const drawerConfirmText = computed(() => {
             v-model="wecomKeyword"
             :placeholder="t('datasource.wecomDrive.searchPlaceholder')"
             clearable
+            @clear="loadWecom('spaces', [])"
             @enter="searchWecom"
           />
           <t-button @click="searchWecom">{{ t('datasource.wecomDrive.search') }}</t-button>
         </div>
-        <div class="wecom-tabs">
+        <div class="wecom-path-nav">
           <t-button
-            v-for="tab in ['', 'spaces']" :key="tab"
-            variant="text" size="small" :theme="wecomRoot === tab ? 'primary' : 'default'"
-            @click="loadWecom(tab, [])"
+            variant="text" size="small" :theme="wecomRoot === 'spaces' ? 'primary' : 'default'"
+            @click="loadWecom('spaces', [])"
           >
-            {{ tab ? t('datasource.wecomDrive.spaces') : t('datasource.wecomDrive.recent') }}
+            {{ t('datasource.wecomDrive.spaces') }}
           </t-button>
           <t-button
             v-if="wecomRoot.startsWith('search:')" variant="text" size="small" theme="primary"
@@ -3193,7 +3235,7 @@ const drawerConfirmText = computed(() => {
 }
 
 .wecom-search,
-.wecom-tabs,
+.wecom-path-nav,
 .wecom-entry,
 .wecom-selected__row {
   display: flex;
@@ -3201,7 +3243,7 @@ const drawerConfirmText = computed(() => {
   gap: 8px;
 }
 
-.wecom-tabs {
+.wecom-path-nav {
   overflow-x: auto;
   flex-shrink: 0;
   gap: 2px;
