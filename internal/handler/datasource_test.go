@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/Tencent/WeKnora/internal/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -333,4 +335,78 @@ func TestDataSourceResourcePages(t *testing.T) {
 		}
 	}
 	require.Equal(t, 4, calls)
+}
+
+func TestDataSource_GetAvailableConnectors_SharePointDefaultOn(t *testing.T) {
+	t.Setenv("SYSTEM_AES_KEY", strings.Repeat("a", 32))
+
+	h := NewDataSourceHandler(&stubDataSourceService{}, &stubKBServiceForDS{})
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(c *gin.Context) {
+		if tenantID, ok := c.Request.Context().Value(types.TenantIDContextKey).(uint64); ok {
+			c.Set(types.TenantIDContextKey.String(), tenantID)
+		}
+		c.Next()
+	})
+	r.GET("/datasource/types", h.GetAvailableConnectors)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/datasource/types", nil)
+	req = withDSCtx(req, 10000)
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), `"type":"sharepoint"`) {
+		t.Fatalf("expected sharepoint connector by default, got %s", w.Body.String())
+	}
+
+	// Explicitly disabling the connector also hides it from discovery.
+	t.Setenv("SHAREPOINT_ENABLED", "false")
+	t.Setenv("SHAREPOINT_TENANT_ALLOWLIST", "42")
+	w = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/datasource/types", nil)
+	req = withDSCtx(req, 10000)
+	r.ServeHTTP(w, req)
+	if strings.Contains(w.Body.String(), `"type":"sharepoint"`) {
+		t.Fatalf("expected sharepoint hidden, got %s", w.Body.String())
+	}
+}
+
+func TestDataSource_GetSharePointExtensions_ReturnsGroupedExtensions(t *testing.T) {
+	h := NewDataSourceHandler(&stubDataSourceService{}, &stubKBServiceForDS{})
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.GET("/datasource/sharepoint/extensions", h.GetSharePointExtensions)
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/datasource/sharepoint/extensions", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d body=%s", w.Code, w.Body.String())
+	}
+	var payload struct {
+		Success bool `json:"success"`
+		Data    []struct {
+			Key        string   `json:"key"`
+			Extensions []string `json:"extensions"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if !payload.Success || len(payload.Data) != len(utils.SupportedImportExtensionGroups()) {
+		t.Fatalf("unexpected payload: %s", w.Body.String())
+	}
+	total := 0
+	for _, group := range payload.Data {
+		if group.Key == "" || len(group.Extensions) == 0 {
+			t.Fatalf("empty group: %s", w.Body.String())
+		}
+		total += len(group.Extensions)
+	}
+	if total != len(utils.SupportedImportExtensions()) {
+		t.Fatalf("groups cover %d extensions, want %d", total, len(utils.SupportedImportExtensions()))
+	}
 }

@@ -4009,6 +4009,140 @@
                 "x-agent-hint": "Read the current status and counts of a sync_log_id returned by data_source.sync or data_source.list_sync_logs. A started job is not a completed sync. Raw upstream errors are omitted; detailed failures remain on the data source settings page."
             }
         },
+        "/datasource/sharepoint-oauth/begin": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "DataSource"
+                ],
+                "summary": "Start SharePoint OAuth",
+                "parameters": [
+                    {
+                        "description": "Site, scope mode, origin and knowledge base",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.sharePointAuthorizationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_datasource_connector_sharepoint.Authorization"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/datasource/sharepoint-oauth/callback": {
+            "get": {
+                "produces": [
+                    "text/html"
+                ],
+                "tags": [
+                    "DataSource"
+                ],
+                "summary": "Complete the Microsoft authorization popup",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/datasource/sharepoint-oauth/finish": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "DataSource"
+                ],
+                "summary": "Finish SharePoint OAuth",
+                "parameters": [
+                    {
+                        "description": "Bound state, ticket and authorization code",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.sharePointAuthorizationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_handler_dto.DataSourceResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/datasource/sharepoint/extensions": {
+            "get": {
+                "description": "Lists the importable extensions grouped for the SharePoint extension picker",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "DataSource"
+                ],
+                "summary": "Get the selectable SharePoint extension groups",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_utils.ImportExtensionGroup"
+                                    }
+                                },
+                                "success": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/datasource/types": {
             "get": {
                 "description": "Get list of available data source connectors",
@@ -4459,6 +4593,63 @@
                     "target": "data_source.get"
                 },
                 "x-agent-hint": "Pause scheduled syncs. Does not cancel a sync that is already running."
+            }
+        },
+        "/datasource/{id}/preview": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "DataSource"
+                ],
+                "summary": "Preview SharePoint filters without downloading files",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Data source ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Selection and extension filters",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.sharePointPreviewRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ResourcePreview"
+                                },
+                                "success": {
+                                    "type": "boolean"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
             }
         },
         "/datasource/{id}/resource-ancestors": {
@@ -26990,6 +27181,20 @@
                 }
             }
         },
+        "github_com_Tencent_WeKnora_internal_datasource_connector_sharepoint.Authorization": {
+            "type": "object",
+            "properties": {
+                "state": {
+                    "type": "string"
+                },
+                "ticket": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
         "github_com_Tencent_WeKnora_internal_errors.AppError": {
             "type": "object",
             "properties": {
@@ -27081,6 +27286,9 @@
         "github_com_Tencent_WeKnora_internal_handler_dto.DataSourceConfigDTO": {
             "type": "object",
             "properties": {
+                "auth_mode": {
+                    "type": "string"
+                },
                 "resource_ids": {
                     "type": "array",
                     "items": {
@@ -36438,6 +36646,35 @@
                 }
             }
         },
+        "github_com_Tencent_WeKnora_internal_types.ResourcePreview": {
+            "type": "object",
+            "properties": {
+                "filtered": {
+                    "type": "integer"
+                },
+                "invalid": {
+                    "type": "integer"
+                },
+                "matched": {
+                    "type": "integer"
+                },
+                "samples": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "scanned": {
+                    "type": "integer"
+                },
+                "truncated": {
+                    "type": "boolean"
+                },
+                "unsupported": {
+                    "type": "integer"
+                }
+            }
+        },
         "github_com_Tencent_WeKnora_internal_types.RetrievalConfig": {
             "type": "object",
             "properties": {
@@ -40522,6 +40759,20 @@
                 "total_pages": {
                     "type": "integer",
                     "x-agent": true
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_utils.ImportExtensionGroup": {
+            "type": "object",
+            "properties": {
+                "extensions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "key": {
+                    "type": "string"
                 }
             }
         },
@@ -45517,6 +45768,61 @@
                 },
                 "updated_at": {
                     "type": "string"
+                }
+            }
+        },
+        "internal_handler.sharePointAuthorizationRequest": {
+            "type": "object",
+            "required": [
+                "knowledge_base_id"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "data_source_id": {
+                    "type": "string"
+                },
+                "knowledge_base_id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "origin": {
+                    "type": "string"
+                },
+                "scope_mode": {
+                    "type": "string"
+                },
+                "site_url": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                },
+                "ticket": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_handler.sharePointPreviewRequest": {
+            "type": "object",
+            "required": [
+                "resource_ids"
+            ],
+            "properties": {
+                "resource_ids": {
+                    "type": "array",
+                    "maxItems": 1000,
+                    "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "settings": {
+                    "type": "object",
+                    "additionalProperties": {}
                 }
             }
         },

@@ -766,6 +766,7 @@ const sourceOptions = computed(() => [
   { label: t('knowledgeBase.channelConfluence'), value: 'confluence' },
   { label: t('knowledgeBase.channelGitLab'), value: 'gitlab' },
   { label: t('knowledgeBase.channelSeafile'), value: 'seafile' },
+  { label: t('knowledgeBase.channelSharePoint'), value: 'sharepoint' },
   { label: t('knowledgeBase.channelNextcloud'), value: 'nextcloud' },
   { label: t('knowledgeBase.channelWecomDrive'), value: 'wecom_drive' },
   { label: t('knowledgeBase.channelIma'), value: 'ima' },

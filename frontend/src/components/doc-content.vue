@@ -942,6 +942,7 @@ const channelLabelMap: Record<string, string> = {
   feishu: 'knowledgeBase.channelFeishu',
   gitlab: 'knowledgeBase.channelGitLab',
   seafile: 'knowledgeBase.channelSeafile',
+  sharepoint: 'knowledgeBase.channelSharePoint',
   nextcloud: 'knowledgeBase.channelNextcloud',
   wecom_drive: 'knowledgeBase.channelWecomDrive',
   confluence: 'knowledgeBase.channelConfluence',

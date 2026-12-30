@@ -6,6 +6,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestDataSourceResponse_OmitsCredentials(t *testing.T) {
@@ -153,4 +154,31 @@ func TestDataSourceResponse_NoConfig(t *testing.T) {
 	assert.NoError(t, err)
 	// No config jsonb stored → no config object in the response.
 	assert.NotContains(t, string(body), `"config":`)
+}
+
+func TestSharePointDisplayFieldsOnlyInResponse(t *testing.T) {
+	t.Setenv("SYSTEM_AES_KEY", "01234567890123456789012345678901")
+	const site = "https://contoso.sharepoint.com/sites/project"
+	cfg := types.DataSourceConfig{
+		Type: types.ConnectorTypeSharePoint,
+		Credentials: map[string]any{
+			"auth_mode": "delegated", "site_url": site, "refresh_token": "test-refresh",
+			"scope": "https://graph.microsoft.com/Sites.Selected offline_access",
+		},
+		Settings: map[string]any{"site_url": "stale", "scope_mode": "files", "include_extensions": "pdf"},
+	}
+	blob, err := cfg.ToJSON()
+	require.NoError(t, err)
+	ds := types.DataSource{Type: cfg.Type, Config: blob, LastSyncCursor: types.JSON(`{"delta":"private-link"}`)}
+	stored, err := ds.ParseConfig()
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"include_extensions": "pdf"}, stored.Settings)
+	response := NewDataSourceResponse(&ds)
+	require.Equal(t, "delegated", response.Config.AuthMode)
+	require.Equal(t, site, response.Config.Settings["site_url"])
+	require.Equal(t, "sites_selected", response.Config.Settings["scope_mode"])
+	raw, err := json.Marshal(response)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "test-refresh")
+	require.NotContains(t, string(raw), "private-link")
 }

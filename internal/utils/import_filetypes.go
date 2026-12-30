@@ -50,3 +50,36 @@ func SupportedImportExtensions() []string {
 	sort.Strings(out)
 	return out
 }
+
+// ImportExtensionGroup is a user-facing grouping of the supported extensions.
+// The keys are stable identifiers that the UI localises.
+type ImportExtensionGroup struct {
+	Key        string   `json:"key"`
+	Extensions []string `json:"extensions"`
+}
+
+// importExtensionGroups partitions supportedImportFileExtensions so a picker can
+// offer every accepted format without the user having to type (or guess) them.
+// Every extension in the map must appear in exactly one group.
+var importExtensionGroups = []ImportExtensionGroup{
+	{Key: "document", Extensions: []string{
+		"pdf", "docx", "doc", "docm", "wps", "odt", "rtf", "epub",
+		"xmind", "md", "markdown", "txt", "html", "htm", "mhtml",
+	}},
+	{Key: "spreadsheet", Extensions: []string{"xlsx", "xls", "xlsm", "et", "ods", "csv", "json"}},
+	{Key: "presentation", Extensions: []string{"pptx", "ppt", "pptm", "dps", "odp"}},
+	{Key: "image", Extensions: []string{"png", "jpg", "jpeg", "gif", "bmp", "tiff", "webp"}},
+	{Key: "audio", Extensions: []string{"mp3", "wav", "m4a", "flac", "ogg"}},
+}
+
+// SupportedImportExtensionGroups returns the grouped extensions in display order.
+func SupportedImportExtensionGroups() []ImportExtensionGroup {
+	out := make([]ImportExtensionGroup, 0, len(importExtensionGroups))
+	for _, group := range importExtensionGroups {
+		out = append(out, ImportExtensionGroup{
+			Key:        group.Key,
+			Extensions: append([]string(nil), group.Extensions...),
+		})
+	}
+	return out
+}

@@ -106,6 +106,7 @@ async function fixture({
       return { resources }
     },
     async resolveResourceAncestors() { return { data: { ancestors: [] } } },
+    async getConnectorTypes() { return { data: [] } },
     async deleteDataSource(id: string) { deletes.push(id) },
     async triggerSync() {},
     async validateConnection() {},
@@ -274,7 +275,8 @@ test('a create that answers without an id is reported and not remembered', async
     assert.equal(f.creates(), 1)
     // An id-less row cannot be listed through, so the failure is reported and
     // no listing is sent against an id that does not exist.
-    assert.deepEqual(f.messages, ['datasource.saveFailed'])
+    assert.equal(f.vm.formError, 'datasource.saveFailed')
+    assert.deepEqual(f.messages, [])
     assert.deepEqual(f.resourceCalls, [])
     assert.equal(f.vm.tempDsId, '')
     assert.equal(f.vm.loadingResources, false)
@@ -287,7 +289,8 @@ test('a create that answers without an id is reported and not remembered', async
     assert.equal(f.vm.tempDsId, 'temp-two')
     assert.deepEqual(f.resourceCalls, ['temp-two'])
     // The report belongs to the failed attempt alone.
-    assert.deepEqual(f.messages, ['datasource.saveFailed'])
+    assert.equal(f.vm.formError, '')
+    assert.deepEqual(f.messages, [])
   } finally { f.close() }
 })
 
@@ -300,7 +303,8 @@ test('a failed create is not remembered and is retried', async () => {
     assert.equal(f.creates(), 1)
     assert.equal(f.vm.tempDsId, '')
     assert.deepEqual(f.resourceCalls, [])
-    assert.deepEqual(f.messages, ['create failed'])
+    assert.equal(f.vm.formError, 'create failed')
+    assert.deepEqual(f.messages, [])
     assert.equal(f.vm.loadingResources, false)
 
     f.state.createFails = false
@@ -308,7 +312,8 @@ test('a failed create is not remembered and is retried', async () => {
     assert.equal(f.creates(), 2)
     assert.equal(f.vm.tempDsId, 'temp-one')
     assert.deepEqual(f.resourceCalls, ['temp-one'])
-    assert.deepEqual(f.messages, ['create failed'])
+    assert.equal(f.vm.formError, '')
+    assert.deepEqual(f.messages, [])
   } finally { f.close() }
 })
 
@@ -392,7 +397,7 @@ test('a Drive root load on an existing draft updates it instead of creating one'
       f.vm.form.type = type
       // A draft already exists (edit mode, or a previous listing): the guard
       // must not stand in the way of persisting the new folder token.
-      f.vm.tempDsId = 'source-one'
+      f.vm.draftId = 'source-one'
       f.vm.driveFolderToken = 'folderTokenSynthetic'
       await f.vm.loadDriveRoot()
       assert.equal(f.creates(), 0, type)
@@ -414,7 +419,8 @@ test('a Drive root load that fails reports the error and clears the spinner', as
     // hint, not the raw Feishu body.
     f.state.listFails = new Error('status=403 forbidden')
     await f.vm.loadDriveRoot()
-    assert.deepEqual(f.messages, ['datasource.drive.loadForbiddenHint'])
+    assert.equal(f.vm.formError, 'datasource.drive.loadForbiddenHint')
+    assert.deepEqual(f.messages, [])
     assert.equal(f.vm.driveRootLoaded, false)
     assert.equal(f.vm.loadingResources, false)
   } finally { f.close() }
@@ -427,7 +433,8 @@ test('a Drive root load whose draft create fails reports it and keeps no draft',
     f.vm.driveFolderToken = 'folderTokenSynthetic'
     f.state.createFails = true
     await f.vm.loadDriveRoot()
-    assert.deepEqual(f.messages, ['create failed'])
+    assert.equal(f.vm.formError, 'create failed')
+    assert.deepEqual(f.messages, [])
     assert.equal(f.vm.tempDsId, '')
     assert.deepEqual(f.resourceCalls, [])
     assert.equal(f.vm.driveRootLoaded, false)
@@ -493,7 +500,8 @@ test('a Drive root load whose create answers without an id reports it and sends 
       assert.equal(f.vm.driveRootLoaded, false, type)
       assert.equal(f.vm.loadingResources, false, type)
       assert.deepEqual(f.deletes, [], type)
-      assert.deepEqual(f.messages, ['datasource.saveFailed'], type)
+      assert.equal(f.vm.formError, 'datasource.saveFailed', type)
+      assert.deepEqual(f.messages, [], type)
 
       // The id-less answer is not remembered: the next attempt creates a
       // usable draft and normal loading resumes.

@@ -259,3 +259,11 @@ func (r *deleteErrDSRepo) Delete(_ context.Context, id string) error {
 func (*kbDeleteDSRepo) PatchSyncSettings(context.Context, *types.DataSource, types.JSON, []string) error {
 	panic("unexpected PatchSyncSettings call")
 }
+
+func (r *kbDeleteSyncLogRepo) TryStartSync(ctx context.Context, log *types.SyncLog) error {
+	return r.Create(ctx, log)
+}
+
+func (r *kbDeleteDSRepo) FindSyncConfig(ctx context.Context, id string) (*types.DataSource, error) {
+	return r.FindByID(ctx, id)
+}

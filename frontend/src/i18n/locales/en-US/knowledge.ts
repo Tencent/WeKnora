@@ -217,6 +217,7 @@ export default {
     channelConfluence: 'Confluence',
     channelYuque: 'Yuque',
     channelGitLab: 'GitLab',
+    channelSharePoint: 'SharePoint',
     channelNextcloud: 'Nextcloud',
     channelWecomDrive: 'WeCom Drive',
     channelSeafile: 'Seafile',
