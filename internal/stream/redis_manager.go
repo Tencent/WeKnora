@@ -29,16 +29,13 @@ type RedisStreamManager struct {
 func NewRedisStreamManager(redisAddr, redisUsername, redisPassword string,
 	redisDB int, prefix string, ttl time.Duration,
 ) (*RedisStreamManager, error) {
-	client := redis.NewClient(&redis.Options{
-		Addr:      redisAddr,
-		Username:  redisUsername,
-		Password:  redisPassword,
-		DB:        redisDB,
-		TLSConfig: common.RedisTLSConfig(),
-	})
+	client, err := common.NewRedisClient(redisAddr, redisUsername, redisPassword, redisDB)
+	if err != nil {
+		return nil, fmt.Errorf("failed to configure Redis: %w", err)
+	}
 
 	// Verify connection
-	_, err := client.Ping(context.Background()).Result()
+	_, err = client.Ping(context.Background()).Result()
 	if err != nil {
 		_ = client.Close()
 		return nil, fmt.Errorf("failed to connect to Redis: %w", err)
