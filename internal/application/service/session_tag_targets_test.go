@@ -346,3 +346,22 @@ func TestBuildSearchTargets_ExcludesHistoryIndex(t *testing.T) {
 		assert.Empty(t, targets)
 	}
 }
+
+func TestBuildSearchTargets_EmptyDocumentTagResolutionEmitsEmptyDocTarget(t *testing.T) {
+	svc := newTagTargetSessionService()
+
+	targets, err := svc.buildSearchTargets(
+		tagTargetContext(),
+		100,
+		[]string{"doc-kb"},
+		nil,
+		[]types.TagScope{{KnowledgeBaseID: "doc-kb", TagIDs: []string{"tag-unmatched"}}},
+	)
+
+	require.NoError(t, err)
+	require.Len(t, targets, 1)
+	assert.True(t, targets[0].IsEmptyDocScope())
+	assert.Equal(t, "doc-kb", targets[0].KnowledgeBaseID)
+	assert.Equal(t, []string{"tag-unmatched"}, targets[0].ScopeTagIDs)
+	assert.Empty(t, targets[0].KnowledgeIDs)
+}

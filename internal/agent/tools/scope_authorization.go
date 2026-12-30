@@ -38,6 +38,9 @@ func searchTargetScope(target *types.SearchTarget) (knowledgeIDs, tagIDs []strin
 	if len(knowledgeIDs) > 0 {
 		return knowledgeIDs, nil
 	}
+	if target.IsEmptyDocScope() {
+		return nil, nil
+	}
 	return nil, effectiveSearchTargetTagIDs(target)
 }
 
