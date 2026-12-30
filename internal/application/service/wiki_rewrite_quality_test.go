@@ -15,6 +15,15 @@ func TestWikiRewriteQuality(t *testing.T) {
 	for i := range unique {
 		unique[i] = rune(0x4e00 + i)
 	}
+	materialBullets := strings.Join([]string{
+		"$$\\mathrm{DFR} = \\mathrm{DFR}_{\\mathrm{base}} \\cdot A \\cdot B \\cdot C \\cdot D \\cdot E \\cdot U \\cdot R_{\\mathrm{C}}$$",
+		`对铝合金：$\mathrm{DFR}_{\mathrm{base}} = 121 \times 1.0 \times \psi$`,
+		`对钛合金：$\mathrm{DFR}_{\mathrm{base}} = 121 \times 1.6 \times \psi$`,
+		`对高强度钢（$\sigma_{\mathrm{b}} > 1655\mathrm{MPa}$）：$\mathrm{DFR}_{\mathrm{base}} = 121 \times 1.9 \times \psi$`,
+		`对中等强度钢（$\sigma_{\mathrm{b}} \leqslant 1655\mathrm{MPa}$）：$\mathrm{DFR}_{\mathrm{base}} = 121 \times 2.2 \times \psi$`,
+		"式中：$R_1$——端部一排危险紧固件载荷之和（确定方法见第4章）；$S$——端部一排危险紧固件的间距；$d$——端部一排紧固件的平均直径；$t$——端部一排紧固件处的板厚度；$P$——总载荷。",
+	}, "\n\n")
+	multilineMath := "\\[\n\\psi = \\frac{R_1}{P} \\cdot \\frac{S}{d} \\cdot \\frac{t}{d} = \\sigma_{\\mathrm{br}} \\cdot \\frac{t}{d}\n\\]\n"
 	tests := []struct {
 		name, content string
 		data          map[string]string
@@ -29,6 +38,9 @@ func TestWikiRewriteQuality(t *testing.T) {
 		{"short refrain", strings.Repeat("相同小标题\n", 10), nil, false},
 		{"code", "```\n" + strings.Repeat(line+"\n", 5) + "```", nil, false},
 		{"table", strings.Repeat("| "+line+" |\n", 5), nil, false},
+		{"repeated inline math formulas", strings.Repeat(materialBullets+"\n\n", 3), nil, false},
+		{"repeated multiline math blocks", strings.Repeat(multilineMath, 4), nil, false},
+		{"prose loop mixed with formulas", materialBullets + "\n" + strings.Repeat(line+"\n\n", 10), nil, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
