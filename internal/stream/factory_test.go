@@ -145,3 +145,15 @@ func TestNewStreamManagerExplicitRedisErrorsOnUnreachableAddr(t *testing.T) {
 		t.Fatal("NewStreamManager timed out on unreachable Redis")
 	}
 }
+
+func TestNewStreamManagerSelectsRedisWhenSentinelConfigured(t *testing.T) {
+	t.Setenv("STREAM_MANAGER_TYPE", "")
+	t.Setenv("REDIS_ADDR", "")
+	t.Setenv("REDIS_SENTINEL_ADDRS", "sentinel:26379")
+	t.Setenv("REDIS_MASTER_NAME", "")
+
+	_, err := NewStreamManager()
+	if err == nil {
+		t.Fatal("expected invalid Sentinel configuration to fail instead of falling back to memory")
+	}
+}
