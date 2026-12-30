@@ -135,6 +135,7 @@ func (s *knowledgeBaseService) resolveStoreGroups(
 
 	published, _ := s.chunkRepo.(publishedChunkReader)
 	groups := make([]*storeGroup, 0, len(buckets))
+	at := time.Now()
 	for key, groupKBs := range buckets {
 		var storeIDPtr *string
 		if key.storeID != "" {
@@ -154,6 +155,15 @@ func (s *knowledgeBaseService) resolveStoreGroups(
 		ids := make([]string, len(groupKBs))
 		for i, kb := range groupKBs {
 			ids[i] = kb.ID
+		}
+		if len(baseParams) > 0 && s.kgRepo != nil {
+			inactive, err := s.kgRepo.ListInactiveKnowledgeIDs(ctx, key.tenantID, ids, params.KnowledgeIDs, at)
+			if err != nil {
+				return nil, fmt.Errorf("load inactive documents for retrieval: %w", err)
+			}
+			for i := range baseParams {
+				baseParams[i].ExcludeKnowledgeIDs = inactive
+			}
 		}
 		groups = append(groups, &storeGroup{
 			StoreID:       key.storeID,

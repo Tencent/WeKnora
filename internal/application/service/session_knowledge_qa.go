@@ -1201,6 +1201,7 @@ func (s *sessionService) buildKBDocumentListing(ctx context.Context, chatManage 
 	const maxDocuments = 50
 	var b strings.Builder
 	total := 0
+	at := time.Now()
 
 	for kbID := range kbIDs {
 		if total >= maxDocuments {
@@ -1215,7 +1216,7 @@ func (s *sessionService) buildKBDocumentListing(ctx context.Context, chatManage 
 			if total >= maxDocuments {
 				break
 			}
-			if k.EnableStatus != "enabled" {
+			if k == nil || k.EnableStatus != "enabled" || !k.IsValidAt(at) {
 				continue
 			}
 			title := k.Title

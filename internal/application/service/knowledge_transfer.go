@@ -588,6 +588,7 @@ func (s *knowledgeService) cloneKnowledge(
 		Metadata:         src.Metadata,
 		CustomMetadata:   src.CustomMetadata,
 	}
+	dst.KnowledgeValidity = src.KnowledgeValidity
 
 	state := knowledgeTransferState{
 		TaskID:    access.TransferTaskID(ctx),

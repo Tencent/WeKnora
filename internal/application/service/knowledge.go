@@ -858,6 +858,10 @@ func (s *knowledgeService) UpdateKnowledge(ctx context.Context, knowledge *types
 	if knowledge == nil {
 		return werrors.NewBadRequestError("knowledge cannot be nil")
 	}
+	if knowledge.ValiditySpecified && knowledge.ValidFrom != nil && knowledge.ValidUntil != nil &&
+		!knowledge.ValidFrom.Truncate(time.Microsecond).Before(knowledge.ValidUntil.Truncate(time.Microsecond)) {
+		return werrors.NewBadRequestError("valid_until must be later than valid_from")
+	}
 	record, _, err := loadKnowledgeWrite(ctx, s.repo, s.kbService, knowledge.ID)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to get knowledge record: %v", err)
@@ -907,8 +911,33 @@ func (s *knowledgeService) UpdateKnowledge(ctx context.Context, knowledge *types
 		record.CustomMetadata = knowledge.CustomMetadata
 	}
 
-	// Update knowledge record in the repository
-	if err := s.repo.UpdateKnowledge(ctx, record); err != nil {
+	if knowledge.ValiditySpecified {
+		// Patch only the fields supplied in this request. Validity may be edited
+		// while an ingestion worker is changing the document's processing status.
+		updates := map[string]interface{}{"valid_from": nil, "valid_until": nil}
+		if knowledge.ValidFrom != nil {
+			updates["valid_from"] = knowledge.ValidFrom.UTC().Truncate(time.Microsecond)
+		}
+		if knowledge.ValidUntil != nil {
+			updates["valid_until"] = knowledge.ValidUntil.UTC().Truncate(time.Microsecond)
+		}
+		if knowledge.Title != "" {
+			updates["title"] = record.Title
+		}
+		if knowledge.DescriptionSpecified || knowledge.Description != "" {
+			updates["description"] = record.Description
+		}
+		if knowledge.DescriptionSpecified {
+			updates["summary_status"] = record.SummaryStatus
+		}
+		if knowledge.CustomMetadata != nil {
+			updates["custom_metadata"] = record.CustomMetadata
+		}
+		err = s.repo.UpdateKnowledgeColumns(ctx, record.ID, updates)
+	} else {
+		err = s.repo.UpdateKnowledge(ctx, record)
+	}
+	if err != nil {
 		logger.Errorf(ctx, "Failed to update knowledge: %v", err)
 		return err
 	}

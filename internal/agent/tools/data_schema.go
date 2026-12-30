@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -69,6 +70,9 @@ func (t *DataSchemaTool) Execute(ctx context.Context, args json.RawMessage) (*ty
 	knowledge, err := authorizeKnowledgeInSearchTargets(ctx, t.searchTargets, input.KnowledgeID, t.knowledgeService)
 	if err != nil {
 		return tableQueryError(err)
+	}
+	if !knowledge.IsValidAt(time.Now()) {
+		return tableQueryError(fmt.Errorf("document is outside its validity window"))
 	}
 
 	// Get chunks for the knowledge ID using ChunkRepository

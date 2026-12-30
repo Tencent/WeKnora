@@ -114,6 +114,8 @@ type KnowledgeListFilter struct {
 	UpdatedFrom time.Time
 	// UpdatedTo, when non-zero, keeps rows with updated_at <= UpdatedTo.
 	UpdatedTo time.Time
+	// ValidAt limits an answer-facing list to documents valid at that instant.
+	ValidAt time.Time
 	// FolderPath is the folder navigated to in the sidebar tree. It is only
 	// applied when FolderScope is not FolderScopeAny, so the empty string can
 	// unambiguously mean "the knowledge base root".
@@ -204,6 +206,10 @@ type Knowledge struct {
 	Profile *KnowledgeProfile `json:"profile,omitempty" gorm:"column:profile;type:json"`
 	// Enable status of the knowledge
 	EnableStatus string `json:"enable_status" extensions:"x-agent"`
+
+	KnowledgeValidity `gorm:"embedded"`
+	// ValiditySpecified marks an explicit replacement of the validity window.
+	ValiditySpecified bool `json:"-" gorm:"-"`
 	// ID of the embedding model
 	EmbeddingModelID string `json:"embedding_model_id"`
 	// File name of the knowledge
@@ -250,6 +256,18 @@ type Knowledge struct {
 	// still queued, i.e. backlogged) or StallStateStalled (nothing left to
 	// run it). Empty while it is progressing or the probe failed. Not stored.
 	StallState string `json:"stall_state,omitempty" gorm:"-" extensions:"x-agent"`
+}
+
+// KnowledgeValidity is an optional interval with an inclusive start and an exclusive end.
+type KnowledgeValidity struct {
+	ValidFrom  *time.Time `json:"valid_from"`
+	ValidUntil *time.Time `json:"valid_until"`
+}
+
+// IsValidAt reports whether the document can be used as evidence at the given time.
+func (v KnowledgeValidity) IsValidAt(at time.Time) bool {
+	return (v.ValidFrom == nil || !at.Before(*v.ValidFrom)) &&
+		(v.ValidUntil == nil || at.Before(*v.ValidUntil))
 }
 
 // Stall verdicts for Knowledge.StallState.

@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS knowledges (
     source VARCHAR(2048) NOT NULL DEFAULT '',
     parse_status VARCHAR(50) NOT NULL DEFAULT 'unprocessed',
     enable_status VARCHAR(50) NOT NULL DEFAULT 'enabled',
+    valid_from DATETIME,
+    valid_until DATETIME,
     embedding_model_id VARCHAR(64),
     file_name VARCHAR(255),
     folder_path VARCHAR(1024) NOT NULL DEFAULT '',

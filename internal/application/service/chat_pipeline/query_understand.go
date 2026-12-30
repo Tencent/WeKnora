@@ -20,6 +20,7 @@ type PluginQueryUnderstand struct {
 	modelService   interfaces.ModelService
 	messageService interfaces.MessageService
 	memoryService  interfaces.MemoryService
+	knowledgeRepo  interfaces.KnowledgeRepository
 	config         *config.Config
 }
 
@@ -36,12 +37,14 @@ type queryUnderstandOutput struct {
 func NewPluginQueryUnderstand(eventManager *EventManager,
 	modelService interfaces.ModelService, messageService interfaces.MessageService,
 	memoryService interfaces.MemoryService,
+	knowledgeRepo interfaces.KnowledgeRepository,
 	config *config.Config,
 ) *PluginQueryUnderstand {
 	res := &PluginQueryUnderstand{
 		modelService:   modelService,
 		messageService: messageService,
 		memoryService:  memoryService,
+		knowledgeRepo:  knowledgeRepo,
 		config:         config,
 	}
 	eventManager.Register(res)
@@ -207,7 +210,9 @@ func (p *PluginQueryUnderstand) loadHistory(ctx context.Context, chatManage *typ
 	}
 	maxRounds := chatManage.MaxRounds
 
-	historyList, err := loadAndProcessHistory(ctx, p.messageService, chatManage.SessionID, maxRounds, 20)
+	historyList, err := loadAndProcessHistory(
+		ctx, p.messageService, p.knowledgeRepo, chatManage.SessionID, maxRounds, 20,
+	)
 	if err != nil {
 		pipelineWarn(ctx, "QueryUnderstand", "history_fetch", map[string]interface{}{
 			"session_id": chatManage.SessionID,

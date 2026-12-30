@@ -10775,7 +10775,7 @@
                 }
             },
             "put": {
-                "description": "部分更新知识条目（标题/描述/自定义元数据）；未传字段保持不变，显式传空 description 可清空摘要",
+                "description": "部分更新知识条目。validity 替换整个有效期，包含起点，不包含终点。",
                 "consumes": [
                     "application/json"
                 ],
@@ -32852,6 +32852,12 @@
                     "description": "Last updated time of the knowledge",
                     "type": "string",
                     "x-agent": true
+                },
+                "valid_from": {
+                    "type": "string"
+                },
+                "valid_until": {
+                    "type": "string"
                 }
             }
         },
@@ -33762,6 +33768,17 @@
                 },
                 "updated_at": {
                     "description": "Last updated time",
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_types.KnowledgeValidity": {
+            "type": "object",
+            "properties": {
+                "valid_from": {
+                    "type": "string"
+                },
+                "valid_until": {
                     "type": "string"
                 }
             }
@@ -44677,6 +44694,14 @@
                     "description": "New title; omit to keep it.",
                     "type": "string",
                     "x-agent": true
+                },
+                "validity": {
+                    "description": "When supplied, replace both validity bounds. A null or omitted bound has no limit.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeValidity"
+                        }
+                    ]
                 }
             }
         },

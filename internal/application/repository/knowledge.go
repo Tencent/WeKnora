@@ -40,8 +40,9 @@ func escapeLikeKeyword(keyword string) string {
 // decrements other subtasks performed in the meantime. That made the
 // counter jump back up and never reach zero (the "stuck
 // pending_subtasks_count / never promoted to completed" bug). Omitting
-// the column here means Save can never touch it.
-var omitFieldsOnUpdate = []string{"DeletedAt", "PendingSubtasksCount"}
+// the column here means Save can never touch it. A validity window is also
+// updated explicitly so a background Save cannot write back stale dates.
+var omitFieldsOnUpdate = []string{"DeletedAt", "PendingSubtasksCount", "ValidFrom", "ValidUntil"}
 
 // knowledgeRepository implements knowledge base and knowledge repository interface
 type knowledgeRepository struct {
@@ -60,6 +61,14 @@ func normalizeKnowledgeTimes(knowledge *types.Knowledge) {
 	knowledge.CreatedAt = normalizeTimeUTC(knowledge.CreatedAt)
 	knowledge.UpdatedAt = normalizeTimeUTC(knowledge.UpdatedAt)
 	knowledge.ProcessedAt = normalizeTimePtrUTC(knowledge.ProcessedAt)
+	if knowledge.ValidFrom != nil {
+		from := knowledge.ValidFrom.UTC().Truncate(time.Microsecond)
+		knowledge.ValidFrom = &from
+	}
+	if knowledge.ValidUntil != nil {
+		until := knowledge.ValidUntil.UTC().Truncate(time.Microsecond)
+		knowledge.ValidUntil = &until
+	}
 }
 
 // CreateKnowledge creates knowledge
@@ -184,6 +193,11 @@ func applyKnowledgeListFilter(query *gorm.DB, filter types.KnowledgeListFilter) 
 		// row whose delete task exhausts its retries is flipped to `failed` by the
 		// dead-letter callback and stays visible so the failure remains actionable.
 		query = query.Where("parse_status <> ?", types.ParseStatusDeleting)
+	}
+	if !filter.ValidAt.IsZero() {
+		at := filter.ValidAt.UTC().Truncate(time.Microsecond)
+		query = query.Where("(valid_from IS NULL OR valid_from <= ?) AND (valid_until IS NULL OR valid_until > ?)",
+			at, at)
 	}
 	if !filter.UpdatedFrom.IsZero() {
 		query = query.Where("updated_at >= ?", filter.UpdatedFrom.UTC())
@@ -375,7 +389,7 @@ func (r *knowledgeRepository) UpdateKnowledge(ctx context.Context, knowledge *ty
 	// Legacy/unit-test schemas created before custom_metadata should continue
 	// to support unrelated updates when the caller did not provide the field.
 	if knowledge.CustomMetadata == nil {
-		omit = append(append([]string{}, omitFieldsOnUpdate...), "custom_metadata")
+		omit = append(append([]string{}, omit...), "custom_metadata")
 	}
 	err := r.db.WithContext(ctx).Omit(omit...).Save(knowledge).Error
 	return err
@@ -393,6 +407,24 @@ func (r *knowledgeRepository) UpdateKnowledgeBatch(ctx context.Context, knowledg
 		}
 	}
 	return r.db.Debug().WithContext(ctx).Omit(omitFieldsOnUpdate...).Save(knowledgeList).Error
+}
+
+func (r *knowledgeRepository) ListInactiveKnowledgeIDs(
+	ctx context.Context, tenantID uint64, kbIDs, knowledgeIDs []string, at time.Time,
+) ([]string, error) {
+	if len(kbIDs) == 0 {
+		return nil, nil
+	}
+	at = at.UTC().Truncate(time.Microsecond)
+	query := r.db.WithContext(ctx).Model(&types.Knowledge{}).
+		Where("tenant_id = ? AND knowledge_base_id IN ?", tenantID, kbIDs).
+		Where("(valid_from > ? OR valid_until <= ?)", at, at)
+	if len(knowledgeIDs) > 0 {
+		query = query.Where("id IN ?", knowledgeIDs)
+	}
+	var ids []string
+	err := query.Pluck("id", &ids).Error
+	return ids, err
 }
 
 // DeleteKnowledge deletes knowledge

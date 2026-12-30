@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"mime/multipart"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/hibiken/asynq"
@@ -281,6 +282,10 @@ type KnowledgeRepository interface {
 	// GetKnowledgeBatchByIDOnly returns knowledge by IDs without tenant filter
 	// (for shared-KB resolution; callers check permissions on every row).
 	GetKnowledgeBatchByIDOnly(ctx context.Context, ids []string) ([]*types.Knowledge, error)
+	// ListInactiveKnowledgeIDs returns documents outside their validity window in the given search scope.
+	ListInactiveKnowledgeIDs(
+		ctx context.Context, tenantID uint64, kbIDs, knowledgeIDs []string, at time.Time,
+	) ([]string, error)
 	// CheckKnowledgeExists checks if knowledge already exists.
 	// For file types, check by fileHash or (fileName+fileSize).
 	// For URL types, check by URL.

@@ -113,6 +113,9 @@ func (t *QueryTableTool) Execute(ctx context.Context, args json.RawMessage) (*ty
 	if err != nil {
 		return tableQueryError(err)
 	}
+	if !doc.IsValidAt(time.Now()) {
+		return tableQueryError(errors.New("document is outside its validity window"))
+	}
 	// Load the authorized row itself, without a second ID-only lookup.
 	schema, err := t.loader.LoadFromKnowledge(ctx, doc)
 	if err != nil {

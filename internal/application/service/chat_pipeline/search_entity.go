@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/searchutil"
@@ -156,11 +157,12 @@ func (p *PluginSearchEntity) OnEvent(ctx context.Context,
 		knowledgeMap[knowledge.ID] = knowledge
 	}
 	var entityResults []*types.SearchResult
+	at := time.Now()
 	for _, chunk := range chunks {
 		// A chunk can outlive its soft-deleted document, and a disabled
 		// chunk must not come back through the graph either.
 		knowledge := knowledgeMap[chunk.KnowledgeID]
-		if knowledge == nil || !chunk.IsEnabled {
+		if knowledge == nil || !chunk.IsEnabled || !knowledge.IsValidAt(at) {
 			continue
 		}
 		entityResults = append(entityResults, chunk2SearchResult(chunk, knowledge))

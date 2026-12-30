@@ -28,10 +28,44 @@ func TestLoadAndProcessHistoryKeepsImageOnlyTurn(t *testing.T) {
 	}}
 	ctx := context.WithValue(context.Background(), types.LanguageContextKey, "zh-CN")
 
-	history, err := loadAndProcessHistory(ctx, svc, "s1", 5, 20)
+	history, err := loadAndProcessHistory(ctx, svc, nil, "s1", 5, 20)
 	require.NoError(t, err)
 
 	require.Len(t, history, 1, "an image-only turn must stay in history for follow-up questions")
 	assert.Equal(t, types.UploadOnlyQuestion("zh-CN"), history[0].Query)
 	assert.Equal(t, "a cat", history[0].Answer)
+}
+
+type historyKnowledgeRepo struct {
+	interfaces.KnowledgeRepository
+	documents []*types.Knowledge
+}
+
+func (r *historyKnowledgeRepo) GetKnowledgeBatchByIDOnly(context.Context, []string) ([]*types.Knowledge, error) {
+	return r.documents, nil
+}
+
+func TestLoadAndProcessHistorySkipsAnswersBasedOnInactiveDocuments(t *testing.T) {
+	end := time.Now().Add(-time.Hour)
+	messages := &recentMessagesStub{messages: []*types.Message{
+		{RequestID: "old", Role: "user", Content: "What is the code?"},
+		{
+			RequestID: "old", Role: "assistant", Content: "Old code",
+			KnowledgeReferences: types.References{{KnowledgeID: "expired"}},
+		},
+		{RequestID: "current", Role: "user", Content: "Where is the filed copy?"},
+		{
+			RequestID: "current", Role: "assistant", Content: "In the archive",
+			KnowledgeReferences: types.References{{KnowledgeID: "active"}},
+		},
+	}}
+	repo := &historyKnowledgeRepo{documents: []*types.Knowledge{
+		{ID: "expired", KnowledgeValidity: types.KnowledgeValidity{ValidUntil: &end}},
+		{ID: "active"},
+	}}
+
+	history, err := loadAndProcessHistory(context.Background(), messages, repo, "s1", 5, 20)
+	require.NoError(t, err)
+	require.Len(t, history, 1)
+	require.Equal(t, "In the archive", history[0].Answer)
 }

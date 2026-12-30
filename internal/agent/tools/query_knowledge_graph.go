@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -808,7 +809,7 @@ func (t *QueryKnowledgeGraphTool) graphEvidenceResults(
 	return results, nil
 }
 
-// knowledgeTitles returns the titles of the knowledge IDs that still exist.
+// knowledgeTitles returns the titles of documents that are currently valid.
 // Missing document services fail closed rather than accepting unchecked chunks.
 func (t *QueryKnowledgeGraphTool) knowledgeTitles(ctx context.Context, ids []string) (map[string]string, error) {
 	titles := make(map[string]string, len(ids))
@@ -824,8 +825,9 @@ func (t *QueryKnowledgeGraphTool) knowledgeTitles(ctx context.Context, ids []str
 	if err != nil {
 		return nil, fmt.Errorf("failed to load documents: %w", err)
 	}
+	at := time.Now()
 	for _, k := range knowledges {
-		if k != nil {
+		if k != nil && k.IsValidAt(at) {
 			titles[k.ID] = k.Title
 		}
 	}
