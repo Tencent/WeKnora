@@ -388,3 +388,13 @@ test('a confirmed URL batch keeps the original KB across navigation', async t =>
   await f.vm.handleUploadConfirmResult({ mode: 'file', urls: ['https://example.org/a', 'https://example.org/b'] })
   assert.deepEqual(f.createKnowledgeFromURL.mock.calls.map(call => call.arguments[0]), ['kb', 'kb'])
 })
+
+test('document knowledge base header exposes the usage statistics tab', async t => {
+  const f = await setup(t)
+  const keys = f.vm.kbViewTabs.map((tab: { key: string }) => tab.key)
+  assert.ok(keys.includes('usage'), 'usage tab is present on document KBs')
+  assert.equal(keys.includes('wiki'), false, 'wiki tab stays hidden for non-wiki KBs')
+  f.vm.activeKbTab = 'usage'
+  await flush()
+  assert.equal(f.vm.shownKbTab, 'usage')
+})

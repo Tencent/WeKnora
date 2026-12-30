@@ -233,6 +233,43 @@ curl -X DELETE $BASE/api/v1/system/admin/settings/default_storage_quota -H "Auth
 
 队列中途不可用返回 503，`data` 保留已经接收的数量。稳定任务 ID 避免重复请求创建相同触发任务；资料完成情况由进度接口读取。启动继续受原知识库和模型并发限制，成功入队操作写入系统审计日志。
 
+### GET /api/v1/system/admin/knowledge-usage
+
+用途：SystemAdmin 跨工作区查看各知识库的文档使用统计总览与分页汇总。**仅 SystemAdmin JWT 可调用；该路由不在 API Key 放行清单中，API Key（含 MCP）默认返回 403。**
+
+| 查询参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `from` | string | 否 | 起始日期 `YYYY-MM-DD`（部署时区），默认 30 天窗口 |
+| `to` | string | 否 | 结束日期 `YYYY-MM-DD` |
+| `tenant_id` / `workspace_id` | uint64 | 否 | 工作区过滤（`workspace_id` 是别名） |
+| `search` | string | 否 | 知识库或工作区名称包含匹配，最多 200 字符 |
+| `sort` | string | 否 | `retrieve_requests`（默认）、`cited_answers`、`zero_usage_total`、`document_total` |
+| `page` | int | 否 | 页码，从 1 开始，默认 1 |
+| `page_size` | int | 否 | 每页条数 1–100，默认 20 |
+
+响应：`200 {"success":true,"data":{"timezone","from","to","summary":{...},"workspaces":[{"tenant_id","tenant_name"}],"items":[...],"total","page","page_size"}}`。
+
+- `summary`：`workspace_count`、`knowledge_base_count`、`document_total`、`active_document_total`、`zero_usage_total`、`retrieve_requests`、`retrieve_chunk_hits`、`cited_answers`、`cited_chunks`。
+- `items[]`：`tenant_id`、`tenant_name`、`knowledge_base_id`、`knowledge_base_name`、`document_total`、`active_document_total`、`zero_usage_total`、`retrieve_requests`、`retrieve_chunk_hits`、`cited_answers`、`cited_chunks`、`last_used_at`。
+
+```bash
+curl "$BASE/api/v1/system/admin/knowledge-usage?from=2026-12-01&to=2026-12-22&page=1&page_size=20" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+### GET /api/v1/system/admin/knowledge-usage/:kb_id
+
+用途：SystemAdmin 跨工作区下钻单个知识库的使用统计；无需成为该库所属工作区成员。**仅 SystemAdmin JWT 可调用；API Key（含 MCP）默认返回 403。**
+
+查询参数：`from`、`to`（`YYYY-MM-DD`，含端点，默认最近 30 天）、`top_limit` / `top`（默认 50，上限 500）。
+
+响应：`200 {"success":true,"data":{...KnowledgeUsageStatsResponse 字段...,"tenant_id","tenant_name","knowledge_base_name"}}`；知识库不存在返回 404，参数非法返回 400。
+
+```bash
+curl "$BASE/api/v1/system/admin/knowledge-usage/kb-1?from=2026-12-01&to=2026-12-22" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
 ### GET /api/v1/system/admin/runtime/queues
 
 用途：asynq 队列深度与并发状态（Lite 模式返回 `available:false`；平台 key 需 `system_runtime_read|manage`）。

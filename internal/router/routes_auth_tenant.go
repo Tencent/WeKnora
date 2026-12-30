@@ -376,6 +376,11 @@ func RegisterSystemAdminRoutes(
 			handler.GetDocumentProgress)
 		g.apiKeyRoute(adminRoutes, http.MethodPost, "/runtime/documents/wiki-start",
 			apiKeyPlatform(types.APIKeyCapabilitySystemRuntimeManage), handler.StartDocumentWiki)
+		// Platform-wide knowledge usage report (SystemAdmin only). API keys
+		// remain default-denied by the API-key gate; the browser uses its JWT.
+		adminRoutes.GET("/knowledge-usage", handler.ListSystemKnowledgeUsage)
+		adminRoutes.GET("/knowledge-usage/:kb_id", handler.GetSystemKnowledgeUsageDetail)
+
 		g.apiKeyRoute(adminRoutes, http.MethodGet, "/runtime/queues/:queue/tasks",
 			apiKeyPlatform(types.APIKeyCapabilitySystemRuntimeRead, types.APIKeyCapabilitySystemRuntimeManage),
 			handler.ListRuntimeTasks)

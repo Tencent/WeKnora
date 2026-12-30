@@ -1167,12 +1167,16 @@ func TestWikiLongDocFailureAndFallbackContracts(t *testing.T) {
 			handler: func(_ context.Context, purpose, prompt string) (string, error) {
 				switch purpose {
 				case "wiki_candidate_slug":
-					if strings.Contains(prompt, "Part 1 of") {
+					// Only Part 2 fails so the fallback group has a single member.
+					// With two failing segments the other member can be canceled
+					// before it starts, and legacy may then coalesce onto that
+					// canceled in-flight call through the request singleflight.
+					if !strings.Contains(prompt, "Part 2 of") {
 						return `{"entities":[],"concepts":[]}`, nil
 					}
 					return "MALFORMED JSON", nil
 				case "wiki_knowledge_extract":
-					// Fail the first targeted segment fallback call, then succeed on
+					// Fail the targeted segment fallback call, then succeed on
 					// the full legacy fallback pass.
 					if legacyCalls.Add(1) == 1 {
 						return "STILL BROKEN", nil

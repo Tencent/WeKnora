@@ -252,6 +252,31 @@ curl -X POST $BASE/api/v1/knowledge-bases/kb-1/hybrid-search -H "X-API-Key: $API
   -d '{"query_text":"退款流程","vector_threshold":0.3,"match_count":5,"rerank":{"model_id":"rr-1","threshold":0.2}}'
 ```
 
+### GET /api/v1/knowledge-bases/:id/usage-stats
+
+用途：按天聚合「知识库文档是否真的被用上」报表：检索命中次数（含未成为回答的检索）、被回答引用次数、平均相似度，以及日期窗口内的零使用文档清单。统计按部署时区归档，`timezone` 字段返回实际时区名（进程 `TZ` 或 `WEKNORA_USAGE_TIMEZONE`）。
+
+权限：JWT 需 Viewer+ 且对知识库有 read 权限；API Key 需 `retrieve` 或 full-access，并受知识库 allow-list 约束。
+
+| 查询参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `from` | string | 否 | 起始日期 `YYYY-MM-DD`（含当天），默认 `to` 往前 30 天 |
+| `to` | string | 否 | 结束日期 `YYYY-MM-DD`（含当天），默认今天 |
+| `top_limit` / `top` | int | 否 | Top 列表条数，默认 50，上限 500；`top` 是别名 |
+
+日期跨度上限 366 天；格式错误、起止倒置或超长返回 400。响应：
+
+`200 {"success":true,"data":{"knowledge_base_id","from","to","timezone","top":[...],"zero_usage":[...],"zero_usage_total","document_total","active_document_total","trend":[...]}}`
+
+- `top[]`：按 `retrieve_requests`、`cited_answers` 排序；字段含 `knowledge_id`、`knowledge_title`、`knowledge_base_id`、`retrieve_requests`、`retrieve_chunk_hits`、`cited_answers`、`cited_chunks`、`avg_score`、`first_used_at`、`last_used_at`。
+- `zero_usage[]`：窗口内零使用的存活文档（默认最多 100 条），`zero_usage_total` 是完整数量。
+- `trend[]`：按天补齐的趋势点，字段 `date`、`retrieve_requests`、`retrieve_chunk_hits`、`cited_answers`、`cited_chunks`。
+
+```bash
+curl "$BASE/api/v1/knowledge-bases/kb-1/usage-stats?from=2026-12-01&to=2026-12-22&top_limit=50" \
+  -H "X-API-Key: $API_KEY"
+```
+
 ### POST /api/v1/knowledge-bases/copy
 
 用途：跨 KB 拷贝内容（异步任务）。权限：Contributor+；API key `manage_kbs`/full（源/目标 KB 白名单在 handler 校验）。

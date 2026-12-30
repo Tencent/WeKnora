@@ -53,6 +53,7 @@ export const SYSTEM_ADMIN_SETTINGS_SECTIONS = new Set([
   'model-catalog',
   'system-model-usage',
   'runtime-queues',
+  'system-knowledge-usage',
   'platform-api-keys',
   'system-audit-log',
 ])
