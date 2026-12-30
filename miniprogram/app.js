@@ -1,8 +1,9 @@
+const { STORAGE_KEY } = require("./utils/config");
+
 App({
   onLaunch() {
-    const settings = wx.getStorageSync("weknora_settings");
-    if (!settings) {
-      wx.setStorageSync("weknora_settings", {
+    if (!wx.getStorageSync(STORAGE_KEY)) {
+      wx.setStorageSync(STORAGE_KEY, {
         baseUrl: "http://localhost:8080",
         apiKey: "",
         selectedKnowledgeBaseId: "",
