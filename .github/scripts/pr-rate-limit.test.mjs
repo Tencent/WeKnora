@@ -78,6 +78,14 @@ function createFakeGitHub({ items = [], existingLabels = [], eventsByNumber = {}
           return { data: { ...found } };
         },
       },
+      repos: {
+        async listPullRequestsAssociatedWithCommit({ commit_sha }) {
+          const found = store.filter(
+            (item) => item.pull_request && item.head && item.head.sha === commit_sha,
+          );
+          return { data: found.map((item) => ({ ...item })) };
+        },
+      },
       issues: {
         listForRepo: Symbol('issues.listForRepo'),
         listEvents: Symbol('issues.listEvents'),
@@ -150,7 +158,40 @@ function createFakeGitHub({ items = [], existingLabels = [], eventsByNumber = {}
     };
   }
 
-  return { github, core, store, eventsMap, comments, labels, logs, apiCalls, makeContext };
+  function makeWorkflowRunContext(
+    prNumber,
+    { linked = true, headSha, event = 'pull_request' } = {},
+  ) {
+    const pr = store.find((item) => item.number === prNumber && item.pull_request);
+    assert.ok(pr, `PR #${prNumber} must exist in simulator`);
+    return {
+      repo: { owner: 'Tencent', repo: 'WeKnora' },
+      actor: 'github-actions[bot]',
+      payload: {
+        workflow_run: {
+          event,
+          head_sha: headSha || pr.head?.sha || `sha-${prNumber}`,
+          pull_requests: linked ? [{ number: prNumber }] : [],
+          head_repository: { owner: { login: pr.user.login } },
+        },
+        sender: { login: 'github-actions[bot]' },
+        repository: { default_branch: 'main' },
+      },
+    };
+  }
+
+  return {
+    github,
+    core,
+    store,
+    eventsMap,
+    comments,
+    labels,
+    logs,
+    apiCalls,
+    makeContext,
+    makeWorkflowRunContext,
+  };
 }
 
 function makePr(number, author, createdAtMs, opts = {}) {
@@ -162,6 +203,7 @@ function makePr(number, author, createdAtMs, opts = {}) {
     created_at: new Date(createdAtMs).toISOString(),
     updated_at: new Date(opts.updatedAtMs ?? createdAtMs).toISOString(),
     labels: opts.labels || [],
+    ...(opts.headSha ? { head: { sha: opts.headSha } } : {}),
     pull_request: { url: `https://api.github.com/repos/Tencent/WeKnora/pulls/${number}` },
   };
 }
@@ -511,5 +553,113 @@ test('skips PR that was already closed before the job ran', async () => {
 
   assert.equal(res.status, 'skipped');
   assert.equal(res.reason, 'already_closed');
+  assert.equal(sim.comments.length, 0);
+});
+
+test('workflow_run payload enforces the same limits as a direct pull_request payload', async () => {
+  const items = [
+    makePr(601, 'frank', BASE_NOW - 5 * HOUR_MS),
+    makePr(602, 'frank', BASE_NOW - 3 * HOUR_MS),
+    makePr(603, 'frank', BASE_NOW - 1 * HOUR_MS),
+  ];
+  const sim = createFakeGitHub({ items });
+
+  const third = await enforcePrRateLimit({
+    github: sim.github,
+    context: sim.makeWorkflowRunContext(603),
+    core: sim.core,
+    now: BASE_NOW,
+  });
+  assert.equal(third.status, 'allowed');
+  assert.equal(sim.comments.length, 0);
+
+  sim.store.push(makePr(604, 'frank', BASE_NOW));
+  const fourth = await enforcePrRateLimit({
+    github: sim.github,
+    context: sim.makeWorkflowRunContext(604),
+    core: sim.core,
+    now: BASE_NOW,
+  });
+
+  assert.equal(fourth.status, 'rate_limited');
+  assert.deepEqual(fourth.closed, [604]);
+  assert.equal(sim.store.find((p) => p.number === 604).state, 'closed');
+  assert.equal(sim.comments.length, 1);
+  assert.match(sim.comments[0].body, /24-hour submission limit/);
+});
+
+test('workflow_run payload resolves a fork PR from head_sha when pull_requests is empty', async () => {
+  const items = [
+    makePr(611, 'grace', BASE_NOW - 4 * HOUR_MS, { headSha: 'sha-611' }),
+    makePr(612, 'grace', BASE_NOW - 3 * HOUR_MS, { headSha: 'sha-612' }),
+    makePr(613, 'grace', BASE_NOW - 2 * HOUR_MS, { headSha: 'sha-613' }),
+    makePr(614, 'grace', BASE_NOW, { headSha: 'sha-614' }),
+  ];
+  const sim = createFakeGitHub({ items });
+
+  const res = await enforcePrRateLimit({
+    github: sim.github,
+    context: sim.makeWorkflowRunContext(614, { linked: false, headSha: 'sha-614' }),
+    core: sim.core,
+    now: BASE_NOW,
+  });
+
+  assert.equal(res.status, 'rate_limited');
+  assert.deepEqual(res.closed, [614]);
+  assert.equal(sim.store.find((p) => p.number === 614).state, 'closed');
+});
+
+test('workflow_run payload derives opened vs reopened from timeline events', async () => {
+  const items = [
+    makePr(621, 'heidi', BASE_NOW - 5 * HOUR_MS, { state: 'closed' }),
+    makePr(622, 'heidi', BASE_NOW - 4 * HOUR_MS, { state: 'closed' }),
+    makePr(623, 'heidi', BASE_NOW - 3 * HOUR_MS, { state: 'closed' }),
+    makePr(624, 'heidi', BASE_NOW - 10 * MINUTE_MS, { state: 'open' }),
+  ];
+  const sim = createFakeGitHub({ items });
+
+  // Author reopened #624: timeline shows a reopened event by the author -> still limited.
+  sim.eventsMap.set(624, [
+    { event: 'reopened', created_at: new Date(BASE_NOW - MINUTE_MS).toISOString(), actor: { login: 'heidi' } },
+  ]);
+  const reopenedByAuthor = await enforcePrRateLimit({
+    github: sim.github,
+    context: sim.makeWorkflowRunContext(624),
+    core: sim.core,
+    now: BASE_NOW,
+  });
+  assert.equal(reopenedByAuthor.status, 'rate_limited');
+  assert.deepEqual(reopenedByAuthor.closed, [624]);
+
+  // Maintainer reopened #624: timeline shows a reopened event by a maintainer -> honored.
+  sim.store.find((p) => p.number === 624).state = 'open';
+  sim.eventsMap.set(624, [
+    { event: 'closed', created_at: new Date(BASE_NOW - 2 * MINUTE_MS).toISOString(), actor: { login: 'heidi' } },
+    { event: 'reopened', created_at: new Date(BASE_NOW - MINUTE_MS).toISOString(), actor: { login: 'repo-maintainer' } },
+  ]);
+  const reopenedByMaintainer = await enforcePrRateLimit({
+    github: sim.github,
+    context: sim.makeWorkflowRunContext(624),
+    core: sim.core,
+    now: BASE_NOW,
+  });
+  assert.equal(reopenedByMaintainer.status, 'exempt');
+  assert.equal(reopenedByMaintainer.reason, 'maintainer_reopen');
+  assert.equal(sim.store.find((p) => p.number === 624).state, 'open');
+});
+
+test('workflow_run payload ignores runs that were not triggered by pull_request events', async () => {
+  const items = [makePr(631, 'ivan', BASE_NOW - HOUR_MS)];
+  const sim = createFakeGitHub({ items });
+
+  const res = await enforcePrRateLimit({
+    github: sim.github,
+    context: sim.makeWorkflowRunContext(631, { event: 'push' }),
+    core: sim.core,
+    now: BASE_NOW,
+  });
+
+  assert.equal(res.status, 'skipped');
+  assert.equal(res.reason, 'not_pull_request_event');
   assert.equal(sim.comments.length, 0);
 });

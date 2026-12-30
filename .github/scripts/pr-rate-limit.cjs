@@ -324,12 +324,108 @@ async function closeRateLimitedPr(github, { owner, repo, prNumber, commentBody, 
   });
 }
 
+// Resolve the pull request number from a `workflow_run` payload. GitHub fills
+// `workflow_run.pull_requests` for same-repository pull requests but leaves it
+// empty for fork pull requests, so fall back to the commit -> PR lookup.
+async function resolveWorkflowRunPrNumber(github, { owner, repo, workflowRun, core }) {
+  const linked = Array.isArray(workflowRun.pull_requests) ? workflowRun.pull_requests : [];
+  if (linked.length > 0 && Number.isInteger(linked[0]?.number)) {
+    return linked[0].number;
+  }
+  if (!workflowRun.head_sha) {
+    return null;
+  }
+  if (typeof github.rest?.repos?.listPullRequestsAssociatedWithCommit !== 'function') {
+    core.warning('Cannot resolve pull request for workflow_run: commit lookup is unavailable.');
+    return null;
+  }
+  const { data } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+    owner,
+    repo,
+    commit_sha: workflowRun.head_sha,
+  });
+  const candidates = (Array.isArray(data) ? data : []).filter(
+    (pr) => pr && Number.isInteger(pr.number),
+  );
+  const chosen = candidates.find((pr) => pr.state === 'open') || candidates[0];
+  return chosen ? chosen.number : null;
+}
+
+// `workflow_run` payloads do not carry the triggering `pull_request` action or
+// sender, so derive them from the pull request timeline: the latest
+// closed/reopened event after creation decides whether the run came from an
+// `opened` or a `reopened` event, and who performed the reopen.
+async function resolveWorkflowRunAction(github, { owner, repo, prNumber, createdAt, maxPages, core }) {
+  const createdMs = Date.parse(createdAt);
+  let latest = null;
+  let pages = 0;
+  try {
+    for await (const response of github.paginate.iterator(github.rest.issues.listEvents, {
+      owner,
+      repo,
+      issue_number: prNumber,
+      per_page: 100,
+    })) {
+      pages += 1;
+      for (const ev of response.data) {
+        if (ev.event !== 'reopened' && ev.event !== 'closed') {
+          continue;
+        }
+        const ms = Date.parse(ev.created_at || '');
+        if (!Number.isFinite(ms) || ms <= createdMs) {
+          continue;
+        }
+        if (!latest || ms >= latest.ms) {
+          latest = { event: ev.event, ms, actor: ev.actor?.login || '' };
+        }
+      }
+      if (pages >= maxPages) {
+        break;
+      }
+    }
+  } catch (error) {
+    core.warning(`Failed to inspect reopen events for PR #${prNumber}: ${error?.message || error}`);
+  }
+  if (latest && latest.event === 'reopened') {
+    return { action: 'reopened', senderLogin: latest.actor };
+  }
+  return { action: 'opened', senderLogin: '' };
+}
+
 async function enforcePrRateLimit({ github, context, core, env = process.env, now = Date.now() }) {
   const config = loadConfig(env);
   const { owner, repo } = context.repo;
-  const eventPr = context.payload?.pull_request;
-  const eventAction = context.payload?.action;
-  const senderLogin = context.payload?.sender?.login || context.actor || '';
+  const payload = context.payload || {};
+  const workflowRun = payload.workflow_run;
+  const fromWorkflowRun = !payload.pull_request && Boolean(workflowRun);
+
+  let eventPr = payload.pull_request;
+  let eventAction = payload.action;
+  let senderLogin = payload.sender?.login || context.actor || '';
+
+  if (fromWorkflowRun) {
+    if (workflowRun.event && workflowRun.event !== 'pull_request') {
+      core.info(`workflow_run event is ${workflowRun.event}, not pull_request; skipping.`);
+      return { status: 'skipped', reason: 'not_pull_request_event', closed: [] };
+    }
+    const prNumber = await resolveWorkflowRunPrNumber(github, { owner, repo, workflowRun, core });
+    if (!prNumber) {
+      core.info('Could not resolve a pull request from the workflow_run payload; skipping.');
+      return { status: 'skipped', reason: 'no_pull_request', closed: [] };
+    }
+    const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
+    eventPr = pr;
+    const trigger = await resolveWorkflowRunAction(github, {
+      owner,
+      repo,
+      prNumber,
+      createdAt: pr.created_at,
+      maxPages: config.maxPages,
+      core,
+    });
+    eventAction = trigger.action;
+    senderLogin = trigger.action === 'reopened' ? trigger.senderLogin : pr.user?.login || '';
+  }
 
   if (!eventPr || !eventPr.user?.login) {
     core.info('No pull_request payload found; skipping.');
@@ -338,7 +434,7 @@ async function enforcePrRateLimit({ github, context, core, env = process.env, no
 
   const author = eventPr.user.login;
   const authorLower = author.toLowerCase();
-  const defaultBranch = context.payload?.repository?.default_branch || 'main';
+  const defaultBranch = payload.repository?.default_branch || 'main';
 
   if (EXEMPT_ASSOCIATIONS.has(eventPr.author_association)) {
     core.info(`Author @${author} (${eventPr.author_association}) is exempt from PR rate limits.`);
@@ -357,11 +453,17 @@ async function enforcePrRateLimit({ github, context, core, env = process.env, no
     return { status: 'exempt', reason: 'maintainer_reopen', closed: [] };
   }
 
-  const { data: freshPr } = await github.rest.pulls.get({
-    owner,
-    repo,
-    pull_number: eventPr.number,
-  });
+  let freshPr;
+  if (fromWorkflowRun) {
+    // Already fetched above to resolve the workflow_run payload.
+    freshPr = eventPr;
+  } else {
+    ({ data: freshPr } = await github.rest.pulls.get({
+      owner,
+      repo,
+      pull_number: eventPr.number,
+    }));
+  }
 
   if (EXEMPT_ASSOCIATIONS.has(freshPr.author_association)) {
     core.info(`Author @${author} (${freshPr.author_association}) is exempt from PR rate limits.`);

@@ -3,46 +3,24 @@ name: PR Rate Limit
 # Enforces contributor PR submission limits (max 3 PRs per 24h, max 20 open PRs
 # per contributor; maintainers and trusted bots are exempt).
 #
-# Security: this workflow uses `pull_request_target` so GITHUB_TOKEN can close
-# and comment on fork PRs. It checks out ONLY `.github/scripts` from the trusted
-# base branch (never the PR head) and never executes untrusted PR code.
+# GitHub's default event policy blocks `pull_request_target` on public
+# repositories, so this workflow only records the `pull_request` event with a
+# read-only token. The privileged enforcement runs in
+# `pr-rate-limit-enforce.yml`, triggered via `workflow_run` with write access.
+# That workflow checks out `.github/scripts` from the default branch only and
+# never executes code from the pull request.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened]
-
-concurrency:
-  group: pr-rate-limit-${{ github.event.pull_request.user.login || github.event.pull_request.number }}
-  cancel-in-progress: false
-  queue: max
 
 permissions:
   contents: read
-  issues: write
-  pull-requests: write
 
 jobs:
-  rate-limit:
-    name: Enforce contributor PR limits
+  record-event:
+    name: Record PR event
     runs-on: ubuntu-latest
-    env:
-      MAX_PRS_PER_WINDOW: "3"
-      WINDOW_HOURS: "24"
-      MAX_OPEN_PRS: "20"
-      RATE_LIMIT_LABEL: "rate-limited"
     steps:
-      - name: Checkout rate-limit script from base branch
-        uses: actions/checkout@v6
-        with:
-          sparse-checkout: .github/scripts
-          persist-credentials: false
-
-      - name: Check contributor PR quota
-        uses: actions/github-script@v8
-        with:
-          script: |
-            const path = require('node:path');
-            const { enforcePrRateLimit } = require(
-              path.resolve(process.env.GITHUB_WORKSPACE, '.github/scripts/pr-rate-limit.cjs'),
-            );
-            await enforcePrRateLimit({ github, context, core });
+      - name: Record pull request event
+        run: echo "PR #${{ github.event.pull_request.number }} ${{ github.event.action }} by ${{ github.event.pull_request.user.login }}"
