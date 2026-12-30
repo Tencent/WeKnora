@@ -26,12 +26,36 @@ func TestBuildKBDocumentListingEnforcesActiveScope(t *testing.T) {
 		knowledgeService: &listingKnowledgeService{
 			byKB: map[string][]*types.Knowledge{
 				"kb-1": {
-					{ID: "doc-1", KnowledgeBaseID: "kb-1", Title: "Alpha Guide", FileType: "pdf", EnableStatus: "enabled"},
-					{ID: "doc-2", KnowledgeBaseID: "kb-1", Title: "Beta Guide", FileType: "md", EnableStatus: "enabled"},
-					{ID: "doc-3", KnowledgeBaseID: "kb-1", Title: "Disabled Doc", FileType: "txt", EnableStatus: "disabled"},
+					{
+						ID:              "doc-1",
+						KnowledgeBaseID: "kb-1",
+						Title:           "Alpha Guide",
+						FileType:        "pdf",
+						EnableStatus:    "enabled",
+					},
+					{
+						ID:              "doc-2",
+						KnowledgeBaseID: "kb-1",
+						Title:           "Beta Guide",
+						FileType:        "md",
+						EnableStatus:    "enabled",
+					},
+					{
+						ID:              "doc-3",
+						KnowledgeBaseID: "kb-1",
+						Title:           "Disabled Doc",
+						FileType:        "txt",
+						EnableStatus:    "disabled",
+					},
 				},
 				"kb-2": {
-					{ID: "doc-4", KnowledgeBaseID: "kb-2", Title: "Other KB Guide", FileType: "pdf", EnableStatus: "enabled"},
+					{
+						ID:              "doc-4",
+						KnowledgeBaseID: "kb-2",
+						Title:           "Other KB Guide",
+						FileType:        "pdf",
+						EnableStatus:    "enabled",
+					},
 				},
 			},
 		},
