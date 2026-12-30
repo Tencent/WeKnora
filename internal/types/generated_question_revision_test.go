@@ -2,6 +2,21 @@ package types
 
 import "testing"
 
+func TestQuestionRegenerationPreservesHeadingLevel(t *testing.T) {
+	chunk := &Chunk{}
+	if err := chunk.SetDocumentMetadata(&DocumentChunkMetadata{PrimaryLevel: 3}); err != nil {
+		t.Fatal(err)
+	}
+	if err := chunk.SetDocumentMetadata(&DocumentChunkMetadata{
+		GeneratedQuestions: []GeneratedQuestion{{ID: "q1", Question: "Which cartridge?"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := PrimaryHeadingLevel(chunk.Metadata); got != 3 {
+		t.Fatalf("got heading level %d after question regeneration, want 3", got)
+	}
+}
+
 func TestDocumentChunkMetadataQuestionRevision(t *testing.T) {
 	oldRevision := 1
 	currentRevision := 2

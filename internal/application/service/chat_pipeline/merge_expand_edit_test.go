@@ -126,6 +126,65 @@ func TestExpandShortContextStopsAtModelRecordBoundary(t *testing.T) {
 	}
 }
 
+func TestExpandShortContextIncludesModelSubsections(t *testing.T) {
+	for _, tt := range []struct {
+		name, specsHeader, cartridgeHeader, otherHeader string
+		metadata                                        types.JSON
+	}{
+		{
+			name:            "heading paths",
+			specsHeader:     "# Catalog\n## M680dn\n### Specs",
+			cartridgeHeader: "# Catalog\n## M680dn\n### Cartridge",
+			otherHeader:     "# Catalog\n## M681dh\n### Specs",
+		},
+		{name: "legacy body headings"},
+		{
+			name:            "third level records",
+			specsHeader:     "# Catalog\n## Printers\n### M680dn\n#### Specs",
+			cartridgeHeader: "# Catalog\n## Printers\n### M680dn\n#### Cartridge",
+			otherHeader:     "# Catalog\n## Printers\n### M681dh\n#### Specs",
+			metadata:        types.JSON(`{"primary_heading_level":3}`),
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			specs := &types.Chunk{
+				ID: "specs", KnowledgeID: "doc", ChunkType: types.ChunkTypeText,
+				ContextHeader: tt.specsHeader, Content: "Print speed 40 ppm.",
+				NextChunkID: "cartridge", Metadata: tt.metadata,
+			}
+			cartridge := &types.Chunk{
+				ID: "cartridge", KnowledgeID: "doc", ChunkType: types.ChunkTypeText,
+				ContextHeader: tt.cartridgeHeader, Content: "Cartridge RD-680.",
+				PreChunkID: "specs", NextChunkID: "other", Metadata: tt.metadata,
+			}
+			other := &types.Chunk{
+				ID: "other", KnowledgeID: "doc", ChunkType: types.ChunkTypeText,
+				ContextHeader: tt.otherHeader, Content: "M681dh prints 50 ppm.",
+				PreChunkID: "cartridge", Metadata: tt.metadata,
+			}
+			if tt.specsHeader == "" {
+				specs.Content = "## M680dn\n### Specs\n" + specs.Content
+				cartridge.Content = "### Cartridge\n" + cartridge.Content
+				other.Content = "## M681dh\n### Specs\n" + other.Content
+			}
+			plugin := &PluginMerge{chunkRepo: &expandChunkRepo{chunks: map[string]*types.Chunk{
+				specs.ID: specs, cartridge.ID: cartridge, other.ID: other,
+			}}}
+			for _, hit := range []*types.Chunk{specs, cartridge} {
+				result := &types.SearchResult{
+					ID: hit.ID, KnowledgeID: hit.KnowledgeID, ChunkType: hit.ChunkType, Content: hit.Content,
+				}
+				got := plugin.expandShortContextWithNeighbors(t.Context(), []*types.SearchResult{result})
+				require.Len(t, got, 1)
+				require.Contains(t, got[0].Content, specs.Content)
+				require.Contains(t, got[0].Content, cartridge.Content)
+				require.NotContains(t, got[0].Content, "M681dh")
+				require.NotContains(t, got[0].SubChunkID, other.ID)
+			}
+		})
+	}
+}
+
 func TestExpandShortContextKeepsParentExpandedContent(t *testing.T) {
 	parent := &types.Chunk{
 		ID: "parent", KnowledgeID: "doc", ChunkType: types.ChunkTypeParentText,

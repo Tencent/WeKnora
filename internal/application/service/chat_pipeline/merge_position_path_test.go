@@ -150,6 +150,57 @@ func TestGroupAndMerge_KeepsAdjacentModelRecordsSeparate(t *testing.T) {
 	}
 }
 
+func TestGroupAndMerge_ModelSubsections(t *testing.T) {
+	const firstBody = "## M680dn\n### Specs\nPrint speed 40 ppm.\n"
+	const secondBody = "### Cartridge\nCartridge RD-680.\n"
+	for _, tt := range []struct {
+		name, firstHeader, secondHeader string
+		metadata                        types.JSON
+		wantGroups                      int
+	}{
+		{
+			name:         "same model with different subsections",
+			firstHeader:  "# Catalog\n## M680dn\n### Specs",
+			secondHeader: "# Catalog\n## M680dn\n### Cartridge",
+			wantGroups:   1,
+		},
+		{name: "legacy body headings", wantGroups: 1},
+		{
+			name:         "same model in different catalogs",
+			firstHeader:  "# Catalog A\n## M680dn\n### Specs",
+			secondHeader: "# Catalog B\n## M680dn\n### Cartridge",
+			wantGroups:   2,
+		},
+		{
+			name:         "third level records",
+			firstHeader:  "# Catalog\n## M680dn\n### Specs",
+			secondHeader: "# Catalog\n## M680dn\n### Cartridge",
+			metadata:     types.JSON(`{"primary_heading_level":3}`),
+			wantGroups:   2,
+		},
+		{
+			name:       "third level records with body headings only",
+			metadata:   types.JSON(`{"primary_heading_level":3}`),
+			wantGroups: 2,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			boundary := runeLen(firstBody)
+			first := trustedResult("specs", 0, 0, boundary, firstBody)
+			second := trustedResult("cartridge", 1, boundary, boundary+runeLen(secondBody), secondBody)
+			first.ContextHeader, second.ContextHeader = tt.firstHeader, tt.secondHeader
+			first.ChunkMetadata, second.ChunkMetadata = tt.metadata, tt.metadata
+
+			results := mergeGrouped(docChunks(first, second))
+			require.Len(t, results, tt.wantGroups)
+			if tt.wantGroups == 1 {
+				assert.Equal(t, firstBody+secondBody, results[0].Content)
+				assert.Equal(t, []string{"cartridge"}, results[0].SubChunkID)
+			}
+		})
+	}
+}
+
 func TestGroupAndMerge_TrustedGapStartsNewGroup(t *testing.T) {
 	// A real position gap means content in between is missing: chunks must
 	// stay separate instead of being joined with a fabricated separator.

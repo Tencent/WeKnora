@@ -251,7 +251,8 @@ func (p *PluginMerge) expandShortContextWithNeighbors(
 // document order. This also stops at a heading reached on a later hop.
 func canExpandAcross(previous, next *types.Chunk) bool {
 	return previous != nil && next != nil && previous.KnowledgeID == next.KnowledgeID &&
-		!crossesRecordBoundary(previous.ContextHeader, next.ContextHeader, next.Content)
+		!crossesRecordBoundary(previous.ContextHeader, next.ContextHeader, next.Content,
+			previous.Metadata, next.Metadata)
 }
 
 // runeLen returns the length of a string in runes

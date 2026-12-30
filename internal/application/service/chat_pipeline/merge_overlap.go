@@ -132,7 +132,8 @@ const (
 // with a flat switch. It needs the group's running lastIndex for the untrusted
 // sequentiality check.
 func classifyMerge(lastChunk *types.SearchResult, lastIndex int, current *types.SearchResult) mergeSituation {
-	if crossesRecordBoundary(lastChunk.ContextHeader, current.ContextHeader, current.Content) {
+	if crossesRecordBoundary(lastChunk.ContextHeader, current.ContextHeader, current.Content,
+		lastChunk.ChunkMetadata, current.ChunkMetadata) {
 		return mergeSeparate
 	}
 	if chunkTrusted(lastChunk) && chunkTrusted(current) && current.StartAt >= lastChunk.StartAt {
@@ -157,21 +158,48 @@ func classifyMerge(lastChunk *types.SearchResult, lastIndex int, current *types.
 	return mergeJoinText
 }
 
-// crossesRecordBoundary uses the heading paths saved by the splitter. Legacy
-// chunks may only have the heading in their body, at the start of a record.
-func crossesRecordBoundary(previousHeader, nextHeader, nextContent string) bool {
-	if previousHeader != "" && nextHeader != "" {
-		return previousHeader != nextHeader
+// crossesRecordBoundary ignores subsection changes below the document's split
+// level. Older chunks lack that level, so assume H2 records under an H1 title.
+func crossesRecordBoundary(previousHeader, nextHeader, nextContent string, previousMeta, nextMeta types.JSON) bool {
+	if previousHeader != "" && previousHeader == nextHeader {
+		return false
 	}
+	level := types.PrimaryHeadingLevel(nextMeta)
+	if level == 0 {
+		level = types.PrimaryHeadingLevel(previousMeta)
+	}
+	if level == 0 {
+		level = 2
+	}
+	if previousHeader != "" && nextHeader != "" {
+		return recordHeadingPath(previousHeader, level) != recordHeadingPath(nextHeader, level)
+	}
+	// Without both paths, only a leading heading can signal a new record.
 	for nextContent != "" {
 		line, rest, _ := strings.Cut(nextContent, "\n")
 		if strings.TrimSpace(line) != "" {
 			heading := strings.TrimLeft(line, " ")
-			return len(line)-len(heading) <= 3 && chunker.MarkdownHeadingPattern.MatchString(heading)
+			if len(line)-len(heading) > 3 {
+				return false
+			}
+			match := chunker.MarkdownHeadingPattern.FindStringSubmatch(heading)
+			return match != nil && len(match[1]) <= level
 		}
 		nextContent = rest
 	}
 	return false
+}
+
+// Breadcrumbs can skip levels, so count hashes rather than path components.
+func recordHeadingPath(header string, level int) string {
+	offset := 0
+	for line := range strings.SplitSeq(header, "\n") {
+		if len(line)-len(strings.TrimLeft(line, "#")) > level {
+			return strings.TrimSuffix(header[:offset], "\n")
+		}
+		offset += len(line) + 1
+	}
+	return header
 }
 
 // recordMergedChild records a merged chunk on the group result: appends its ID

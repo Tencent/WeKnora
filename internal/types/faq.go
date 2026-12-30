@@ -52,11 +52,25 @@ func GeneratedQuestionSourceID(chunkID, questionID string) string {
 // DocumentChunkMetadata 定义文档 Chunk 的元数据结构
 // 用于存储AI生成的问题等增强信息
 type DocumentChunkMetadata struct {
+	// PrimaryLevel is the document-wide heading level chosen by the splitter.
+	PrimaryLevel int `json:"primary_heading_level,omitempty"`
 	// GeneratedQuestions 存储AI为该Chunk生成的相关问题
 	// 这些问题会被独立索引以提高召回率
 	GeneratedQuestions []GeneratedQuestion `json:"generated_questions,omitempty"`
 	// GeneratedQuestionsRevision ties the questions to Chunk.ContentRevision.
 	GeneratedQuestionsRevision int `json:"generated_questions_revision,omitempty"`
+}
+
+// PrimaryHeadingLevel reads the split level without decoding generated questions.
+// Older chunks do not have this field.
+func PrimaryHeadingLevel(metadata JSON) int {
+	var header struct {
+		Level int `json:"primary_heading_level"`
+	}
+	if len(metadata) == 0 || json.Unmarshal(metadata, &header) != nil || header.Level < 1 || header.Level > 6 {
+		return 0
+	}
+	return header.Level
 }
 
 // IsQuestionCurrent reports whether a generated question was authored for the
@@ -103,7 +117,13 @@ func (c *Chunk) SetDocumentMetadata(meta *DocumentChunkMetadata) error {
 		c.Metadata = nil
 		return nil
 	}
-	bytes, err := json.Marshal(meta)
+	// Question regeneration replaces the question list with fresh metadata.
+	// Retain the split level assigned at ingestion.
+	updated := *meta
+	if updated.PrimaryLevel == 0 {
+		updated.PrimaryLevel = PrimaryHeadingLevel(c.Metadata)
+	}
+	bytes, err := json.Marshal(updated)
 	if err != nil {
 		return err
 	}

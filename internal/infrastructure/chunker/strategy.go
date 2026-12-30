@@ -178,6 +178,11 @@ func splitParentChild(text string, parentCfg, childCfg SplitterConfig, withDiagn
 		subs := mapChildrenToSource(parent, Split(parent.Content, childCfg))
 		for i := range subs {
 			subs[i].ContextHeader = mergeBreadcrumbs(parent.ContextHeader, subs[i].ContextHeader)
+			// A child's local profile can pick a subsection as its split level.
+			// Keep the full document's record level when available.
+			if parent.PrimaryLevel != 0 {
+				subs[i].PrimaryLevel = parent.PrimaryLevel
+			}
 		}
 		if budget > 0 {
 			subs = enforceChunkBudget(subs, budget)
