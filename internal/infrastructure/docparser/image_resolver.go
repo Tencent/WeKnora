@@ -273,7 +273,7 @@ func (r *ImageResolver) saveReferencedImage(
 	refMap map[string]types.ImageRef,
 	savedRefs map[string]StoredImage,
 ) (StoredImage, bool) {
-	if stored, ok := savedRefs[refPath]; ok {
+	if stored, ok := savedRefs[refPath]; ok && stored.OriginalRef == refPath {
 		return stored, true
 	}
 
@@ -286,12 +286,11 @@ func (r *ImageResolver) saveReferencedImage(
 		return StoredImage{}, false
 	}
 
-	// Reuse a previously saved upload when the same source image (identified by
-	// ref.Filename) has already been persisted under a different markdown ref
-	// path (e.g. "images/foo.png" vs "./images/foo.png"). This avoids writing
-	// the same bytes to object storage multiple times.
+	// A filename can identify a path alias, but different directories
+	// can also contain unrelated images with the same name.
 	if ref.Filename != "" {
-		if cached, ok := savedRefs["__filename__:"+ref.Filename]; ok {
+		if cached, ok := savedRefs["__filename__:"+ref.Filename]; ok &&
+			bytes.Equal(ref.ImageData, refMap[cached.OriginalRef].ImageData) {
 			stored := StoredImage{
 				OriginalRef:    refPath,
 				ServingURL:     cached.ServingURL,

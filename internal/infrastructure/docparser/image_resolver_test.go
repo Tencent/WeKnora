@@ -12,6 +12,7 @@ import (
 	"hash/crc32"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/gif"
 	"image/png"
 	"io"
@@ -1322,6 +1323,39 @@ func TestResolveAndStoreMarkdownImageWithAngleDestination(t *testing.T) {
 	}
 	if !strings.Contains(out, `![图片](<local://test/`) || !strings.Contains(out, `> "阶段 1) 图片")`) {
 		t.Fatalf("angle destination wrapper or title was not preserved: %s", out)
+	}
+}
+
+func TestResolveAndStoreSameFilenameDifferentImages(t *testing.T) {
+	makeRef := func(path string, page int, c color.RGBA) types.ImageRef {
+		img := image.NewRGBA(image.Rect(0, 0, 80, 80))
+		draw.Draw(img, img.Bounds(), image.NewUniform(c), image.Point{}, draw.Src)
+		var buf bytes.Buffer
+		require.NoError(t, png.Encode(&buf, img))
+		return types.ImageRef{
+			OriginalRef: path, Filename: "a.png", MimeType: "image/png", ImageData: buf.Bytes(),
+			SourceLocators: types.SourceLocators{{Type: types.SourceLocatorPDF, Page: page}},
+		}
+	}
+	red := makeRef("one/a.png", 1, color.RGBA{R: 255, A: 255})
+	blue := makeRef("two/a.png", 2, color.RGBA{B: 255, A: 255})
+	result := &types.ReadResult{
+		MarkdownContent: "![red](one/a.png) ![blue](two/a.png) ![again](one/a.png)",
+		ImageRefs:       []types.ImageRef{red, blue},
+	}
+	files := &captureSaveBytes{}
+	out, images, err := NewImageResolver().ResolveAndStore(t.Context(), result, files, 1)
+	require.NoError(t, err)
+	require.Equal(t, 2, len(files.saved), "different images must be uploaded separately")
+	require.Len(t, images, 2)
+	require.NotEqual(t, files.urls[0], files.urls[1])
+	want := fmt.Sprintf("![red](%s) ![blue](%s) ![again](%s)", files.urls[0], files.urls[1], files.urls[0])
+	require.Equal(t, want, out)
+	for i, ref := range result.ImageRefs {
+		require.Equal(t, ref.ImageData, files.saved[i])
+		require.Equal(t, ref.OriginalRef, images[i].OriginalRef)
+		require.Equal(t, ref.SourceLocators, images[i].SourceLocators)
+		require.Equal(t, files.urls[i], images[i].ServingURL)
 	}
 }
 
