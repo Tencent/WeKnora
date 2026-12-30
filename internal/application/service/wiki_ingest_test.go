@@ -546,7 +546,7 @@ func TestRequeueFailedOpsReturnsReleaseError(t *testing.T) {
 		KnowledgeID: "k1",
 		DocTitle:    "doc",
 		dbID:        99,
-	}})
+	}}, nil)
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("requeueFailedOps() error = %v, want %v", err, wantErr)
 	}

@@ -56,7 +56,7 @@ func seedWikiFailure(t *testing.T, db *gorm.DB, id string) {
 	require.NoError(t, db.Create(&types.TaskDeadLetter{
 		TenantID: 1, TaskType: types.TypeWikiIngest,
 		Scope: types.TaskScopeKnowledgeBase, ScopeID: "kb", RelatedID: id,
-		Payload: payload, FailCount: 6, LastError: "model connection refused",
+		Payload: payload, FailCount: 6, LastError: "Model rate limit persisted after retries",
 	}).Error)
 	require.NoError(t, db.Create(&types.KnowledgeProcessingSpan{
 		KnowledgeID: id, Attempt: 1, SpanID: "wiki-" + id,
@@ -76,7 +76,7 @@ func TestWikiRecoveryRetainsArtifactsAndDeduplicates(t *testing.T) {
 	require.Len(t, before.Documents, 1)
 	assert.Equal(t, int64(1), before.FailedTotal)
 	assert.Equal(t, "completed", before.Documents[0].ParseStatus)
-	assert.Equal(t, "model connection refused", before.Documents[0].LastError)
+	assert.Equal(t, "Model rate limit persisted after retries", before.Documents[0].LastError)
 	for _, want := range []int{1, 0, 0} {
 		n, err := r.RetryDocuments(ctx, 1, "kb", []string{"doc", "doc"})
 		require.NoError(t, err)
@@ -129,7 +129,7 @@ func TestWikiRecoveryDeadLetterOnlySurfacesArchivedError(t *testing.T) {
 	for _, doc := range list.Documents {
 		byID[doc.KnowledgeID] = doc.LastError
 	}
-	assert.Equal(t, "model connection refused", byID["archived"])
+	assert.Equal(t, "Model rate limit persisted after retries", byID["archived"])
 	assert.Equal(t, "Previous Wiki build failed. Check the model settings and server logs", byID["silent"])
 	assert.Equal(t, "summary model timeout", byID["settled"])
 }

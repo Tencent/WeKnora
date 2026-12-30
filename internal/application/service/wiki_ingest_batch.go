@@ -628,6 +628,11 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 	// 1. MAP PHASE (Parallel extraction and generation of updates)
 	var mapMu sync.Mutex
 	var failedOps []WikiPendingOp
+	// Sanitized stop reasons (wikiStopReason) of the failures that folded ops
+	// into failedOps, keyed by pending-op row id. They ride along to
+	// requeueFailedOps so the archived dead letter carries the actionable
+	// cause instead of bookkeeping text. Guarded by mapMu like failedOps.
+	stopReasons := make(map[int64]string)
 	slugUpdates := make(map[string][]SlugUpdate)
 	var docResults []*docIngestResult
 	var retractFolderIDs []string
@@ -700,6 +705,7 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 						// An incomplete live lookup cannot freeze the delete-time page list.
 						mapMu.Lock()
 						failedOps = append(failedOps, op)
+						stopReasons[op.dbID] = wikiStopReason(err)
 						mapMu.Unlock()
 						return nil
 					} else {
@@ -763,11 +769,13 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 			result, updates, err := s.mapOneDocumentRecovered(docCtx, chatModel, payload, op, batchCtx)
 			if err != nil {
 				mapMu.Lock()
+				stopReason := wikiStopReason(err)
 				if progress != nil {
-					progress.stop(op.dbID, wikiStopReason(err))
+					progress.stop(op.dbID, stopReason)
 				}
 				ingestFailed++
 				failedOps = append(failedOps, op)
+				stopReasons[op.dbID] = stopReason
 				if isLikelyRateLimitError(err) {
 					rateLimited = true
 				}
@@ -1329,7 +1337,7 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 		if progress != nil {
 			requeueErr = progress.retry(settleCtx, failedOps)
 		} else {
-			requeueErr = s.requeueFailedOps(settleCtx, payload, failedOps)
+			requeueErr = s.requeueFailedOps(settleCtx, payload, failedOps, stopReasons)
 		}
 	}
 	settleCancel()
