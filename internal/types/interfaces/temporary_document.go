@@ -31,5 +31,6 @@ type TemporaryDocumentService interface {
 	DescribeForAgent(ctx context.Context, tenantID uint64, sessionID string,
 		documentIDs []string) (*types.TemporaryDocumentPromptResult, error)
 	Process(ctx context.Context, task *asynq.Task) error
+	HandleError(ctx context.Context, task *asynq.Task, err error)
 	CleanupExpired(ctx context.Context) error
 }

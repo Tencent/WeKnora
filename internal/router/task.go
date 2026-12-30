@@ -199,7 +199,7 @@ const asynqShutdownTimeout = 5 * time.Second
 // newAsynqServer builds an asynq server bound to a specific queue set and
 // concurrency. Every worker pool uses it so Redis options and retry-delay
 // policy stay consistent across the topology.
-func newAsynqServer(concurrency int, queues map[string]int) *asynq.Server {
+func newAsynqServer(concurrency int, queues map[string]int, onError asynq.ErrorHandler) *asynq.Server {
 	opt := getAsynqRedisClientOpt()
 	return asynq.NewServer(
 		opt,
@@ -207,6 +207,7 @@ func newAsynqServer(concurrency int, queues map[string]int) *asynq.Server {
 			Concurrency:     concurrency,
 			Queues:          queues,
 			RetryDelayFunc:  asynqRetryDelayFunc,
+			ErrorHandler:    onError,
 			ShutdownTimeout: asynqShutdownTimeout,
 		},
 	)
@@ -284,11 +285,13 @@ func resolveWorkerPoolConcurrency(svc interfaces.SystemSettingService) types.Wor
 }
 
 // NewCoreAsynqServer runs document and manual parsing with guaranteed capacity.
-func NewCoreAsynqServer(svc interfaces.SystemSettingService) *asynq.Server {
+func NewCoreAsynqServer(
+	svc interfaces.SystemSettingService, documents interfaces.TemporaryDocumentService,
+) *asynq.Server {
 	allocation := resolveWorkerPoolConcurrency(svc)
 	log.Printf("asynq core-pool server starting with concurrency=%d total_upstream=%d redis_op_timeout=%dms",
 		allocation.Core, allocation.UpstreamTotal(), readRedisOpTimeoutMs())
-	return newAsynqServer(allocation.Core, types.QueueWeightsForPool(types.WorkerPoolCore))
+	return newAsynqServer(allocation.Core, types.QueueWeightsForPool(types.WorkerPoolCore), documents)
 }
 
 // NewPostProcessAsynqServer reserves capacity for the lightweight but
@@ -298,7 +301,7 @@ func NewPostProcessAsynqServer(svc interfaces.SystemSettingService) *asynq.Serve
 	allocation := resolveWorkerPoolConcurrency(svc)
 	log.Printf("asynq postprocess-pool server starting with concurrency=%d total_upstream=%d",
 		allocation.PostProcess, allocation.UpstreamTotal())
-	return newAsynqServer(allocation.PostProcess, types.QueueWeightsForPool(types.WorkerPoolPostProcess))
+	return newAsynqServer(allocation.PostProcess, types.QueueWeightsForPool(types.WorkerPoolPostProcess), nil)
 }
 
 // NewEnrichmentAsynqServer runs high-fanout summary, multimodal, graph, and
@@ -307,7 +310,7 @@ func NewEnrichmentAsynqServer(svc interfaces.SystemSettingService) *asynq.Server
 	allocation := resolveWorkerPoolConcurrency(svc)
 	log.Printf("asynq enrichment-pool server starting with concurrency=%d total_upstream=%d",
 		allocation.Enrichment, allocation.UpstreamTotal())
-	return newAsynqServer(allocation.Enrichment, types.QueueWeightsForPool(types.WorkerPoolEnrichment))
+	return newAsynqServer(allocation.Enrichment, types.QueueWeightsForPool(types.WorkerPoolEnrichment), nil)
 }
 
 // NewMaintenanceAsynqServer runs connector sync, cleanup, deletion, and batch
@@ -317,17 +320,19 @@ func NewMaintenanceAsynqServer(svc interfaces.SystemSettingService) *asynq.Serve
 	allocation := resolveWorkerPoolConcurrency(svc)
 	log.Printf("asynq maintenance-pool server starting with concurrency=%d total_upstream=%d",
 		allocation.Maintenance, allocation.UpstreamTotal())
-	return newAsynqServer(allocation.Maintenance, types.QueueWeightsForPool(types.WorkerPoolMaintenance))
+	return newAsynqServer(allocation.Maintenance, types.QueueWeightsForPool(types.WorkerPoolMaintenance), nil)
 }
 
 // NewSharedAsynqServer is the elastic tier. Asynq dequeue is atomic, so it is
 // safe for this server and the dedicated servers to subscribe to the same
 // queues: every task is still executed by exactly one worker.
-func NewSharedAsynqServer(svc interfaces.SystemSettingService) *asynq.Server {
+func NewSharedAsynqServer(
+	svc interfaces.SystemSettingService, documents interfaces.TemporaryDocumentService,
+) *asynq.Server {
 	allocation := resolveWorkerPoolConcurrency(svc)
 	log.Printf("asynq shared-pool server starting with concurrency=%d total_upstream=%d",
 		allocation.Shared, allocation.UpstreamTotal())
-	return newAsynqServer(allocation.Shared, types.QueueWeightsForSharedPool())
+	return newAsynqServer(allocation.Shared, types.QueueWeightsForSharedPool(), documents)
 }
 
 // NewWikiAsynqServer builds the dedicated wiki pool: QueueWiki only. It runs
@@ -338,7 +343,7 @@ func NewSharedAsynqServer(svc interfaces.SystemSettingService) *asynq.Server {
 func NewWikiAsynqServer(svc interfaces.SystemSettingService) *asynq.Server {
 	concurrency := resolveWorkerPoolConcurrency(svc).Wiki
 	log.Printf("asynq wiki-pool server starting with concurrency=%d", concurrency)
-	return newAsynqServer(concurrency, types.QueueWeightsForPool(types.WorkerPoolWiki))
+	return newAsynqServer(concurrency, types.QueueWeightsForPool(types.WorkerPoolWiki), nil)
 }
 
 // RunAsynqServer registers all background task handlers on a shared ServeMux,
