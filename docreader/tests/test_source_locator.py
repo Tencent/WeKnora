@@ -141,6 +141,23 @@ class SplitLineAtGapsTest(unittest.TestCase):
 
 
 class PrecisionRegressionTest(unittest.TestCase):
+    def test_standalone_heading_also_starts_a_longer_line(self):
+        for lines in (["Total", "Total assets"], ["Total assets", "Total"]):
+            with self.subTest(lines=lines):
+                self.assertEqual(
+                    locate_lines("\n".join(lines), lines), [0, len(lines[0]) + 1]
+                )
+
+    def test_ambiguous_prefix_keeps_page_only_provenance(self):
+        for text, lines in (
+            ("Total\nTotal assets", ["Total"]),
+            ("Total\nTotal\nTotal assets", ["Total", "Total assets"]),
+            ("Total assets\nTotal liabilities", ["Total", "Total assets"]),
+            ("Total\nTotal\nassets", ["Total", "Total assets"]),
+        ):
+            with self.subTest(text=text):
+                self.assertIsNone(locate_lines(text, lines)[0])
+
     def test_common_prefix_cannot_place_a_different_conclusion(self):
         prefix = "Common opening repeated before the important conclusion "
         self.assertEqual(locate_lines(prefix + "failed", [prefix + "passed"]), [None])
