@@ -37,4 +37,13 @@ func TestValidateStartupEnv(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "SYSTEM_AES_KEY")
 	})
+
+	t.Run("rejects partial Redis Sentinel configuration", func(t *testing.T) {
+		t.Setenv("SYSTEM_AES_KEY", "")
+		t.Setenv("REDIS_SENTINEL_ADDRS", "sentinel:26379")
+		t.Setenv("REDIS_MASTER_NAME", "")
+		err := ValidateStartupEnv()
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "REDIS_MASTER_NAME")
+	})
 }
