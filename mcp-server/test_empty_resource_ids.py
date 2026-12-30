@@ -45,3 +45,36 @@ class EmptyResourceIDTest(unittest.TestCase):
         with mock.patch.object(self.client, "_request") as request:
             self.client.delete_chunk("doc-1", "chunk-1")
             request.assert_called_once_with("DELETE", "/chunks/doc-1/chunk-1")
+
+    def test_path_parameters_are_single_segments(self):
+        with mock.patch.object(self.client, "_request") as request:
+            for value in (".", "..", "a/b", "a\\b", "a?b", "a#b", "a%2Fb", "a\x00b"):
+                with self.subTest(value=value), self.assertRaises(ToolError):
+                    self.client.delete_chunk("doc-1", value)
+            request.assert_not_called()
+
+    def test_upload_and_stream_validate_ids_before_io(self):
+        with mock.patch("weknora_mcp_server.resolve_upload_file_path") as resolve:
+            with self.assertRaises(ToolError):
+                self.client.create_knowledge_from_file("a/b", "absent.pdf")
+            resolve.assert_not_called()
+        with mock.patch.object(self.client, "_consume_sse_stream") as stream:
+            with self.assertRaises(ToolError):
+                self.client.chat("a/b", "hello")
+            with self.assertRaises(ToolError):
+                self.client.agent_chat("a/b", "hello", "builtin-wiki-researcher")
+            stream.assert_not_called()
+
+    def test_ids_are_encoded_once_and_builtin_agent_ids_still_work(self):
+        with mock.patch.object(self.client, "_request") as request:
+            self.client.get_model("模型 1:2")
+            request.assert_called_once_with("GET", "/models/%E6%A8%A1%E5%9E%8B%201%3A2")
+            request.reset_mock()
+            self.client.get_agent("builtin-wiki-researcher")
+            request.assert_called_once_with("GET", "/agents/builtin-wiki-researcher")
+
+    def test_display_names_are_not_path_segments(self):
+        entry = {"id": "builtin-wiki-researcher", "name": "产品 / FAQ #1"}
+        with mock.patch.object(self.client, "_request", return_value={"data": [entry]}):
+            self.assertEqual(self.client.resolve_agent_id(entry["name"]), entry["id"])
+            self.assertEqual(self.client.resolve_kb_id(entry["name"]), entry["id"])
