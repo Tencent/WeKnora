@@ -90,3 +90,42 @@ func TestResolvePinnedTargetStillResolvesWhitelistedAndOrdinaryHosts(t *testing.
 		t.Fatalf("expected the ordinary host to be resolved, got %d lookups", *calls)
 	}
 }
+
+func TestCIDRChecksUseThePinnedAnswers(t *testing.T) {
+	whitelistOnly(t, "192.0.2.0/24,2001:db8::/32", "false")
+	for _, tc := range []struct {
+		name    string
+		ips     []string
+		allowed bool
+	}{
+		{"two listed networks", []string{"192.0.2.1", "2001:db8::1"}, true},
+		{"listed and public", []string{"192.0.2.1", "93.184.216.34"}, true},
+		{"unlisted second", []string{"192.0.2.1", "198.51.100.1"}, false},
+		{"unlisted first", []string{"198.51.100.1", "192.0.2.1"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resolve, calls := countingResolver(tc.ips...)
+			var dialed string
+			f := &Fetcher{resolveIPs: resolve, dialContext: func(_ context.Context, _, addr string) (net.Conn, error) {
+				dialed = addr
+				return nil, nil
+			}}
+			ctx := context.Background()
+			_, err := f.pinnedDialContext()(ctx, "tcp", "docs.invalid:443")
+			if (err == nil) != tc.allowed || *calls != 1 {
+				t.Fatalf("dial error=%v, lookups=%d", err, *calls)
+			}
+			want := ""
+			if tc.allowed {
+				want = net.JoinHostPort(tc.ips[0], "443")
+			}
+			if dialed != want {
+				t.Fatalf("dialed %q, want %q", dialed, want)
+			}
+			target, err := f.resolvePinnedTarget(ctx, "https://docs.invalid")
+			if (err == nil) != tc.allowed || *calls != 2 || (tc.allowed && target.IP.String() != tc.ips[0]) {
+				t.Fatalf("browser target=%v, error=%v, lookups=%d", target.IP, err, *calls)
+			}
+		})
+	}
+}

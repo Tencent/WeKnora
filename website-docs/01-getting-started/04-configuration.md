@@ -254,6 +254,8 @@ AWS S3 的 `S3_ACCESS_KEY` / `S3_SECRET_KEY` 可以**同时留空**，此时走 
 | `SSRF_DNS_WHITELIST_ONLY` | false | 仅允许白名单出站（app 与 docreader 均读取）。开启后，不在白名单的主机在 **DNS 查询前**即被拒绝，URL 校验处不在白名单的 IP 直连也一并拒绝；域名只按名字匹配，写在白名单里的 CIDR 不再对域名生效。取值按布尔解析（`1/t/true` 开、`0/f/false` 关），**非空且无法解析的取值按「开」处理**。开启前的准备见下文 |
 | `IMAGE_HOST_KEEP_URL` | 空 | 保留原始 URL 的图片域名白名单 |
 
+在默认模式下，应用服务会逐个校验域名解析出的 IPv4 和 IPv6 地址。CIDR 只放行匹配的地址。如果还有未获准的受限地址，整个连接都会被拒绝。对于受限主机名或端口，只有全部地址都在允许的网段内时，才能通过 CIDR 放行。显式配置的域名和通配域名仍按名称匹配。
+
 #### 开启 `SSRF_DNS_WHITELIST_ONLY` 之前
 
 开启后白名单就是全部出站策略，需要先把所有出站地址写进 `SSRF_WHITELIST` 或 `SSRF_WHITELIST_EXTRA`。docreader 也要访问 compose 内的主机时，请写进两个服务共用的 `SSRF_WHITELIST`（它的 `SSRF_WHITELIST_EXTRA` 默认为空）。通常还要补上：

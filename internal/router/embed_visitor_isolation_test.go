@@ -17,6 +17,7 @@ import (
 	sessionhandler "github.com/Tencent/WeKnora/internal/handler/session"
 	"github.com/Tencent/WeKnora/internal/mcp"
 	"github.com/Tencent/WeKnora/internal/middleware"
+	"github.com/Tencent/WeKnora/internal/storageurl"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/alicebob/miniredis/v2"
@@ -170,7 +171,7 @@ func setupEmbedVisitorE2E(t *testing.T) (
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 	)
-	messageH := handler.NewMessageHandler(messageSvc, nil, nil, nil)
+	messageH := handler.NewMessageHandler(messageSvc, nil, nil, nil, storageurl.RequestAccess{})
 	oauthH := handler.NewMCPOAuthHandler(oauthMgr, nil, mcpSvc, nil, nil)
 	embedH := handler.NewEmbedChannelHandler(embedSvc, sessionSvc, sessionH, messageH, nil, oauthH, nil, rdb)
 

@@ -50,23 +50,18 @@ func grpcTarget(ctx context.Context, addr string) (string, error) {
 	if err != nil || host == "" || port == "" {
 		return "", fmt.Errorf("invalid Weaviate gRPC address")
 	}
-	if utils.IsSSRFWhitelisted(host) {
+	if utils.IsSSRFWhitelistedByName(host) {
 		return addr, nil
 	}
 	if err := utils.CheckDialWhitelistOnly(host); err != nil {
 		return "", err
 	}
-	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	ips, err := net.DefaultResolver.LookupIP(ctx, "ip", host)
 	if err != nil {
 		return "", err
 	}
-	if len(ips) == 0 {
-		return "", fmt.Errorf("no addresses for Weaviate gRPC host")
+	if err := utils.ValidateSSRFResolvedIPs(host, port, ips); err != nil {
+		return "", fmt.Errorf("invalid Weaviate gRPC target: %w", err)
 	}
-	for _, ip := range ips {
-		if !utils.IsPublicIP(ip.IP) {
-			return "", fmt.Errorf("restricted Weaviate gRPC address")
-		}
-	}
-	return net.JoinHostPort(ips[0].IP.String(), port), nil
+	return net.JoinHostPort(ips[0].String(), port), nil
 }
