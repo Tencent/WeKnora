@@ -129,33 +129,52 @@ func readRedisOpTimeoutMs() int {
 	return defaultRedisOpTimeoutMs
 }
 
-func getAsynqRedisClientOpt() *asynq.RedisClientOpt {
-	db := 0
-	if dbStr := os.Getenv("REDIS_DB"); dbStr != "" {
-		if parsed, err := strconv.Atoi(dbStr); err == nil {
-			db = parsed
-		}
-	}
+func getAsynqRedisClientOpt() (asynq.RedisConnOpt, error) {
+	db := common.RedisDB()
 	timeoutMs := readRedisOpTimeoutMs()
-	opt := &asynq.RedisClientOpt{
-		Addr:        os.Getenv("REDIS_ADDR"),
-		Username:    os.Getenv("REDIS_USERNAME"),
-		Password:    os.Getenv("REDIS_PASSWORD"),
-		ReadTimeout: time.Duration(timeoutMs) * time.Millisecond,
-		// Writes are typically more sensitive to congestion than reads
-		// (RESP pipelining, BRPOPLPUSH on Asynq dequeue), so we keep
-		// WriteTimeout slightly larger to absorb head-of-line stalls.
-		WriteTimeout: time.Duration(timeoutMs*2) * time.Millisecond,
+	readTimeout := time.Duration(timeoutMs) * time.Millisecond
+	// Writes are typically more sensitive to congestion than reads
+	// (RESP pipelining, BRPOPLPUSH on Asynq dequeue), so we keep
+	// WriteTimeout slightly larger to absorb head-of-line stalls.
+	writeTimeout := time.Duration(timeoutMs*2) * time.Millisecond
+
+	sentinel, err := common.ParseRedisSentinelConfig()
+	if err != nil {
+		return nil, err
+	}
+	if sentinel.Enabled() {
+		return &asynq.RedisFailoverClientOpt{
+			MasterName:       sentinel.MasterName,
+			SentinelAddrs:    sentinel.SentinelAddrs,
+			SentinelUsername: sentinel.SentinelUsername,
+			SentinelPassword: sentinel.SentinelPassword,
+			Username:         os.Getenv("REDIS_USERNAME"),
+			Password:         os.Getenv("REDIS_PASSWORD"),
+			ReadTimeout:      readTimeout,
+			WriteTimeout:     writeTimeout,
+			DB:               db,
+			TLSConfig:        common.RedisTLSConfig(),
+		}, nil
+	}
+
+	return &asynq.RedisClientOpt{
+		Addr:         strings.TrimSpace(os.Getenv("REDIS_ADDR")),
+		Username:     os.Getenv("REDIS_USERNAME"),
+		Password:     os.Getenv("REDIS_PASSWORD"),
+		ReadTimeout:  readTimeout,
+		WriteTimeout: writeTimeout,
 		DB:           db,
 		TLSConfig:    common.RedisTLSConfig(),
-	}
-	return opt
+	}, nil
 }
 
 func NewAsyncqClient() (*asynq.Client, error) {
-	opt := getAsynqRedisClientOpt()
+	opt, err := getAsynqRedisClientOpt()
+	if err != nil {
+		return nil, err
+	}
 	client := asynq.NewClient(opt)
-	err := client.Ping()
+	err = client.Ping()
 	if err != nil {
 		return nil, err
 	}
@@ -199,8 +218,11 @@ const asynqShutdownTimeout = 5 * time.Second
 // newAsynqServer builds an asynq server bound to a specific queue set and
 // concurrency. Every worker pool uses it so Redis options and retry-delay
 // policy stay consistent across the topology.
-func newAsynqServer(concurrency int, queues map[string]int) *asynq.Server {
-	opt := getAsynqRedisClientOpt()
+func newAsynqServer(concurrency int, queues map[string]int) (*asynq.Server, error) {
+	opt, err := getAsynqRedisClientOpt()
+	if err != nil {
+		return nil, err
+	}
 	return asynq.NewServer(
 		opt,
 		asynq.Config{
@@ -209,7 +231,7 @@ func newAsynqServer(concurrency int, queues map[string]int) *asynq.Server {
 			RetryDelayFunc:  asynqRetryDelayFunc,
 			ShutdownTimeout: asynqShutdownTimeout,
 		},
-	)
+	), nil
 }
 
 func taskActivity(ctx context.Context, t *asynq.Task, id string) context.Context {
@@ -284,7 +306,7 @@ func resolveWorkerPoolConcurrency(svc interfaces.SystemSettingService) types.Wor
 }
 
 // NewCoreAsynqServer runs document and manual parsing with guaranteed capacity.
-func NewCoreAsynqServer(svc interfaces.SystemSettingService) *asynq.Server {
+func NewCoreAsynqServer(svc interfaces.SystemSettingService) (*asynq.Server, error) {
 	allocation := resolveWorkerPoolConcurrency(svc)
 	log.Printf("asynq core-pool server starting with concurrency=%d total_upstream=%d redis_op_timeout=%dms",
 		allocation.Core, allocation.UpstreamTotal(), readRedisOpTimeoutMs())
@@ -294,7 +316,7 @@ func NewCoreAsynqServer(svc interfaces.SystemSettingService) *asynq.Server {
 // NewPostProcessAsynqServer reserves capacity for the lightweight but
 // latency-sensitive fan-out stage. It cannot be trapped behind a burst of
 // long-running document parses in QueueDefault.
-func NewPostProcessAsynqServer(svc interfaces.SystemSettingService) *asynq.Server {
+func NewPostProcessAsynqServer(svc interfaces.SystemSettingService) (*asynq.Server, error) {
 	allocation := resolveWorkerPoolConcurrency(svc)
 	log.Printf("asynq postprocess-pool server starting with concurrency=%d total_upstream=%d",
 		allocation.PostProcess, allocation.UpstreamTotal())
@@ -303,7 +325,7 @@ func NewPostProcessAsynqServer(svc interfaces.SystemSettingService) *asynq.Serve
 
 // NewEnrichmentAsynqServer runs high-fanout summary, multimodal, graph, and
 // question generation without consuming core parsing capacity.
-func NewEnrichmentAsynqServer(svc interfaces.SystemSettingService) *asynq.Server {
+func NewEnrichmentAsynqServer(svc interfaces.SystemSettingService) (*asynq.Server, error) {
 	allocation := resolveWorkerPoolConcurrency(svc)
 	log.Printf("asynq enrichment-pool server starting with concurrency=%d total_upstream=%d",
 		allocation.Enrichment, allocation.UpstreamTotal())
@@ -313,7 +335,7 @@ func NewEnrichmentAsynqServer(svc interfaces.SystemSettingService) *asynq.Server
 // NewMaintenanceAsynqServer runs connector sync, cleanup, deletion, and batch
 // dispatch work. QueueMaintenance keeps the legacy Redis name "low", so old
 // tasks are drained safely during rolling upgrades.
-func NewMaintenanceAsynqServer(svc interfaces.SystemSettingService) *asynq.Server {
+func NewMaintenanceAsynqServer(svc interfaces.SystemSettingService) (*asynq.Server, error) {
 	allocation := resolveWorkerPoolConcurrency(svc)
 	log.Printf("asynq maintenance-pool server starting with concurrency=%d total_upstream=%d",
 		allocation.Maintenance, allocation.UpstreamTotal())
@@ -323,7 +345,7 @@ func NewMaintenanceAsynqServer(svc interfaces.SystemSettingService) *asynq.Serve
 // NewSharedAsynqServer is the elastic tier. Asynq dequeue is atomic, so it is
 // safe for this server and the dedicated servers to subscribe to the same
 // queues: every task is still executed by exactly one worker.
-func NewSharedAsynqServer(svc interfaces.SystemSettingService) *asynq.Server {
+func NewSharedAsynqServer(svc interfaces.SystemSettingService) (*asynq.Server, error) {
 	allocation := resolveWorkerPoolConcurrency(svc)
 	log.Printf("asynq shared-pool server starting with concurrency=%d total_upstream=%d",
 		allocation.Shared, allocation.UpstreamTotal())
@@ -335,7 +357,7 @@ func NewSharedAsynqServer(svc interfaces.SystemSettingService) *asynq.Server {
 // budget (WEKNORA_WIKI_ASYNQ_CONCURRENCY, default 8) is spent exclusively on
 // wiki generation. This is the hard capacity isolation that prevents the parse
 // pipeline from starving wiki (and vice-versa) during concurrent uploads.
-func NewWikiAsynqServer(svc interfaces.SystemSettingService) *asynq.Server {
+func NewWikiAsynqServer(svc interfaces.SystemSettingService) (*asynq.Server, error) {
 	concurrency := resolveWorkerPoolConcurrency(svc).Wiki
 	log.Printf("asynq wiki-pool server starting with concurrency=%d", concurrency)
 	return newAsynqServer(concurrency, types.QueueWeightsForPool(types.WorkerPoolWiki))
