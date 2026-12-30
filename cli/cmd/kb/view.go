@@ -90,7 +90,7 @@ func runView(ctx context.Context, opts *ViewOptions, fopts *cmdutil.FormatOption
 	}
 	// Text mode: KEY: VALUE. Nested config structs (chunking_config,
 	// vlm_config, etc.) are intentionally omitted from the text render —
-	// those are for `--format json | jq '.chunking_config'` workflows.
+	// those are for `--format json | jq '.data.chunking_config'` workflows.
 	w := iostreams.IO.Out
 	fmt.Fprintf(w, "ID:        %s\n", kb.ID)
 	fmt.Fprintf(w, "NAME:      %s\n", kb.Name)

@@ -48,7 +48,7 @@ func TestMaterializeKnowledgeFileStopsAfterCancellation(t *testing.T) {
 			service := &fakeFileService{readers: map[string]func() (io.ReadCloser, error){
 				"report.csv": func() (io.ReadCloser, error) { return reader, nil },
 			}}
-			tool := &DataAnalysisTool{fileService: service}
+			tool := &TableLoader{fileService: service}
 			path, cleanup, err := tool.materializeKnowledgeFile(ctx, &types.Knowledge{
 				ID: "cancelled", FileType: "csv", FilePath: "report.csv",
 			})

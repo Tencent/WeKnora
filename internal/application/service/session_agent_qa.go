@@ -108,7 +108,7 @@ func (s *sessionService) AgentQA(
 	}
 	if delegated, err := delegatedConfigFromBinding(ctx); err != nil {
 		return err
-	} else if delegated != nil {
+	} else if delegated != nil && !agentConfig.SharedAgentReadOnly {
 		agentConfig.AssistantAccess = delegated.level(tenantInfo)
 		if agentConfig.AssistantAccess == types.AssistantAccessReadOnly {
 			agentConfig.WritableKBIDs = nil
@@ -544,6 +544,7 @@ func (s *sessionService) buildAgentConfig(
 		RetrieveKBOnlyWhenMentioned:   customAgent.Config.RetrieveKBOnlyWhenMentioned,
 		LLMCallTimeout:                customAgent.Config.LLMCallTimeout,
 		MaxCompletionTokens:           customAgent.Config.MaxCompletionTokens,
+		MaxToolOutputChars:            customAgent.Config.MaxToolOutputChars,
 		RetainRetrievalHistory:        customAgent.Config.RetainRetrievalHistory,
 		SharedAgentReadOnly:           req.SharedAgentReadOnly,
 		AssistantAccess:               types.CapAccessLevel(req.AssistantAccess, customAgent.Config.AccessLevel),
@@ -555,12 +556,18 @@ func (s *sessionService) buildAgentConfig(
 		ParallelToolCalls: true,
 	}
 	applyRequestReasoningEffort(req.ReasoningEffort, &agentConfig.Thinking, &agentConfig.ReasoningEffort)
-	// An unset MCP mode means "all" at runtime, but the share scope and the
-	// agent UI both present it as none. A shared run must not hand receivers
-	// every MCP service (with the owner's credentials) that its owner believes
-	// is off.
-	if req.SharedAgentReadOnly && agentConfig.MCPSelectionMode == "" {
-		agentConfig.MCPSelectionMode = "none"
+	// An unset mode registers no MCP tools (registerMCPTools treats "" as
+	// "none"), and the share scope and agent UI present it as none too. Keep
+	// this guard as defense in depth: a shared run must never hand receivers
+	// every MCP service (with the owner's credentials) if the registration
+	// rule for unset modes ever changes again.
+	if req.SharedAgentReadOnly {
+		// The MCP catalog and execution gate use the run's effective level.
+		// Selecting a service on the source agent must not grant write access.
+		agentConfig.AssistantAccess = types.AssistantAccessReadOnly
+		if agentConfig.MCPSelectionMode == "" {
+			agentConfig.MCPSelectionMode = "none"
+		}
 	}
 
 	// Falls back to global configuration if no specific timeout is set for the agent.
@@ -767,6 +774,13 @@ func applyPerRequestMCPScope(
 	if len(requested) == 0 {
 		return
 	}
+	if agentConfig.MCPSelectionMode == "" {
+		// registerMCPTools registers no MCP tools for an unset mode, so a
+		// mention has nothing to pin; the must-use hint must not name tools
+		// the agent cannot call.
+		logger.Warnf(ctx, "Ignoring @MCP mention: agent MCP selection mode is unset")
+		return
+	}
 	if agentConfig.MCPSelectionMode == "none" {
 		logger.Warnf(ctx, "Ignoring @MCP mention: agent MCP selection is disabled (mode=none)")
 		return
@@ -787,12 +801,17 @@ func applyPerRequestMCPScope(
 
 // resolvePerRequestMCPScope selects authorized mentions for per-turn priority.
 // It does not modify the registration scope. Shared agents may only pin services
-// in the agent preset, and selectionMode "none" rejects all mentions.
+// in the agent preset, and a "none" or unset selection mode rejects all mentions.
 func resolvePerRequestMCPScope(
 	mentioned, agentMCPs []string,
 	selectionMode string,
 	isSharedAgent bool,
 ) (effective []string, mode string) {
+	if selectionMode == "" {
+		// An unset mode registers no MCP tools (registerMCPTools treats ""
+		// as "none"), so there is nothing a mention could pin.
+		selectionMode = "none"
+	}
 	if len(mentioned) == 0 {
 		return nil, selectionMode
 	}

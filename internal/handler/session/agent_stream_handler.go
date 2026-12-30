@@ -16,6 +16,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/sandbox"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/google/uuid"
 )
 
 // SandboxIDLookup reports the sandbox currently bound to a session without
@@ -43,6 +44,9 @@ type AgentStreamHandler struct {
 	assistantMessage   *types.Message
 	streamManager      interfaces.StreamManager
 	completionEvent    *interfaces.StreamEvent // Published only after the final message is persisted.
+	// Keep only the already client-facing error text; an AgentQA call may
+	// emit an execution error and return nil without ever reaching the engine loop.
+	agentExecutionError *string
 	// suspension is set when the run ended waiting on a user prompt. The
 	// message then stays incomplete and the run is resumed later.
 	suspension *types.PromptSuspension
@@ -780,11 +784,52 @@ func (h *AgentStreamHandler) handleReflection(ctx context.Context, evt event.Eve
 	return nil
 }
 
+// StopSession only appends a stop marker to the shared stream. On an early
+// AgentQA error the polling watcher might not have seen that marker yet.
+// Observe it synchronously at the error/finalization boundaries and use the
+// same local cancellation event as the watcher.
+func (h *AgentStreamHandler) observeAcceptedStop() bool {
+	if context.Cause(h.ctx) == context.Canceled {
+		return true
+	}
+	events, _, err := h.streamManager.GetEvents(h.ctx, h.sessionID, h.assistantMessageID, 0)
+	if err != nil {
+		return context.Cause(h.ctx) == context.Canceled
+	}
+	for _, evt := range events {
+		if evt.Type == types.ResponseType(event.EventStop) {
+			if h.eventBus != nil {
+				_ = h.eventBus.Emit(h.ctx, event.Event{
+					Type:      event.EventStop,
+					SessionID: h.sessionID,
+					Data: event.StopData{
+						SessionID: h.sessionID,
+						MessageID: h.assistantMessageID,
+						Reason:    "user_requested",
+					},
+				})
+			}
+			return true
+		}
+	}
+	return context.Cause(h.ctx) == context.Canceled
+}
+
 // handleError handles error events
 func (h *AgentStreamHandler) handleError(ctx context.Context, evt event.Event) error {
 	data, ok := evt.Data.(event.ErrorData)
 	if !ok {
 		return nil
+	}
+
+	if data.Stage == "agent_execution" {
+		if h.observeAcceptedStop() {
+			return nil
+		}
+		errorContent := data.Error
+		h.mu.Lock()
+		h.agentExecutionError = &errorContent
+		h.mu.Unlock()
 	}
 
 	// Build error metadata
@@ -1104,6 +1149,65 @@ func (h *AgentStreamHandler) handleComplete(ctx context.Context, evt event.Event
 	}
 
 	return nil
+}
+
+// An engine can emit its completion and then report an execution error;
+// AgentQA may also return nil after emitting that error. Observe a stop at
+// finalization independently of whether the failure needs a new completion.
+// Only execution-error turns need this additional shared-stream read.
+func (h *AgentStreamHandler) observeStopAfterExecutionError() {
+	h.mu.Lock()
+	hasError := h.agentExecutionError != nil
+	h.mu.Unlock()
+	if hasError {
+		h.observeAcceptedStop()
+	}
+}
+
+// prepareServiceFailure supplies the missing terminal event after AgentQA
+// returns with an execution error but no completion (including failed setup
+// and resume preflight). The engine's own completion always takes precedence.
+func (h *AgentStreamHandler) prepareServiceFailure() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.ctx.Err() != nil || h.agentExecutionError == nil || h.completionEvent != nil || h.suspension != nil {
+		return false
+	}
+	// Use the same error the caller already sent to the stream, not provider
+	// response metadata. A resumed turn may have content from before failure.
+	errorContent := strings.TrimSpace(*h.agentExecutionError)
+	if errorContent == "" {
+		errorContent = quickAnswerFailureContent
+	}
+	if strings.TrimSpace(h.assistantMessage.Content) != "" {
+		h.assistantMessage.Content += "\n\n" + errorContent
+	} else {
+		h.assistantMessage.Content = errorContent
+	}
+	h.assistantMessage.RunState = ""
+	h.completionEvent = &interfaces.StreamEvent{
+		ID:        uuid.NewString(),
+		Type:      types.ResponseTypeComplete,
+		Done:      true,
+		Timestamp: time.Now(),
+		Data: map[string]interface{}{
+			"total_steps":       0,
+			"total_duration_ms": 0,
+			"final_content":     h.assistantMessage.Content,
+		},
+	}
+	return true
+}
+
+// prepareStoppedMessage preserves partial output if the engine did not send
+// its own completion (which otherwise already placed the answer on the row).
+func (h *AgentStreamHandler) prepareStoppedMessage() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.completionEvent == nil {
+		h.assistantMessage.Content += h.finalAnswer
+		h.assistantMessage.RunState = ""
+	}
 }
 
 // publishCompletion is called only after UpdateMessage succeeds. Keep it

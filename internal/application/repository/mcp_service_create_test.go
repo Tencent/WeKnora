@@ -102,6 +102,11 @@ func TestMCPServiceMoveChecksPersistedCredentials(t *testing.T) {
 	}
 	require.NoError(t, db.Create(token).Error)
 	require.ErrorIs(t, repo.Update(ctx, svc), types.ErrMCPOAuthEndpointMove)
+	svc.URL = &before
+	svc.AuthConfig.AuthServerMetadataURL = "https://issuer.example"
+	require.ErrorIs(t, repo.Update(ctx, svc), types.ErrMCPOAuthEndpointMove, "a previous grant still binds its issuer")
+	svc.AuthConfig.AuthServerMetadataURL = ""
+	svc.URL = &after
 	require.NoError(t, db.Delete(token).Error)
 	client := &types.MCPOAuthClient{TenantID: 7, ServiceID: svc.ID, ClientID: "client"}
 	require.NoError(t, db.Create(client).Error)
@@ -114,4 +119,30 @@ func TestMCPServiceMoveChecksPersistedCredentials(t *testing.T) {
 	require.Equal(t, after, *got.URL)
 	require.Empty(t, got.Headers)
 	require.Empty(t, got.AuthConfig.APIKey)
+}
+
+func TestMCPServiceMetadataMoveChecksStoredIdentity(t *testing.T) {
+	ctx := context.Background()
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	require.NoError(t, db.AutoMigrate(&types.MCPService{}, &types.MCPOAuthClient{}, &types.MCPOAuthToken{}))
+	repo := &mcpServiceRepository{db: db}
+	svc := &types.MCPService{
+		TenantID: 7, Name: "test", TransportType: types.MCPTransportSSE,
+		AuthConfig: &types.MCPAuthConfig{
+			AuthType: types.MCPAuthOAuth, ClientSecret: "stored", AuthServerMetadataURL: "https://issuer.example",
+		},
+	}
+	require.NoError(t, repo.Create(ctx, svc))
+	require.NoError(t, repo.Update(ctx, svc))
+	for _, next := range []string{"https://new.example", ""} {
+		svc.AuthConfig.AuthServerMetadataURL = next
+		require.ErrorIs(t, repo.Update(ctx, svc), types.ErrMCPOAuthEndpointMove)
+	}
+	stored, err := repo.GetByID(ctx, 7, svc.ID)
+	require.NoError(t, err)
+	require.Equal(t, "https://issuer.example", stored.AuthConfig.AuthServerMetadataURL)
 }

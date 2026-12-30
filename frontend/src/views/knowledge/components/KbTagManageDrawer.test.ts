@@ -504,7 +504,7 @@ for (const boundary of ['close', 'switch', 'unmount'] as const) {
     void f.vm.deleteTag(tag('seed', 7))
     const count = f.requests.length
     await resolveWrite(f.writes.remove[0]); await settleRefresh(f, count)
-    assert.deepEqual(f.writes.remove[0].args, ['kb-a', 7, { force: true }])
+    assert.deepEqual(f.writes.remove[0].args, ['kb-a', 'seed', { force: true }])
     assert.equal(f.changes.length, 1)
     if (boundary === 'close') await f.update({ visible: false })
     else if (boundary === 'switch') await f.update({ kbId: 'kb-b' })

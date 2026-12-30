@@ -56,6 +56,7 @@ type MessageHandler struct {
 	// handle mode is available.
 	FileService     interfaces.FileService
 	StorageResolver interfaces.StorageBackendResolver
+	ResourceAccess  storageurl.RequestAccess
 	// Prompts supplies the pending prompt of messages awaiting input. May be
 	// nil, in which case such messages carry none.
 	Prompts               interfaces.AgentPromptRepository
@@ -75,11 +76,13 @@ func NewMessageHandler(
 	fileService interfaces.FileService,
 	storageResolver interfaces.StorageBackendResolver,
 	prompts interfaces.AgentPromptRepository,
+	resourceAccess storageurl.RequestAccess,
 ) *MessageHandler {
 	return &MessageHandler{
 		MessageService:  messageService,
 		FileService:     fileService,
 		StorageResolver: storageResolver,
+		ResourceAccess:  resourceAccess,
 		Prompts:         prompts,
 	}
 }
@@ -159,7 +162,7 @@ func (h *MessageHandler) resolveResourceRewriter(c *gin.Context) (*storageurl.Re
 		}
 		return nil, errors.NewBadRequestError(err.Error())
 	}
-	return storageurl.NewRequestRewriter(ctx, mode, h.FileService, h.StorageResolver), nil
+	return storageurl.NewRequestRewriter(ctx, mode, h.FileService, h.StorageResolver, h.ResourceAccess), nil
 }
 
 // LoadMessages godoc

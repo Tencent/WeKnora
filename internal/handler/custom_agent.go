@@ -241,8 +241,9 @@ func (h *CustomAgentHandler) CreateAgent(c *gin.Context) {
 
 	logger.Info(ctx, "Start creating custom agent")
 
-	// Parse request body
-	var req CreateAgentRequest
+	// Parse request body. The temperature is preset so that only an omitted
+	// value gets the default; an explicit 0 is kept.
+	req := CreateAgentRequest{Config: types.CustomAgentConfig{Temperature: 0.7}}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		logger.Error(ctx, "Failed to parse request parameters", err)
 		c.Error(errors.NewBadRequestError("Invalid request parameters").WithDetails(err.Error()))

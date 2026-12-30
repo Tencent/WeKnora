@@ -416,6 +416,21 @@ func (p *PluginSearch) queryVector(
 	return imageEmbedder.GetQueryImageEmbedding(ctx, kbID, queryImage)
 }
 
+// splitFullKBIDsByFAQ partitions full-KB targets into FAQ bases and document
+// bases. FAQ bases are indexed for semantic search only, while document bases
+// add keyword recall; retrieving them in separate HybridSearch calls keeps the
+// FAQ vector scores out of the document vector+keyword RRF ranking.
+func splitFullKBIDsByFAQ(kbIDs []string, kbMap map[string]*types.KnowledgeBase) (faqKBIDs, docKBIDs []string) {
+	for _, kbID := range kbIDs {
+		if kb := kbMap[kbID]; kb != nil && kb.Type == types.KnowledgeBaseTypeFAQ {
+			faqKBIDs = append(faqKBIDs, kbID)
+			continue
+		}
+		docKBIDs = append(docKBIDs, kbID)
+	}
+	return faqKBIDs, docKBIDs
+}
+
 // searchByTargets performs KB searches using pre-computed SearchTargets.
 // Targets sharing the same model name, endpoint and configured vector dimension
 // are grouped even across model IDs. Each group computes one query embedding
@@ -572,25 +587,41 @@ func (p *PluginSearch) searchByTargets(
 				}
 			}
 
+			faqKBIDs, docKBIDs := splitFullKBIDsByFAQ(fullKBIDs, kbMap)
+
 			pipelineInfo(ctx, "Search", "group_plan", map[string]interface{}{
 				"model_key":          modelKey,
 				"combined_kb_count":  len(fullKBIDs),
+				"faq_kb_count":       len(faqKBIDs),
+				"doc_kb_count":       len(docKBIDs),
 				"individual_targets": len(knowledgeTargets),
 				"vector_len":         len(queryEmbedding),
 			})
 
 			var innerWg sync.WaitGroup
 
-			// Combined search: one HybridSearch call spanning all full-KB targets
-			if len(fullKBIDs) > 0 {
+			// Combined search: separate FAQ bases from document bases. A single
+			// HybridSearch call spanning both fuses the FAQ vector-only list with
+			// the document vector+keyword lists through weighted RRF, so a FAQ hit
+			// can score at most the vector weight while double-hit document chunks
+			// score higher, and the MatchCount cut then drops the FAQ before rerank.
+			// The agent search tool already keeps FAQ bases on their own call.
+			combinedKBIDs := make([][]string, 0, 2)
+			if len(docKBIDs) > 0 {
+				combinedKBIDs = append(combinedKBIDs, docKBIDs)
+			}
+			if len(faqKBIDs) > 0 {
+				combinedKBIDs = append(combinedKBIDs, faqKBIDs)
+			}
+			for _, batchKBIDs := range combinedKBIDs {
 				innerWg.Add(1)
-				go func() {
+				go func(kbIDs []string) {
 					defer innerWg.Done()
 
 					params := types.SearchParams{
 						QueryText:             queryText,
 						QueryEmbedding:        queryEmbedding,
-						KnowledgeBaseIDs:      fullKBIDs,
+						KnowledgeBaseIDs:      kbIDs,
 						VectorThreshold:       chatManage.VectorThreshold,
 						KeywordThreshold:      chatManage.KeywordThreshold,
 						MatchCount:            chatManage.EmbeddingTopK,
@@ -598,23 +629,23 @@ func (p *PluginSearch) searchByTargets(
 						DisableVectorMatch:    disableVector,
 						DisableKeywordsMatch:  chatManage.DisableKeywordsMatch,
 					}
-					res, err := p.knowledgeBaseService.HybridSearch(ctx, fullKBIDs[0], params)
+					res, err := p.knowledgeBaseService.HybridSearch(ctx, kbIDs[0], params)
 					if err != nil {
 						pipelineWarn(ctx, "Search", "combined_kb_search_error", map[string]interface{}{
-							"kb_ids": fullKBIDs,
+							"kb_ids": kbIDs,
 							"error":  err.Error(),
 						})
 						recordError(err)
 						return
 					}
 					pipelineInfo(ctx, "Search", "combined_kb_result", map[string]interface{}{
-						"kb_ids":    fullKBIDs,
+						"kb_ids":    kbIDs,
 						"hit_count": len(res),
 					})
 					mu.Lock()
 					results = append(results, res...)
 					mu.Unlock()
-				}()
+				}(batchKBIDs)
 			}
 
 			// Individual search: per-target handling for specific-knowledge targets

@@ -356,6 +356,10 @@ services:
       - WEKNORA_MINERU_CLOUD_TIMEOUT=${WEKNORA_MINERU_CLOUD_TIMEOUT:-}
       # MinerU Cloud / 自建 V1 结果 ZIP 中引用图片的解压总字节上限（默认 512 MiB）
       - WEKNORA_MINERU_MAX_IMAGE_BYTES=${WEKNORA_MINERU_MAX_IMAGE_BYTES:-}
+      # MinerU Cloud / 自建 V1 结果 ZIP 的下载上限（默认 1 GiB）
+      - WEKNORA_MINERU_MAX_ZIP_BYTES=${WEKNORA_MINERU_MAX_ZIP_BYTES:-}
+      # MinerU 结果 ZIP 单个解压条目的上限（默认 64 MiB）
+      - WEKNORA_MINERU_MAX_ZIP_ENTRY_BYTES=${WEKNORA_MINERU_MAX_ZIP_ENTRY_BYTES:-}
       # PaddleOCR-VL 云端轮询解析结果的最长时间（Go duration，默认 600s）
       - WEKNORA_PADDLEOCR_VL_CLOUD_TIMEOUT=${WEKNORA_PADDLEOCR_VL_CLOUD_TIMEOUT:-}
       # WeKnoraCloud 托管 docreader 轮询任务结果的最长时间（Go duration，默认 20m，应小于 DocReader RPC 超时）
@@ -625,7 +629,7 @@ services:
 
   # 修改的PostgreSQL配置
   postgres:
-    image: paradedb/paradedb:v0.25.11-pg17
+    image: paradedb/paradedb:v0.26.1-pg17
     container_name: WeKnora-postgres
     environment:
       - POSTGRES_USER=${DB_USER}
@@ -909,7 +913,7 @@ services:
   # 一次性初始化脚本：在已有的 WeKnora-postgres 里创建 langfuse 数据库（幂等，数据库已存在则跳过）
   # 复用 WeKnora-postgres 的 ParadeDB 镜像，避免多拉一个 postgres 镜像
   langfuse-db-init:
-    image: paradedb/paradedb:v0.25.11-pg17
+    image: paradedb/paradedb:v0.26.1-pg17
     container_name: WeKnora-langfuse-db-init
     depends_on:
       postgres:
