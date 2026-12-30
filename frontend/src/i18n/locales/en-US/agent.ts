@@ -1990,11 +1990,12 @@ export default {
       ocrMaxPagesLabel: 'Scanned OCR Max Pages',
       ocrMaxPagesDesc: 'Max pages of a scanned document sent to the VLM for OCR. More pages means better coverage but slower and costlier parsing. 0 uses the global default.',
       useGlobalDefault: '0 = global default',
-      storageProvider: 'Image Storage',
-      storageProviderDesc: 'Storage engine for uploaded images. Leave empty to use system default',
-      storageProviderPlaceholder: 'Select storage engine',
+      storageProvider: 'Image Storage Backend',
+      storageProviderDesc: 'Choose a workspace storage backend for uploaded images. Leave empty to follow the workspace default',
+      storageProviderPlaceholder: 'Select storage backend',
       storageDefault: 'System Default',
       notConfigured: 'Not Configured',
+      storageSharedHint: 'When shared with another workspace, uploads go to the caller workspace default backend',
       goStorageSettings: 'Go to Storage Settings'
     },
     audioUpload: {

@@ -260,8 +260,15 @@ type CustomAgentConfig struct {
 	// ASR model ID for audio transcription (optional)
 	ASRModelID string `yaml:"asr_model_id" json:"asr_model_id"`
 	// Storage provider for image uploads: "local", "minio", "cos", "tos", "s3", "oss", "ks3".
-	// Empty means use the global/workspace default provider.
+	// Deprecated: kept for agents saved before per-workspace storage backends.
+	// ImageStorageBackendID now selects a concrete backend instance; this value
+	// is only consulted when ImageStorageBackendID is empty.
 	ImageStorageProvider string `yaml:"image_storage_provider" json:"image_storage_provider"`
+	// Storage backend instance for image uploads, chosen from the workspace's
+	// configured storage backends. Empty means follow the workspace default.
+	// Ignored when a shared agent runs in a caller's workspace, where uploads
+	// stay in the caller's own storage.
+	ImageStorageBackendID string `yaml:"image_storage_backend_id" json:"image_storage_backend_id,omitempty"`
 
 	// ===== File Type Restriction Settings =====
 	// Supported file types for this agent (e.g., ["csv", "xlsx", "xls"])

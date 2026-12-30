@@ -1990,11 +1990,12 @@ export default {
       ocrMaxPagesLabel: 'スキャンOCRの最大ページ数',
       ocrMaxPagesDesc: 'OCRのためVLMに送信するスキャンしたドキュメントの最大ページ数。ページ数を増やすとカバー範囲は広がりますが、解析は遅くコストも高くなります。0でグローバルのデフォルトを使用します。',
       useGlobalDefault: '0 = グローバルのデフォルト',
-      storageProvider: '画像ストレージ',
-      storageProviderDesc: 'アップロードした画像のストレージエンジン。空欄の場合はシステムのデフォルトを使用します',
-      storageProviderPlaceholder: 'ストレージエンジンを選択',
+      storageProvider: '画像ストレージバックエンド',
+      storageProviderDesc: 'アップロードした画像の保存先ワークスペースのストレージバックエンドを選択します。空欄の場合はワークスペースのデフォルトに従います',
+      storageProviderPlaceholder: 'ストレージバックエンドを選択',
       storageDefault: 'システムデフォルト',
       notConfigured: '未設定',
+      storageSharedHint: '他のワークスペースに共有した場合、アップロード画像は利用側ワークスペースのデフォルトバックエンドに保存されます',
       goStorageSettings: 'ストレージ設定へ移動'
     },
     audioUpload: {

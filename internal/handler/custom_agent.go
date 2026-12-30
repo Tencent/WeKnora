@@ -50,7 +50,10 @@ type CustomAgentHandler struct {
 	// asrModels validates an agent's speech-recognition selection. Optional in
 	// the same way as sandboxConfigs.
 	asrModels asrModelLookup
-	desktop   bool
+	// storageResolver validates an agent's image storage backend selection.
+	// Optional in the same way as sandboxConfigs.
+	storageResolver interfaces.StorageBackendResolver
+	desktop         bool
 }
 
 // NewCustomAgentHandler creates a new custom agent handler instance
@@ -64,6 +67,7 @@ func NewCustomAgentHandler(
 	usableSkills *service.TenantSkillService,
 	webSearchProviders interfaces.WebSearchProviderRepository,
 	models interfaces.ModelService,
+	storageResolver interfaces.StorageBackendResolver,
 ) *CustomAgentHandler {
 	return &CustomAgentHandler{
 		service:            service,
@@ -74,6 +78,7 @@ func NewCustomAgentHandler(
 		usableSkills:       usableSkills,
 		webSearchProviders: webSearchProviders,
 		asrModels:          models,
+		storageResolver:    storageResolver,
 		desktop:            host.Desktop,
 	}
 }
@@ -254,6 +259,10 @@ func (h *CustomAgentHandler) CreateAgent(c *gin.Context) {
 		return
 	}
 	if err := h.validateAgentSandboxConfig(ctx, req.Config); err != nil {
+		_ = c.Error(err)
+		return
+	}
+	if err := h.validateAgentImageStorageBackend(ctx, &req.Config, ""); err != nil {
 		_ = c.Error(err)
 		return
 	}
@@ -693,6 +702,12 @@ func (h *CustomAgentHandler) saveAgentUpdate(c *gin.Context, id string, req Upda
 		_ = c.Error(errors.NewInternalServerError("Failed to update agent"))
 		return
 	}
+	if err := h.validateAgentImageStorageBackend(
+		ctx, &req.Config, existing.Config.ImageStorageBackendID,
+	); err != nil {
+		_ = c.Error(err)
+		return
+	}
 	if err := h.validateAgentASRModel(ctx, req.Config, existing.Config.ASRModelID); err != nil {
 		_ = c.Error(err)
 		return
@@ -1108,6 +1123,39 @@ func (h *CustomAgentHandler) validateAgentSandboxConfig(
 	}
 	if stored == nil {
 		return errors.NewBadRequestError("所选沙箱后端配置不存在，请重新选择")
+	}
+	return nil
+}
+
+// validateAgentImageStorageBackend rejects an image storage backend the
+// workspace cannot use. Empty follows the workspace default; an ID kept from
+// the stored agent is not re-checked, so disabling a backend later does not
+// block unrelated edits (uploads fall back to the workspace default instead).
+func (h *CustomAgentHandler) validateAgentImageStorageBackend(
+	ctx context.Context, cfg *types.CustomAgentConfig, storedID string,
+) error {
+	id := strings.TrimSpace(cfg.ImageStorageBackendID)
+	if id == "" {
+		return nil
+	}
+	cfg.ImageStorageBackendID = id
+	if id == storedID || h.storageResolver == nil {
+		return nil
+	}
+	tenant, ok := types.TenantInfoFromContext(ctx)
+	if !ok || tenant == nil {
+		tenantID, hasTenantID := types.TenantIDFromContext(ctx)
+		if !hasTenantID {
+			return errors.NewUnauthorizedError("Missing workspace context")
+		}
+		tenant = &types.Tenant{ID: tenantID}
+	}
+	backend, err := h.storageResolver.ResolveBackend(ctx, tenant, id, "")
+	if err != nil {
+		return errors.NewBadRequestError("所选的图片存储后端不可用，请重新选择").WithDetails(err.Error())
+	}
+	if backend == nil {
+		return errors.NewBadRequestError("所选的图片存储后端不存在，请重新选择")
 	}
 	return nil
 }
