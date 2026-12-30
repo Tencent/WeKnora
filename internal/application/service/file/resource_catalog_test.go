@@ -16,6 +16,7 @@ import (
 type catalogStub struct {
 	resource *types.StoredResource
 	ref      string
+	grantTTL time.Duration
 }
 
 func (c *catalogStub) Register(
@@ -62,7 +63,8 @@ func (c *catalogStub) ListReferencesByOwner(context.Context, string, ...string) 
 	return nil, nil
 }
 
-func (c *catalogStub) CreateAccessGrant(context.Context, string, time.Duration) (string, error) {
+func (c *catalogStub) CreateAccessGrant(_ context.Context, _ string, ttl time.Duration) (string, error) {
+	c.grantTTL = ttl
 	return "GrantTokenAbCdEfGhIjKl", nil
 }
 
@@ -119,4 +121,28 @@ func TestResourceCatalogFileServiceReturnsShortExternalGrantURL(t *testing.T) {
 	externalURL, err := svc.GetFileURL(context.Background(), ref)
 	require.NoError(t, err)
 	require.Equal(t, "https://weknora.example.com/r/GrantTokenAbCdEfGhIjKl", externalURL)
+}
+
+func TestResourceCatalogFileServiceGrantTTL(t *testing.T) {
+	t.Setenv("APP_EXTERNAL_URL", "https://weknora.example.com")
+	for _, tc := range []struct {
+		value string
+		want  time.Duration
+	}{
+		{"", 2 * time.Hour},
+		{"168h", 168 * time.Hour},
+		{" 1h30m ", 90 * time.Minute},
+		{"7d", 2 * time.Hour},
+		{"0s", 2 * time.Hour},
+		{"-1h", 2 * time.Hour},
+	} {
+		t.Run(tc.value, func(t *testing.T) {
+			t.Setenv("WEKNORA_RESOURCE_GRANT_TTL", tc.value)
+			catalog := &catalogStub{ref: "resource://test", resource: &types.StoredResource{}}
+			svc := NewResourceCatalogFileService(&physicalFileStub{}, catalog)
+			_, err := svc.GetFileURL(t.Context(), catalog.ref)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, catalog.grantTTL)
+		})
+	}
 }

@@ -271,6 +271,24 @@ func DocumentProcessTimeout(cfg *Config) time.Duration {
 	return DefaultDocumentProcessTimeout
 }
 
+// DefaultResourceGrantTTL 是 WeKnora 资源短链的默认有效期。
+const DefaultResourceGrantTTL = 2 * time.Hour
+
+// ResourceGrantTTL 读取资源短链有效期，配置无效时告警并沿用默认值。
+func ResourceGrantTTL() time.Duration {
+	raw := strings.TrimSpace(os.Getenv("WEKNORA_RESOURCE_GRANT_TTL"))
+	if raw == "" {
+		return DefaultResourceGrantTTL
+	}
+	ttl, err := time.ParseDuration(raw)
+	if err != nil || ttl <= 0 {
+		fmt.Printf("Warning: WEKNORA_RESOURCE_GRANT_TTL must be a positive duration, using %s\n",
+			DefaultResourceGrantTTL)
+		return DefaultResourceGrantTTL
+	}
+	return ttl
+}
+
 // ImageProcessingConfig 图像处理配置
 type ImageProcessingConfig struct {
 	EnableMultimodal bool `yaml:"enable_multimodal" json:"enable_multimodal"`

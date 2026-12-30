@@ -182,6 +182,28 @@ func TestResourceCatalogReusesLiveAccessGrant(t *testing.T) {
 	require.Equal(t, uint64(9), resource.TenantID)
 }
 
+func TestResourceCatalogGrantTTLChange(t *testing.T) {
+	t.Setenv("SYSTEM_SIGNING_KEY", "")
+	t.Setenv("SYSTEM_AES_KEY", "weknora-test-aes-key-32bytes!!!")
+	catalog, db := newResourceCatalogForTest(t)
+	ctx := t.Context()
+	ref, err := catalog.Register(ctx, 9, "local://9/a.png", interfaces.ResourceRegistration{})
+	require.NoError(t, err)
+
+	first, err := catalog.CreateAccessGrant(ctx, ref, 2*time.Hour)
+	require.NoError(t, err)
+	var original types.ResourceAccessGrant
+	require.NoError(t, db.First(&original).Error)
+
+	// Both TTLs have exactly the same half-TTL window, even at a clock boundary.
+	second, err := catalog.CreateAccessGrant(ctx, ref, 2*time.Hour+time.Nanosecond)
+	require.NoError(t, err)
+	require.NotEqual(t, first, second)
+	var unchanged types.ResourceAccessGrant
+	require.NoError(t, db.First(&unchanged, "token_hash = ?", original.TokenHash).Error)
+	require.Equal(t, original.ExpiresAt, unchanged.ExpiresAt)
+}
+
 // Two resources must never share a grant.
 func TestResourceCatalogGrantsArePerResource(t *testing.T) {
 	t.Setenv("SYSTEM_SIGNING_KEY", "")
