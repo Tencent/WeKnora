@@ -130,8 +130,17 @@ export function validateConnection(id: string, type?: string) {
 }
 
 // Validate credentials without persisting (during creation or credential replacement).
-export function validateCredentials(type: string, credentials: Record<string, any>) {
-  return post('/api/v1/datasource/validate-credentials', { type, credentials }, validationRequestConfig(type))
+export function validateCredentials(type: string, credentials: Record<string, any>, rssSourceId?: string) {
+  return post('/api/v1/datasource/validate-credentials', {
+    type, credentials, ...(rssSourceId && { rss_source_id: rssSourceId }),
+  }, validationRequestConfig(type))
+}
+
+// Keep new headers and their destinations together even if a validation fails.
+export function updateRSSDataSource(id: string, source: Partial<DataSource>, authHeaders: string) {
+  return put(`/api/v1/datasource/${id}/credentials`, {
+    rss_update: { source, auth_headers: authHeaders },
+  })
 }
 
 // listResources lists selectable resources for a data source. Pass parentId to

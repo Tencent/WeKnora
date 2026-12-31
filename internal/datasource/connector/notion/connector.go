@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
+	secutils "github.com/Tencent/WeKnora/internal/utils"
 )
 
 const (
@@ -1098,12 +1100,28 @@ func (c *Connector) excludedSetFromListResources(ctx context.Context, config *ty
 // --- Helpers ---
 
 func extractBaseURL(config *types.DataSourceConfig) string {
-	if config.Settings != nil {
-		if url, ok := config.Settings["base_url"].(string); ok && url != "" {
-			return url
+	if config != nil && config.Settings != nil {
+		if url, ok := config.Settings["base_url"].(string); ok && strings.TrimSpace(url) != "" {
+			return strings.TrimSpace(url)
 		}
 	}
 	return DefaultBaseURL
+}
+
+// CanReuseCredentials reports whether edited points at the same Notion API
+// origin as stored, preventing credential redirection via config.settings.base_url.
+func CanReuseCredentials(stored, edited *types.DataSourceConfig) bool {
+	storedURL := extractBaseURL(stored)
+	editedURL := extractBaseURL(edited)
+	if !isValidNotionOriginURL(storedURL) || !isValidNotionOriginURL(editedURL) {
+		return false
+	}
+	return secutils.SameOrigin(storedURL, editedURL)
+}
+
+func isValidNotionOriginURL(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	return err == nil && u.Hostname() != "" && u.User == nil && (u.Scheme == "http" || u.Scheme == "https")
 }
 
 func mimeTypeForAttachment(attType string) string {

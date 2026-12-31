@@ -438,7 +438,7 @@ func (h *Handler) checkTerminalAuth(
 		h.memberService,
 		h.sessionService,
 		claims,
-		h.terminalRBACEnforced(),
+		h.config,
 		rejectExpired,
 	)
 }

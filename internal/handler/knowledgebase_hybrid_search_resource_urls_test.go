@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Tencent/WeKnora/internal/middleware"
+	"github.com/Tencent/WeKnora/internal/storageurl"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
@@ -25,7 +26,10 @@ func newHybridSearchResourceURLRouter(svc interfaces.KnowledgeBaseService, fileS
 		c.Set(types.UserIDContextKey.String(), "u-test")
 		c.Next()
 	})
-	h := &KnowledgeBaseHandler{service: svc, fileService: fileSvc}
+	h := &KnowledgeBaseHandler{
+		service: svc, fileService: fileSvc,
+		resourceAccess: storageurl.RequestAccess{Catalog: resourceURLCatalog{}},
+	}
 	router.POST("/knowledge-bases/:id/hybrid-search", h.HybridSearch)
 	router.GET("/knowledge-bases/:id/hybrid-search", h.HybridSearch)
 	return router

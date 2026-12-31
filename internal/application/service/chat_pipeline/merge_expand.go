@@ -41,6 +41,11 @@ func (p *PluginMerge) expandShortContextWithNeighbors(
 		if r.ChunkType != string(types.ChunkTypeText) {
 			continue
 		}
+		if r.ContentRewritten {
+			// Parent resolution already expanded this result; recomputing from the
+			// bare child chunk below would drop the parent context again.
+			continue
+		}
 		if runeLen(r.Content) >= minLen {
 			continue
 		}

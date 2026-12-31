@@ -127,8 +127,23 @@ func (l *Loader) LoadSkillInstructions(skillName string) (*Skill, error) {
 
 // loadSkillFromDirectory attempts to load a skill from a specific directory
 func (l *Loader) loadSkillFromDirectory(dir, skillName string) (*Skill, error) {
+	// Reject path separators and traversal segments in skillName before joining.
+	if skillName == "" ||
+		strings.ContainsAny(skillName, `/\`) ||
+		strings.Contains(skillName, "\x00") ||
+		skillName == "." || skillName == ".." ||
+		strings.Contains(skillName, "..") {
+		return nil, fmt.Errorf("invalid skill name: %q", skillName)
+	}
+
 	// First, check if we can find by directory name matching skill name
 	skillPath := filepath.Join(dir, skillName)
+	absDir, absErr := filepath.Abs(dir)
+	absSkill, skillAbsErr := filepath.Abs(skillPath)
+	if absErr != nil || skillAbsErr != nil ||
+		!strings.HasPrefix(absSkill, absDir+string(filepath.Separator)) {
+		return nil, fmt.Errorf("skill path escapes base directory: %q", skillName)
+	}
 	skillFile := filepath.Join(skillPath, SkillFileName)
 
 	if _, err := os.Stat(skillFile); err == nil {

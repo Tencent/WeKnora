@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -55,6 +56,7 @@ var noAuthAPI = map[string][]string{
 	// redirects the browser here without a WeKnora bearer token. The request
 	// is authenticated by the opaque, single-use `state` parameter instead.
 	"/api/v1/mcp-oauth/callback": {"GET"},
+	"/api/v1/mcp-oauth/pair":     {"GET", "POST"},
 	"/api/v1/auth/refresh":       {"POST"},
 	// IM platforms (Feishu, Slack, etc.) commonly issue a HEAD request
 	// before GET to validate Content-Type / Content-Length when rendering
@@ -553,17 +555,21 @@ func attachAPIKeyAuthContext(
 		user.TenantID = tenantID
 		authSource = types.AuthSourceAPIPlatformKey
 	} else {
-		user, err = userService.GetUserByTenantID(c.Request.Context(), tenantID)
-		if err != nil || user == nil {
-			user = &types.User{
-				ID:       fmt.Sprintf("system-%d", tenantID),
-				Username: fmt.Sprintf("system-%d", tenantID),
-				Email:    fmt.Sprintf("system-%d@api-key.local", tenantID),
-				TenantID: tenantID,
-				IsActive: true,
-			}
-			logger.Infof(c.Request.Context(),
-				"No user found for tenant %d via API key, using synthetic system user %s", tenantID, user.ID)
+		// A tenant-scoped API key does not act on behalf of any particular
+		// member. Resolving the first member by tenant (GetUserByTenantID)
+		// previously attached an arbitrary real user here, which downstream
+		// creator-recording logic then persisted as CreatorID — so a KB
+		// created with a workspace API key was mis-attributed to whichever
+		// member happened to be the tenant's earliest-created account. Always
+		// use the synthetic system identity so such resources stay
+		// tenant-owned (CreatorID == ""), matching the design note in
+		// CreateKnowledgeBase.
+		user = &types.User{
+			ID:       fmt.Sprintf("system-%d", tenantID),
+			Username: fmt.Sprintf("system-%d", tenantID),
+			Email:    fmt.Sprintf("system-%d@api-key.local", tenantID),
+			TenantID: tenantID,
+			IsActive: true,
 		}
 
 		var principalErr error
@@ -828,7 +834,7 @@ func resolveTenantRole(
 	// 2. 跨空间超管直通：CanAccessAllTenants 用户切到别的空间时不强制要求 membership。
 	//    注意：这里只授予临时 Admin 角色，不写入 tenant_members，避免"看一眼别人空间"
 	//    意外升级为持久化所有权。
-	if crossTenantSwitch && user.CanAccessAllTenants {
+	if crossTenantSwitch && access.IsCrossTenantSuperuserUser(user, cfg) {
 		logger.Infof(ctx,
 			"[auth] resolveTenantRole step2 (cross-tenant superuser) -> Admin: user=%s tenant=%d",
 			user.ID, targetTenantID)

@@ -156,6 +156,16 @@ func (r *mcpServiceRepository) Update(ctx context.Context, service *types.MCPSer
 			if err := checkMCPEndpointMove(tx, &current, service); err != nil {
 				return err
 			}
+		} else if service.AuthConfig != nil &&
+			current.AuthConfig.OAuthMetadataURL() != service.AuthConfig.OAuthMetadataURL() {
+			// Unlike the partial PUT, auth_config is replaced as a whole here.
+			// Clearing a pin also changes the issuer (back to discovery).
+			if current.AuthConfig.HasOAuthIdentity() {
+				return types.ErrMCPOAuthEndpointMove
+			}
+			if err := checkStoredOAuthGrants(tx, service); err != nil {
+				return err
+			}
 		}
 		updatedAt = time.Now().UTC().Truncate(time.Microsecond)
 		if !updatedAt.After(current.UpdatedAt) {
@@ -174,8 +184,7 @@ func (r *mcpServiceRepository) Update(ctx context.Context, service *types.MCPSer
 // Check the current row under the update lock. A stale credential edit may
 // otherwise restore the old address and credentials after another caller moves it.
 func checkMCPEndpointMove(tx *gorm.DB, current, next *types.MCPService) error {
-	if current.AuthConfig.IsOAuth() || next.AuthConfig.IsOAuth() ||
-		(current.AuthConfig != nil && current.AuthConfig.ClientSecret != "") {
+	if current.AuthConfig.HasOAuthIdentity() || next.AuthConfig.IsOAuth() {
 		return types.ErrMCPOAuthEndpointMove
 	}
 	// Nil maps and configs are omitted by Updates and could retain old values.
@@ -186,6 +195,10 @@ func checkMCPEndpointMove(tx *gorm.DB, current, next *types.MCPService) error {
 			len(auth.CustomHeaders) != 0 || len(auth.DynamicHeaders) != 0)) {
 		return errors.New("reload the MCP service before updating credentials")
 	}
+	return checkStoredOAuthGrants(tx, next)
+}
+
+func checkStoredOAuthGrants(tx *gorm.DB, next *types.MCPService) error {
 	// Changing the visible auth mode does not revoke prior users' OAuth grants.
 	for _, model := range []any{&types.MCPOAuthClient{}, &types.MCPOAuthToken{}} {
 		var count int64

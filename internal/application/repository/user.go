@@ -465,6 +465,20 @@ func (r *authTokenRepository) UpdateToken(ctx context.Context, token *types.Auth
 	return r.db.WithContext(ctx).Save(token).Error
 }
 
+// RevokeTokenIfActive atomically marks an active token revoked using a
+// compare-and-swap UPDATE so concurrent refresh requests cannot double-spend
+// a single refresh token.
+func (r *authTokenRepository) RevokeTokenIfActive(ctx context.Context, id string) (bool, error) {
+	res := r.db.WithContext(ctx).
+		Model(&types.AuthToken{}).
+		Where("id = ? AND is_revoked = ?", id, false).
+		Updates(map[string]any{
+			"is_revoked": true,
+			"updated_at": time.Now().UTC(),
+		})
+	return res.RowsAffected == 1, res.Error
+}
+
 // DeleteToken deletes a token
 func (r *authTokenRepository) DeleteToken(ctx context.Context, id string) error {
 	return r.db.WithContext(ctx).Where("id = ?", id).Delete(&types.AuthToken{}).Error

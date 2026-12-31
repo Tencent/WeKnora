@@ -47,7 +47,7 @@ func TestSearchNodeIntegration(t *testing.T) {
 	`, nil, neo4j.EagerResultTransformer)
 	require.NoError(t, err)
 	t.Run("deduplicate before the row cap", func(t *testing.T) {
-		query, params := graphSearchCypher(label, []string{"Acme", "Shanghai"})
+		query, params := graphSearchCypher(repo.Labels(namespace), []string{"Acme", "Shanghai"})
 		params["maxRows"] = 5 // Four stored edges; duplicate endpoint matches must not fill this fifth slot.
 		result, queryErr := neo4j.ExecuteQuery(ctx, driver, query, params, neo4j.EagerResultTransformer)
 		require.NoError(t, queryErr)
@@ -91,4 +91,49 @@ func TestSearchNodeIntegration(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Uses the same optional disposable instance as TestSearchNodeIntegration,
+// with APOC Core enabled as in the supported deployment.
+func TestDeleteGraphIntegration(t *testing.T) {
+	uri := os.Getenv("WEKNORA_NEO4J_TEST_URI")
+	if uri == "" {
+		t.Skip("set WEKNORA_NEO4J_TEST_URI to exercise batched deletion")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	driver, err := neo4j.NewDriver(uri, neo4j.NoAuth())
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, driver.Close(context.Background())) })
+	repo := NewNeo4jRepository(driver).(*Neo4jRepository)
+	runID := fmt.Sprintf("scope_%d", time.Now().UnixNano())
+	target := types.NameSpace{KnowledgeBase: runID + " team A", Knowledge: "doc"}
+	other := types.NameSpace{KnowledgeBase: runID + " team B", Knowledge: "doc"}
+	t.Cleanup(func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_, err := neo4j.ExecuteQuery(cleanup, driver, "MATCH (n {test_run: $run}) DETACH DELETE n",
+			map[string]any{"run": runID}, neo4j.EagerResultTransformer)
+		assert.NoError(t, err)
+	})
+	for _, ns := range []types.NameSpace{target, other} {
+		_, err := neo4j.ExecuteQuery(ctx, driver, `
+			CREATE (a:$($labels) {kg: $doc, test_run: $run}),
+			       (b:$($labels) {kg: $doc, test_run: $run}),
+			       (a)-[:RELATED]->(b)`,
+			map[string]any{"run": runID, "labels": repo.Labels(ns), "doc": ns.Knowledge}, neo4j.EagerResultTransformer)
+		require.NoError(t, err)
+	}
+	require.NoError(t, repo.DelGraph(ctx, []types.NameSpace{target}))
+	result, err := neo4j.ExecuteQuery(ctx, driver, `
+		MATCH (n {test_run: $run}) OPTIONAL MATCH (n)-[r]->()
+		RETURN labels(n) AS scope, count(n) AS nodes, count(r) AS edges`,
+		map[string]any{"run": runID}, neo4j.EagerResultTransformer)
+	require.NoError(t, err)
+	require.Len(t, result.Records, 1)
+	labels, _, err := neo4j.GetRecordValue[[]any](result.Records[0], "scope")
+	require.NoError(t, err)
+	require.ElementsMatch(t, repo.Labels(other), labels)
+	require.Equal(t, int64(2), result.Records[0].Values[1])
+	require.Equal(t, int64(1), result.Records[0].Values[2])
 }

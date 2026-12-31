@@ -29,16 +29,23 @@ const (
 
 // client performs SSRF-safe HTTP fetches with optional custom headers.
 type client struct {
-	httpClient *http.Client
-	headers    map[string]string
+	feedClient    *http.Client
+	articleClient *http.Client
+	headers       map[string]string
 }
 
 func newClient(headers map[string]string) *client {
 	cfg := utils.DefaultSSRFSafeHTTPClientConfig()
 	cfg.Timeout = requestTimeout
+	transport := utils.NewSSRFSafeTransport(cfg)
+	articles := utils.NewSSRFSafeHTTPClientWithTransport(cfg, transport)
+	// Only feeds carry custom headers. Article links may redirect to a
+	// different publisher and still use the same validated transport.
+	cfg.SameOriginRedirectsOnly = len(headers) > 0
 	return &client{
-		httpClient: utils.NewSSRFSafeHTTPClient(cfg),
-		headers:    headers,
+		feedClient:    utils.NewSSRFSafeHTTPClientWithTransport(cfg, transport),
+		articleClient: articles,
+		headers:       headers,
 	}
 }
 
@@ -70,7 +77,9 @@ func (c *client) fetchWithURL(
 		return nil, nil, err
 	}
 
+	httpClient := c.articleClient
 	if withAuthHeaders {
+		httpClient = c.feedClient
 		for k, v := range c.headers {
 			req.Header.Set(k, v)
 		}
@@ -83,7 +92,7 @@ func (c *client) fetchWithURL(
 			"application/rss+xml, application/atom+xml, application/xml, text/xml, application/json, text/html;q=0.9, */*;q=0.8")
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, nil, fmt.Errorf("fetch failed: %w", err)
 	}

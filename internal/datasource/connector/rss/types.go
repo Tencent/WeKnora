@@ -28,6 +28,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -86,6 +87,45 @@ func feedURLsFromSettings(settings map[string]interface{}) string {
 		return ""
 	}
 	return strings.TrimSpace(s)
+}
+
+// CanReuseHeaders checks the destinations before validating or saving an
+// edited source. Older rows can still store feed_urls with the headers.
+func CanReuseHeaders(stored, edited *types.DataSourceConfig) bool {
+	before, err := parseConfig(stored)
+	if err != nil {
+		return false
+	}
+	after, err := parseConfig(edited)
+	return err == nil && before.allowsOrigins(after.feedURLList())
+}
+
+func (c *Config) allowsOrigins(feeds []string) bool {
+	origin := func(raw string) string {
+		u, err := url.Parse(strings.TrimSpace(raw))
+		if err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {
+			return ""
+		}
+		host := strings.ToLower(u.Host)
+		if u.Scheme == "https" {
+			host = strings.TrimSuffix(host, ":443")
+		} else {
+			host = strings.TrimSuffix(host, ":80")
+		}
+		return u.Scheme + "://" + host
+	}
+	allowed := map[string]bool{}
+	for _, raw := range c.feedURLList() {
+		if key := origin(raw); key != "" {
+			allowed[key] = true
+		}
+	}
+	for _, raw := range feeds {
+		if !allowed[origin(raw)] {
+			return false
+		}
+	}
+	return true
 }
 
 // feedURLList splits FeedURLs on newlines and commas, trims, dedupes (order

@@ -40,7 +40,16 @@ func AttachAuthenticatedUser(
 		c.Abort()
 		return false
 	}
-	if jwtTenantID != 0 && strings.TrimSpace(c.GetHeader("X-Tenant-ID")) == "" {
+	// Always pin X-Tenant-ID to the ticket-bound tenant so a WebSocket upgrade
+	// header cannot switch the request into a different workspace than the one
+	// authorized by the ticket.
+	if jwtTenantID != 0 {
+		if hdr := strings.TrimSpace(c.GetHeader("X-Tenant-ID")); hdr != "" &&
+			hdr != strconv.FormatUint(jwtTenantID, 10) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "Forbidden: workspace header does not match ticket"})
+			c.Abort()
+			return false
+		}
 		c.Request.Header.Set("X-Tenant-ID", strconv.FormatUint(jwtTenantID, 10))
 	}
 	return authenticateJWTUser(c, tenantService, memberService, cfg, user, jwtTenantID)

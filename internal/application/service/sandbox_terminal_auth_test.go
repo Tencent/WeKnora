@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/config"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -101,6 +102,15 @@ func validTerminalAuthInputs() (
 	return users, members, sessions, claims
 }
 
+func terminalTestCfg(rbacEnforced, crossTenant bool) *config.Config {
+	return &config.Config{
+		Tenant: &config.TenantConfig{
+			EnableRBAC:              &rbacEnforced,
+			EnableCrossTenantAccess: crossTenant,
+		},
+	}
+}
+
 func handshakeAuth(
 	users interfaces.UserService,
 	members interfaces.TenantMemberService,
@@ -108,7 +118,9 @@ func handshakeAuth(
 	claims SandboxTerminalTicketClaims,
 	rbacEnforced bool,
 ) (*types.User, error) {
-	return CheckSandboxTerminalAuth(context.Background(), users, members, sessions, claims, rbacEnforced, true)
+	return CheckSandboxTerminalAuth(
+		context.Background(), users, members, sessions, claims, terminalTestCfg(rbacEnforced, false), true,
+	)
 }
 
 func TestCheckSandboxTerminalAuthAllowsCurrentIdentity(t *testing.T) {
@@ -140,7 +152,9 @@ func TestCheckSandboxTerminalAuthDeniesExpiredToken(t *testing.T) {
 func TestCheckSandboxTerminalAuthRecheckAllowsExpiredUnrevokedToken(t *testing.T) {
 	users, members, sessions, claims := validTerminalAuthInputs()
 	users.token.ExpiresAt = time.Now().Add(-time.Minute)
-	user, err := CheckSandboxTerminalAuth(context.Background(), users, members, sessions, claims, true, false)
+	user, err := CheckSandboxTerminalAuth(
+		context.Background(), users, members, sessions, claims, terminalTestCfg(true, false), false,
+	)
 	require.NoError(t, err)
 	require.Equal(t, "user-1", user.ID)
 }
@@ -149,7 +163,9 @@ func TestCheckSandboxTerminalAuthRecheckStillDeniesRevokedToken(t *testing.T) {
 	users, members, sessions, claims := validTerminalAuthInputs()
 	users.token.IsRevoked = true
 	users.token.ExpiresAt = time.Now().Add(-time.Minute)
-	_, err := CheckSandboxTerminalAuth(context.Background(), users, members, sessions, claims, true, false)
+	_, err := CheckSandboxTerminalAuth(
+		context.Background(), users, members, sessions, claims, terminalTestCfg(true, false), false,
+	)
 	require.ErrorIs(t, err, ErrTerminalAuthDenied)
 }
 
@@ -236,7 +252,13 @@ func TestCheckSandboxTerminalAuthAllowsSuperuserWithoutMembership(t *testing.T) 
 	users, members, sessions, claims := validTerminalAuthInputs()
 	users.user.CanAccessAllTenants = true
 	members.member = nil
+	// Dormant CanAccessAllTenants must be denied when EnableCrossTenantAccess=false.
 	_, err := handshakeAuth(users, members, sessions, claims, true)
+	require.ErrorIs(t, err, ErrTerminalAuthDenied)
+	// Active cross-tenant superuser is admitted when EnableCrossTenantAccess=true.
+	_, err = CheckSandboxTerminalAuth(
+		context.Background(), users, members, sessions, claims, terminalTestCfg(true, true), true,
+	)
 	require.NoError(t, err)
 }
 

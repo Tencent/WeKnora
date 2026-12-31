@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
@@ -172,6 +173,12 @@ func TestSwitchTenantSuperuserRecordsPreferenceWithoutMembership(t *testing.T) {
 	svc := newSwitchTenantTestService(repo, &membershipLookupService{byTenant: map[uint64]*types.TenantMember{}})
 	user, _ := repo.GetUserByID(ctx, "alice")
 
+	// Dormant CanAccessAllTenants must be rejected when EnableCrossTenantAccess is off.
+	if _, err := svc.SwitchTenant(ctx, user, 42, ""); !errors.Is(err, ErrMembershipNotFound) {
+		t.Fatalf("SwitchTenant with EnableCrossTenantAccess=false: got %v, want ErrMembershipNotFound", err)
+	}
+
+	svc.config = &config.Config{Tenant: &config.TenantConfig{EnableCrossTenantAccess: true}}
 	resp, err := svc.SwitchTenant(ctx, user, 42, "")
 	if err != nil {
 		t.Fatalf("SwitchTenant superuser: %v", err)

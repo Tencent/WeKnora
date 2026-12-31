@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Tencent/WeKnora/internal/middleware"
+	"github.com/Tencent/WeKnora/internal/storageurl"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
@@ -40,18 +41,30 @@ func (s *stubResourceFileService) GetFile(context.Context, string) (io.ReadClose
 
 const testResourceHandle = "resource://xifDo7NTSL300Lp1goVutw"
 
+type resourceURLCatalog struct {
+	interfaces.ResourceCatalog
+}
+
+func (resourceURLCatalog) ResolvePath(context.Context, string) (string, *types.StoredResource, error) {
+	return "local://1/exports/test.png", &types.StoredResource{TenantID: 1}, nil
+}
+
 func newResourceURLTestRouter(t *testing.T, messages []*types.Message) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(middleware.ErrorHandler())
+	r.Use(func(c *gin.Context) {
+		c.Request = c.Request.WithContext(types.WithCaller(c.Request.Context(), types.Caller{TenantID: 1}))
+	})
 	h := &MessageHandler{
 		MessageService: &stubMessageService{
 			getRecent: func(context.Context, string, int) ([]*types.Message, error) {
 				return messages, nil
 			},
 		},
-		FileService: &stubResourceFileService{url: "https://cdn.example.com/signed.png"},
+		FileService:    &stubResourceFileService{url: "https://cdn.example.com/signed.png"},
+		ResourceAccess: storageurl.RequestAccess{Catalog: resourceURLCatalog{}},
 	}
 	r.GET("/messages/:session_id/load", h.LoadMessages)
 	return r
@@ -101,6 +114,13 @@ func TestLoadMessages_PublicModeReturnsLoadableURLs(t *testing.T) {
 	body := w.Body.String()
 	assert.Contains(t, body, "https://cdn.example.com/signed.png")
 	assert.NotContains(t, body, "resource://")
+}
+
+func TestLoadMessages_PublicModePreservesUserText(t *testing.T) {
+	router := newResourceURLTestRouter(t, []*types.Message{
+		{Role: "user", Content: "see " + testResourceHandle},
+	})
+	assert.Equal(t, "see "+testResourceHandle, loadMessageContent(t, router, "?resource_urls=public"))
 }
 
 // A typo must be reported rather than silently falling back to handles, so an

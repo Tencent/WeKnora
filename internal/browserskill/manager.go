@@ -542,7 +542,11 @@ func (m *Manager) attach(
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	target := fmt.Sprintf("ws://127.0.0.1:%d", d.runtime.port)
-	up, _, err = websocket.DefaultDialer.DialContext(ctx, target, http.Header{"Origin": []string{origin}})
+	loopbackDialer := &websocket.Dialer{
+		HandshakeTimeout: 5 * time.Second,
+		Proxy:            nil,
+	}
+	up, _, err = loopbackDialer.DialContext(ctx, target, http.Header{"Origin": []string{origin}})
 	if err != nil {
 		http.Error(w, "daemon unavailable", http.StatusServiceUnavailable)
 		return nil, nil, err
