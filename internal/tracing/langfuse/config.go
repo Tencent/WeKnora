@@ -78,7 +78,8 @@ func LoadConfigFromEnv() Config {
 
 	if v := strings.TrimSpace(os.Getenv("LANGFUSE_ENABLED")); v != "" {
 		cfg.Enabled = parseBool(v)
-	} else if cfg.PublicKey != "" && cfg.SecretKey != "" && !isPlaceholderKey(cfg.PublicKey) && !isPlaceholderKey(cfg.SecretKey) {
+	} else if cfg.PublicKey != "" && cfg.SecretKey != "" &&
+		!isPlaceholderKey(cfg.PublicKey) && !isPlaceholderKey(cfg.SecretKey) {
 		// Auto-enable when credentials are present — matches the Python SDK.
 		// The placeholders of .env.example do not count: a copied example
 		// would otherwise export every model call to a host that is not there.
