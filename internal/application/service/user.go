@@ -15,7 +15,6 @@ import (
 	"net/url"
 	"os"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -39,9 +38,6 @@ import (
 const BootstrapSystemAdminEmailEnv = "WEKNORA_BOOTSTRAP_SYSTEM_ADMIN_EMAIL"
 
 var (
-	jwtSecretOnce sync.Once
-	jwtSecret     string
-
 	// ErrUserEmailExists is returned by Register when the target entity's
 	// email already exists.
 	ErrUserEmailExists = errors.New("user with this email already exists")
@@ -85,23 +81,10 @@ const (
 	DetailSamePassword       = "same_password"
 )
 
-// getJwtSecret retrieves the JWT secret from the environment, falling back to a securely generated random secret.
+// getJwtSecret retrieves the JWT secret from the centralized secret loader,
+// falling back to a securely generated process-wide random secret.
 func getJwtSecret() string {
-	jwtSecretOnce.Do(func() {
-		envSecret := strings.TrimSpace(os.Getenv("JWT_SECRET"))
-		if envSecret != "" && envSecret != "weknora-jwt-secret" && envSecret != "CHANGE-ME-jwt-secret" {
-			jwtSecret = envSecret
-			return
-		}
-
-		randomBytes := make([]byte, 32)
-		if _, err := rand.Read(randomBytes); err != nil {
-			panic(fmt.Sprintf("failed to generate JWT secret: %v", err))
-		}
-		jwtSecret = base64.StdEncoding.EncodeToString(randomBytes)
-	})
-
-	return jwtSecret
+	return secutils.ProcessJWTSecret()
 }
 
 // userService implements the UserService interface

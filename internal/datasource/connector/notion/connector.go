@@ -13,6 +13,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
+	secutils "github.com/Tencent/WeKnora/internal/utils"
 )
 
 const (
@@ -1110,25 +1111,17 @@ func extractBaseURL(config *types.DataSourceConfig) string {
 // CanReuseCredentials reports whether edited points at the same Notion API
 // origin as stored, preventing credential redirection via config.settings.base_url.
 func CanReuseCredentials(stored, edited *types.DataSourceConfig) bool {
-	return normalizeNotionOrigin(extractBaseURL(stored)) == normalizeNotionOrigin(extractBaseURL(edited)) &&
-		normalizeNotionOrigin(extractBaseURL(edited)) != ""
+	storedURL := extractBaseURL(stored)
+	editedURL := extractBaseURL(edited)
+	if !isValidNotionOriginURL(storedURL) || !isValidNotionOriginURL(editedURL) {
+		return false
+	}
+	return secutils.SameOrigin(storedURL, editedURL)
 }
 
-func normalizeNotionOrigin(raw string) string {
+func isValidNotionOriginURL(raw string) bool {
 	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {
-		return ""
-	}
-	scheme := strings.ToLower(u.Scheme)
-	host := strings.ToLower(u.Hostname())
-	port := u.Port()
-	if (scheme == "http" && port == "80") || (scheme == "https" && port == "443") {
-		port = ""
-	}
-	if port != "" {
-		return scheme + "://" + host + ":" + port
-	}
-	return scheme + "://" + host
+	return err == nil && u.Hostname() != "" && u.User == nil && (u.Scheme == "http" || u.Scheme == "https")
 }
 
 func mimeTypeForAttachment(attType string) string {

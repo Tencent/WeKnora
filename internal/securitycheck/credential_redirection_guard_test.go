@@ -162,6 +162,50 @@ func TestOriginBoundCredentialGuards(t *testing.T) {
 			t.Fatalf("S3 secrets leaked across endpoint change: %+v", merged.S3)
 		}
 	})
+
+	t.Run("parser_engine_endpoint_change_clears_redacted_secrets", func(t *testing.T) {
+		existing := &types.ParserEngineConfig{
+			MinerUEndpoint:        "https://mineru.trusted.example/api",
+			MinerUServerAPIKey:    "mineru-server-key",
+			MinerUAPIKey:          "mineru-cloud-key",
+			PaddleOCRVLCloudToken: "paddle-cloud-token",
+		}
+		incoming := &types.ParserEngineConfig{
+			MinerUEndpoint:        "https://attacker.example/api",
+			MinerUServerAPIKey:    types.RedactedSecretPlaceholder,
+			MinerUAPIKey:          types.RedactedSecretPlaceholder,
+			PaddleOCRVLCloudToken: types.RedactedSecretPlaceholder,
+		}
+		merged := types.MergeParserEngineConfigForUpdate(incoming, existing)
+		if merged.MinerUServerAPIKey != "" {
+			t.Fatalf("MinerUServerAPIKey leaked across endpoint change: %q", merged.MinerUServerAPIKey)
+		}
+		if merged.MinerUAPIKey != "mineru-cloud-key" {
+			t.Fatalf("fixed-origin MinerUAPIKey should be preserved, got %q", merged.MinerUAPIKey)
+		}
+		if merged.PaddleOCRVLCloudToken != "paddle-cloud-token" {
+			t.Fatalf("fixed-origin PaddleOCRVLCloudToken should be preserved, got %q", merged.PaddleOCRVLCloudToken)
+		}
+	})
+
+	t.Run("origin_bound_secret_primitive_blocks_cross_origin_reuse", func(t *testing.T) {
+		if got := utils.MergeOriginBoundSecret(
+			utils.SameOrigin("https://api.trusted.example/v1", "https://attacker.example/v1"),
+			types.RedactedSecretPlaceholder,
+			"stored-secret",
+			types.IsRedactedOrEmpty,
+		); got != "" {
+			t.Fatalf("MergeOriginBoundSecret leaked stored secret across origin change: %q", got)
+		}
+		if got := utils.MergeOriginBoundSecret(
+			utils.SameOrigin("https://api.trusted.example:443/v1", "https://API.TRUSTED.EXAMPLE/v2"),
+			types.RedactedSecretPlaceholder,
+			"stored-secret",
+			types.IsRedactedOrEmpty,
+		); got != "stored-secret" {
+			t.Fatalf("MergeOriginBoundSecret failed to preserve secret on same origin: %q", got)
+		}
+	})
 }
 
 // TestSystemHMACKeyRejectsKnownPlaceholders ensures HMAC and AES key helpers

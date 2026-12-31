@@ -100,10 +100,7 @@ func TestNoScatteredSecretEnvReads(t *testing.T) {
 		"centralized-secret-env-loading",
 		"read JWT_SECRET / SYSTEM_AES_KEY through a single validated helper in internal/utils",
 		hits,
-		map[string]int{
-			"internal/application/service/user.go": 1,
-			"internal/router/task_auth.go":         1,
-		},
+		map[string]int{},
 	)
 }
 

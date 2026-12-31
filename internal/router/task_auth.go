@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
@@ -28,7 +27,7 @@ func NewAsynqSigningKey(db *gorm.DB) (AsynqSigningKey, error) {
 	if key := utils.SystemHMACKey(); len(key) > 0 {
 		return key, nil
 	}
-	if os.Getenv("SYSTEM_SIGNING_KEY") != "" || os.Getenv("SYSTEM_AES_KEY") != "" {
+	if utils.HasConfiguredSigningEnv() {
 		return nil, fmt.Errorf("invalid SYSTEM_SIGNING_KEY or SYSTEM_AES_KEY for Redis tasks")
 	}
 	return repository.LoadOrCreateTaskSigningKey(db)
