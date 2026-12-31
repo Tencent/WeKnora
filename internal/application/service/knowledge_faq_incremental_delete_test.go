@@ -3,9 +3,11 @@ package service
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -119,7 +121,7 @@ func (e *faqDeleteRecordingEngine) deletedByChunkCalled() bool {
 
 // TestBuildFAQIndexInfoListSeparateModeUsesHashedSimilarQuestionIDs pins the
 // root cause of #5958: the full build must address similar-question rows with
-// the same content-hash source IDs the incremental path deletes, instead of
+// the same content-hash source IDs the incremental path writes, instead of
 // positional <chunk-id>-<index> IDs.
 func TestBuildFAQIndexInfoListSeparateModeUsesHashedSimilarQuestionIDs(t *testing.T) {
 	kb := &types.KnowledgeBase{
@@ -138,12 +140,6 @@ func TestBuildFAQIndexInfoListSeparateModeUsesHashedSimilarQuestionIDs(t *testin
 		Answers: []string{"support@example.com"},
 	}
 	require.NoError(t, chunk.SetFAQMetadata(meta))
-
-	// faqSimilarQuestionSourceID relies on NormalizeQuestion being
-	// idempotent: the incremental path hashes already-normalized questions.
-	for _, q := range meta.SimilarQuestions {
-		require.Equal(t, types.NormalizeQuestion(q), types.NormalizeQuestion(types.NormalizeQuestion(q)))
-	}
 
 	infos, err := (&knowledgeService{}).buildFAQIndexInfoList(context.Background(), kb, chunk)
 	require.NoError(t, err)
@@ -177,6 +173,9 @@ func TestIncrementalIndexFAQEntryRemovesDeletedSimilarQuestion(t *testing.T) {
 	setup := func(t *testing.T) (*faqWriteFixture, *faqDeleteRecordingEngine, *types.Knowledge, *types.Chunk) {
 		t.Helper()
 		f := newFAQWriteFixture(t)
+		db, err := f.db.DB()
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, db.Close()) })
 		f.kb.FAQConfig = &types.FAQConfig{
 			IndexMode:         types.FAQIndexModeQuestionOnly,
 			QuestionIndexMode: types.FAQQuestionIndexModeSeparate,
@@ -185,7 +184,6 @@ func TestIncrementalIndexFAQEntryRemovesDeletedSimilarQuestion(t *testing.T) {
 		f.svc.retrieveEngine = &fakeFanoutRegistry{
 			byStore: map[string]interfaces.RetrieveEngineService{*f.kb.VectorStoreID: engine},
 		}
-		f.svc.modelService = parentChildModelService{embedder: parentChildEmbedder{}}
 		ctx := context.WithValue(f.ctx, types.TenantIDContextKey, uint64(7))
 		knowledge, err := f.svc.repo.GetKnowledgeByID(ctx, 7, "faq")
 		require.NoError(t, err)
@@ -203,7 +201,7 @@ func TestIncrementalIndexFAQEntryRemovesDeletedSimilarQuestion(t *testing.T) {
 		ctx := context.WithValue(f.ctx, types.TenantIDContextKey, uint64(7))
 		require.NoError(t, chunk.SetFAQMetadata(newMeta))
 		require.NoError(t, f.svc.incrementalIndexFAQEntry(
-			ctx, f.kb, knowledge, chunk, parentChildEmbedder{},
+			ctx, f.kb, knowledge, chunk, &deterministicTestEmbedder{id: "faq", dims: 4},
 			oldStd, oldSimilar, oldAnswers, newMeta,
 		))
 	}
@@ -244,6 +242,44 @@ func TestIncrementalIndexFAQEntryRemovesDeletedSimilarQuestion(t *testing.T) {
 		added, ok := engine.rows[addedID]
 		require.True(t, ok, "added alias must be indexed under its hashed source ID")
 		require.Contains(t, added.Content, types.NormalizeQuestion(deleted))
+	})
+
+	t.Run("successive edits remove mixed legacy and hashed rows", func(t *testing.T) {
+		f, engine, knowledge, chunk := setup(t)
+		engine.seedLegacySeparateRows("one", stdQ, []string{kept, deleted}, nil)
+		// Normalizing twice would strip the second punctuation mark.
+		const added = "Support? !"
+		call(t, f, knowledge, chunk, stdQ, []string{kept, deleted}, nil,
+			&types.FAQChunkMetadata{StandardQuestion: stdQ, SimilarQuestions: []string{kept, deleted, added}})
+		id := "one-" + hashQuestion(types.NormalizeQuestion(added))
+		require.Contains(t, engine.rows, id)
+		call(t, f, knowledge, chunk, stdQ, []string{kept, deleted, added}, nil,
+			&types.FAQChunkMetadata{StandardQuestion: stdQ, SimilarQuestions: []string{added, kept}})
+		require.Len(t, engine.rows, 3)
+		require.Contains(t, engine.rows, id)
+		require.NotContains(t, engine.rows, "one-0")
+		require.False(t, engine.containsContent(deleted))
+		call(t, f, knowledge, chunk, stdQ, []string{added, kept}, nil,
+			&types.FAQChunkMetadata{StandardQuestion: stdQ, SimilarQuestions: []string{kept}})
+		require.Len(t, engine.rows, 2)
+		require.NotContains(t, engine.rows, id)
+		require.True(t, engine.containsContent(stdQ))
+		require.True(t, engine.containsContent(kept))
+	})
+
+	t.Run("embedding failure preserves the old index", func(t *testing.T) {
+		f, engine, knowledge, chunk := setup(t)
+		engine.seedLegacySeparateRows("one", stdQ, []string{deleted}, nil)
+		meta := &types.FAQChunkMetadata{StandardQuestion: stdQ, Answers: []string{answer}}
+		require.NoError(t, chunk.SetFAQMetadata(meta))
+		model := &countingErrorEmbedder{err: &api.HTTPError{StatusCode: http.StatusBadRequest}}
+		err := f.svc.incrementalIndexFAQEntry(f.ctx, f.kb, knowledge, chunk, model,
+			stdQ, []string{deleted}, []string{answer}, meta)
+		require.ErrorIs(t, err, model.err)
+		require.Empty(t, engine.deletedByChunk)
+		require.Empty(t, engine.deletedBySource)
+		require.Empty(t, engine.indexed)
+		require.True(t, engine.containsContent(deleted))
 	})
 
 	t.Run("answer change drops stale similar rows", func(t *testing.T) {
