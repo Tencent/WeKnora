@@ -118,7 +118,7 @@ kill_seat() { # clients first, then the stack; KILL as a last resort
 # ---- screen stack ----
 seat_bus() { echo "unix:path=$RUN_DIR/seat-$1/bus"; }
 
-# Each seat gets its own config, cache and session bus. Sharing /home/user/.config
+# Each seat gets its own config, cache and session bus. Sharing /root/.config
 # makes the second xfce4-session attach to the first one's xfconf and the
 # panel never appears on the new screen.
 prepare_seat_home() {
@@ -130,9 +130,9 @@ prepare_seat_home() {
     mkdir -p "$d/config/xfce4"
     cp -a /etc/xdg/xfce4/. "$d/config/xfce4/" 2>/dev/null || true
   fi
-  if [ -d /home/user/.config/xfce4 ]; then
+  if [ -d /root/.config/xfce4 ]; then
     mkdir -p "$d/config/xfce4"
-    cp -a /home/user/.config/xfce4/. "$d/config/xfce4/" 2>/dev/null || true
+    cp -a /root/.config/xfce4/. "$d/config/xfce4/" 2>/dev/null || true
   fi
   : > "$d/config/.seeded"
 }

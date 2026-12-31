@@ -336,17 +336,31 @@ type RemoteExecRequest struct {
 	// default".
 	WorkDir string
 
-	// User is the OS account selected by the server. Providers resolve an
-	// empty value to DefaultSandboxExecUser, independent of the image USER.
+	// User is the OS user the process runs as. Empty means "provider
+	// default". Both backends support selecting it (E2B WithUser, Cube
+	// CommandOptions.User).
+	//
+	// The default is root: each chat session owns its own sandbox
+	// (one-session-one-sandbox, single tenant), so there is no shared-volume
+	// tenant boundary inside a sandbox for file-mode isolation to defend.
+	// Cross-tenant and host isolation live at the container boundary, not in
+	// the exec account. Callers that still rely on in-container filesystem
+	// permissions should not treat mode bits as a root isolation boundary.
+	// Enforce read-only access at the mount level instead.
 	User string
 
 	// Timeout bounds a single exec call. Zero means "use provider default".
 	Timeout time.Duration
 }
 
-// DefaultSandboxExecUser is the unprivileged account provisioned by the
-// sandbox image for commands, PTYs, desktop processes and file operations.
-const DefaultSandboxExecUser = "user"
+// DefaultSandboxExecUser is the account WeKnora runs sandboxed scripts as.
+// It is root: every chat session gets its own sandbox, so the in-container
+// account is not a tenant boundary and root is the least surprising default
+// for an agent that installs packages and writes wherever it needs. The
+// adapters resolve an empty request user to this constant, independent of
+// the image USER. The image retains a "user" compatibility account for
+// E2B/Cube tooling that explicitly selects it.
+const DefaultSandboxExecUser = "root"
 
 // RemoteExecResult is the neutral shape returned by Exec.
 type RemoteExecResult struct {

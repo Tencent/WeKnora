@@ -73,7 +73,7 @@ func (e *skillVerificationError) Error() string {
 // depends on what a script does to sys.path before the import runs, which no
 // static evaluator can enumerate — and every approximation of it refused
 // skills that run perfectly. That proof belongs to the installer agent, which
-// holds an installer shell and the real interpreter and can simply run the import.
+// holds a root shell and the real interpreter and can simply run the import.
 // See the header of tenant_skill_verify.py.
 //
 // Findings are graded rather than uniformly fatal. Refusing an install costs
@@ -99,7 +99,7 @@ func (s *TenantSkillService) verifySkill(
 }
 
 // verifySkillTree confirms the files the agent was given are still the files
-// the image carries. The agent has an installer shell in this directory, so "we
+// the image carries. The agent has a root shell in this directory, so "we
 // wrote it before the agent ran" is not evidence that it survived.
 //
 // The whole check is one command and one round trip, however many files the
@@ -234,7 +234,7 @@ func (s *TenantSkillService) verifyScriptsParse(
 
 // execVerify uses the ordinary execution path and workspace bootstrap, with
 // the same working directory and skill environment as a session call. Both
-// paths use the same unprivileged sandbox account.
+// paths currently run as root; AsRoot would select the maintenance bootstrap.
 func (s *TenantSkillService) execVerify(
 	ctx context.Context, mgr sandbox.Manager, sessionID, skillDir, label, command string,
 ) ([]string, error) {

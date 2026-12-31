@@ -137,9 +137,9 @@ var shellExecTool = BaseTool{
 // lifetime line differ between a machine one session owns and a machine
 // several sessions share; everything else is the same words for both.
 const (
-	shellExecScopeOwned = `Execute a command in the current session's isolated sandbox as user.
+	shellExecScopeOwned = `Execute a command in the current session's isolated sandbox as root.
 The sandbox belongs to this session alone; nothing here runs on the host.`
-	shellExecScopeShared    = `Execute a command in this session's directory as user.`
+	shellExecScopeShared    = `Execute a command in this session's directory as root.`
 	shellExecLifetimeOwned  = `  Changes live and die with this session.`
 	shellExecLifetimeShared = `  Deleting this session removes its directory, not the machine.`
 
@@ -154,7 +154,7 @@ The sandbox belongs to this session alone; nothing here runs on the host.`
   Run bundled scripts via "$WEKNORA_SKILL_DIR/scripts/...". Omit skill_name for system commands.
 - /workspace/input contains user attachments: preserve originals. /workspace/output is the only directory collected
   for download, so it takes finished deliverables only; keep scratch and intermediate files elsewhere under /workspace.
-  Use per-skill dependencies. Ask the administrator to add missing system packages to the base image.
+  apt-get works when the network policy allows it; permanent dependencies belong in the skill installer.
 - Install extras with skill_name set and the default work_dir:
   ` + "`" + skillPythonPackageInstallCommand + "`" + ` (no pip needed), or
   ` + "`" + skillNodePackageInstallCommand + "`" + `.
@@ -238,8 +238,10 @@ type SandboxInstallCommandExecutor interface {
 	) (*sandbox.ExecuteResult, error)
 }
 
-// installShellExecutor grants the installer its skill working directory.
-// Commands still run as the ordinary sandbox account.
+// installShellExecutor adapts the privileged executor to the plain executor
+// contract the tool speaks, stamping every call as root with the skills image
+// root writable. The install agent's whole job is to install dependencies into
+// that image, which the default user cannot write.
 type installShellExecutor struct {
 	inner SandboxInstallCommandExecutor
 }
@@ -257,6 +259,7 @@ func (e installShellExecutor) ExecShellCommand(
 		Timeout:         timeout,
 		Env:             env,
 		AllowSkillsRoot: true,
+		AsRoot:          true,
 	})
 }
 
@@ -336,8 +339,8 @@ func (t *ShellExecTool) boundLayout() sandbox.WorkspaceLayout {
 	return t.describeLayout(t.executor)
 }
 
-// NewInstallShellExecTool constructs the install-mode variant.
-// Commands may work inside the skills image root. It is registered only for
+// NewInstallShellExecTool constructs the install-mode variant: commands run as
+// root and may work inside the skills image root. It is registered only for
 // the built-in skill installer agent (see AgentConfig.SkillInstallMode).
 //
 // skillDir becomes the default working directory, because every command an
@@ -402,7 +405,7 @@ func hostInstallShellExecDescription(dir string) string {
 // agent must write sit under the skills image root, which write_sandbox_file
 // cannot accept.
 func installShellExecDescription(defaultWorkDir string) string {
-	return `Run a shell command as user inside the skill-install sandbox. No system package installs or sudo.
+	return `Run a shell command as root inside the skill-install sandbox.
 
 ## Working Directory
 - Every command already starts in ` + "`" + defaultWorkDir + "`" + `, the skill
@@ -1022,8 +1025,7 @@ func shellCommandNotFoundHint(exitCode int, command, stderr string) string {
 	case "tree", "less", "more", "nano", "vim", "vi":
 		return "Hint: `" + missing + "` is not in the default sandbox image. Use find/ls, head, sed, and `file`. Skill scripts: `read_file` for skill instructions, then the execution tool named there. Do not apt-get install inspection tools — session packages are discarded."
 	default:
-		return "Hint: that command is not installed. Prefer find, ls, head, tail, cat, sed, grep, awk, file. " +
-			"System packages must be included in the sandbox image."
+		return "Hint: that command is not installed. Prefer find, ls, head, tail, cat, sed, grep, awk, file. apt-get install only for a package this task actually needs — session installs are discarded."
 	}
 }
 

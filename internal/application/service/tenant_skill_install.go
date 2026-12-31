@@ -765,7 +765,10 @@ func (s *TenantSkillService) cleanupContext(
 // previous version shipped and this one dropped would otherwise live on in
 // every later snapshot while BundleSHA256 claims the tree equals the archive.
 //
-// The base image provides the writable parent for the sandbox user.
+// Creating the directory is what makes the FIRST install work at all: the
+// skills root is not part of the base image. No chown here — the default exec
+// account is root under one-session-one-sandbox, so chown root:root would be a
+// no-op, and there is no shared-volume tenant boundary to defend with it.
 func (s *TenantSkillService) resetSkillDir(
 	ctx context.Context, mgr sandbox.Manager, sessionID, skillDir string,
 ) error {
@@ -995,7 +998,7 @@ func (s *TenantSkillService) installDependenciesAndVerify(
 }
 
 // installerRun is one installer conversation, held open across rounds. A repair
-// has to reach the same installer shell, in the same sandbox, and be readable in the
+// has to reach the same root shell, in the same sandbox, and be readable in the
 // same transcript as the install it is repairing.
 type installerRun struct {
 	engine     interfaces.AgentEngine
@@ -1024,7 +1027,7 @@ func (s *TenantSkillService) openInstallerRun(
 	}
 	// The record is tenant-writable: updateBuiltinAgent lets a tenant persist a
 	// Config for any built-in ID, this one included. It is therefore read for
-	// the model choice only. What the installer shell is told to do comes from the
+	// the model choice only. What the root shell is told to do comes from the
 	// platform's own registry entry.
 	record, err := s.installerAgents.GetAgentByID(ctx, types.BuiltinSkillInstallerID)
 	if err != nil {
@@ -1223,12 +1226,15 @@ func cleanImageScratchCommand() string {
 	inputRoot := sandbox.ShellQuote(sandbox.SessionInputRoot)
 	outputRoot := sandbox.ShellQuote(sandbox.SessionOutputRoot)
 	var b strings.Builder
-	b.WriteString("rm -rf /workspace/* /tmp/* /workspace/.[!.]* /run/desktop/* /run/desktop/.[!.]* || true")
+	b.WriteString("rm -rf /workspace/* /tmp/* /workspace/.[!.]* /run/desktop || true")
 	fmt.Fprintf(&b, "; mkdir -p %s %s && chmod 775 %s %s; status=$?",
 		inputRoot, outputRoot,
 		inputRoot, outputRoot,
 	)
-	// Enforce the package-cache budget for the account running the installer.
+	// The prunes run as root, so they only ever trim root's caches — which is
+	// now the only account scripts run as. The budget guard below no longer
+	// needs to cover a second "user" account's caches; it needs nothing but du
+	// and rm, and this runs as root.
 	for _, prune := range []struct{ tool, subcommand string }{
 		{"uv", "cache prune"},
 		{"npm", "cache verify"},
@@ -1237,7 +1243,7 @@ func cleanImageScratchCommand() string {
 		fmt.Fprintf(&b, "; command -v %s >/dev/null 2>&1 && %s %s >/dev/null 2>&1 || true",
 			prune.tool, prune.tool, prune.subcommand)
 	}
-	paths := packageCachePaths("/home/user")
+	paths := packageCachePaths("/root")
 	b.WriteString("; ")
 	b.WriteString(cacheBudgetGuardCommand(paths, skillCacheBudgetMB*1024))
 	b.WriteString("; exit $status")
@@ -1309,7 +1315,7 @@ func installExecutor(mgr sandbox.Manager) (sandbox.SessionInstallShellExecutor, 
 	return executor, nil
 }
 
-// execInstall runs one command as the sandbox user with the skills directory allowed.
+// execInstall runs one command as root with the skills root allowed.
 func (s *TenantSkillService) execInstall(
 	ctx context.Context, mgr sandbox.Manager, sessionID, command string,
 ) (*sandbox.ExecuteResult, error) {
@@ -1318,7 +1324,7 @@ func (s *TenantSkillService) execInstall(
 		return nil, err
 	}
 	res, err := executor.ExecShellCommandWithOptions(ctx, sessionID, command,
-		sandbox.ShellExecOptions{AllowSkillsRoot: true, Timeout: installCommandTimeout})
+		sandbox.ShellExecOptions{AsRoot: true, AllowSkillsRoot: true, Timeout: installCommandTimeout})
 	if err != nil {
 		return nil, err
 	}
@@ -2072,7 +2078,7 @@ func formatFrontmatterRepairNote(bundle *SkillBundle) string {
 // installProbeTools are the executables the installer agent reaches for. The
 // probe resolves each one's absolute path so the prompt can hand them over
 // instead of leaving the agent to burn a turn on `which` — or to gamble that
-// the shell_exec PATH contains, say, /home/user/.local/bin.
+// the shell_exec PATH contains, say, /root/.local/bin.
 var installProbeTools = []string{"uv", "npm", "pnpm", "pip3", "pip", "python3", "node"}
 
 // installToolsProbeCommand locates every probe tool in one shell pass. The if
@@ -2160,16 +2166,16 @@ func installerAgentDefaults(ctx context.Context, tenantID uint64) *types.CustomA
 // installerAgentConfig builds the config the install session runs under.
 //
 // `defaults` must be the built-in registry entry, never the tenant-editable
-// record. Everything that decides what the installer shell is asked to do — system
+// record. Everything that decides what the root shell is asked to do — system
 // prompt, tool whitelist, iteration budget — is fixed by the platform here.
 // A tenant can edit any built-in agent's stored Config, and "can edit an
-// agent" must not become "can script an installer shell whose output is baked into
+// agent" must not become "can script a root shell whose output is baked into
 // the shared sandbox image": that is a different permission from "can upload a
 // skill". The model is the one choice still taken from the stored record, in
 // resolveInstallerModel.
 //
 // skillDir scopes the skill file tools to the one skill this install owns. The
-// installer's shell already runs in the shared image, so the tools add
+// installer's shell already runs as root in the shared image, so the tools add
 // no reach — they replace `cat` with a heredoc, whose command-length cap and
 // double quoting truncated or mangled every file the agent tried to write.
 func installerAgentConfig(
@@ -2196,7 +2202,7 @@ func installerAgentConfig(
 	if defaults == nil {
 		return cfg
 	}
-	// The installer's shell_exec must run inside the skills image
+	// The installer's shell_exec must run as root inside the skills image
 	// root; the prompt below asks for exactly that. The grant is keyed on the
 	// built-in agent ID and refused for anything else.
 	cfg.EnableSkillInstallMode(defaults.ID, skillDir)

@@ -168,7 +168,7 @@ type Operation struct {
 	// SystemAdmin requires the independent platform administrator permission.
 	SystemAdmin bool
 	// AlwaysConfirm makes a write ask every time, whatever the access level
-	// and session grants: installing a skill runs fetched code in
+	// and session grants: installing a skill runs fetched code as root in
 	// the image every later session boots, so it is never pre-approved.
 	AlwaysConfirm bool
 }

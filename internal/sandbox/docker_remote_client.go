@@ -16,9 +16,9 @@
 //	Exec     → POST /containers/{id}/exec → /exec/{id}/start (hijack)
 //	Snapshot → POST /commit (skill images under weknora-skill/, fork images under weknora-fork/)
 //
-// Every file operation uses exec with an explicit unprivileged account,
+// Every file operation uses exec with an explicit account (root by default),
 // timeout and activity tracking. Archive endpoints bypass those exec settings.
-// Neither exec nor archive provides containment under a path prefix:
+// Neither root exec nor archive provides containment under a path prefix:
 // intermediate symlinks may reach other paths inside the same container.
 // See WriteFile for the limits of the file API's path guards.
 //
@@ -64,10 +64,22 @@ import (
 // and outside /tmp so a tmpfs mount cannot hide it.
 const dockerActivityMarker = "/var/lib/weknora-sandbox-activity"
 
-// The image provisions the activity marker for user. Even PID 1 runs under
-// this identity because it inherits environment variables from the sandbox.
+// dockerSandboxEntrypoint keeps the container alive without running anything —
+// the container is a place to exec into, not a service — and prepares the
+// activity marker on the way.
+//
+// The marker has to be writable by whichever account the execs land on, which
+// is DefaultSandboxExecUser by default but stays selectable per call and can
+// be a non-root account on a custom image. Creating it here, in the
+// container's own entrypoint, avoids an extra API round trip per sandbox, and
+// the chmod that follows is what lets a non-root account touch it. Without
+// this the idle sweeper would see a session that only ever ran scripts as
+// untouched, and reclaim it out from under the user.
 var dockerSandboxEntrypoint = []string{
-	"/bin/sh", "-c", "touch " + dockerActivityMarker + " 2>/dev/null; exec sleep infinity",
+	"/bin/sh", "-c",
+	"touch " + dockerActivityMarker + " 2>/dev/null; " +
+		"chmod 666 " + dockerActivityMarker + " 2>/dev/null; " +
+		"exec sleep infinity",
 }
 
 // DockerRemoteClient implements RemoteSandboxClient on top of one Docker
@@ -248,7 +260,11 @@ func (c *DockerRemoteClient) Create(
 	created, err := c.createWithinCapacity(ctx, client.ContainerCreateOptions{
 		Image: imageID,
 		Config: &container.Config{
-			User: dockerSandboxUID,
+			// The entrypoint has to create and chmod the activity marker under
+			// /var/lib, which only root can do. Pinning PID 1 to uid 0 keeps
+			// that working for a custom image that ends with a non-root USER;
+			// exec still names DefaultSandboxExecUser per call.
+			User: dockerSandboxPID1User,
 			// Entrypoint rather than Cmd, with Cmd explicitly emptied: the
 			// daemon prepends the image's own ENTRYPOINT to Cmd, so an image
 			// that declares one (the cube target of docker/Dockerfile.sandbox
@@ -355,6 +371,7 @@ func (c *DockerRemoteClient) hostConfig(policy RemoteNetworkPolicy) *container.H
 			PidsLimit:  &pids,
 		},
 		CapDrop:     []string{"ALL"},
+		CapAdd:      dockerSandboxCapabilities,
 		SecurityOpt: []string{"no-new-privileges"},
 		Runtime:     c.settings.Runtime,
 		NetworkMode: container.NetworkMode(c.networkMode(policy)),
@@ -698,7 +715,7 @@ func (c *DockerRemoteClient) Exec(
 
 	execOpts := client.ExecCreateOptions{
 		Cmd:          dockerExecCommand(req, timeout),
-		User:         dockerSandboxUID,
+		User:         dockerExecUser(req.User),
 		WorkingDir:   req.WorkDir,
 		Env:          dockerEnvSlice(req.Env),
 		AttachStdin:  req.Stdin != "",
@@ -862,9 +879,24 @@ func dockerExecCommand(req RemoteExecRequest, timeout time.Duration) []string {
 	return append(argv, req.Args...)
 }
 
-// A name is resolved through the image's own passwd file. Use the numeric
-// identity provisioned by Dockerfile.sandbox for PID 1, PTYs and file I/O.
-const dockerSandboxUID = "1000:1000"
+// dockerExecUser resolves which account a command runs as.
+//
+// A blank user resolves to DefaultSandboxExecUser, which is root: this
+// function is the single choke point for every exec the daemon runs, so the
+// account a caller lands on when it names none is decided here rather than by
+// whatever the image happens to declare. It also makes the backends agree —
+// E2B authenticates its data plane as DefaultSandboxExecUser and Cube hands a
+// blank field to envd, which defaults the same way.
+//
+// Root is safe to default to because a sandbox belongs to exactly one session:
+// there is no second account inside it whose files the kernel would be keeping
+// apart. Host and cross-tenant isolation live at the container boundary.
+func dockerExecUser(user string) string {
+	if trimmed := strings.TrimSpace(user); trimmed != "" {
+		return trimmed
+	}
+	return DefaultSandboxExecUser
+}
 
 // dockerExecWasKilled reports whether an exit code means the process died to
 // a KILL-class signal: 137 is SIGKILL (which the in-container `timeout -s
@@ -883,7 +915,13 @@ func dockerExecWasKilled(exitCode int) bool {
 // identity, bounded execution and activity tracking. Archive endpoints run in
 // the daemon and do not honor these per-exec settings.
 //
-// File operations share the same unprivileged account as script execution.
+// The default account is root. Exec still follows intermediate symlinks, and
+// lexical path guards do not confine access to /workspace or protect /root
+// and /etc inside this container. Host and cross-session isolation depend on
+// the container and its mount configuration, not in-container ownership.
+// Root cannot bypass a read-only mount. A future file API requiring path
+// containment must enforce it during resolution and use, not rely on root
+// exec or a separate prefix/Stat check.
 func (c *DockerRemoteClient) WriteFile(
 	ctx context.Context,
 	handle RemoteSandboxHandle,
@@ -919,6 +957,11 @@ func (c *DockerRemoteClient) WriteFile(
 	}
 	return nil
 }
+
+// dockerSandboxPID1User overrides the image USER so the entrypoint can create
+// the world-writable activity marker. Numeric 0 does not depend on a root
+// account existing by name in a custom image.
+const dockerSandboxPID1User = "0"
 
 // ReadFile reads one file as the sandbox account. See WriteFile for why this
 // does not use the archive endpoint.
@@ -1383,7 +1426,7 @@ func dockerCleanPath(op, raw string) (string, error) {
 // dockerReservedPathPrefixes are refused for every file operation.
 //
 // These are lexical API restrictions on runtime paths and the activity marker.
-// Processes can still reach them through intermediate symlinks or shell_exec;
+// Root exec can still reach them through intermediate symlinks or shell_exec;
 // the list is not a filesystem or tenant boundary. Mounts and container
 // isolation remain authoritative.
 var dockerReservedPathPrefixes = []string{

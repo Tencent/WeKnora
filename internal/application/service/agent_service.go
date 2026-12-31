@@ -780,7 +780,7 @@ func (s *agentService) registerSandboxFileTools(
 // registerSkillFileTools registers write_skill_file / edit_skill_file for the
 // built-in skill installer, and for nothing else.
 //
-// The installer's shell can already write to the skill directory, so
+// The installer's shell already runs as root inside the skills image root, so
 // these tools grant no reach it does not have. They exist because its only
 // writer was `cat` with a heredoc: every file went through the shell's
 // command-length cap and two levels of quoting, which truncated or mangled
@@ -1285,8 +1285,10 @@ func (s *agentService) readSkillBundle(
 // for backends that cannot run session-scoped shell, so the same check works
 // for every provider.
 //
-// The skill installer agent works inside the skills image directory as
-// the ordinary sandbox user. Every other agent keeps the session-layout executor: remote
+// The skill installer agent gets the install-mode variant, which runs as root
+// and may work inside the skills image root — it exists to install
+// dependencies into the image, which the ordinary contract forbids on both
+// counts. Every other agent keeps the session-layout executor: remote
 // work_dir is the whole sandbox, host work_dir is clamped to writable roots.
 // AgentConfig.SkillInstallMode is settable only through
 // EnableSkillInstallMode, which refuses every agent but the built-in

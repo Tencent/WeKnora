@@ -51,7 +51,7 @@ func TestDockerOpenTerminalConfiguresTTYExec(t *testing.T) {
 	require.True(t, created.AttachStdin)
 	require.True(t, created.AttachStdout)
 	require.True(t, created.AttachStderr)
-	require.Equal(t, "1000:1000", created.User)
+	require.Equal(t, "user", created.User)
 	require.Equal(t, "/workspace", created.WorkingDir)
 	require.Equal(t, uint(40), created.ConsoleSize.Height)
 	require.Equal(t, uint(100), created.ConsoleSize.Width)
@@ -322,7 +322,7 @@ func TestDockerTerminalCloseTerminatesLiveShell(t *testing.T) {
 	require.Len(t, engine.execOptions, 2, "Close must create a kill exec")
 	kill := engine.execOptions[1]
 	require.False(t, kill.TTY)
-	require.Equal(t, dockerSandboxUID, kill.User)
+	require.Equal(t, DefaultSandboxExecUser, kill.User)
 	require.Equal(t, dockerTerminalKillCmd(token), kill.Cmd,
 		"the kill must carry the terminal's marker token")
 

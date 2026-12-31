@@ -980,6 +980,7 @@ func (m *SessionBoundManager) WriteSessionFile(
 		return err
 	}
 	defer release()
+	ctx = withMaintenanceFilesystem(ctx)
 	handle, err := m.resolveScope(ctx, sc)
 	if err != nil {
 		return err
@@ -998,7 +999,7 @@ func (m *SessionBoundManager) WriteSessionFile(
 
 // ShellExecOptions carries per-call shell execution knobs. The install-only
 // flags select the installer working-directory allowlist and bootstrap. Both
-// ordinary and install calls run as DefaultSandboxExecUser.
+// ordinary and install calls currently execute as root.
 type ShellExecOptions struct {
 	// ExpectedSandboxID makes maintenance lookup-only: never allocate/rebuild,
 	// and fail if the binding changed since the caller selected this sandbox.
@@ -1013,7 +1014,11 @@ type ShellExecOptions struct {
 	// See cleanSessionWorkDir for why the work_dir allowlist is lexical only.
 	// Never set this from a model-authored tool such as shell_exec.
 	AllowSkillsRoot bool
-	// Deprecated: requests for root execution are rejected.
+	// AsRoot forces root and selects the maintenance bootstrap: only WorkDir
+	// is prepared, without requiring /workspace/input or /workspace/output.
+	// The default account is already root, but the bootstrap still differs.
+	// AllowSkillsRoot separately selects the installer working-directory scope;
+	// it is not a filesystem boundary for commands running as root.
 	AsRoot bool
 	// SkipWorkspacePrep omits prepareSessionDirs. Desktop maintenance and
 	// workspace checkpoints operate on an existing layout. Never set this from a model-authored tool
@@ -1080,9 +1085,6 @@ func (m *SessionBoundManager) execShellCommandWithOutputSnapshot(
 	}
 	if strings.TrimSpace(command) == "" {
 		return nil, nil, errors.New("sandbox: command required for ExecShellCommand")
-	}
-	if opts.AsRoot {
-		return nil, nil, errors.New("sandbox: root execution is disabled")
 	}
 	timeout := opts.Timeout
 	if timeout <= 0 {
@@ -1160,8 +1162,11 @@ func (m *SessionBoundManager) execShellCommandWithOutputSnapshot(
 		}
 	}
 	user := DefaultSandboxExecUser
+	if opts.AsRoot {
+		user = "root"
+	}
 	if !opts.SkipWorkspacePrep {
-		if opts.AllowSkillsRoot {
+		if opts.AsRoot {
 			// Installation owns the skill directory and does not depend on a
 			// writable session workspace (which is cleaned before snapshotting).
 			if err := m.prepareSessionDirs(ctx, handle, user, workDir); err != nil {
@@ -1363,7 +1368,6 @@ func (m *SessionBoundManager) OpenSessionTerminal(
 			return abandon(err)
 		}
 	}
-	opts.User = DefaultSandboxExecUser
 	session, err := terminal.OpenTerminal(callCtx, handle, opts)
 	if err != nil {
 		return abandon(err)
@@ -2361,7 +2365,7 @@ func (m *SessionBoundManager) DeleteSessionWorkspaces(
 		releases = append(releases, "wk-display release "+ShellQuote(id))
 	}
 	// Refuse a symlinked parent instead of following it: an agent on this
-	// machine can write to these directories and may have replaced one.
+	// machine runs as root and may have replaced one.
 	script := `set -eu
 for p in /workspace /workspace/sessions /var/lib/weknora /var/lib/weknora/sessions; do
   if [ -L "$p" ]; then echo "refusing to clean through symlinked $p" >&2; exit 4; fi
@@ -2373,7 +2377,7 @@ if command -v wk-display >/dev/null 2>&1; then
   ` + strings.Join(releases, "\n  ") + `
 fi`
 	result, err := m.client.Exec(guarded, handle, RemoteExecRequest{
-		Shell: true, Command: script, User: DefaultSandboxExecUser, Timeout: sessionWorkspaceCleanupTimeout,
+		Shell: true, Command: script, User: "root", Timeout: sessionWorkspaceCleanupTimeout,
 	})
 	if err != nil {
 		return nil, lost(fmt.Errorf("sandbox: delete session workspaces: %w", err))
@@ -2727,7 +2731,7 @@ func (f *workspaceFork) run(script string) (*RemoteExecResult, error) {
 		return nil, err
 	}
 	result, err := f.m.client.Exec(f.ctx, f.handle, RemoteExecRequest{
-		Shell: true, Command: script, User: DefaultSandboxExecUser, Timeout: forkCopyTimeout,
+		Shell: true, Command: script, User: "root", Timeout: forkCopyTimeout,
 	})
 	if cause := f.alive(); cause != nil {
 		return nil, cause

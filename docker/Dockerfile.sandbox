@@ -87,12 +87,22 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Add packages here when installed skills actually need them:
 
-# Use the same unprivileged account for shells, skills and workspace I/O.
+# Sandbox scripts run as root by default: each chat session owns its own
+# sandbox, so the in-container account is not a tenant boundary, and agents are
+# expected to install packages and write wherever they need. A non-root
+# "user" account (UID 1000) is still created and named for interop — E2B
+# templates expose it and some tooling still addresses it by name — and it
+# gives something for `sudo` and E2B/Cube requests that target a named account
+# to land on. The Docker backend can also address it numerically as 1000:1000.
 RUN groupadd -g 1000 user && \
-    useradd -u 1000 -g user -m -s /bin/bash user && \
-    mkdir -p /workspace/input /workspace/output /var/lib/weknora /opt/weknora/tenant/skills && \
-    chown -R user:user /workspace /var/lib/weknora /opt/weknora/tenant/skills && \
-    install -o user -g user -m 0600 /dev/null /var/lib/weknora-sandbox-activity
+    useradd -u 1000 -g user -m -s /bin/bash user
+
+# Pre-create the two directories every backend writes to. Root can create them
+# at exec time too. Ownership stays with the compatibility account so tools
+# explicitly selecting user can also write here; default root execs do not
+# rely on that ownership.
+RUN mkdir -p /workspace/input /workspace/output && \
+    chown -R user:user /workspace
 
 # Classic user@host:path prompt (colored). E2B's provisioner later appends
 # `PS1='\w $ '`; the script reapplies this prompt via PROMPT_COMMAND so
@@ -103,14 +113,14 @@ RUN echo '. /etc/weknora/pty-prompt.sh' > /etc/profile.d/zz-weknora-prompt.sh &&
     echo '. /etc/weknora/pty-prompt.sh' >> /home/user/.bashrc
 
 WORKDIR /workspace
-USER user
+USER root
 
 # Stage 3: Cube template image
 #
 # envd is what Cube talks to for everything — the readiness probe that decides
 # whether a template build succeeds, plus every later exec and file call. It
 # runs as root and selects the account named in each request. WeKnora names
-# the unprivileged user account, matching the runtime stage.
+# root by default, matching the runtime stage.
 #
 # Built for amd64 and arm64: cubesandbox-base ships both, and Cube runs on
 # x86_64 (PVM or bare-metal KVM) and on arm64 bare-metal KVM. PVM itself is
@@ -185,9 +195,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY docker/scripts/start-desktop.sh /usr/local/bin/start-desktop.sh
 COPY docker/desktop/xfce4-desktop.xml /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml
 RUN chmod 0755 /usr/local/bin/start-desktop.sh \
-    && mkdir -p /home/user/.config/xfce4/xfconf/xfce-perchannel-xml \
+    && mkdir -p /root/.config/xfce4/xfconf/xfce-perchannel-xml \
     && cp /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml \
-          /home/user/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml
+          /root/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml
 
 # agent-browser: pinned CLI + Google Chrome from Google's apt repo, which
 # publishes native amd64 and arm64 debs at the same version. Debian chromium
@@ -211,15 +221,15 @@ RUN install -d -m 0755 /etc/apt/keyrings \
 ENV WK_CHROME_REAL=/usr/bin/google-chrome
 
 # Chrome shortcut on the desktop background of every screen (the shared :0 and
-# every seat): xfdesktop shows launchers from the user's Desktop folder, and
-# the user's XFCE config is what the per-seat seeding copies. Exec goes through
+# every seat): xfdesktop shows launchers from root's Desktop folder, and
+# root's XFCE config is what the per-seat seeding copies. Exec goes through
 # wk-chrome so a human clicking the icon opens THIS session's agent browser
 # (same profile, synced by wk-browser-sync), falling back to chrome-wk
 # outside session context.
-COPY docker/desktop/google-chrome.desktop /home/user/Desktop/google-chrome.desktop
+COPY docker/desktop/google-chrome.desktop /root/Desktop/google-chrome.desktop
 # XFCE's bottom panel refers to this generic browser entry by filename.
 COPY docker/desktop/xfce4-web-browser.desktop /usr/share/applications/xfce4-web-browser.desktop
-RUN chmod 0755 /home/user/Desktop/google-chrome.desktop \
+RUN chmod 0755 /root/Desktop/google-chrome.desktop \
     # Every GUI entry must reach wk-chrome, not the raw binary: the packaged
     # Applications menu entry (all its Exec lines, incl. the incognito/new
     # window actions) is rewritten, and it also becomes the default http/https
@@ -231,14 +241,19 @@ RUN chmod 0755 /home/user/Desktop/google-chrome.desktop \
     && printf '[Default Applications]\nx-scheme-handler/http=google-chrome.desktop\nx-scheme-handler/https=google-chrome.desktop\n' \
         > /usr/local/share/applications/defaults.list
 
-# Managed policy for the container browser.
+# Managed policy: silence the "unsupported command-line flag: --no-sandbox"
+# infobar. The sandbox shell is root, so every launch carries --no-sandbox and
+# the banner would sit above every page a human types into.
+# Hiding the banner
+# changes nothing about the security posture; the sandbox is already all-root
+# by design.
 # BrowserSignin 0: a web sign-in to Google otherwise also signs Chrome itself
 # in (Dice), which ties the Google session to that one browser; when another
 # session browser then presents the synced cookies, Google revokes the session
 # for every browser.
 # Password manager and autofill off: with --password-store=basic a saved
 # password sits in the profile's Login Data under a fixed key, readable by
-# every process of the sandbox user in the sandbox, including the agent's shell.
+# every root process in the sandbox, including the agent's shell.
 COPY docker/desktop/chrome-managed-policies.json /etc/opt/chrome/policies/managed/weknora.json
 
 # The command name "agent-browser" is the isolation wrapper; the real binary
@@ -266,13 +281,10 @@ RUN chmod 0755 /usr/local/lib/weknora/agent-browser-wrapper.sh /usr/local/lib/we
         /usr/local/bin/wk-ua-governor /usr/local/bin/link-chrome-session /usr/local/bin/wk-secret-fill \
     && ln -s /usr/local/lib/weknora/agent-browser-wrapper.sh /usr/local/bin/agent-browser \
     && ln -s /usr/local/lib/weknora/wk-display.sh /usr/local/bin/wk-display \
-    && mkdir -p /var/lib/weknora/browser/auth /run/desktop \
-    && chmod 0700 /var/lib/weknora/browser /run/desktop \
-    && chown -R user:user /home/user /var/lib/weknora/browser /run/desktop
+    && mkdir -p /var/lib/weknora/browser/auth && chmod 0700 /var/lib/weknora/browser
 
 # Stage 5: published desktop image (E2B / future Docker desktop).
 FROM desktop-runtime AS desktop
-USER user
 EXPOSE 6080
 
 # Stage 6: desktop + Cube envd. Same platforms and envd check as cube.

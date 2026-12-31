@@ -564,10 +564,15 @@ func TestDockerClientCreateAppliesIsolationAndMetadata(t *testing.T) {
 
 	require.Len(t, engine.created, 1)
 	created := engine.created[0]
-	require.Equal(t, "1000:1000", created.Config.User)
+	// PID 1 both keeps the container alive and prepares the activity marker so
+	// that any account an exec may land on can refresh it; the idle sweeper
+	// reads nothing else.
+	require.Equal(t, dockerSandboxPID1User, created.Config.User,
+		"PID 1 must be root so the entrypoint can chmod the activity marker")
 	require.Equal(t, "sha256:"+strings.Repeat("1", 64), created.Image)
 	require.Equal(t, "/bin/sh", created.Config.Entrypoint[0])
 	require.Contains(t, created.Config.Entrypoint[2], "touch "+dockerActivityMarker)
+	require.Contains(t, created.Config.Entrypoint[2], "chmod 666 "+dockerActivityMarker)
 	require.Contains(t, created.Config.Entrypoint[2], "exec sleep infinity")
 	require.NotNil(t, created.Config.Cmd,
 		"an empty (not nil) Cmd is what resets the image's own CMD on the wire")
@@ -581,7 +586,7 @@ func TestDockerClientCreateAppliesIsolationAndMetadata(t *testing.T) {
 
 	host := created.HostConfig
 	require.Equal(t, []string{"ALL"}, host.CapDrop)
-	require.Empty(t, host.CapAdd)
+	require.Equal(t, dockerSandboxCapabilities, host.CapAdd)
 	require.Empty(t, host.Binds)
 	require.Empty(t, host.Mounts)
 	require.False(t, host.Privileged)
@@ -865,7 +870,7 @@ func TestDockerClientExecWrapsCommandWithTimeoutAndActivityMarker(t *testing.T) 
 
 	require.Len(t, engine.execOptions, 1)
 	opts := engine.execOptions[0]
-	require.Equal(t, dockerSandboxUID, opts.User)
+	require.Equal(t, DefaultSandboxExecUser, opts.User)
 	require.Equal(t, SessionWorkspaceRoot, opts.WorkingDir)
 	require.Equal(t, []string{"K=V"}, opts.Env)
 	require.Equal(t, "/bin/sh", opts.Cmd[0])
@@ -873,6 +878,14 @@ func TestDockerClientExecWrapsCommandWithTimeoutAndActivityMarker(t *testing.T) 
 	require.Contains(t, opts.Cmd[2], "timeout -s KILL 45")
 	require.Equal(t, []string{"weknora-exec", "python3", "/workspace/script.py", "--flag"},
 		opts.Cmd[3:], "the command must reach the shell as positional args, never interpolated")
+}
+
+func TestDockerExecUserDefaultsToRootAndRespectsExplicitUser(t *testing.T) {
+	require.Equal(t, "root", DefaultSandboxExecUser)
+	require.Equal(t, DefaultSandboxExecUser, dockerExecUser(DefaultSandboxExecUser))
+	require.Equal(t, "1000:1000", dockerExecUser("1000:1000"))
+	require.Equal(t, DefaultSandboxExecUser, dockerExecUser(""))
+	require.Equal(t, DefaultSandboxExecUser, dockerExecUser("   "))
 }
 
 func TestDockerCreateChecksManifestAndStableID(t *testing.T) {
@@ -947,7 +960,7 @@ func TestDockerClientExecShellPassesCommandAsPositionalArgument(t *testing.T) {
 	require.NoError(t, err)
 	opts := engine.execOptions[0]
 	require.Equal(t, []string{"weknora-exec", `echo "a b"; rm -rf /nope`}, opts.Cmd[3:])
-	require.Equal(t, dockerSandboxUID, opts.User,
+	require.Equal(t, DefaultSandboxExecUser, opts.User,
 		"an unnamed account must resolve to the sandbox user, never to root")
 }
 
@@ -1032,10 +1045,10 @@ func TestDockerClientWriteFileRunsAsSandboxUserOverExec(t *testing.T) {
 	mkdir, write := engine.execOptions[0], engine.execOptions[1]
 
 	require.Contains(t, mkdir.Cmd, "mkdir")
-	require.Equal(t, dockerSandboxUID, mkdir.User,
+	require.Equal(t, DefaultSandboxExecUser, mkdir.User,
 		"parent creation must use the same account as subsequent file and script operations")
 
-	require.Equal(t, dockerSandboxUID, write.User)
+	require.Equal(t, DefaultSandboxExecUser, write.User)
 	require.True(t, write.AttachStdin)
 	require.Equal(t, "hello", engine.execStdin.String())
 	require.Equal(t,
@@ -1055,7 +1068,7 @@ func TestDockerClientReadFileRunsAsSandboxUserOverExec(t *testing.T) {
 	require.Equal(t, []byte("report body\n"), content)
 
 	require.Len(t, engine.execOptions, 1)
-	require.Equal(t, dockerSandboxUID, engine.execOptions[0].User)
+	require.Equal(t, DefaultSandboxExecUser, engine.execOptions[0].User)
 	require.Equal(t,
 		[]string{"weknora-exec", "cat", "--", "/workspace/output/report.txt"},
 		engine.execOptions[0].Cmd[3:])
@@ -1144,7 +1157,7 @@ func TestDockerClientFileOperationsUseExplicitDefaultUser(t *testing.T) {
 
 	require.NotEmpty(t, engine.execOptions)
 	for i, opts := range engine.execOptions {
-		require.Equal(t, dockerSandboxUID, opts.User,
+		require.Equal(t, DefaultSandboxExecUser, opts.User,
 			"exec %d (%v) must explicitly select the default sandbox account", i, opts.Cmd)
 	}
 }

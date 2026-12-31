@@ -118,6 +118,18 @@ const (
 	DefaultDockerPidsLimit   int64 = 512
 )
 
+// dockerSandboxCapabilities are granted back after CapDrop=ALL.
+//
+// Everything Docker grants by default that a sandbox does not need is left
+// dropped (NET_RAW, NET_BIND_SERVICE, MKNOD, SYS_CHROOT, AUDIT_WRITE,
+// SETPCAP, SETFCAP). What remains is what a root-run package installer needs:
+// CHOWN/DAC_OVERRIDE/FOWNER/FSETID for writing into image-owned directories
+// and fixing up ownership, SETUID/SETGID because apt and pip drop privileges
+// while unpacking, KILL so a supervisor can stop its own children.
+var dockerSandboxCapabilities = []string{
+	"CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "SETGID", "SETUID", "KILL",
+}
+
 // dockerEngineClientPool hands out one shared client per daemon endpoint.
 type dockerEngineClientPool struct {
 	mu      sync.Mutex

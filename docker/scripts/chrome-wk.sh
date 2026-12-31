@@ -1,5 +1,6 @@
 #!/bin/sh
-# /dev/shm is tiny in containers. exec keeps the pid stable so
+# Google Chrome refuses to run as root without --no-sandbox, and the agent
+# shell is root. /dev/shm is tiny in containers. exec keeps the pid stable so
 # the wrapper can find the browser main process by its user-data-dir.
 #
 # Base flags for launches through this shim (session browsers and GUI fallback):
