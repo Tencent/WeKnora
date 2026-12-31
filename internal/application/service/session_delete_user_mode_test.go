@@ -138,7 +138,8 @@ func newUserDeleteFixture(t *testing.T, mode string, retireErr error) *userDelet
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
 	require.NoError(t, db.AutoMigrate(
-		&types.Session{}, &types.SessionSandboxAssignment{}, &types.SandboxUserMachine{}, &types.Message{},
+		&types.Session{}, &testListSessionsIMChannelSession{}, &types.SessionSandboxAssignment{},
+		&types.SandboxUserMachine{}, &types.Message{},
 	))
 
 	repo := repository.NewSandboxAllocationRepository(db)
@@ -303,7 +304,7 @@ func TestUserMachineReclaimCommitsWithRealManagerAndRepository(t *testing.T) {
 			digest := f.alloc.Digest(machine)
 			require.NoError(t, f.db.Model(&types.SandboxUserMachine{}).
 				Where("machine_digest = ?", digest).
-				Update("empty_since", time.Now().Add(-8*24*time.Hour)).Error)
+				Update("empty_since", time.Now().UTC().Add(-8*24*time.Hour)).Error)
 			cleaner := sandboxalloc.NewWorkspaceCleaner(f.alloc, stubSandboxResolver{mgr: mgr})
 			if operation == "release" {
 				deleted, err := cleaner.ReleaseMachine(ctx, machine)

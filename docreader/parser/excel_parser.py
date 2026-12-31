@@ -310,12 +310,27 @@ def _open_excel_file(
             data = _prepare_xlsx_bytes(repaired, percent_as_text=percent_as_text)
             continue
         except ValueError as exc:
-            if converted_via_soffice or "cannot be determined" not in str(exc):
+            if (
+                converted_via_soffice
+                or (
+                    "cannot be determined" not in str(exc)
+                    and (file_type or "").lstrip(".").lower() != "et"
+                )
+            ):
                 raise
             try:
                 data = normalize_excel_bytes(content, file_type=file_type)
             except ValueError:
                 raise
+            converted_via_soffice = True
+            continue
+        except Exception as exc:
+            if converted_via_soffice or (file_type or "").lstrip(".").lower() != "et":
+                raise
+            converted = convert_excel_to_xlsx_bytes(content, suffix=".et")
+            if not converted or detect_excel_format(converted) is None:
+                raise exc
+            data = converted
             converted_via_soffice = True
             continue
 

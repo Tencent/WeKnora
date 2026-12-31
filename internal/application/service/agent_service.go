@@ -86,16 +86,12 @@ func agentHasKnowledgeScope(config *types.AgentConfig) bool {
 // already resolved (and authorized) per KB: a directly shared KB carries its
 // source tenant there. KnowledgeBases alone cannot tell own from shared KBs —
 // both KBSelectionMode="all" and an @mention put shared KB IDs into it.
-// KBs missing from the map fall back to the caller's tenant.
+// Only the resolved targets can authorize inclusion in the prompt.
 func knowledgeBaseScopesForPrompt(config *types.AgentConfig) ([]string, map[string]uint64) {
 	if config == nil {
 		return nil, nil
 	}
-	kbTenantMap := config.SearchTargets.GetKBTenantMap()
-	if len(config.KnowledgeBases) > 0 {
-		return config.KnowledgeBases, kbTenantMap
-	}
-	return config.SearchTargets.GetAllKnowledgeBaseIDs(), kbTenantMap
+	return config.SearchTargets.GetAllKnowledgeBaseIDs(), config.SearchTargets.GetKBTenantMap()
 }
 
 // agentKBMetadataBatchSize bounds the IN list passed to one metadata lookup.
@@ -146,16 +142,10 @@ func loadAgentKnowledgeBaseSnapshot(
 	return snapshot
 }
 
-// agentKnowledgeBaseIDsForEngine returns the union of the prompt scope and
-// SearchTargets. The latter is what tool capability detection reads, while
-// KnowledgeBases can carry the same IDs in a different order.
+// agentKnowledgeBaseIDsForEngine is shared by prompt and tool capability lookup.
 func agentKnowledgeBaseIDsForEngine(config *types.AgentConfig) []string {
-	if config == nil {
-		return nil
-	}
 	ids, _ := knowledgeBaseScopesForPrompt(config)
-	ids = append(slices.Clone(ids), config.SearchTargets.GetAllKnowledgeBaseIDs()...)
-	return dedupStrings(ids)
+	return ids
 }
 
 // resolve returns the snapshot copy of id. tenantScoped selects the same
@@ -365,9 +355,9 @@ func (s *agentService) CreateAgentEngine(
 
 	// 2. Build tool registry
 	toolRegistry := tools.NewToolRegistry()
-	if config.MaxToolOutputChars > 0 {
-		toolRegistry.SetMaxToolOutputSize(config.MaxToolOutputChars)
-	}
+	// One result's ceiling grows with a window above the default; an agent
+	// setting wins.
+	toolRegistry.SetMaxToolOutputSize(tools.MaxToolOutputForRun(config.MaxToolOutputChars, config.MaxContextTokens))
 	if err := s.registerTools(ctx, toolRegistry, config, rerankModel, chatModel, sessionID, kbSnapshot); err != nil {
 		return nil, fmt.Errorf("failed to register tools: %w", err)
 	}
@@ -1396,27 +1386,35 @@ func (s *agentService) registerTools(
 		allowedTools = withoutWikiWriteTools(allowedTools)
 	}
 
-	// ---- Capability detection from SearchTargets ----
-	var hasVectorKB bool
-	var hasGraphKB bool
+	// Only resolved search targets contribute capabilities.
+	var scopeCaps types.KBCapabilities
 	var wikiKBIDs []string
+	wikiKBTenantIDs := make(map[string]uint64)
 	wikiRoutes := tools.NewWikiRouteResolver()
 	for _, target := range config.SearchTargets {
 		if target == nil || target.KnowledgeBaseID == "" {
 			continue
 		}
-		kb, err := snapshot.resolve(ctx, target.KnowledgeBaseID, false)
-		if err != nil {
+		// Legacy callers pair an untyped target with an explicit KB ID.
+		// An empty document target must never inherit that whole-KB scope.
+		legacyKB := target.Type == "" && slices.Contains(config.KnowledgeBases, target.KnowledgeBaseID)
+		if !legacyKB && !types.HasKnowledgeRetrievalScope(types.SearchTargets{target}, nil, nil) {
 			continue
 		}
-		if kb.IsVectorEnabled() || kb.IsKeywordEnabled() {
-			hasVectorKB = true
+		kb, err := snapshot.resolve(ctx, target.KnowledgeBaseID, false)
+		if err != nil || kb == nil {
+			continue
 		}
-		if kb.IsGraphEnabled() {
-			hasGraphKB = true
-		}
-		if kb.IsWikiEnabled() {
+		caps := kb.Capabilities()
+		scopeCaps.Vector = scopeCaps.Vector || caps.Vector
+		scopeCaps.Keyword = scopeCaps.Keyword || caps.Keyword
+		scopeCaps.Graph = scopeCaps.Graph || caps.Graph
+		scopeCaps.FAQ = scopeCaps.FAQ || caps.FAQ
+		if caps.Wiki {
 			wikiKBIDs = append(wikiKBIDs, kb.ID)
+			if kb.TenantID != 0 {
+				wikiKBTenantIDs[kb.ID] = kb.TenantID
+			}
 		}
 	}
 	wikiKBIDs = dedupStrings(wikiKBIDs)
@@ -1429,51 +1427,24 @@ func (s *agentService) registerTools(
 		scopedWikiKBIDs = append(scopedWikiKBIDs, scope.KnowledgeBaseID)
 	}
 	wikiKBIDs = scopedWikiKBIDs
-	hasWikiKB := len(wikiKBIDs) > 0
+	scopeCaps.Wiki = len(wikiKBIDs) > 0
 	// Search targets only need read access. Wiki mutations stay on the KBs the
 	// caller may edit, so a viewer share (or the caller's own agent pointed at
 	// one) cannot become a write path into another workspace's wiki.
 	writableWikiKBIDs := intersectStrings(wikiKBIDs, config.WritableKBIDs)
+	writableWikiKBTenantIDs := make(map[string]uint64, len(writableWikiKBIDs))
+	for _, kbID := range writableWikiKBIDs {
+		if tenantID := wikiKBTenantIDs[kbID]; tenantID != 0 {
+			writableWikiKBTenantIDs[kbID] = tenantID
+		}
+	}
 	if len(writableWikiKBIDs) == 0 {
 		allowedTools = withoutWikiWriteTools(allowedTools)
 	}
 
-	// Filter out knowledge base tools if no knowledge scope is configured for this turn.
-	hasKnowledge := agentHasKnowledgeScope(config)
-	if !hasKnowledge {
-		filteredTools := make([]string, 0)
-		kbTools := map[string]bool{
-			tools.ToolSearchKnowledge:     true,
-			tools.ToolReadDocument:        true,
-			tools.ToolListDocuments:       true,
-			tools.ToolQueryKnowledgeGraph: true,
-			tools.ToolDatabaseQuery:       true,
-			tools.ToolDataAnalysis:        true,
-			tools.ToolDataSchema:          true,
-			// Wiki tools also require at least one KB in scope.
-			tools.ToolWikiReadPage:    true,
-			tools.ToolWikiSearch:      true,
-			tools.ToolWikiFlagIssue:   true,
-			tools.ToolWikiWritePage:   true,
-			tools.ToolWikiReplaceText: true,
-			tools.ToolWikiRenamePage:  true,
-			tools.ToolWikiDeletePage:  true,
-			tools.ToolWikiReadIssue:   true,
-			tools.ToolWikiUpdateIssue: true,
-		}
-
-		// If no knowledge and no web search, also disable todo_write (not useful for simple chat)
-		if !config.WebSearchEnabled {
-			kbTools[tools.ToolTodoWrite] = true
-		}
-
-		for _, toolName := range allowedTools {
-			if !kbTools[toolName] {
-				filteredTools = append(filteredTools, toolName)
-			}
-		}
-		allowedTools = filteredTools
-		logger.Infof(ctx, "Pure Agent Mode: Knowledge base tools filtered out, remaining: %v", allowedTools)
+	// Simple chat without a knowledge scope or web search skips planning.
+	if !agentHasKnowledgeScope(config) && !config.WebSearchEnabled {
+		allowedTools = withoutString(allowedTools, tools.ToolTodoWrite)
 	}
 
 	// Web capabilities follow the runtime switch even if a saved allowlist names them.
@@ -1512,85 +1483,22 @@ func (s *agentService) registerTools(
 		logger.Infof(ctx, "search_memory not registered: long-term memory is off for this request")
 	}
 
-	// Tool capability sets — used by the hard safety nets below to drop tools
-	// whose runtime prerequisite (a matching KB surface) is missing.
-	//
-	// NOTE: ragToolSet must stay in sync with frontend `knowledgeBaseTools`
-	// in AgentEditorModal.vue. These are *all* tools that retrieve/inspect
-	// content from RAG-style knowledge bases.
-	ragToolSet := map[string]bool{
-		tools.ToolSearchKnowledge:     true,
-		tools.ToolQueryKnowledgeGraph: true,
-		tools.ToolDatabaseQuery:       true,
-	}
-	// Document readers work on stored chunks, which every KB writes whatever
-	// its indexing strategy, so a wiki-only scope keeps them: they are how a
-	// wiki reader checks the source documents a page cites.
-	documentToolSet := map[string]bool{
-		tools.ToolReadDocument:  true,
-		tools.ToolListDocuments: true,
-	}
-	allWikiToolSet := map[string]bool{
-		tools.ToolWikiReadPage:    true,
-		tools.ToolWikiSearch:      true,
-		tools.ToolWikiFlagIssue:   true,
-		tools.ToolWikiWritePage:   true,
-		tools.ToolWikiReplaceText: true,
-		tools.ToolWikiRenamePage:  true,
-		tools.ToolWikiDeletePage:  true,
-		tools.ToolWikiReadIssue:   true,
-		tools.ToolWikiUpdateIssue: true,
-	}
-
-	// Hard safety nets: drop tools whose runtime prerequisite is missing.
-	// This guards against stale configs where e.g. the user ticked wiki tools
-	// earlier but later swapped in a non-wiki KB (or vice versa for RAG).
-	if !hasWikiKB {
-		filtered := make([]string, 0, len(allowedTools))
-		dropped := make([]string, 0)
-		for _, t := range allowedTools {
-			if allWikiToolSet[t] {
-				dropped = append(dropped, t)
-				continue
-			}
-			filtered = append(filtered, t)
-		}
-		allowedTools = filtered
-		if len(dropped) > 0 {
-			logger.Warnf(ctx, "Dropped wiki tools %v because no wiki-capable KB is in scope", dropped)
-		}
-	}
-	if !hasVectorKB {
-		filtered := make([]string, 0, len(allowedTools))
-		dropped := make([]string, 0)
-		for _, t := range allowedTools {
-			if ragToolSet[t] || (documentToolSet[t] && !hasWikiKB) {
-				dropped = append(dropped, t)
-				continue
-			}
-			filtered = append(filtered, t)
-		}
-		allowedTools = filtered
-		if len(dropped) > 0 {
-			logger.Warnf(ctx, "Dropped RAG tools %v because no RAG-capable KB is in scope", dropped)
-		}
-	}
-	// The graph tool only answers on graph-enabled bases; offering it on a
-	// scope without one produced degraded plain-search results and a tool
-	// the model kept trying. It follows the graph capability instead.
-	if !hasGraphKB {
-		if trimmed := withoutString(allowedTools, tools.ToolQueryKnowledgeGraph); len(trimmed) != len(allowedTools) {
-			allowedTools = trimmed
-			logger.Infof(ctx, "Dropped query_knowledge_graph because no graph-enabled KB is in scope")
-		}
-	}
-
 	// Deduplicate while preserving original order.
 	allowedTools = dedupStrings(allowedTools)
 
 	// logger.Infof(ctx, "Registering tools: %v, webSearchEnabled: %v", allowedTools, config.WebSearchEnabled)
-	// Register each allowed tool
+	// The schema reader and the query tool use the same per-turn snapshot.
+	var tableLoader *tools.TableLoader
+	if slices.Contains(allowedTools, tools.ToolQueryTable) {
+		tableLoader = tools.NewTableLoader(
+			s.knowledgeBaseService, s.tenantService, s.fileService, s.duckdb, sessionID, s.storageResolver,
+		)
+	}
 	for _, toolName := range allowedTools {
+		if !tools.ToolCapabilityRequirements[toolName].SatisfiedBy(scopeCaps) {
+			logger.Infof(ctx, "Skipping %s because its knowledge base requirements are not met", toolName)
+			continue
+		}
 		var toolToRegister types.Tool
 
 		switch toolName {
@@ -1612,7 +1520,8 @@ func (s *agentService) registerTools(
 				config.SearchTargets,
 				rerankModel,
 				s.cfg,
-			).WithContextImages(config.ChatModelSupportsVision)
+			).WithContextImages(config.ChatModelSupportsVision).
+				WithContextWindow(config.MaxContextTokens)
 		case tools.ToolReadDocument:
 			toolToRegister = tools.NewReadDocumentTool(s.knowledgeService, s.chunkService, config.SearchTargets)
 		case tools.ToolListDocuments:
@@ -1637,8 +1546,6 @@ func (s *agentService) registerTools(
 			// read is resolved from the request context inside the service, so
 			// this tool needs no owner argument and none can be supplied.
 			toolToRegister = tools.NewSearchMemoryTool(s.memoryService)
-		case tools.ToolDatabaseQuery:
-			toolToRegister = tools.NewDatabaseQueryTool(s.db, config.SearchTargets)
 		case tools.ToolWebSearch:
 			toolToRegister = tools.NewWebSearchTool(webClient, config.WebSearchMaxResults)
 			logger.Infof(ctx, "Registered web_search tool for session: %s, maxResults: %d, providerID: %s", sessionID, config.WebSearchMaxResults, config.WebSearchProviderID)
@@ -1648,14 +1555,13 @@ func (s *agentService) registerTools(
 			logger.Infof(ctx, "Registered web_fetch tool for session: %s, providerID: %s",
 				sessionID, config.WebSearchProviderID)
 
-		case tools.ToolDataAnalysis:
-			toolToRegister = tools.NewDataAnalysisTool(s.knowledgeBaseService, s.knowledgeService, s.tenantService, s.fileService, s.duckdb, sessionID, s.storageResolver).
-				WithSearchTargets(config.SearchTargets)
-			logger.Infof(ctx, "Registered data_analysis tool for session: %s", sessionID)
+		case tools.ToolQueryTable:
+			toolToRegister = tools.NewQueryTableTool(tableLoader, s.knowledgeService, config.SearchTargets)
+			logger.Infof(ctx, "Registered query_table tool for session: %s", sessionID)
 
 		case tools.ToolDataSchema:
 			toolToRegister = tools.NewDataSchemaTool(s.knowledgeService, s.chunkService.GetRepository()).
-				WithSearchTargets(config.SearchTargets)
+				WithSearchTargets(config.SearchTargets).WithTableLoader(tableLoader)
 			logger.Infof(ctx, "Registered data_schema tool")
 
 		// Wiki tools — only registered when wiki KBs are detected
@@ -1673,7 +1579,8 @@ func (s *agentService) registerTools(
 		case tools.ToolWikiWritePage:
 			toolToRegister = tools.NewWikiWritePageTool(
 				s.wikiPageService, writableWikiKBIDs, s.knowledgeService, wikiRoutes,
-			).WithSearchTargets(config.SearchTargets)
+			).WithKnowledgeBaseTenants(writableWikiKBTenantIDs).
+				WithSearchTargets(config.SearchTargets)
 		case tools.ToolWikiReplaceText:
 			toolToRegister = tools.NewWikiReplaceTextTool(
 				s.wikiPageService, writableWikiKBIDs, s.knowledgeService, wikiRoutes,
@@ -1700,11 +1607,13 @@ func (s *agentService) registerTools(
 			if toolToRegister.Name() != toolName {
 				logger.Warnf(ctx, "Tool name mismatch: expected %s, got %s", toolName, toolToRegister.Name())
 			}
-			confirms := config.OperationsAgentID != "" || config.AssistantAccess != types.AssistantAccessAutoWrite
-			if risk, writes := assistantWriteToolRisk[toolName]; writes && confirms {
-				gate, _ := s.toolApprovalGate.(approval.BuiltinApproval)
-				toolToRegister = tools.NewConfirmedTool(toolToRegister, risk,
-					operations.Access{Level: config.AssistantAccess}, gate)
+			if risk, writes := assistantWriteToolRisk[toolName]; writes {
+				toolToRegister = s.guardWikiWrite(ctx, config, toolToRegister)
+				if config.OperationsAgentID != "" || config.AssistantAccess != types.AssistantAccessAutoWrite {
+					gate, _ := s.toolApprovalGate.(approval.BuiltinApproval)
+					toolToRegister = tools.NewConfirmedTool(toolToRegister, risk,
+						operations.Access{Level: config.AssistantAccess}, gate)
+				}
 			}
 			registry.RegisterTool(toolToRegister)
 		}
@@ -1801,6 +1710,16 @@ func (s *agentService) getKnowledgeBaseInfos(
 			continue
 		}
 
+		if kb == nil || kb.ID != kbID {
+			continue
+		}
+		tenantID := kbTenantMap[kbID]
+		if tenantID == 0 {
+			tenantID = types.CallerFromContext(ctx).TenantID
+		}
+		if tenantID != 0 && kb.TenantID != tenantID {
+			continue
+		}
 		// Skip hidden/system-managed knowledge bases (e.g., __chat_history__)
 		if kb.IsTemporary {
 			logger.Debugf(ctx, "Skipping temporary knowledge base %s (%s) from prompt", kb.ID, kb.Name)

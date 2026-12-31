@@ -21,16 +21,18 @@ const modes = [
     { label: "引用与来源", href: guide("03-features/18-chat-experience") },
   ] },
   { icon: "agent", label: "Agent", title: "用知识和工具完成任务", description: "按需阅读附件中的正文与图片，检索知识，调用 MCP 工具与技能。在沙箱或本机浏览器中执行任务，对话中可追加要求、分叉或回滚。", tags: ["附件按需读取", "多步推理", "技能与沙箱", "本机浏览器", "MCP 工具", "长期记忆"], link: "03-features/07-agent", related: [
-    { label: "附件与对话", href: guide("03-features/18-chat-experience") },
+    { label: "语音输入与网页登录", href: "#chat-experience" },
     { label: "工作助手与多智能体协作", href: "#work-assistant" },
     { label: "自动化与执行审批", href: "#automations" },
   ] },
   { icon: "wiki", label: "Wiki", title: "把文档整理成 Wiki", description: "从原始文档生成相互链接的 Wiki 页面与知识图谱，支持浏览、编辑和版本回滚。", tags: ["自动组织", "知识图谱", "版本回滚"], link: "03-features/14-wiki", related: [] },
 ];
+const releaseGuide = guide("07-releases/v0.9.3");
 const releaseExtras = [
-  { name: "资料与 Wiki 进度", link: "07-releases/v0.9.1", anchor: "#document-progress" },
-  { name: "文档重建与向量索引", link: "07-releases/v0.9.1", anchor: "#knowledge" },
-  { name: "升级须知", link: "07-releases/v0.9.1", anchor: "#upgrade-notes" },
+  { name: "智能体如何结束重复调用", anchor: "#agent-loops" },
+  { name: "企业微信微盘", anchor: "#wecom" },
+  { name: "表格查询与 MCP", anchor: "#tools" },
+  { name: "升级须知", anchor: "#upgrade-notes" },
 ];
 
 const productShotExists = (src: string) => existsSync(join(process.cwd(), "public", src));
@@ -40,6 +42,32 @@ const withAvailability = (slide: SlideSource): GallerySlide => {
   return { name: slide.name, icon: slide.icon, title: slide.title, description: slide.description, link: slide.link, external: slide.external, shots: shots.map(shot => ({ ...shot, available: productShotExists(`${homeAssets}/product/${shot.image}.png`) })) };
 };
 const releaseSlides = [
+  {
+    name: "模型用量", icon: "trace", title: "查出哪些任务用掉了预算",
+    description: "按模型、智能体、知识库或定时任务查看用量。你可以设置每日或每月预算，先接收预警，再决定是否拦截超额调用。",
+    image: "release-v093-usage", alt: "设置中的模型用量概览显示共读助手的月度预算预警、近 30 天用量趋势和三个模型的费用",
+    link: releaseGuide + "#models",
+  },
+  {
+    name: "Wiki 恢复", icon: "history", title: "从未完成的页面继续整理",
+    description: "查看每份文档已完成的页数和失败原因。解决问题后单独或批量重试，有构建计划的文档会从中断处继续。",
+    image: "release-v093-wiki-recovery", alt: "Wiki 构建结果中已勾选两份待重试的文档，展开显示完成页数、模型用量和失败原因",
+    link: releaseGuide + "#wiki",
+  },
+  {
+    name: "来源说明", icon: "sources", title: "在同一主题下核对不同资料",
+    description: "长篇实体和概念页可以按来源分别更新。打开页面就能逐份核对说明和引用，修改一份资料时保留其他来源的内容。",
+    image: "release-v093-wiki-sources", alt: "青禾书房的 Wiki 页面在活动安排下方展开了活动手册、场地说明和报名须知的来源说明",
+    link: releaseGuide + "#sources",
+  },
+  {
+    name: "文档重解析", icon: "file", title: "确认这次解析会用哪些设置",
+    description: "保留文档单独指定的选项，或一键恢复为知识库当前设置。原地重解析期间仍能搜索旧内容，新索引就绪后再切换。",
+    image: "release-v093-reparse", alt: "冬季共读活动手册重新解析时保留了 960 字符的分块大小，可恢复为知识库设置",
+    link: releaseGuide + "#reparse",
+  },
+].map(withAvailability);
+const chatSlides = [
   {
     name: "语音输入", icon: "mic", title: "按住说话，改好文字再发送",
     description: "给智能体开启「语音上传」、选好语音识别模型，就可以对着输入框说话。松开麦克风，文字会出现在光标处，你可以改人名、补日期，再发出去。",
@@ -140,7 +168,7 @@ export default function Home() {
     <Header />
     <main id="main">
       <section className={`${s.shell} ${s.hero}`} aria-labelledby="hero-title">
-        <a href="#release" className={s.releaseLink}><span>v0.9.1</span> 语音输入 · 沙箱浏览器 · 凭据保险库 · 知识检索 <Icon name="arrow" /></a>
+        <a href="#release" className={s.releaseLink}><span>v0.9.3</span> 模型用量 · Wiki 恢复 · 文档重解析 <Icon name="arrow" /></a>
         <div className={s.heroGrid}>
           <h1 id="hero-title">帮你找到答案，<br /><em>并将知识付诸实践。</em></h1>
           <div className={s.heroAside}>
@@ -166,9 +194,9 @@ export default function Home() {
         </article>)}</div>
       </div></section>
       <section id="release" className={`${s.chapter} ${s.chapterTint}`} data-tone="subtle" aria-labelledby="release-title"><div className={s.shell}>
-        <div className={s.sectionHeading}><ChapterHeading id="release-title" label="v0.9.1">语音输入、沙箱浏览器、凭据保险库与知识检索</ChapterHeading><a className={s.textLink} href={guide("07-releases/v0.9.1")}>完整图文与升级说明 <Icon name="arrow" /></a></div>
-        <ProductGallery id="release-gallery" label="v0.9.1" slides={releaseSlides} layout="compact" />
-        <div className={s.releaseExtras}><span>部署与维护</span>{releaseExtras.map(item => <a className={s.textLink} key={item.name} href={guide(item.link) + item.anchor}>{item.name} <Icon name="arrow" /></a>)}</div>
+        <div className={s.sectionHeading}><ChapterHeading id="release-title" label="v0.9.3">模型用量、Wiki 恢复与文档重解析</ChapterHeading><a className={s.textLink} href={releaseGuide}>完整图文与升级说明 <Icon name="arrow" /></a></div>
+        <ProductGallery id="release-gallery" label="v0.9.3" slides={releaseSlides} layout="compact" />
+        <div className={s.releaseExtras}><span>更多更新</span>{releaseExtras.map(item => <a className={s.textLink} key={item.name} href={releaseGuide + item.anchor}>{item.name} <Icon name="arrow" /></a>)}</div>
       </div></section>
       <section id="work-assistant" className={s.chapter} data-tone="base" aria-labelledby="work-assistant-title"><div className={s.shell}>
         <div className={s.sectionHeading}><ChapterHeading id="work-assistant-title" label="ASSISTANT &amp; COLLABORATION">工作助手与多智能体协作</ChapterHeading><a className={s.textLink} href={guide("03-features/26-weknora-assistant")}>工作助手指南 <Icon name="arrow" /></a></div>
@@ -177,6 +205,10 @@ export default function Home() {
       <section id="automations" className={`${s.chapter} ${s.chapterTint}`} data-tone="subtle" aria-labelledby="automations-title"><div className={s.shell}>
         <div className={s.sectionHeading}><ChapterHeading id="automations-title" label="AUTOMATION &amp; APPROVALS">自动化任务与执行审批</ChapterHeading><a className={s.textLink} href={guide("03-features/27-automations")}>自动化指南 <Icon name="arrow" /></a></div>
         <ProductGallery id="automation-gallery" label="自动化任务与执行审批" slides={automationSlides} layout="compact" />
+      </div></section>
+      <section id="chat-experience" className={s.chapter} data-tone="base" aria-labelledby="chat-experience-title"><div className={s.shell}>
+        <div className={s.sectionHeading}><ChapterHeading id="chat-experience-title" label="CHAT &amp; SEARCH">语音输入、网页登录与原文检索</ChapterHeading><a className={s.textLink} href={guide("03-features/18-chat-experience")}>附件与对话指南 <Icon name="arrow" /></a></div>
+        <ProductGallery id="chat-gallery" label="对话与检索" slides={chatSlides} layout="compact" />
       </div></section>
       <section id="agent-workflow" className={`${s.chapter}`} data-tone="base" aria-labelledby="agent-workflow-title"><div className={s.shell}>
         <div className={s.sectionHeading}><ChapterHeading id="agent-workflow-title" label="YOUR LOCAL BROWSER">让智能体操作你自己的浏览器</ChapterHeading><a className={s.textLink} href={guide("05-clients/09-local-browser")}>连接本机浏览器 <Icon name="arrow" /></a></div>
@@ -200,7 +232,7 @@ export default function Home() {
       <section id="ecosystem" className={s.chapter} data-tone="base" aria-labelledby="ecosystem-title"><div className={s.shell}>
         <div className={s.sectionHeading}><ChapterHeading id="ecosystem-title" label="INTEGRATIONS">数据源与工具集成</ChapterHeading><p>同步飞书、Confluence、GitLab 等平台的资料，<br />通过 IM、浏览器插件、MCP Server 或 API 查询和使用。</p></div>
         <div className={s.ecosystem}>
-          <div className={s.ecosystemColumn}><Icon name="sources" /><h3>导入与同步资料</h3><p>上传文件、导入网页，或连接外部数据源。飞书 / Lark 可同步云文档中的表格和附件，Seafile 支持按目录增量同步。</p><div className={s.integrations}>{dataSources.map(item => <span key={item.name}><IntegrationMark item={item} /></span>)}</div><div className={s.slideLinks}><a className={s.textLink} href={guide("03-features/10-datasource")}>数据源集成 <Icon name="arrow" /></a><a className={s.textLink} href={guide("03-features/24-feishu-drive")}>连接飞书 / Lark <Icon name="arrow" /></a><a className={s.textLink} href={guide("03-features/25-seafile")}>连接 Seafile <Icon name="arrow" /></a></div></div>
+          <div className={s.ecosystemColumn}><Icon name="sources" /><h3>导入与同步资料</h3><p>上传文件、导入网页，或连接外部数据源。企业微信微盘可同步在线文档和表格，飞书 / Lark 可导入表格和附件，Seafile 支持按目录增量同步。</p><div className={s.integrations}>{dataSources.map(item => <span key={item.name}><IntegrationMark item={item} /></span>)}</div><div className={s.slideLinks}><a className={s.textLink} href={guide("03-features/10-datasource")}>数据源集成 <Icon name="arrow" /></a><a className={s.textLink} href={guide("03-features/24-feishu-drive")}>连接飞书 / Lark <Icon name="arrow" /></a><a className={s.textLink} href={guide("03-features/25-seafile")}>连接 Seafile <Icon name="arrow" /></a></div></div>
           <div className={s.ecosystemCore}><BrandLogo /><span>团队知识库与智能体</span><div>理解 · 检索 · 推理 · 行动</div></div>
           <div className={s.ecosystemColumn}><Icon name="channels" /><h3>在常用工具中访问</h3><p>支持 IM 问答、浏览器插件、MCP 客户端和开发工具集成。</p><div className={s.integrations}>{clients.map(item => <span key={item.name}><IntegrationMark item={item} /></span>)}</div><a className={s.textLink} href={guide("03-features/12-im-integration")}>客户端与渠道 <Icon name="arrow" /></a><div className={s.mcpEntry}><h4>通过 MCP Server 共享知识</h4><p>让 Claude、Cursor 等 AI 工具连接团队知识库，直接检索资料和提问。</p><a className={s.textLink} href={guide("03-features/08-mcp")}>配置 MCP 端点 <Icon name="arrow" /></a></div></div>
         </div>

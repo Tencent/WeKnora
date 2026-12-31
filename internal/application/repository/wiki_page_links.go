@@ -6,13 +6,14 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm"
 )
 
 // wikiLinkArraySQL 将旧数据中的 SQL NULL、JSON null 视为空数组；column 只能由本文件传入固定列名。
 func (r *wikiPageRepository) wikiLinkArraySQL(column string) string {
-	if r.wikiDialect() == "sqlite" {
+	if dialect.IsSQLite(r.db) {
 		return fmt.Sprintf("CASE WHEN %s IS NULL OR json_type(%s) = 'null' THEN '[]' ELSE %s END",
 			column, column, column)
 	}
@@ -32,7 +33,7 @@ func (r *wikiPageRepository) AddInLink(
 	links := r.wikiLinkArraySQL("in_links")
 	query := r.wikiInLinkTarget(ctx, tenantID, kbID, targetSlug)
 	var value any
-	if r.wikiDialect() == "sqlite" {
+	if dialect.IsSQLite(r.db) {
 		query = query.Where("NOT EXISTS (SELECT 1 FROM json_each("+links+") WHERE value = ?)", sourceSlug)
 		// StringArray.Scan 的 SQLite 存储约定是 []byte，JSON 函数结果须保持 BLOB 编码。
 		value = gorm.Expr("CAST(json_insert("+links+", '$[#]', ?) AS BLOB)", sourceSlug)
@@ -40,7 +41,7 @@ func (r *wikiPageRepository) AddInLink(
 		query = query.Where("NOT jsonb_exists("+links+", ?)", sourceSlug)
 		value = gorm.Expr(links+" || jsonb_build_array(CAST(? AS text))", sourceSlug)
 	}
-	return query.Updates(map[string]any{"in_links": value, "updated_at": time.Now()}).Error
+	return query.Updates(map[string]any{"in_links": value, "updated_at": time.Now().UTC()}).Error
 }
 
 // RemoveInLink 原子移除该来源的全部重复反链，保留其他并发写入的来源和原数组顺序。
@@ -50,7 +51,7 @@ func (r *wikiPageRepository) RemoveInLink(
 	links := r.wikiLinkArraySQL("in_links")
 	query := r.wikiInLinkTarget(ctx, tenantID, kbID, targetSlug)
 	var value any
-	if r.wikiDialect() == "sqlite" {
+	if dialect.IsSQLite(r.db) {
 		query = query.Where("EXISTS (SELECT 1 FROM json_each("+links+") WHERE value = ?)", sourceSlug)
 		value = gorm.Expr("CAST((SELECT json_group_array(value) FROM (SELECT value FROM json_each("+
 			links+") WHERE value <> ? ORDER BY CAST(key AS INTEGER))) AS BLOB)", sourceSlug)
@@ -58,7 +59,7 @@ func (r *wikiPageRepository) RemoveInLink(
 		query = query.Where("jsonb_exists("+links+", ?)", sourceSlug)
 		value = gorm.Expr(links+" - CAST(? AS text)", sourceSlug)
 	}
-	return query.Updates(map[string]any{"in_links": value, "updated_at": time.Now()}).Error
+	return query.Updates(map[string]any{"in_links": value, "updated_at": time.Now().UTC()}).Error
 }
 
 // UpdateLinks 只保存重建得到的链接；旧链接、正文或版本已变化时返回冲突，不覆盖并发写入。
@@ -85,7 +86,7 @@ func (r *wikiPageRepository) UpdateLinks(ctx context.Context, previous, page *ty
 			return fmt.Errorf("encode wiki link snapshot: %w", err)
 		}
 		column := r.wikiLinkArraySQL(snapshot.column)
-		if r.wikiDialect() == "sqlite" {
+		if dialect.IsSQLite(r.db) {
 			query = query.Where("json("+column+") = json(?)", string(encoded))
 		} else {
 			query = query.Where(column+" = CAST(? AS jsonb)", string(encoded))
@@ -94,7 +95,7 @@ func (r *wikiPageRepository) UpdateLinks(ctx context.Context, previous, page *ty
 	result := query.Updates(map[string]any{
 		"in_links":   page.InLinks,
 		"out_links":  page.OutLinks,
-		"updated_at": time.Now(),
+		"updated_at": time.Now().UTC(),
 	})
 	if result.Error != nil {
 		return result.Error

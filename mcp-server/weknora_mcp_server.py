@@ -16,10 +16,12 @@ import secrets
 import sys
 import threading
 from typing import Any, Dict, Iterator
+from urllib.parse import quote
 
 import urllib3
 import requests
 from mcp.server import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from requests.exceptions import RequestException
 from upload_paths import resolve_upload_file_path, set_active_transport
 
@@ -195,6 +197,30 @@ class WeKnoraClient:
             self._session_local.session = self._new_session()
         return self._session_local.session
 
+    @staticmethod
+    def _require_id_or_name(value: str) -> None:
+        if not value.strip():
+            raise ToolError("resource id must not be empty")
+
+    @staticmethod
+    def _path_segment(value: str) -> str:
+        # quote() leaves dot segments intact. Reject them before an HTTP
+        # client or proxy can normalize the path.
+        if (
+            not value.strip()
+            or value in (".", "..")
+            or re.search(r"[/\\\x00-\x1f\x7f]", value)
+        ):
+            raise ToolError("invalid path segment")
+        return quote(value, safe="")
+
+    @classmethod
+    def _resource_id(cls, value: str) -> str:
+        cls._require_id_or_name(value)
+        if any(char in value for char in "?#%"):
+            raise ToolError("invalid resource id")
+        return cls._path_segment(value)
+
     def _request(self, method: str, endpoint: str, **kwargs) -> Dict[str, Any]:
         """Make a request to the WeKnora API
 
@@ -236,7 +262,7 @@ class WeKnoraClient:
 
     def get_tenant(self, tenant_id: str) -> Dict:
         """Get tenant information"""
-        return self._request("GET", f"/tenants/{tenant_id}")
+        return self._request("GET", f"/tenants/{self._resource_id(tenant_id)}")
 
     def list_tenants(self) -> Dict:
         """List all tenants"""
@@ -262,15 +288,15 @@ class WeKnoraClient:
 
     def get_knowledge_base(self, kb_id: str) -> Dict:
         """Get knowledge base details"""
-        return self._request("GET", f"/knowledge-bases/{kb_id}")
+        return self._request("GET", f"/knowledge-bases/{self._resource_id(kb_id)}")
 
     def update_knowledge_base(self, kb_id: str, updates: Dict) -> Dict:
         """Update knowledge base"""
-        return self._request("PUT", f"/knowledge-bases/{kb_id}", json=updates)
+        return self._request("PUT", f"/knowledge-bases/{self._resource_id(kb_id)}", json=updates)
 
     def delete_knowledge_base(self, kb_id: str) -> Dict:
         """Delete knowledge base"""
-        return self._request("DELETE", f"/knowledge-bases/{kb_id}")
+        return self._request("DELETE", f"/knowledge-bases/{self._resource_id(kb_id)}")
 
     # ── UUID pattern (8-4-4-4-12 hex) ──────────────────────────────────────
     _UUID_RE = re.compile(
@@ -286,6 +312,7 @@ class WeKnoraClient:
         case-insensitive ``name`` match.
         Raises ValueError when no match is found.
         """
+        self._require_id_or_name(agent_id_or_name)
         if self._UUID_RE.match(agent_id_or_name):
             return agent_id_or_name
         resp = self._request("GET", "/agents")
@@ -316,6 +343,7 @@ class WeKnoraClient:
         ``name`` matches (case-insensitive) is returned.
         Raises ValueError when no match is found.
         """
+        self._require_id_or_name(kb_id_or_name)
         if self._UUID_RE.match(kb_id_or_name):
             return kb_id_or_name
         # Search own + shared knowledge bases for a name match
@@ -336,7 +364,7 @@ class WeKnoraClient:
             **config,  # Include thresholds and match count
         }
         return self._request(
-            "POST", f"/knowledge-bases/{kb_id}/hybrid-search", json=data
+            "POST", f"/knowledge-bases/{self._resource_id(kb_id)}/hybrid-search", json=data
         )
 
     # Knowledge Management - Methods for creating and managing knowledge entries
@@ -344,7 +372,7 @@ class WeKnoraClient:
         self,
         kb_id: str,
         file_path: str,
-        enable_multimodel: bool = True,
+        enable_multimodel: bool | None = None,
         file_name: str = "",
     ) -> Dict:
         """Create knowledge from a local file with optional multimodal processing.
@@ -352,10 +380,13 @@ class WeKnoraClient:
         ``file_name`` may be a path-qualified name (``docs/spec/design.pdf``);
         the backend splits it into ``folder_path`` + display name.
         """
+        kb_id = self._resource_id(kb_id)
         safe_path = resolve_upload_file_path(file_path)
         with open(safe_path, "rb") as f:
             files = {"file": f}
-            data = {"enable_multimodel": str(enable_multimodel).lower()}
+            data = {}
+            if enable_multimodel is not None:
+                data["enable_multimodel"] = str(enable_multimodel).lower()
             if file_name:
                 data["fileName"] = file_name
             # Temporarily remove Content-Type header for multipart/form-data request
@@ -375,15 +406,14 @@ class WeKnoraClient:
             return response.json()
 
     def create_knowledge_from_url(
-        self, kb_id: str, url: str, enable_multimodel: bool = True
+        self, kb_id: str, url: str, enable_multimodel: bool | None = None
     ) -> Dict:
         """Create knowledge from a web URL with optional multimodal processing"""
-        data = {
-            "url": url,  # Web URL to fetch and process
-            "enable_multimodel": enable_multimodel,  # Enable image/multimodal extraction
-        }
+        data: Dict[str, Any] = {"url": url}
+        if enable_multimodel is not None:
+            data["enable_multimodel"] = enable_multimodel
         return self._request(
-            "POST", f"/knowledge-bases/{kb_id}/knowledge/url", json=data
+            "POST", f"/knowledge-bases/{self._resource_id(kb_id)}/knowledge/url", json=data
         )
 
     def create_knowledge_from_text(
@@ -408,7 +438,7 @@ class WeKnoraClient:
         if tag_ids:
             data["tag_ids"] = tag_ids
         return self._request(
-            "POST", f"/knowledge-bases/{kb_id}/knowledge/manual", json=data
+            "POST", f"/knowledge-bases/{self._resource_id(kb_id)}/knowledge/manual", json=data
         )
 
     def update_knowledge_from_text(
@@ -429,7 +459,7 @@ class WeKnoraClient:
             "content": content,
             "status": status,
         }
-        return self._request("PUT", f"/knowledge/manual/{knowledge_id}", json=data)
+        return self._request("PUT", f"/knowledge/manual/{self._resource_id(knowledge_id)}", json=data)
 
     def list_knowledge(
         self,
@@ -450,16 +480,16 @@ class WeKnoraClient:
         if folder_path is not None and folder_scope in ("all", "subtree"):
             params["folder_recursive"] = "true"
         return self._request(
-            "GET", f"/knowledge-bases/{kb_id}/knowledge", params=params
+            "GET", f"/knowledge-bases/{self._resource_id(kb_id)}/knowledge", params=params
         )
 
     def get_knowledge(self, knowledge_id: str) -> Dict:
         """Get knowledge details"""
-        return self._request("GET", f"/knowledge/{knowledge_id}")
+        return self._request("GET", f"/knowledge/{self._resource_id(knowledge_id)}")
 
     def delete_knowledge(self, knowledge_id: str) -> Dict:
         """Delete knowledge"""
-        return self._request("DELETE", f"/knowledge/{knowledge_id}")
+        return self._request("DELETE", f"/knowledge/{self._resource_id(knowledge_id)}")
 
     # Model Management - Methods for managing AI models (LLM, Embedding, Rerank)
     def create_model(
@@ -488,7 +518,7 @@ class WeKnoraClient:
 
     def get_model(self, model_id: str) -> Dict:
         """Get model details"""
-        return self._request("GET", f"/models/{model_id}")
+        return self._request("GET", f"/models/{self._resource_id(model_id)}")
 
     # Session Management - Methods for managing chat sessions
     def create_session(
@@ -523,7 +553,7 @@ class WeKnoraClient:
 
     def get_session(self, session_id: str) -> Dict:
         """Get session details"""
-        return self._request("GET", f"/sessions/{session_id}")
+        return self._request("GET", f"/sessions/{self._resource_id(session_id)}")
 
     def list_sessions(self, page: int = 1, page_size: int = 20) -> Dict:
         """List sessions"""
@@ -532,7 +562,7 @@ class WeKnoraClient:
 
     def delete_session(self, session_id: str) -> Dict:
         """Delete session"""
-        return self._request("DELETE", f"/sessions/{session_id}")
+        return self._request("DELETE", f"/sessions/{self._resource_id(session_id)}")
 
     # Chat Functionality - Methods for conversational interactions
     def _consume_sse_stream(self, url: str, body: Dict[str, Any]) -> Dict:
@@ -650,7 +680,7 @@ class WeKnoraClient:
         relevant chunks before summarising with the LLM.
         For agentic tool-calling use agent_chat() instead.
         """
-        url = f"{self.base_url}/knowledge-chat/{session_id}"
+        url = f"{self.base_url}/knowledge-chat/{self._resource_id(session_id)}"
         body: Dict[str, Any] = {"query": query, "channel": "api"}
         if knowledge_base_ids:
             body["knowledge_base_ids"] = knowledge_base_ids
@@ -671,11 +701,11 @@ class WeKnoraClient:
         """Send a message to the agentic pipeline (agent-chat) and return the assembled answer.
 
         *agent_id* is required — the backend uses the CustomAgent config for
-        tool selection (knowledge_search, web_search, SQL, etc.).
+        tool selection (e.g. search_knowledge, web_search, query_table).
         The agent autonomously decides which knowledge bases to query;
         pass *knowledge_base_ids* to override or supplement the agent's default KBs.
         """
-        url = f"{self.base_url}/agent-chat/{session_id}"
+        url = f"{self.base_url}/agent-chat/{self._resource_id(session_id)}"
         body: Dict[str, Any] = {"query": query, "agent_id": agent_id, "channel": "api"}
         if knowledge_base_ids:
             body["knowledge_base_ids"] = knowledge_base_ids
@@ -691,7 +721,7 @@ class WeKnoraClient:
 
     def get_agent(self, agent_id: str) -> Dict:
         """Get full config of a single agent by UUID."""
-        return self._request("GET", f"/agents/{agent_id}")
+        return self._request("GET", f"/agents/{self._resource_id(agent_id)}")
 
     # Chunk Management - Methods for managing knowledge chunks (text segments)
     def list_chunks(
@@ -699,24 +729,25 @@ class WeKnoraClient:
     ) -> Dict:
         """List text chunks of a knowledge entry with pagination"""
         params = {"page": page, "page_size": page_size}
-        return self._request("GET", f"/chunks/{knowledge_id}", params=params)
+        return self._request("GET", f"/chunks/{self._resource_id(knowledge_id)}", params=params)
 
     def delete_chunk(self, knowledge_id: str, chunk_id: str) -> Dict:
         """Delete a chunk"""
-        return self._request("DELETE", f"/chunks/{knowledge_id}/{chunk_id}")
+        return self._request("DELETE", f"/chunks/{self._resource_id(knowledge_id)}/{self._resource_id(chunk_id)}")
 
     # Wiki Read-Only - Methods for querying LLM-generated wiki pages
     def wiki_search(self, kb_id: str, query: str, limit: int = 10) -> Dict:
         """Search wiki pages by full-text query"""
         return self._request(
             "GET",
-            f"/knowledgebase/{kb_id}/wiki/search",
+            f"/knowledgebase/{self._resource_id(kb_id)}/wiki/search",
             params={"q": query, "limit": limit},
         )
 
     def wiki_read_page(self, kb_id: str, slug: str) -> Dict:
         """Read a wiki page by slug, returns full markdown + metadata + links"""
-        return self._request("GET", f"/knowledgebase/{kb_id}/wiki/pages/{slug}")
+        encoded_slug = "/".join(self._path_segment(part) for part in slug.split("/"))
+        return self._request("GET", f"/knowledgebase/{self._resource_id(kb_id)}/wiki/pages/{encoded_slug}")
 
     def wiki_index_view(
         self, kb_id: str, limit: int = 50, page_type: str = "", cursor: str = ""
@@ -729,7 +760,33 @@ class WeKnoraClient:
             params["cursor"] = cursor
         return self._request(
             "GET",
-            f"/knowledgebase/{kb_id}/wiki/index",
+            f"/knowledgebase/{self._resource_id(kb_id)}/wiki/index",
+            params=params,
+        )
+
+    def wiki_graph(
+        self,
+        kb_id: str,
+        mode: str = "overview",
+        center: str = "",
+        depth: int = 1,
+        limit: int = 500,
+        page_types: str = "",
+    ) -> Dict:
+        """Fetch a slice of the wiki link graph (nodes + directed edges).
+
+        ``mode`` is ``overview`` (top-N by connectivity) or ``ego`` (BFS
+        neighborhood of ``center``). Depth is capped at 3 and limit at 2000
+        by the REST handler.
+        """
+        params: Dict[str, object] = {"mode": mode, "depth": depth, "limit": limit}
+        if center:
+            params["center"] = center
+        if page_types:
+            params["types"] = page_types
+        return self._request(
+            "GET",
+            f"/knowledgebase/{self._resource_id(kb_id)}/wiki/graph",
             params=params,
         )
 
@@ -849,7 +906,7 @@ def hybrid_search(
 def create_knowledge_from_file(
     kb_id: str,
     file_path: str,
-    enable_multimodel: bool = True,
+    enable_multimodel: bool | None = None,
     file_name: str = "",
 ) -> dict:
     """Create knowledge from a local file on the server filesystem.
@@ -868,7 +925,7 @@ def create_knowledge_from_file(
 def create_knowledge_from_url(
     kb_id: str,
     url: str,
-    enable_multimodel: bool = True,
+    enable_multimodel: bool | None = None,
 ) -> dict:
     """Create knowledge from a web URL."""
     return client.create_knowledge_from_url(kb_id, url, enable_multimodel)
@@ -1053,7 +1110,7 @@ async def agent_chat(
     knowledge_base_ids: list[str] | None = None,
     web_search_enabled: bool = False,
 ) -> dict:
-    """Agentic pipeline chat: the agent autonomously calls tools (knowledge_search, web_search, SQL, etc.).
+    """The agent selects available tools such as search_knowledge, web_search and query_table.
 
     REQUIRED: agent_id (name or UUID) — use list_agents to discover agents.
     Optional knowledge_base_ids (names or UUIDs) override or supplement the
@@ -1139,6 +1196,43 @@ def wiki_index_view(
     the next window of that group.
     """
     return client.wiki_index_view(kb_id, limit, page_type, cursor)
+
+
+@mcp.tool()
+def wiki_graph(
+    kb_id: str,
+    mode: str = "overview",
+    center: str = "",
+    depth: int = 1,
+    limit: int = 500,
+    page_types: str = "",
+) -> dict:
+    """Get a slice of the wiki link graph (nodes + directed edges).
+
+    mode=overview returns the top-N most-connected pages. mode=ego returns
+    the BFS neighborhood of ``center`` (a page slug from wiki_search).
+    ``page_types`` is an optional comma-separated type allow-list (e.g.
+    ``entity,concept``). depth max 3, limit max 2000.
+
+    Typical flow: wiki_search → wiki_graph(mode="ego", center=slug) →
+    wiki_read_page.
+    """
+    if mode not in ("overview", "ego"):
+        raise ValueError("mode must be 'overview' or 'ego'")
+    if mode == "ego" and not center:
+        raise ValueError("center slug is required when mode='ego'")
+    # Match REST handler bounds so MCP callers get a clear error instead of
+    # a silent server-side clamp surprise in the response meta.
+    depth = max(1, min(int(depth), 3))
+    limit = max(1, min(int(limit), 2000))
+    return client.wiki_graph(
+        kb_id,
+        mode=mode,
+        center=center,
+        depth=depth,
+        limit=limit,
+        page_types=page_types,
+    )
 
 
 # ---------------------------------------------------------------------------

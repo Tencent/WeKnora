@@ -108,7 +108,7 @@ func (r *MCPToolApprovalRepository) UpsertPolicy(
 		return errors.New("an MCP tool policy field is required")
 	}
 
-	now := time.Now()
+	now := time.Now().UTC()
 	requireApproval := false
 	if patch.RequireApproval != nil {
 		requireApproval = *patch.RequireApproval

@@ -119,15 +119,21 @@ func RegisterInitializationRoutes(r *gin.RouterGroup, handler *handler.Initializ
 	g.apiKeyRoute(r, http.MethodGet, "/initialization/ollama/status", apiKeyManageModels(apiKeyFullAccess()), g.Viewer(), handler.CheckOllamaStatus)
 	g.apiKeyRoute(r, http.MethodGet, "/initialization/ollama/models", apiKeyManageModels(apiKeyFullAccess()), g.Viewer(), handler.ListOllamaModels)
 	g.apiKeyRoute(r, http.MethodPost, "/initialization/ollama/models/check", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.CheckOllamaModels)
-	g.apiKeyRoute(r, http.MethodPost, "/initialization/ollama/models/download", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.DownloadOllamaModel)
-	g.apiKeyRoute(r, http.MethodGet, "/initialization/ollama/download/progress/:taskId", apiKeyManageModels(apiKeyFullAccess()), g.Viewer(), handler.GetDownloadProgress)
-	g.apiKeyRoute(r, http.MethodGet, "/initialization/ollama/download/tasks", apiKeyManageModels(apiKeyFullAccess()), g.Viewer(), handler.ListDownloadTasks)
+	// Pulling a model changes the shared Ollama installation.
+	r.POST("/initialization/ollama/models/download", g.SystemAdmin(), handler.DownloadOllamaModel)
+	r.GET("/initialization/ollama/download/progress/:taskId", g.SystemAdmin(), handler.GetDownloadProgress)
+	r.GET("/initialization/ollama/download/tasks", g.SystemAdmin(), handler.ListDownloadTasks)
 
-	// 远程API相关接口
-	g.apiKeyRoute(r, http.MethodPost, "/initialization/remote/check", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.CheckRemoteModel)
-	g.apiKeyRoute(r, http.MethodPost, "/initialization/embedding/test", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.TestEmbeddingModel)
-	g.apiKeyRoute(r, http.MethodPost, "/initialization/rerank/check", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.CheckRerankModel)
-	g.apiKeyRoute(r, http.MethodPost, "/initialization/asr/check", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.CheckASRModel)
+	// 远程API相关接口；内置模型可由 SystemAdmin 在非空间管理员身份下测试，
+	// handler 内对非内置模型/裸 URL 仍要求空间管理员权限。
+	g.apiKeyRoute(r, http.MethodPost, "/initialization/remote/check",
+		apiKeyManageModels(apiKeyFullAccess()), g.AdminOrSystemAdmin(), handler.CheckRemoteModel)
+	g.apiKeyRoute(r, http.MethodPost, "/initialization/embedding/test",
+		apiKeyManageModels(apiKeyFullAccess()), g.AdminOrSystemAdmin(), handler.TestEmbeddingModel)
+	g.apiKeyRoute(r, http.MethodPost, "/initialization/rerank/check",
+		apiKeyManageModels(apiKeyFullAccess()), g.AdminOrSystemAdmin(), handler.CheckRerankModel)
+	g.apiKeyRoute(r, http.MethodPost, "/initialization/asr/check",
+		apiKeyManageModels(apiKeyFullAccess()), g.AdminOrSystemAdmin(), handler.CheckASRModel)
 	g.apiKeyRoute(r, http.MethodPost, "/initialization/multimodal/test", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.TestMultimodalFunction)
 
 	g.apiKeyRoute(r, http.MethodPost, "/initialization/extract/text-relation", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.ExtractTextRelations)
@@ -155,6 +161,8 @@ func RegisterMCPServiceRoutes(
 	// (allow-listed in middleware/auth.go) because the third-party browser
 	// redirect carries no WeKnora bearer — the single-use state authenticates.
 	r.GET("/mcp-oauth/callback", oauthHandler.Callback)
+	r.GET("/mcp-oauth/pair", oauthHandler.Pair)
+	r.POST("/mcp-oauth/pair", oauthHandler.Pair)
 
 	mcpServices := g.apiKeyGroup(r.Group("/mcp-services"), apiKeyManageMCPServices(apiKeyFullAccess()))
 	{
@@ -361,4 +369,13 @@ func RegisterDataSourceRoutes(
 func RegisterWeKnoraCloudRoutes(r *gin.RouterGroup, handler *handler.WeKnoraCloudHandler, g *rbacGuards) {
 	g.apiKeyRoute(r, http.MethodPost, "/weknoracloud/credentials", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.SaveCredentials)
 	g.apiKeyRoute(r, http.MethodGet, "/models/weknoracloud/status", apiKeyManageModels(apiKeyFullAccess()), g.Viewer(), handler.Status)
+}
+
+// RegisterModelGovernance registers administrator-only routes without API-key access.
+func RegisterModelGovernance(r *gin.RouterGroup, h *handler.ModelGovernanceHandler, g *rbacGuards) {
+	controls := r.Group("/model-governance", g.Admin())
+	controls.GET("/policy", h.Policy)
+	controls.PUT("/policy", h.Save)
+	controls.GET("/usage", h.Usage)
+	r.GET("/system/admin/model-usage", g.SystemAdmin(), h.Platform)
 }

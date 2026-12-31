@@ -81,6 +81,12 @@ func TestApplyOverlay_ModelsUpsertExplicitFalseAndNewEntries(t *testing.T) {
 	assert.False(t, r.Spec.Reasoning)
 }
 
+func TestReloadRejectsUnknownAlternateCompatProtocol(t *testing.T) {
+	registerTestVendors(t)
+	overlay := `{"providers":{"acme":{"models":[{"id":"acme-pro","alternate_compat":{"anthropic-typo":{}}}]}}}`
+	require.ErrorContains(t, modelruntime.Reload([]byte(overlay), t.TempDir()), "anthropic-typo")
+}
+
 func TestApplyOverlay_ModelsEntryValidation(t *testing.T) {
 	registerTestVendors(t)
 	dir := t.TempDir()

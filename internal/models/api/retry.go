@@ -77,6 +77,9 @@ func withRetry(ctx context.Context, policy RetryPolicy, label string, send func(
 			case <-ctx.Done():
 				return ctx.Err()
 			}
+			if err := BeforeRetry(ctx, lastErr); err != nil {
+				return err
+			}
 		}
 		err := send()
 		if err == nil {

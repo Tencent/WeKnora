@@ -37,6 +37,58 @@ func TestStopCancelsSessionCreation(t *testing.T) {
 	require.False(t, m.Status(s, "chat").Selected)
 }
 
+func TestFinishTurnReconcilesWindowClosedWithLastTab(t *testing.T) {
+	for _, tc := range []struct {
+		name, message string
+		failures      int32
+		wantCalls     int32
+		wantPaused    bool
+	}{
+		{"already closed", "No window with id: 100.", 1, 2, false},
+		{"forgotten", "No window with id: 100.", 1, 2, false},
+		{"unconfirmed", "No window with id: 100.", 2, 2, true},
+		{"other failure", "window removal denied", 1, 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, ctx := sharedTestManager(t)
+			s := Scope{1, "window-close"}
+			var attempts atomic.Int32
+			connectSharedFixture(ctx, t, m, s, "", "browser", func(
+				f *sharedFixture, id, method string, _ map[string]any,
+			) bool {
+				if method != "tool.session_stop" || attempts.Add(1) > tc.failures {
+					return false
+				}
+				_ = f.send(map[string]any{"id": id, "error": map[string]any{
+					"code": "protocol_error", "message": tc.message,
+				}})
+				return true
+			})
+			require.NoError(t, m.Control(ctx, s, "chat", "start"))
+			var err error
+			if tc.name == "forgotten" {
+				m.Forget(s, []string{"chat"})
+				require.Eventually(t, func() bool {
+					d := m.get(s)
+					d.mu.Lock()
+					defer d.mu.Unlock()
+					return d.tasks["chat"] == nil
+				}, 3*time.Second, 10*time.Millisecond)
+			} else {
+				err = m.FinishTurn(ctx, s, "chat", false)
+			}
+			if tc.wantPaused {
+				require.ErrorContains(t, err, tc.message)
+			} else {
+				require.NoError(t, err)
+			}
+			require.Equal(t, tc.wantCalls, attempts.Load())
+			require.Equal(t, tc.wantPaused, m.Status(s, "chat").Paused)
+			require.Equal(t, tc.wantPaused, m.Status(s, "chat").Selected)
+		})
+	}
+}
+
 func TestFailedStopRetainsPausedTaskForRetry(t *testing.T) {
 	m, ctx := sharedTestManager(t)
 	s := Scope{1, "returning"}

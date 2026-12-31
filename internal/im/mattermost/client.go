@@ -110,38 +110,58 @@ func (c *Client) CreatePost(ctx context.Context, channelID, rootID, message stri
 	return created.ID, nil
 }
 
+type postMetadata struct {
+	ID        string   `json:"id"`
+	RootID    string   `json:"root_id"`
+	ChannelID string   `json:"channel_id"`
+	UserID    string   `json:"user_id"`
+	FileIDs   []string `json:"file_ids"`
+	DeleteAt  int64    `json:"delete_at"`
+}
+
 // GetPost fetches a post by ID, returning its root_id (empty if top-level).
-func (c *Client) GetPost(ctx context.Context, postID string) (rootID string, err error) {
+func (c *Client) GetPost(ctx context.Context, postID string) (string, error) {
+	post, err := c.getPostMetadata(ctx, postID)
+	if err != nil {
+		return "", err
+	}
+	return post.RootID, nil
+}
+
+func (c *Client) getPostMetadata(ctx context.Context, postID string) (*postMetadata, error) {
+	if !validMattermostID(postID) {
+		return nil, fmt.Errorf("invalid Mattermost post ID")
+	}
 	url := fmt.Sprintf("%s/posts/%s", c.baseURL, postID)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	c.authHeader(req)
 	req.Header.Del("Content-Type")
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer resp.Body.Close()
 
 	respBody, err := im.ReadIMResponse(resp.Body)
 	if err != nil {
-		return "", fmt.Errorf("read mattermost get post response: %w", err)
+		return nil, fmt.Errorf("read mattermost get post response: %w", err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", fmt.Errorf("mattermost get post: status=%d body=%s", resp.StatusCode, truncateForErr(respBody))
+		return nil, fmt.Errorf("mattermost get post: status=%d", resp.StatusCode)
 	}
 
-	var post struct {
-		ID     string `json:"id"`
-		RootID string `json:"root_id"`
-	}
+	var post postMetadata
 	if err := json.Unmarshal(respBody, &post); err != nil {
-		return "", fmt.Errorf("decode get post: %w", err)
+		return nil, fmt.Errorf("decode get post: %w", err)
 	}
-	return post.RootID, nil
+	if post.ID != postID || post.DeleteAt != 0 {
+		return nil, fmt.Errorf("mattermost post unavailable")
+	}
+	return &post, nil
 }
 
 // PatchPostMessage updates a post's message field.

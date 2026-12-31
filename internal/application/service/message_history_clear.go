@@ -54,7 +54,7 @@ func (s *messageService) chatHistoryKB(
 	if err != nil {
 		return nil, err
 	}
-	if kb == nil || kb.ID != id || kb.TenantID != tenantID || !kb.IsTemporary || kb.Name != "__chat_history__" {
+	if kb == nil || kb.ID != id || kb.TenantID != tenantID || !types.IsChatHistoryKnowledgeBase(kb) {
 		return nil, apperrors.NewForbiddenError("Not a workspace chat history knowledge base")
 	}
 	return kb, nil
@@ -102,7 +102,7 @@ func (s *messageService) UpdateChatHistoryConfig(
 		}
 		if cfg.Enabled && cfg.EmbeddingModelID != "" && cfg.KnowledgeBaseID == "" {
 			kb, err := s.kbService.CreateKnowledgeBase(ctx, &types.KnowledgeBase{
-				Name: "__chat_history__", Type: types.KnowledgeBaseTypeDocument, IsTemporary: true,
+				Name: types.ChatHistoryKnowledgeBaseName, Type: types.KnowledgeBaseTypeDocument, IsTemporary: true,
 				Description:      "Auto-managed knowledge base for chat history message indexing",
 				EmbeddingModelID: cfg.EmbeddingModelID,
 			})

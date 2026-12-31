@@ -280,3 +280,51 @@ func TestResolveKBMissingIdentityResourceAndAPIKeyScope(t *testing.T) {
 	_, err = ResolveKB(ctx, KBRequest{Caller: types.Caller{TenantID: 1}}, kb, types.OrgRoleViewer, nil, nil)
 	require.Error(t, err, "API key scope must apply even to owned KBs")
 }
+
+func TestHiddenHistoryIndexIsNotWorkspaceContent(t *testing.T) {
+	ctx := callerContext()
+	caller := types.CallerFromContext(ctx)
+	history := &types.KnowledgeBase{
+		ID: "history", TenantID: caller.TenantID, IsTemporary: true, Name: "__chat_history__",
+	}
+	ordinary := &types.KnowledgeBase{ID: "ordinary", TenantID: caller.TenantID, Name: "__chat_history__"}
+	for _, role := range []types.OrgMemberRole{types.OrgRoleViewer, types.OrgRoleEditor, types.OrgRoleAdmin} {
+		_, err := ResolveKB(ctx, KBRequest{Caller: caller}, history, role, nil, nil)
+		require.ErrorIs(t, err, ErrNotFound)
+	}
+	require.Error(t, AuthorizeKBAccess(ctx, nil, []*types.KnowledgeBase{ordinary, history}))
+	require.NoError(t, AuthorizeKBAccess(ctx, nil, []*types.KnowledgeBase{ordinary}))
+}
+
+func TestMessageSearchOnlyUsesActiveHistoryIndex(t *testing.T) {
+	ctx := callerContext()
+	tenant := &types.Tenant{
+		ID: 1,
+		ChatHistoryConfig: &types.ChatHistoryConfig{
+			Enabled: true, EmbeddingModelID: "model", KnowledgeBaseID: "active",
+		},
+	}
+	ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenant)
+	active := &types.KnowledgeBase{
+		ID: "active", TenantID: 1, IsTemporary: true, Name: types.ChatHistoryKnowledgeBaseName,
+	}
+	old := &types.KnowledgeBase{ID: "old", TenantID: 1, IsTemporary: true, Name: types.ChatHistoryKnowledgeBaseName}
+	require.Error(t, AuthorizeKBAccess(ctx, nil, []*types.KnowledgeBase{active}))
+	allowed, err := NewKBPermissions(ctx, nil).Check(active.ID, active.TenantID, types.OrgRoleViewer)
+	require.NoError(t, err)
+	require.False(t, allowed)
+	search := WithChatHistorySearch(ctx)
+	allowed, err = NewKBPermissions(search, nil).Check(active.ID, active.TenantID, types.OrgRoleViewer)
+	require.NoError(t, err)
+	require.True(t, allowed)
+	require.NoError(t, AuthorizeKBAccess(search, nil, []*types.KnowledgeBase{active}))
+	require.Error(t, AuthorizeKBAccess(search, nil, []*types.KnowledgeBase{old}))
+	require.Error(t, AuthorizeKBAccess(search, nil, []*types.KnowledgeBase{active, old}))
+	_, err = ResolveKB(
+		search, KBRequest{Caller: types.CallerFromContext(ctx)},
+		&types.KnowledgeBase{ID: "active", TenantID: 1}, types.OrgRoleViewer, nil, nil,
+	)
+	require.ErrorIs(t, err, ErrNotFound)
+	tenant.ChatHistoryConfig.Enabled = false
+	require.Error(t, AuthorizeKBAccess(WithChatHistorySearch(ctx), nil, []*types.KnowledgeBase{active}))
+}

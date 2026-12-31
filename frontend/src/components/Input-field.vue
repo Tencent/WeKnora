@@ -694,6 +694,18 @@ const hostApprovalModeVisible = computed(() =>
   !props.embeddedMode && !!props.sessionId && deploymentCapabilities.isSupported('settings.sandbox.host'),
 );
 
+// A transcript belongs to the composer context in which it was recorded, not
+// whichever session/agent happens to be selected when ASR finishes.
+watch(() => [
+  props.sessionId, selectedAgentId.value, settingsStore.selectedAgentSourceTenantId,
+  mentionAuth.user?.id, mentionAuth.selectedTenantId, mentionAuth.tenant?.id,
+  showVoiceButton.value,
+], () => {
+  voiceInput.cancel();
+  voiceHold.release();
+  voiceInsertRange = null;
+}, { flush: 'sync' });
+
 const isAgentEnabled = computed(() => settingsStore.isAgentEnabled);
 const isWebSearchEnabled = computed(() => settingsStore.isWebSearchEnabled);
 const selectedKbIds = computed(() => settingsStore.settings.selectedKnowledgeBases || []);
@@ -2959,6 +2971,14 @@ defineExpose({
    */
   prefill(text: string) {
     query.value = text;
+  },
+  restoreDraft(text: string, imageFiles: File[] = [], attachmentFiles: AttachmentFile[] = []) {
+    // The user can start another draft while the first upload is in flight.
+    if (query.value || isComposing.value || uploadedImages.value.length || uploadedAttachments.value.length) return;
+    query.value = text;
+    uploadedImages.value = imageFiles.map(file => ({ file, preview: URL.createObjectURL(file) }));
+    attachmentUploadRef.value?.restore(attachmentFiles);
+    void focusInput();
   }
 });
 

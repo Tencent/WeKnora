@@ -96,8 +96,11 @@ export function fileDisabledReason(file: BrowserFile, supported: readonly string
   if (selected.includes(file.id)) return 'selected';
   if (file.parseStatus === 'deleting') return 'deleting';
   if (!supported.length) return '';
-  const aliases: Record<string, string[]> = { doc: ['docx'], docx: ['doc'], xls: ['xlsx'], xlsx: ['xls'],
-    jpg: ['jpeg', 'png'], jpeg: ['jpg', 'png'], png: ['jpg', 'jpeg'] };
+  const aliases: Record<string, string[]> = {
+    doc: ['docx', 'wps'], docx: ['doc', 'wps'], wps: ['doc', 'docx'],
+    xls: ['xlsx'], xlsx: ['xls'],
+    jpg: ['jpeg', 'png'], jpeg: ['jpg', 'png'], png: ['jpg', 'jpeg'],
+  };
   const types = new Set(supported.flatMap(type => {
     const ext = type.replace(/^\./, '').toLowerCase();
     return [ext, ...(aliases[ext] || [])];

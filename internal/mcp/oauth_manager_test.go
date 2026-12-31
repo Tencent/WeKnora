@@ -30,6 +30,7 @@ func (r fakeMCPServiceRepo) GetByID(_ context.Context, _ uint64, id string) (*ty
 // request, with a handler rebuilt from the stored client, so the secret has
 // to be stored too or the token request goes out without it.
 func TestOAuthManagerKeepsTheRegisteredClientSecret(t *testing.T) {
+	t.Setenv("APP_EXTERNAL_URL", "https://app.example.com")
 	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
 	secutils.ResetSSRFWhitelistForTest()
 	t.Cleanup(secutils.ResetSSRFWhitelistForTest)
@@ -41,7 +42,7 @@ func TestOAuthManagerKeepsTheRegisteredClientSecret(t *testing.T) {
 		switch r.URL.Path {
 		case "/.well-known/oauth-authorization-server":
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"issuer":                 server.URL,
+				"issuer": server.URL, "authorization_response_iss_parameter_supported": true,
 				"authorization_endpoint": server.URL + "/authorize",
 				"token_endpoint":         server.URL + "/token",
 				"registration_endpoint":  server.URL + "/register",
@@ -87,7 +88,9 @@ func TestOAuthManagerKeepsTheRegisteredClientSecret(t *testing.T) {
 	principal := types.Principal{Type: types.PrincipalWebUser, ID: "42"}
 	ctx := context.Background()
 
-	_, state, err := manager.StartAuthorization(ctx, service, 7, principal, "http://localhost:8080/callback", "/")
+	_, state, err := manager.StartAuthorization(
+		ctx, service, 7, principal, "https://app.example.com/api/v1/mcp-oauth/callback", "/", "proof",
+	)
 	require.NoError(t, err)
 	stored, err := repo.GetClient(ctx, 7, "svc-1")
 	require.NoError(t, err)
@@ -95,7 +98,15 @@ func TestOAuthManagerKeepsTheRegisteredClientSecret(t *testing.T) {
 	require.Equal(t, "registered-client", stored.ClientID)
 	require.Equal(t, "registered-secret", stored.ClientSecret)
 
-	_, err = manager.CompleteAuthorization(ctx, state, "code")
+	_, err = manager.CompleteAuthorization(ctx, state, "code", "proof", "")
+	require.ErrorContains(t, err, "issuer")
+	require.Empty(t, tokenRequestSecret)
+	_, state, err = manager.StartAuthorization(
+		ctx, service, 7, principal,
+		"https://app.example.com/api/v1/mcp-oauth/callback", "/", "proof",
+	)
+	require.NoError(t, err)
+	_, err = manager.CompleteAuthorization(ctx, state, "code", "proof", server.URL)
 	require.NoError(t, err)
 	require.Equal(t, "registered-secret", tokenRequestSecret)
 

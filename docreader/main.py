@@ -399,6 +399,9 @@ def main():
         options=[
             ("grpc.max_send_message_length", CONFIG.grpc_max_message_size_bytes),
             ("grpc.max_receive_message_length", CONFIG.grpc_max_message_size_bytes),
+            # Bound adaptive TCP read-ahead on idle connections after large PDFs.
+            # A message can still span many reads up to the wire limit above.
+            ("grpc.experimental.tcp_max_read_buffer_size", 4 * 1024 * 1024),
         ],
         interceptors=interceptors,
     )

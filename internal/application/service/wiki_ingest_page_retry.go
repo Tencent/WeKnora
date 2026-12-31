@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	// wikiPageConflictMaxAttempts 包含首次归并，耗尽后沿用文档级持久重试。
+	// wikiPageConflictMaxAttempts 包含首次归并。持久队列跨批次共享上限，耗尽后仅允许手动恢复。
 	wikiPageConflictMaxAttempts = 3
 	// wikiPageConflictRetryDelay 只用于页面写冲突，避免立即反复争抢同一页。
 	wikiPageConflictRetryDelay = 100 * time.Millisecond

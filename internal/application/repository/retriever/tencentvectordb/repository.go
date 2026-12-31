@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -132,15 +133,15 @@ func (r *repository) EstimateStorageSize(ctx context.Context, indexInfoList []*t
 }
 
 func (r *repository) DeleteByChunkIDList(ctx context.Context, chunkIDList []string, dimension int, knowledgeType string) error {
-	return r.deleteByFilter(ctx, dimension, tcvectordb.In(fieldChunkID, chunkIDList))
+	return r.deleteByFilter(ctx, dimension, fieldChunkID, chunkIDList)
 }
 
 func (r *repository) DeleteBySourceIDList(ctx context.Context, sourceIDList []string, dimension int, knowledgeType string) error {
-	return r.deleteByFilter(ctx, dimension, tcvectordb.In(fieldSourceID, sourceIDList))
+	return r.deleteByFilter(ctx, dimension, fieldSourceID, sourceIDList)
 }
 
 func (r *repository) DeleteByKnowledgeIDList(ctx context.Context, knowledgeIDList []string, dimension int, knowledgeType string) error {
-	return r.deleteByFilter(ctx, dimension, tcvectordb.In(fieldKnowledgeID, knowledgeIDList))
+	return r.deleteByFilter(ctx, dimension, fieldKnowledgeID, knowledgeIDList)
 }
 
 func (r *repository) CopyIndices(
@@ -157,6 +158,9 @@ func (r *repository) CopyIndices(
 	}
 	collectionName := r.collectionName(dimension)
 	ids := slices.Collect(maps.Keys(sourceToTargetChunkIDMap))
+	if err := validateFilterIDs(ids, []string{sourceKnowledgeBaseID, targetKnowledgeBaseID}); err != nil {
+		return err
+	}
 
 	var embeddings []*vectorEmbedding
 	for offset := int64(0); ; offset += copyIndicesQueryPageSize {
@@ -247,6 +251,10 @@ func (r *repository) Retrieve(ctx context.Context, params types.RetrieveParams) 
 }
 
 func (r *repository) VectorRetrieve(ctx context.Context, params types.RetrieveParams) ([]*types.RetrieveResult, error) {
+	filter, err := r.baseFilter(params)
+	if err != nil {
+		return nil, err
+	}
 	dimension := len(params.Embedding)
 	if dimension == 0 {
 		return r.retrieveResult(nil, types.VectorRetrieverType), nil
@@ -266,7 +274,7 @@ func (r *repository) VectorRetrieve(ctx context.Context, params types.RetrievePa
 		limit = 10
 	}
 	searchParams := &tcvectordb.SearchDocumentParams{
-		Filter: r.baseFilter(params),
+		Filter: filter,
 		// HNSW returns at most ef candidates; a fixed 100 capped recall
 		// below TopK, which reaches 500.
 		Params:         &tcvectordb.SearchDocParams{Ef: uint32(max(limit, 100))},
@@ -296,6 +304,10 @@ func (r *repository) VectorRetrieve(ctx context.Context, params types.RetrievePa
 }
 
 func (r *repository) KeywordsRetrieve(ctx context.Context, params types.RetrieveParams) ([]*types.RetrieveResult, error) {
+	filter, err := r.baseFilter(params)
+	if err != nil {
+		return nil, err
+	}
 	log := logger.GetLogger(ctx)
 	query := strings.TrimSpace(params.Query)
 	if query == "" {
@@ -335,7 +347,7 @@ func (r *repository) KeywordsRetrieve(ctx context.Context, params types.Retrieve
 		search, err := r.client.Database(r.databaseName).Collection(collection.CollectionName).FullTextSearch(
 			ctx,
 			tcvectordb.FullTextSearchParams{
-				Filter:         r.baseFilter(params),
+				Filter:         filter,
 				RetrieveVector: false,
 				OutputFields:   outputFields(),
 				Limit:          &limit,
@@ -455,10 +467,29 @@ func isCollectionAlreadyExistsErr(err error) bool {
 	return strings.Contains(msg, "code: 15202") || strings.Contains(msg, "already exist")
 }
 
-func (r *repository) deleteByFilter(ctx context.Context, dimension int, cond string) error {
-	if cond == "" {
+// The SDK embeds string values verbatim inside its filter language.
+// Accept only server-generated identifiers and legacy compound IDs.
+var filterID = regexp.MustCompile(`^[a-zA-Z0-9_.:-]+$`)
+
+func validateFilterIDs(groups ...[]string) error {
+	for _, group := range groups {
+		for _, id := range group {
+			if !filterID.MatchString(id) {
+				return fmt.Errorf("invalid vector filter identifier")
+			}
+		}
+	}
+	return nil
+}
+
+func (r *repository) deleteByFilter(ctx context.Context, dimension int, field string, ids []string) error {
+	if len(ids) == 0 {
 		return nil
 	}
+	if err := validateFilterIDs(ids); err != nil {
+		return err
+	}
+	cond := tcvectordb.In(field, ids)
 	collectionName := r.collectionName(dimension)
 	_, err := r.client.Database(r.databaseName).Collection(collectionName).Delete(ctx, tcvectordb.DeleteDocumentParams{
 		Filter: tcvectordb.NewFilter(cond),
@@ -470,6 +501,12 @@ func (r *repository) deleteByFilter(ctx context.Context, dimension int, cond str
 }
 
 func (r *repository) updateChunkFields(ctx context.Context, chunkIDs []string, fields map[string]tcvectordb.Field) error {
+	if len(chunkIDs) == 0 {
+		return nil
+	}
+	if err := validateFilterIDs(chunkIDs); err != nil {
+		return err
+	}
 	collections, err := r.client.Database(r.databaseName).ListCollection(ctx)
 	if err != nil {
 		return fmt.Errorf("tencent vectordb list collections: %w", err)
@@ -508,7 +545,13 @@ func shouldUseDimensionSuffix(indexCfg *types.IndexConfig) bool {
 	return indexCfg == nil || indexCfg.CollectionName == ""
 }
 
-func (r *repository) baseFilter(params types.RetrieveParams) *tcvectordb.Filter {
+func (r *repository) baseFilter(params types.RetrieveParams) (*tcvectordb.Filter, error) {
+	if err := validateFilterIDs(
+		params.KnowledgeBaseIDs, params.KnowledgeIDs, params.TagIDs,
+		params.ExcludeKnowledgeIDs, params.ExcludeChunkIDs,
+	); err != nil {
+		return nil, err
+	}
 	conditions := []string{fmt.Sprintf("%s=1", fieldIsEnabled)}
 	if len(params.KnowledgeBaseIDs) > 0 {
 		conditions = append(conditions, tcvectordb.In(fieldKnowledgeBaseID, params.KnowledgeBaseIDs))
@@ -525,7 +568,7 @@ func (r *repository) baseFilter(params types.RetrieveParams) *tcvectordb.Filter 
 	if len(params.ExcludeChunkIDs) > 0 {
 		conditions = append(conditions, tcvectordb.NotIn(fieldChunkID, params.ExcludeChunkIDs))
 	}
-	return tcvectordb.NewFilter(strings.Join(conditions, " and "))
+	return tcvectordb.NewFilter(strings.Join(conditions, " and ")), nil
 }
 
 func (r *repository) retrieveResult(results []*types.IndexWithScore, retrieverType types.RetrieverType) []*types.RetrieveResult {

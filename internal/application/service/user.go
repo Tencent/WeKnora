@@ -548,7 +548,7 @@ func (s *userService) LoginWithOIDC(
 	ctx context.Context,
 	code, redirectURI string,
 	provisioning types.TenantProvisioningMode,
-	codeVerifier string,
+	codeVerifier string, allowProvision bool,
 ) (*types.OIDCCallbackResponse, error) {
 	if strings.TrimSpace(code) == "" {
 		return nil, errors.New("code is required")
@@ -575,17 +575,9 @@ func (s *userService) LoginWithOIDC(
 		return nil, errors.New("OIDC provider did not return email")
 	}
 
-	user, err := s.userRepo.GetUserByEmail(ctx, userInfo.Email)
-	if err != nil && !isUserLookupNotFound(err) {
-		return nil, fmt.Errorf("failed to query user by email: %w", err)
-	}
-	isNewUser := false
-	if isUserLookupNotFound(err) || user == nil {
-		user, err = s.provisionOIDCUser(ctx, userInfo, provisioning)
-		if err != nil {
-			return nil, err
-		}
-		isNewUser = true
+	user, isNewUser, err := s.resolveOIDCAccount(ctx, userInfo, provisioning, allowProvision)
+	if err != nil {
+		return nil, err
 	}
 
 	if !user.IsActive {
@@ -1237,14 +1229,15 @@ func (s *userService) generateTokensForTenant(
 	}
 
 	// Store tokens in database
+	now := time.Now().UTC()
 	accessTokenRecord := &types.AuthToken{
 		ID:        uuid.New().String(),
 		UserID:    user.ID,
 		Token:     accessToken,
 		TokenType: "access_token",
-		ExpiresAt: time.Now().Add(24 * time.Hour),
-		CreatedAt: time.Now(),
-		UpdatedAt: time.Now(),
+		ExpiresAt: now.Add(24 * time.Hour),
+		CreatedAt: now,
+		UpdatedAt: now,
 	}
 
 	refreshTokenRecord := &types.AuthToken{
@@ -1252,9 +1245,9 @@ func (s *userService) generateTokensForTenant(
 		UserID:    user.ID,
 		Token:     refreshToken,
 		TokenType: "refresh_token",
-		ExpiresAt: time.Now().Add(7 * 24 * time.Hour),
-		CreatedAt: time.Now(),
-		UpdatedAt: time.Now(),
+		ExpiresAt: now.Add(7 * 24 * time.Hour),
+		CreatedAt: now,
+		UpdatedAt: now,
 	}
 
 	// Persist before returning the pair: a signed token the database has no row
@@ -1621,7 +1614,7 @@ func (s *userService) RevokeToken(ctx context.Context, tokenString string) error
 	}
 
 	tokenRecord.IsRevoked = true
-	tokenRecord.UpdatedAt = time.Now()
+	tokenRecord.UpdatedAt = time.Now().UTC()
 
 	return s.tokenRepo.UpdateToken(ctx, tokenRecord)
 }
@@ -1850,6 +1843,20 @@ func (s *userService) resolveOIDCUserInfo(ctx context.Context, cfg *config.OIDCA
 			}
 			logger.Warnf(ctx, "Failed to fetch OIDC userinfo, using verified id_token claims: %v", err)
 		} else {
+			sub, _ := userInfoClaims["sub"].(string)
+			if strings.TrimSpace(sub) == "" || (verifiedFromIDToken && claims["sub"] != sub) {
+				return nil, errors.New("OIDC userinfo subject mismatch")
+			}
+			// Never transfer a verification flag between different email claims or
+			// combine an email from one source with a floating flag from another.
+			key := strings.TrimSpace(cfg.UserInfoMapping.Email)
+			if _, present := userInfoClaims[key]; present {
+				if extractClaimAsString(claims, key) != extractClaimAsString(userInfoClaims, key) {
+					delete(claims, "email_verified")
+				}
+			} else if flag, ok := userInfoClaims["email_verified"]; ok && flag == true {
+				delete(userInfoClaims, "email_verified")
+			}
 			for k, v := range userInfoClaims {
 				claims[k] = v
 			}
@@ -1865,7 +1872,15 @@ func (s *userService) resolveOIDCUserInfo(ctx context.Context, cfg *config.OIDCA
 		info.Subject = sub
 	}
 	info.Username = extractClaimAsString(claims, cfg.UserInfoMapping.Username)
-	info.Email = extractClaimAsString(claims, cfg.UserInfoMapping.Email)
+	email, _ := claims[strings.TrimSpace(cfg.UserInfoMapping.Email)].(string)
+	info.Email = strings.TrimSpace(email)
+	verified, _ := claims["email_verified"].(bool)
+	if !verified || info.Email == "" || strings.TrimSpace(info.Subject) == "" {
+		return nil, errors.New("OIDC login requires a verified email address and subject")
+	}
+	if standard, present := claims["email"]; present && standard != info.Email {
+		return nil, errors.New("OIDC verified email differs from configured email claim")
+	}
 	if info.Username == "" {
 		info.Username = extractClaimAsString(claims, "preferred_username")
 	}
@@ -1905,6 +1920,28 @@ func (s *userService) fetchOIDCUserInfo(ctx context.Context, endpoint, accessTok
 		return nil, err
 	}
 	return claims, nil
+}
+
+func (s *userService) resolveOIDCAccount(
+	ctx context.Context, info *types.OIDCUserInfo, provisioning types.TenantProvisioningMode, allowProvision bool,
+) (*types.User, bool, error) {
+	user, err := s.userRepo.GetUserByEmail(ctx, info.Email)
+	if err != nil && !isUserLookupNotFound(err) {
+		return nil, false, fmt.Errorf("failed to query user by email: %w", err)
+	}
+	if user != nil && err == nil {
+		// Only the server sets this pointer on OIDC provisioned accounts.
+		// Changing the password sets it to false, preserving the login origin.
+		if user.Preferences.OidcOnlyLogin == nil {
+			return nil, false, errors.New("use the original sign-in method for this account")
+		}
+		return user, false, nil
+	}
+	if !allowProvision {
+		return nil, false, errors.New("new account registration is disabled")
+	}
+	user, err = s.provisionOIDCUser(ctx, info, provisioning)
+	return user, err == nil, err
 }
 
 // provisionOIDCUser auto-creates a local account for a first-time OIDC

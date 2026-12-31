@@ -205,7 +205,7 @@ func TestMemoryAdminSaveItemDefaultPendingLimit(t *testing.T) {
 	scope := interfaces.MemoryScope{TenantID: 1, SubjectID: "web_user:a"}
 	_, err := repo.EnsureSubject(t.Context(), scope)
 	require.NoError(t, err)
-	now := time.Now().Add(-time.Hour)
+	now := time.Now().UTC().Add(-time.Hour)
 	items := make([]types.MemoryItem, types.DefaultMemoryMaxItems)
 	for i := range items {
 		createdAt := now.Add(time.Duration(i) * time.Second)
@@ -230,7 +230,7 @@ func TestMemoryAdminPendingReplayConvergesToReducedLimit(t *testing.T) {
 			scope := interfaces.MemoryScope{TenantID: 1, SubjectID: "web_user:a"}
 			_, err := repo.EnsureSubject(t.Context(), scope)
 			require.NoError(t, err)
-			now := time.Now().Add(-time.Hour)
+			now := time.Now().UTC().Add(-time.Hour)
 			for i := 0; i < 3; i++ {
 				createdAt := now.Add(time.Duration(i) * time.Second)
 				item := adminItem(fmt.Sprintf("p-%d", i), types.MemoryStatusPending, createdAt)

@@ -320,6 +320,7 @@ curl $BASE/api/v1/datasource/types -H "Authorization: Bearer $TOKEN"
 | --- | --- | --- | --- |
 | `type` | string | 是（`binding:"required"`） | 连接器类型 |
 | `credentials` | map | 是（`binding:"required"`） | 凭证 |
+| `rss_source_id` | string | 否 | 编辑 RSS 时可传已有数据源 ID。仅使用 `credentials.feed_urls` 测试新地址，全部地址都属于已配置的来源时才使用已保存的请求头。测试新请求头时请省略此字段。 |
 
 响应：200 `{"status":"connected"}`；失败 400 `{"error":"..."}`
 
@@ -399,7 +400,27 @@ curl -X DELETE $BASE/api/v1/datasource/ds-1 -H "Authorization: Bearer $TOKEN"
 
 ### PUT /api/v1/datasource/:id/credentials
 
-用途：整体替换凭证（数据源凭证为“单一逻辑字段 `credentials`”的原子 map）。权限：Admin+。请求体：`{"credentials":{...}}`（非空 map 必填）。Handler: `internal/handler/datasource_credentials.go`
+管理员可以用非空的 `credentials` 对象整体替换数据源凭据。服务端会先校验连接，成功后再保存。
+
+同时更改 RSS 订阅地址和请求头时，请单独使用 `rss_update`。其中 `source` 填写完整的数据源编辑配置，`auth_headers` 填写新请求头。校验失败时，旧地址和旧凭据都保持不变。
+
+```json
+{
+  "rss_update": {
+    "source": {
+      "type": "rss",
+      "name": "订阅",
+      "config": {"settings": {"feed_urls": "https://feeds.example/news"}, "resource_ids": []},
+      "status": "active",
+      "sync_mode": "incremental",
+      "sync_schedule": "",
+      "sync_deletions": false,
+      "conflict_strategy": "overwrite"
+    },
+    "auth_headers": "Authorization: Bearer <token>"
+  }
+}
+```
 
 响应：200 `{"success":true,"data":{"fields":{"credentials":{"configured":bool}}}}`
 

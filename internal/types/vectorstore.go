@@ -221,6 +221,19 @@ func (c ConnectionConfig) GetEndpoint() string {
 	return ""
 }
 
+// WeaviateEndpoints is shared by address validation and both client constructors.
+// A blank field still selects a real network destination.
+func (c ConnectionConfig) WeaviateEndpoints() (host, grpcAddress string) {
+	host, grpcAddress = strings.TrimSpace(c.Host), strings.TrimSpace(c.GrpcAddress)
+	if host == "" {
+		host = "weaviate:8080"
+	}
+	if grpcAddress == "" {
+		grpcAddress = "weaviate:50051"
+	}
+	return host, grpcAddress
+}
+
 // MaskSensitiveFields returns a copy with Password and APIKey replaced by the
 // shared RedactedSecretPlaceholder. Empty values stay empty so the frontend
 // can distinguish "set (hidden)" from "not set" without an extra flag.

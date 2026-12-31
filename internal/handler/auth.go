@@ -462,6 +462,7 @@ func (h *AuthHandler) OIDCRedirectCallback(c *gin.Context) {
 	resp, err := h.userService.LoginWithOIDC(
 		ctx, code, strings.TrimSpace(decodedState.RedirectURI),
 		h.resolveDefaultTenantMode(ctx), decodedState.PKCEVerifier,
+		h.resolveRegistrationMode(ctx) == config.AuthRegistrationModeSelfServe,
 	)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to complete OIDC login via redirect callback: %v", err)

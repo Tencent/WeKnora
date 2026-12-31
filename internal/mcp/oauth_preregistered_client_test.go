@@ -20,6 +20,7 @@ func preRegisteredService(server *assertionTestServer) *types.MCPService {
 // authorization code flow: the authorization URL and the code exchange carry
 // it, and nothing is registered or stored.
 func TestAuthorizationCodeFlowUsesThePreRegisteredClient(t *testing.T) {
+	t.Setenv("APP_EXTERNAL_URL", "https://app.example.com")
 	server := newAssertionTestServer(t)
 	service := preRegisteredService(server)
 	repo := newFakeOAuthRepo()
@@ -27,14 +28,14 @@ func TestAuthorizationCodeFlowUsesThePreRegisteredClient(t *testing.T) {
 	principal := types.Principal{Type: types.PrincipalWebUser, ID: "42"}
 
 	authURL, state, err := manager.StartAuthorization(
-		context.Background(), service, 7, principal, "http://localhost/callback", "/",
+		context.Background(), service, 7, principal, "https://app.example.com/api/v1/mcp-oauth/callback", "/", "proof",
 	)
 	require.NoError(t, err)
 	parsed, err := url.Parse(authURL)
 	require.NoError(t, err)
 	require.Equal(t, "pre-registered", parsed.Query().Get("client_id"))
 
-	_, err = manager.CompleteAuthorization(context.Background(), state, "code")
+	_, err = manager.CompleteAuthorization(context.Background(), state, "code", "proof", "")
 	require.NoError(t, err)
 	form := server.lastTokenForm(t)
 	require.Equal(t, "authorization_code", form.Get("grant_type"))

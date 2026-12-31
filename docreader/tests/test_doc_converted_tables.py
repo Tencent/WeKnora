@@ -46,6 +46,7 @@ class ConvertedDOCTableTest(unittest.TestCase):
                 )
 
         self.assertEqual(len(paths), 1)
+        self.assertTrue(paths[0].endswith(".wps" if file_type == "wps" else ".doc"))
         self.assertFalse(Path(paths[0]).exists())
         self.assertTrue(
             any("MarkitdownParser succeeded" in line for line in logs.output)
@@ -63,6 +64,9 @@ class ConvertedDOCTableTest(unittest.TestCase):
 
     def test_doc_conversion_keeps_merged_value_in_each_row(self):
         self.check_table("doc", merged=True)
+
+    def test_wps_conversion_keeps_wps_suffix_and_merged_value_in_each_row(self):
+        self.check_table("wps", merged=True)
 
     def test_legacy_doc_renamed_docx_keeps_merged_value_in_each_row(self):
         self.check_table("docx", merged=True)

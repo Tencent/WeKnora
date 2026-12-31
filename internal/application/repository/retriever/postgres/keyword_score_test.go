@@ -47,23 +47,25 @@ func TestKeywordsRetrieveScoreFunctionCompatibility(t *testing.T) {
 				TagIDs: []string{"tag-test"},
 			}
 			query := `SELECT ` + regexp.QuoteMeta(scoreFunction) + `\(id\) as score,.*` +
-				`FROM "embeddings" WHERE "knowledge_base_id" = \$1.*` +
+				`FROM "embeddings" WHERE .*FROM chunks live .*live.deleted_at IS NULL.*"knowledge_base_id" = \$1.*` +
 				`"knowledge_id" = \$2.*"tag_id" = \$3.*` +
 				`content \|\|\| \$4.*is_enabled IS NULL OR is_enabled = \$5.*` +
 				`ORDER BY "score" DESC LIMIT \$6`
-			for range 2 {
+			for _, score := range []float64{0.25, 31.15} {
 				mock.ExpectQuery(query).
 					WithArgs("kb-test", "doc-test", "tag-test", params.Query, true, 5).
 					WillReturnRows(sqlmock.NewRows([]string{
 						"id", "chunk_id", "knowledge_id", "knowledge_base_id", "tag_id", "score",
 					}).
-						AddRow(1, "chunk-test", "doc-test", "kb-test", "tag-test", 31.15))
+						AddRow(1, "chunk-test", "doc-test", "kb-test", "tag-test", score).
+						AddRow(2, "next", "doc-test", "kb-test", "tag-test", score/2))
 				results, err := repo.Retrieve(context.Background(), params)
 				require.NoError(t, err)
 				require.Len(t, results, 1)
-				require.Len(t, results[0].Results, 1)
+				require.Len(t, results[0].Results, 2)
 				require.Equal(t, "chunk-test", results[0].Results[0].ChunkID)
-				require.Equal(t, 31.15, results[0].Results[0].Score)
+				require.Equal(t, 1.0, results[0].Results[0].Score)
+				require.InDelta(t, 61.0/62.0, results[0].Results[1].Score, 0.0001)
 				require.Equal(t, types.MatchTypeKeywords, results[0].Results[0].MatchType)
 			}
 		})

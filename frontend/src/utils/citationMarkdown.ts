@@ -95,37 +95,38 @@ export function resolveCitationChunkId(
 
   const doc = (attrs.doc || '').trim()
   const kbId = (attrs.kbId || '').trim()
-
-  if (doc) {
-    const byDoc = list.find(
-      (r) =>
-        docTitlesMatch(doc, r.knowledge_title || '') ||
-        docTitlesMatch(doc, r.knowledge_filename || ''),
-    )
-    if (byDoc?.id) return byDoc.id
-  }
+  const titleMatches = doc ? list.filter((r) =>
+    docTitlesMatch(doc, r.knowledge_title || '') ||
+    docTitlesMatch(doc, r.knowledge_filename || ''),
+  ) : []
+  const matchesDocumentHint = (ref: CitationKnowledgeRef) =>
+    !titleMatches.length || titleMatches.includes(ref)
 
   const faqMatch = raw.match(/^FAQ-(\d+)$/i)
   if (faqMatch) {
     const faqRefs = list.filter((r) => r.chunk_type === 'faq')
     const hit = faqRefs[parseInt(faqMatch[1], 10) - 1]
-    if (hit?.id) return hit.id
+    if (hit?.id && matchesDocumentHint(hit)) return hit.id
   }
 
   const docMatch = raw.match(/^DOC-(\d+)$/i)
   if (docMatch) {
     const docRefs = list.filter((r) => r.chunk_type !== 'faq')
     const hit = docRefs[parseInt(docMatch[1], 10) - 1]
-    if (hit?.id) return hit.id
+    if (hit?.id && matchesDocumentHint(hit)) return hit.id
   }
 
   const num = parseInt(raw, 10)
   if (!Number.isNaN(num) && String(num) === raw) {
     const byPos = list[num - 1]
-    if (byPos?.id) return byPos.id
+    if (byPos?.id && matchesDocumentHint(byPos)) return byPos.id
     const byChunkIndex = list.find((r) => r.chunk_index === num || r.chunk_index === num - 1)
-    if (byChunkIndex?.id) return byChunkIndex.id
+    if (byChunkIndex?.id && matchesDocumentHint(byChunkIndex)) return byChunkIndex.id
   }
+
+  // Multiple passages can share a document title. Prefer an explicit index
+  // within that document, but retain title recovery for inconsistent hints.
+  if (titleMatches[0]?.id) return titleMatches[0].id
 
   if (kbId) {
     const scoped = list.filter((r) => r.knowledge_base_id === kbId)
@@ -143,6 +144,17 @@ export function resolveCitationChunkId(
   return raw
 }
 
+/** Web citations can also originate from sanitized inline HTML. */
+export function parseCitationURL(raw: string | null): URL | null {
+  if (!raw) return null
+  try {
+    const url = new URL(raw)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url : null
+  } catch {
+    return null
+  }
+}
+
 /** Convert <web/> / <kb/> / [[wiki]] tags into inline citation HTML. */
 export function preprocessCitationTags(
   contentStr: string,
@@ -153,21 +165,12 @@ export function preprocessCitationTags(
   return contentStr
     .replace(WEB_TAG_ATTR_RE, (_m, attrString: string) => {
       const attrs = parseTagAttributes(attrString)
-      const url = attrs.url || ''
-      const title = attrs.title || ''
+      const url = parseCitationURL(attrs.url)
       if (!url) return ''
 
-      let domain = url
-      try {
-        const u = new URL(url)
-        const host = u.hostname || ''
-        const parts = host.split('.')
-        domain = parts.length >= 2 ? parts.slice(-2).join('.') : host || url
-      } catch {
-        // keep original
-      }
-      const safeTitle = escapeHtml(title)
-      const safeUrl = escapeHtml(url)
+      const domain = escapeHtml(url.hostname.split('.').slice(-2).join('.'))
+      const safeTitle = escapeHtml(attrs.title || '')
+      const safeUrl = escapeHtml(url.href)
       return `<a class="citation citation-web" data-url="${safeUrl}" href="${safeUrl}" target="_blank" rel="noopener noreferrer"><span class="citation-icon citation-icon--web" aria-hidden="true"></span><span class="citation-domain">${domain}</span><span class="citation-tip"><span class="tip-title">${safeTitle}</span><span class="tip-url">${safeUrl}</span></span></a>`
     })
     .replace(KB_TAG_ATTR_RE, (_m, attrString: string) => {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/models/vlm"
@@ -59,7 +58,7 @@ func (m resolveVLMTestModel) PredictWithOptions(
 func (m resolveVLMTestModel) GetModelName() string { return m.id }
 func (m resolveVLMTestModel) GetModelID() string   { return m.id }
 
-func TestResolveVLMFallsBackToKnowledgeBaseModelWhenDocumentModelUnavailable(t *testing.T) {
+func TestResolveVLMNeverReroutesExplicitDocumentModel(t *testing.T) {
 	documentErr := errors.New("model not found")
 	kbModel := resolveVLMTestModel{id: "kb-model"}
 	modelService := &resolveVLMTestModelService{
@@ -69,7 +68,7 @@ func TestResolveVLMFallsBackToKnowledgeBaseModelWhenDocumentModelUnavailable(t *
 	kbConfig := types.VLMConfig{Enabled: true, ModelID: "kb-model", DescriptionLanguage: "en"}
 	knowledge := &types.Knowledge{ID: "document-1"}
 	if err := knowledge.SetProcessOverrides(&types.KnowledgeProcessOverrides{
-		VLMConfig: &types.VLMConfig{Enabled: true, ModelID: "document-model", DescriptionLanguage: "zh"},
+		VLMConfig: &types.VLMConfigOverride{Enabled: new(true), ModelID: "document-model", DescriptionLanguage: "zh"},
 	}); err != nil {
 		t.Fatalf("set process overrides: %v", err)
 	}
@@ -80,47 +79,13 @@ func TestResolveVLMFallsBackToKnowledgeBaseModelWhenDocumentModelUnavailable(t *
 	}
 
 	gotModel, gotConfig, err := svc.resolveVLM(context.Background(), "kb-1", "document-1")
-	if err != nil {
-		t.Fatalf("resolveVLM() error = %v", err)
+	if !errors.Is(err, documentErr) || gotModel != nil {
+		t.Fatalf("resolveVLM() = %v, %v, want the document error", gotModel, err)
 	}
-	if gotModel != kbModel {
-		t.Fatalf("resolveVLM() model = %v, want KB model %v", gotModel, kbModel)
+	if gotConfig.ModelID != "document-model" || gotConfig.DescriptionLanguage != "zh" {
+		t.Fatalf("lost document config: %+v", gotConfig)
 	}
-	if gotConfig != kbConfig {
-		t.Fatalf("resolveVLM() config = %+v, want KB config %+v", gotConfig, kbConfig)
-	}
-	if want := []string{"document-model", "kb-model"}; !reflect.DeepEqual(modelService.calls, want) {
-		t.Fatalf("GetVLMModel calls = %v, want %v", modelService.calls, want)
-	}
-}
-
-func TestResolveVLMReportsDocumentAndFallbackModelErrors(t *testing.T) {
-	documentErr := errors.New("document model not found")
-	fallbackErr := errors.New("KB model unavailable")
-	modelService := &resolveVLMTestModelService{
-		errors: map[string]error{"document-model": documentErr, "kb-model": fallbackErr},
-	}
-	knowledge := &types.Knowledge{ID: "document-1"}
-	if err := knowledge.SetProcessOverrides(&types.KnowledgeProcessOverrides{
-		VLMConfig: &types.VLMConfig{Enabled: true, ModelID: "document-model"},
-	}); err != nil {
-		t.Fatalf("set process overrides: %v", err)
-	}
-	svc := &ImageMultimodalService{
-		kbService: resolveVLMTestKnowledgeBaseService{kb: &types.KnowledgeBase{
-			ID: "kb-1", VLMConfig: types.VLMConfig{Enabled: true, ModelID: "kb-model"},
-		}},
-		knowledgeRepo: resolveVLMTestKnowledgeRepository{knowledge: knowledge},
-		modelService:  modelService,
-	}
-
-	_, _, err := svc.resolveVLM(context.Background(), "kb-1", "document-1")
-	if err == nil ||
-		!strings.Contains(err.Error(), documentErr.Error()) ||
-		!strings.Contains(err.Error(), fallbackErr.Error()) {
-		t.Fatalf("resolveVLM() error = %v, want both document and fallback errors", err)
-	}
-	if want := []string{"document-model", "kb-model"}; !reflect.DeepEqual(modelService.calls, want) {
+	if want := []string{"document-model"}; !reflect.DeepEqual(modelService.calls, want) {
 		t.Fatalf("GetVLMModel calls = %v, want %v", modelService.calls, want)
 	}
 }

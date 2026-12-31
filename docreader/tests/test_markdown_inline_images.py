@@ -42,6 +42,22 @@ class MarkdownInlineImageTests(unittest.TestCase):
             self.assertIn(f"![example]({path})", doc.content)
             self.assertEqual(payload, PNG_B64)
 
+    def test_preceding_image_does_not_supply_the_embedded_images_opener(self):
+        literal = f"`{IMAGE}`"
+        for preceding in ("![linked](logo.png)", "![reference][logo]"):
+            with self.subTest(preceding=preceding):
+                raw = f"{preceding} and {literal}"
+                doc = self.parse(raw)
+                self.assertEqual(doc.content, raw)
+                self.assertEqual(doc.images, {})
+
+                raw = f"\\{preceding} and {IMAGE}"
+                doc = self.parse(raw)
+                self.assertEqual(len(doc.images), 1)
+                path, payload = next(iter(doc.images.items()))
+                self.assertEqual(payload, PNG_B64)
+                self.assertEqual(doc.content, f"\\{preceding} and ![example]({path})")
+
     def test_unmatched_and_escaped_openers_do_not_hide_images(self):
         for raw in (
             f"`{IMAGE}",
@@ -128,6 +144,25 @@ class MarkdownInlineImageTests(unittest.TestCase):
         self.assertEqual(len(doc.images), 1)
         path = next(iter(doc.images))
         self.assertEqual(doc.content, f"{code}> ![real]({path})")
+
+    def test_escaped_marker_stays_literal(self):
+        for backslashes in ("\\", "\\\\\\"):
+            with self.subTest(backslashes=len(backslashes)):
+                raw = f"{backslashes}{IMAGE}\n"
+                doc = self.parse(raw)
+                self.assertEqual(doc.content, raw)
+                self.assertEqual(doc.images, {})
+
+    def test_even_backslash_run_leaves_one_real_image(self):
+        escaped = "\\" + IMAGE
+        real = "\\\\" + IMAGE
+        doc = self.parse(f"{escaped}\n\n{real}\n")
+        self.assertEqual(len(doc.images), 1)
+        path, payload = next(iter(doc.images.items()))
+        self.assertEqual(
+            doc.content, f"{escaped}\n\n" + "\\\\" + f"![example]({path})\n"
+        )
+        self.assertEqual(payload, PNG_B64)
 
     def test_helper_preserves_multiline_crlf_code(self):
         raw = f"`first\r\n{IMAGE}\r\nlast`\r\n"

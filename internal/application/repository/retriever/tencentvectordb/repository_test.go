@@ -49,13 +49,14 @@ func TestToDocumentIncludesSparseVector(t *testing.T) {
 func TestBaseFilterBuildsTencentVectorDBCondition(t *testing.T) {
 	repo := &repository{}
 
-	filter := repo.baseFilter(types.RetrieveParams{
+	filter, err := repo.baseFilter(types.RetrieveParams{
 		KnowledgeBaseIDs:    []string{"kb-1"},
 		KnowledgeIDs:        []string{"knowledge-1", "knowledge-2"},
 		TagIDs:              []string{"tag-1"},
 		ExcludeKnowledgeIDs: []string{"knowledge-9"},
 		ExcludeChunkIDs:     []string{"chunk-9"},
 	})
+	assert.NoError(t, err)
 	cond := filter.Cond()
 
 	for _, want := range []string{
@@ -122,4 +123,14 @@ func TestCollectionAlreadyExistsErrorDetection(t *testing.T) {
 	assert.True(t, isCollectionAlreadyExistsErr(errors.New("Collection Already Exist")))
 	assert.False(t, isCollectionAlreadyExistsErr(errors.New("permission denied")))
 	assert.False(t, isCollectionAlreadyExistsErr(nil))
+}
+
+func TestInvalidVectorFilterIDs(t *testing.T) {
+	repo := &repository{}
+	for _, id := range []string{"", "non id", "quoted\"id", "escaped\\id", "id\n"} {
+		_, err := repo.baseFilter(types.RetrieveParams{KnowledgeBaseIDs: []string{"valid", id}})
+		assert.Error(t, err)
+		assert.Error(t, repo.MoveKnowledgeIndices(t.Context(), id, "dest", "doc", nil, 42, ""))
+		assert.Error(t, repo.DeleteByChunkIDList(t.Context(), []string{id}, 42, ""))
+	}
 }

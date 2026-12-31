@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/filetransport"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -73,7 +74,7 @@ func (h *KnowledgeHandler) BatchDownloadKnowledge(c *gin.Context) {
 		return
 	}
 	tenantID := grant.EffectiveTenantID
-	ctx := types.WithExecutionTenant(c.Request.Context(), tenantID)
+	ctx := grant.Context(c.Request.Context())
 	ids := uniqueKnowledgeDownloadIDs(req.IDs)
 	if len(ids) == 0 {
 		_ = c.Error(errors.NewBadRequestError("文档 ID 不能为空"))
@@ -97,6 +98,10 @@ func (h *KnowledgeHandler) BatchDownloadKnowledge(c *gin.Context) {
 		item := byID[id]
 		if item == nil {
 			_ = c.Error(errors.NewNotFoundError("部分文档不存在或不属于当前知识库，请刷新列表后重试"))
+			return
+		}
+		if err := access.RejectMovingKnowledge(item); err != nil {
+			_ = c.Error(err)
 			return
 		}
 		if !item.IsManual() && item.FilePath == "" {

@@ -394,8 +394,29 @@ func TestBuildTurnBodyMessages_LateMidRunUserPrecedesAnswer(t *testing.T) {
 	assert.Equal(t, chat.Message{Role: "assistant", Content: "Here you go."}, got[3])
 }
 
-// TestFilterNonTerminalToolCalls confirms a legacy final_answer entry is
-// dropped — every other tool (KB search, web search, MCP tools…) must survive.
+func TestRetiredDatabaseQueryOnlyRemainsInStoredHistory(t *testing.T) {
+	query := types.ToolCall{
+		ID: "past", Name: "database_query",
+		Args: map[string]any{"sql": "SELECT 1"},
+		Result: &types.ToolResult{Success: true, Output: "old data", Data: map[string]any{
+			"display_type": "database_query", "rows": []map[string]any{{"count": 1}},
+		}},
+	}
+	step := types.AgentStep{ToolCalls: []types.ToolCall{query}}
+	require.Empty(t, buildAgentStepMessages(step))
+	step.ToolCalls = append(step.ToolCalls, types.ToolCall{
+		ID: "reader", Name: agenttools.ToolReadDocument, Result: &types.ToolResult{Success: true, Output: "page"},
+	})
+	msgs := buildAgentStepMessages(step)
+	require.Len(t, msgs, 2)
+	require.Len(t, msgs[0].ToolCalls, 1)
+	require.Equal(t, "reader", msgs[0].ToolCalls[0].ID)
+	require.Equal(t, "reader", msgs[1].ToolCallID)
+	require.Equal(t, "page", msgs[1].Content)
+	require.Equal(t, "SELECT 1", step.ToolCalls[0].Args["sql"])
+	require.Equal(t, []map[string]any{{"count": 1}}, step.ToolCalls[0].Result.Data["rows"])
+}
+
 func TestFilterNonTerminalToolCalls(t *testing.T) {
 	in := []types.ToolCall{
 		{Name: agenttools.ToolSearchKnowledge},
@@ -422,6 +443,7 @@ func TestBuildAssistantHistoryMessages_ReplaysReasoningContent(t *testing.T) {
 				Iteration:        0,
 				Thought:          "Let me search.",
 				ReasoningContent: "model's chain of thought",
+				ReplayModelKey:   "signed-backup",
 				ToolCalls: []types.ToolCall{{
 					ID:               "call_1",
 					Name:             agenttools.ToolSearchKnowledge,
@@ -443,6 +465,7 @@ func TestBuildAssistantHistoryMessages_ReplaysReasoningContent(t *testing.T) {
 		"reasoning_content from AgentStep must be replayed onto the rebuilt assistant message "+
 			"so MiMo/DeepSeek thinking-mode does not 400 on multi-turn (issue #1302)")
 	require.Len(t, got[0].ToolCalls, 1)
+	assert.Equal(t, "signed-backup", got[0].ReplayModelKey)
 	assert.JSONEq(t, `{"thought_signature":"gemini-history-signature"}`,
 		string(got[0].ToolCalls[0].ProviderMetadata["google"]))
 	// Tool message and final answer message must NOT carry reasoning_content.
@@ -470,6 +493,7 @@ func TestBuildAssistantHistoryMessages_ReplaysFinalAnswerReasoning(t *testing.T)
 				Thought:            "The answer is 42.",
 				ReasoningContent:   "checking the arithmetic",
 				ReasoningSignature: "sig-1",
+				ReplayModelKey:     "backup",
 				ReasoningMetadata:  types.ProviderMetadata{"openai_responses_reasoning": items},
 			},
 		},
@@ -481,6 +505,7 @@ func TestBuildAssistantHistoryMessages_ReplaysFinalAnswerReasoning(t *testing.T)
 	// their own fields, which is where the providers read them.
 	assert.Equal(t, "The answer is 42.", got[0].Content)
 	assert.Equal(t, "checking the arithmetic", got[0].ReasoningContent)
+	assert.Equal(t, "backup", got[0].ReplayModelKey)
 	assert.Equal(t, "sig-1", got[0].ReasoningSignature)
 	assert.JSONEq(t, string(items), string(got[0].ReasoningMetadata["openai_responses_reasoning"]))
 }

@@ -9,16 +9,19 @@ import (
 
 func TestSQLiteMigrationsUpgradeV33PreservesMCPServices(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)
-	chdirAndRestore(t, copySQLiteMigrationsThrough(t, repoRoot, 33))
+	legacyRoot := copySQLiteMigrationsThrough(t, repoRoot, 33)
 	dbPath := filepath.Join(t.TempDir(), "upgrade-mcp.db")
 	opts := MigrationOptions{SQLiteDBPath: dbPath}
-	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
+	legacyOpts := MigrationOptions{
+		SQLiteDBPath:  dbPath,
+		MigrationsDir: filepath.Join(legacyRoot, "migrations", "sqlite"),
+	}
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", legacyOpts))
 	db := openSQLiteDB(t, dbPath)
 	_, err := db.Exec(`INSERT INTO mcp_services (id, tenant_id, name, description, transport_type)
 		VALUES ('existing', 1, 'Existing service', 'Legacy documentation', 'sse')`)
 	require.NoError(t, err)
 
-	chdirAndRestore(t, repoRoot)
 	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
 	// Starting again must not replay the column addition or change existing data.
 	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))

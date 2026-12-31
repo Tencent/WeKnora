@@ -25,8 +25,12 @@ type Connection struct {
 func (r *Resolved) Endpoint(kind types.ModelType, c Connection) (api.Endpoint, error) {
 	v := r.Vendor
 	creds := c.Credentials
-	if creds.APIKey == "" {
+	defaultURL := v.GetDefaultURL(kind)
+	allowDeploymentSecrets := api.SameURLOrigin(r.BaseURL, defaultURL)
+	usedDefaultAPIKey := false
+	if creds.APIKey == "" && allowDeploymentSecrets && v.DefaultAPIKey != "" {
 		creds.APIKey = v.DefaultAPIKey
+		usedDefaultAPIKey = true
 	}
 	protocol := v.API
 	label := strings.ToLower(string(kind))
@@ -45,15 +49,31 @@ func (r *Resolved) Endpoint(kind types.ModelType, c Connection) (api.Endpoint, e
 		return api.Endpoint{}, fmt.Errorf("%s provider: API key is required", v.Name)
 	}
 	headers := make(map[string]string, len(v.Headers)+len(c.Headers))
+	var overlayHeaderKeys map[string]bool
 	for k, val := range v.Headers {
+		if v.OverlayHeaderKeys[k] {
+			if !allowDeploymentSecrets {
+				continue
+			}
+			if overlayHeaderKeys == nil {
+				overlayHeaderKeys = make(map[string]bool, len(v.OverlayHeaderKeys))
+			}
+			overlayHeaderKeys[k] = true
+		}
 		headers[k] = val
 	}
 	for k, val := range c.Headers {
 		headers[k] = val
+		delete(overlayHeaderKeys, k)
 	}
 	ep := api.Endpoint{
 		BaseURL: r.BaseURL, Model: r.RemoteModel, ModelID: c.ModelID,
 		Auth: v.AuthFunc(protocol, creds), Headers: headers, Client: c.Client,
+	}
+	if usedDefaultAPIKey || len(overlayHeaderKeys) > 0 {
+		ep.DeploymentSecretOrigin = defaultURL
+		ep.DeploymentAuth = usedDefaultAPIKey
+		ep.DeploymentHeaderKeys = overlayHeaderKeys
 	}
 	if v.Endpoint != nil {
 		req := providers.EndpointRequest{

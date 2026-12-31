@@ -3,6 +3,7 @@ import test from 'node:test';
 import { effectScope, reactive } from 'vue';
 import { useMentionFileBrowser, type FileBrowserApi } from './useMentionFileBrowser';
 import { adaptFilePage, adaptFolderTree, fileDisabledReason, fitBrowserViewport } from '../utils/mentionFileBrowser';
+import { getFileIcon } from '../utils/files';
 import { buildListKnowledgeFilesQuery } from '../api/knowledge-base/knowledgeFileListQuery';
 import { withKnowledgeReadContext } from '../api/knowledge-base/knowledgeReadOptions';
 
@@ -117,8 +118,17 @@ test('file capability follows formats, aliases and deletion, not parse completio
   assert.equal(fileDisabledReason(file, []), '');
   assert.equal(fileDisabledReason(file, ['csv']), 'unsupported');
   assert.equal(fileDisabledReason({ ...file, fileName: 'sheet.xls' }, ['xlsx']), '');
+  assert.equal(fileDisabledReason({ ...file, fileName: '制度.wps' }, ['docx']), '');
+  assert.equal(fileDisabledReason({ ...file, fileName: '报表.et' }, ['xlsx']), 'unsupported');
+  assert.equal(fileDisabledReason({ ...file, fileName: '报表.et' }, ['et']), '');
   assert.equal(fileDisabledReason({ ...file, parseStatus: 'deleting' }, []), 'deleting');
   assert.equal(fileDisabledReason(file, [], [file.id]), 'selected');
+});
+
+test('Kingsoft WPS Office trio maps to matching Word, Excel, and PowerPoint icons', () => {
+  assert.equal(getFileIcon('补充协议.wps'), 'file-word');
+  assert.equal(getFileIcon('预算明细.et'), 'file-excel');
+  assert.equal(getFileIcon('汇报演示.dps'), 'file-powerpoint');
 });
 
 test('file format eligibility matches global search filenames, not editable titles or parser types', () => {

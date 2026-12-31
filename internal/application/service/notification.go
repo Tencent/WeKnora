@@ -25,7 +25,7 @@ type NotificationService struct {
 
 // NewNotificationService builds the service.
 func NewNotificationService(db *gorm.DB) *NotificationService {
-	return &NotificationService{db: db, now: time.Now}
+	return &NotificationService{db: db, now: func() time.Time { return time.Now().UTC() }}
 }
 
 // Notify records n. A failure is logged, not returned: a notification never
@@ -93,7 +93,8 @@ func (s *NotificationService) List(
 		if err != nil || json.Unmarshal(raw, &c) != nil || c.ID == "" || c.CreatedAt.IsZero() {
 			return nil, apperrors.NewBadRequestError("invalid notification cursor")
 		}
-		query = query.Where("created_at < ? OR (created_at = ? AND id < ?)", c.CreatedAt, c.CreatedAt, c.ID)
+		cursorAt := c.CreatedAt.UTC()
+		query = query.Where("created_at < ? OR (created_at = ? AND id < ?)", cursorAt, cursorAt, c.ID)
 	}
 	if unreadOnly {
 		query = query.Where("read_at IS NULL")
@@ -124,7 +125,7 @@ func (s *NotificationService) List(
 
 func (s *NotificationService) pending(ctx context.Context) ([]*PendingNotification, error) {
 	tenantID, userID := notificationOwner(ctx)
-	now := s.now()
+	now := s.now().UTC()
 	var rows []struct {
 		ID                     string
 		Title                  string
@@ -182,13 +183,13 @@ func (s *NotificationService) MarkRead(ctx context.Context, ids []string) error 
 	if len(ids) > 0 {
 		query = query.Where("id IN ?", ids)
 	}
-	return query.Update("read_at", time.Now()).Error
+	return query.Update("read_at", time.Now().UTC()).Error
 }
 
 // Prune drops notifications past retention.
 func (s *NotificationService) Prune(ctx context.Context) error {
 	return s.db.WithContext(ctx).
-		Where("created_at < ?", time.Now().Add(-notificationRetention)).
+		Where("created_at < ?", time.Now().UTC().Add(-notificationRetention)).
 		Delete(&types.Notification{}).Error
 }
 

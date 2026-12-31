@@ -780,3 +780,53 @@ func TestEveryCatalogModelDocumentsItsSource(t *testing.T) {
 		}
 	}
 }
+
+func TestMiniMaxM4EffortAndOutputBudget(t *testing.T) {
+	graded := []api.ReasoningEffort{
+		api.ReasoningLow, api.ReasoningMedium, api.ReasoningHigh, api.ReasoningXHigh, api.ReasoningMax,
+	}
+	for _, route := range []struct {
+		path string
+		api  api.API
+	}{
+		{"/v1", api.APIOpenAICompletions},
+		{"/anthropic", api.APIAnthropicMessages},
+	} {
+		t.Run(string(route.api), func(t *testing.T) {
+			cfg := &chat.ChatConfig{
+				Provider: providers.MinimaxID, ModelName: "MiniMax-M4", BaseURL: "http://127.0.0.1" + route.path,
+			}
+			r, err := chat.Resolve(cfg)
+			require.NoError(t, err)
+			require.Equal(t, route.api, r.API)
+			require.Equal(t, 1_000_000, r.Spec.ContextWindow)
+			require.Equal(t, 262_144, r.Spec.MaxOutputTokens)
+			wantLevels := append([]api.ReasoningEffort{api.ReasoningAuto}, graded...)
+			require.Equal(t, wantLevels, r.Capabilities().ThinkingLevels)
+			for _, level := range append([]api.ReasoningEffort{"", api.ReasoningOff}, graded...) {
+				for _, stream := range []bool{false, true} {
+					body := buildBody(t, cfg, &api.Options{ReasoningEffort: level, MaxTokens: 16}, stream)
+					require.Equal(t, float64(16), body["max_tokens"])
+					require.NotContains(t, body, "max_completion_tokens")
+					if !level.Graded() {
+						require.NotContains(t, body, "thinking")
+						require.NotContains(t, body, "reasoning_effort")
+						require.NotContains(t, body, "output_config")
+					} else if route.api == api.APIAnthropicMessages {
+						require.Equal(t, map[string]any{"effort": string(level)}, body["output_config"])
+						require.NotContains(t, body, "reasoning_effort")
+					} else {
+						require.Equal(t, string(level), body["reasoning_effort"])
+						require.NotContains(t, body, "output_config")
+					}
+				}
+			}
+			if route.api == api.APIAnthropicMessages {
+				// A setting saved on a model row takes precedence over the catalog facade.
+				cfg.Spec = &types.ModelSpecOverride{Compat: map[string]any{"supports_effort": false}}
+				body := buildBody(t, cfg, &api.Options{ReasoningEffort: api.ReasoningHigh}, false)
+				require.NotContains(t, body, "output_config")
+			}
+		})
+	}
+}

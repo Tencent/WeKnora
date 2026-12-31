@@ -83,6 +83,13 @@ func (p *KBPermissions) Check(kbID string, ownerTenantID uint64, required types.
 	if err := types.AuthorizeTenantAPIKeyKnowledgeBases(p.ctx, kbID); err != nil {
 		return false, err
 	}
+	// Batch document and chunk readers can have only the parent ID, not
+	// the KB row. Grant the active message index exclusively to its search.
+	if tenant, ok := types.TenantInfoFromContext(p.ctx); ok && tenant.ID == ownerTenantID &&
+		tenant.ChatHistoryConfig != nil && tenant.ChatHistoryConfig.KnowledgeBaseID == kbID {
+		id, _ := p.ctx.Value(historySearchKey{}).(string)
+		return required == types.OrgRoleViewer && p.caller.TenantID == ownerTenantID && id == kbID, nil
+	}
 	if (p.caller.TenantID == ownerTenantID && required == types.OrgRoleViewer) ||
 		HasKBGrant(p.ctx, kbID, ownerTenantID, required) {
 		return true, nil

@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
@@ -93,7 +94,7 @@ type qaRequestContext struct {
 	// resourceRewriter turns internal storage references in the outbound stream
 	// into directly loadable URLs when the caller asks for `resource_urls=public`.
 	// Disabled (a pass-through) in the default handle mode.
-	resourceRewriter *storageurl.StreamRewriter
+	resourceRewriter *storageurl.Rewriter
 
 	// steerSink bridges the engine's round-boundary drain to the steer
 	// sub-list and user-row persistence. Set by setupSSEStream for agent
@@ -253,7 +254,7 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 
 	// Resolve the storage-reference representation up front: once the SSE stream
 	// has started an invalid value can no longer be reported as a 400.
-	resourceRewriter, err := h.resolveStreamRewriter(c)
+	resourceRewriter, err := h.resolveResourceRewriter(c)
 	if err != nil {
 		logger.Warnf(ctx, "Rejected resource URL mode: %v", err)
 		return nil, nil, err
@@ -388,18 +389,9 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 			asrModelID = customAgent.Config.ASRModelID
 		}
 
-		// Resolve the agent's chat parser engine from attachment file types
-		if customAgent != nil {
-			for _, att := range request.AttachmentUploads {
-				ext := strings.ToLower(filepath.Ext(att.FileName))
-				if engine := customAgent.Config.ResolveChatParserEngine(ext); engine != "" {
-					attachmentRuntimeCtx = context.WithValue(attachmentRuntimeCtx, types.ChatParserEngineContextKey, engine)
-					break
-				}
-			}
-		}
-
-		// Process all attachments concurrently.
+		// Process all attachments concurrently, resolving the agent's chat parser
+		// engine per attachment extension so mixed batches (e.g. .docx + .wps)
+		// do not share the first file's engine.
 		processedAttachments = make(types.MessageAttachments, len(request.AttachmentUploads))
 		var wg sync.WaitGroup
 		errChan := make(chan error, len(request.AttachmentUploads))
@@ -409,8 +401,21 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 			go func(idx int, att AttachmentUpload) {
 				defer wg.Done()
 
+				attCtx := attachmentRuntimeCtx
+				if customAgent != nil {
+					ext := strings.ToLower(filepath.Ext(att.FileName))
+					if engine := customAgent.Config.ResolveChatParserEngine(ext); engine != "" {
+						attCtx = context.WithValue(attCtx, types.ChatParserEngineContextKey, engine)
+					}
+				}
+
 				processed, err := h.attachmentProcessor.ProcessAttachment(
-					attachmentRuntimeCtx, decodedAttachments[idx], att.FileName, int64(len(decodedAttachments[idx])), tenantID, asrModelID,
+					attCtx,
+					decodedAttachments[idx],
+					att.FileName,
+					int64(len(decodedAttachments[idx])),
+					tenantID,
+					asrModelID,
 				)
 				if err != nil {
 					errChan <- fmt.Errorf("attachment %d processing failed: %w", idx+1, err)
@@ -778,6 +783,13 @@ type sseStreamContext struct {
 	// complete event and persist it with the message (issue #3865). Nil for
 	// turns that never received usage (stop, failure, usage-less providers).
 	turnUsage *types.TokenUsage
+	// agentServiceFailed is set only when AgentQA exits with an execution
+	// error and no engine completion. Persist that error as history, not a
+	// generated answer.
+	agentServiceFailed bool
+	// AgentQA owns final persistence once it returns. The watcher and SSE
+	// poller may both observe the same user stop and must only cancel it.
+	agentStopped atomic.Bool
 }
 
 // setupSSEStream sets up the SSE streaming context
@@ -805,6 +817,7 @@ func (h *Handler) setupSSEStream(reqCtx *qaRequestContext, generateTitle bool, m
 	// Attachment analysis and title generation run before the QA service.
 	// Give all asynchronous work the same business conversation identity.
 	baseCtx = types.WithSessionID(baseCtx, reqCtx.session.ID)
+	baseCtx = types.WithModelAgent(baseCtx, reqCtx.customAgent)
 
 	// An agent that opted out of long-term memory has to be opted out of the
 	// write path too, not just recall. The two run from different contexts:
@@ -888,8 +901,20 @@ func (h *Handler) setupSSEStream(reqCtx *qaRequestContext, generateTitle bool, m
 		h.writeRunResumedEvent(reqCtx.ctx, reqCtx.sessionID, reqCtx.assistantMessage.ID, reqCtx.resume.Prompt.ID)
 	}
 
-	// Setup stop event handler
-	h.setupStopEventHandler(eventBus, reqCtx.sessionID, reqCtx.session.TenantID, reqCtx.assistantMessage, cancel)
+	// AgentQA blocks until the run exits, and its defer owns persistence.
+	// Cancel it on stop without racing that defer to save the same row.
+	// KnowledgeQA instead streams asynchronously and keeps its stop handler.
+	if mode == qaModeAgent {
+		sessionID := reqCtx.sessionID
+		eventBus.On(event.EventStop, func(ctx context.Context, _ event.Event) error {
+			logger.Infof(ctx, "Received stop event, cancelling async operations for session: %s", sessionID)
+			streamCtx.agentStopped.Store(true)
+			cancel()
+			return nil
+		})
+	} else {
+		h.setupStopEventHandler(eventBus, reqCtx.sessionID, reqCtx.session.TenantID, reqCtx.assistantMessage, cancel)
+	}
 
 	// Watch for stop events independently of the client SSE connection so a
 	// user-requested stop reliably cancels generation even when the client
@@ -943,8 +968,10 @@ func (h *Handler) SearchKnowledge(c *gin.Context) {
 	}
 
 	// Validate request parameters. A request needs a text query, a query
-	// image, or both: an image alone searches by visual similarity.
-	if request.Query == "" && request.QueryImage == "" {
+	// image, or both: an image alone searches by visual similarity. Whitespace
+	// is not text, and a whitespace-only query with no image used to run a
+	// search for nothing.
+	if strings.TrimSpace(request.Query) == "" && strings.TrimSpace(request.QueryImage) == "" {
 		logger.Error(ctx, "Query content is empty")
 		c.Error(errors.NewBadRequestError("Query content cannot be empty"))
 		return
@@ -1006,6 +1033,14 @@ func (h *Handler) SearchKnowledge(c *gin.Context) {
 	}
 	opts.QueryImage = queryImage
 	opts.QueryImageMediaType = queryImageType
+	// An image query has no keyword form: recall runs in the image vector
+	// space the index stored image chunks in, so with vector match disabled
+	// this request can never return a result.
+	if queryImage != nil && opts.DisableVectorMatch {
+		_ = c.Error(errors.NewBadRequestError(
+			"query_image matches by vector similarity; disable_vector_match leaves it nothing to search"))
+		return
+	}
 
 	logger.Infof(
 		ctx,
@@ -1060,7 +1095,7 @@ func decodeQueryImage(raw string) ([]byte, string, error) {
 	if raw == "" {
 		return nil, "", nil
 	}
-	mediaType := ""
+	declared := ""
 	if strings.HasPrefix(raw, "data:") {
 		header, payload, ok := strings.Cut(raw, ",")
 		if !ok {
@@ -1069,7 +1104,7 @@ func decodeQueryImage(raw string) ([]byte, string, error) {
 		if !strings.HasSuffix(header, ";base64") {
 			return nil, "", fmt.Errorf("query_image data URI must be base64 encoded")
 		}
-		mediaType = strings.TrimSuffix(strings.TrimPrefix(header, "data:"), ";base64")
+		declared = strings.TrimSuffix(strings.TrimPrefix(header, "data:"), ";base64")
 		raw = payload
 	}
 	decoded, err := base64.StdEncoding.DecodeString(raw)
@@ -1082,13 +1117,28 @@ func decodeQueryImage(raw string) ([]byte, string, error) {
 	if len(decoded) > maxQueryImageBytes {
 		return nil, "", fmt.Errorf("query_image exceeds %d bytes", maxQueryImageBytes)
 	}
-	if mediaType == "" {
-		mediaType = http.DetectContentType(decoded)
+	// The bytes decide, not the declaration: whatever the label says, the
+	// embedder receives these bytes as this type, and a text payload labelled
+	// image/png used to pass this gate only to fail downstream as a 500. A
+	// declaration that disagrees with the content is a client bug worth
+	// naming here, not a label to quietly adopt.
+	mediaType := http.DetectContentType(decoded)
+	if declared != "" && normalizeImageMediaType(declared) != mediaType {
+		return nil, "", fmt.Errorf("query_image is declared as %q but its content is %s", declared, mediaType)
 	}
 	if _, ok := queryImageMediaTypes[mediaType]; !ok {
 		return nil, "", fmt.Errorf("query_image must be one of png, jpeg, webp or gif, got %q", mediaType)
 	}
 	return decoded, mediaType, nil
+}
+
+// normalizeImageMediaType folds the common "image/jpg" spelling into the
+// registered name so a harmless alias does not read as a mismatch.
+func normalizeImageMediaType(mediaType string) string {
+	if mediaType == "image/jpg" {
+		return "image/jpeg"
+	}
+	return mediaType
 }
 
 // knowledgeSearchOptions validates the retrieval overrides of a
@@ -1467,6 +1517,7 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 		}
 	}
 
+	resourceRewriter := reqCtx.resourceRewriter.ForStream(reqCtx.assistantMessage)
 	// Setup SSE stream
 	streamCtx := h.setupSSEStream(reqCtx, generateTitle, mode)
 	streamCtx.releaseTurn = releaseQATurn
@@ -1561,7 +1612,14 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 				// treats a completed assistant as idle and would ClearLiveRun
 				// the old marker — exactly the new_run window. The follow-up
 				// SetLiveRun's first; this run's CAS ClearLiveRun then no-ops.
-				if streamCtx.asyncCtx.Err() != nil {
+				// AgentQA can emit an execution error and return nil, even
+				// after an engine completion. Check for stop before deciding
+				// whether a new completion is needed or starting persistence.
+				if streamCtx.streamHandler != nil {
+					streamCtx.streamHandler.observeStopAfterExecutionError()
+					streamCtx.agentServiceFailed = streamCtx.streamHandler.prepareServiceFailure()
+				}
+				if streamCtx.agentStopped.Load() || streamCtx.asyncCtx.Err() != nil {
 					// The turn was cancelled — a user stop. Stopping means
 					// stopping: queued follow-ups are dropped rather than
 					// fired off as a brand-new run the user did not ask for.
@@ -1632,7 +1690,9 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 			// context cancellation. That is an expected outcome, not a failure:
 			// the stop event already notifies the client, so don't emit a
 			// spurious error event (which would otherwise show an error toast).
-			if streamCtx.asyncCtx.Err() != nil {
+			stopped := mode == qaModeAgent && streamCtx.streamHandler != nil &&
+				streamCtx.streamHandler.observeAcceptedStop()
+			if stopped || streamCtx.asyncCtx.Err() != nil {
 				logger.Infof(streamCtx.asyncCtx, "QA cancelled by user stop for session: %s", sessionID)
 			} else {
 				logger.ErrorWithFields(streamCtx.asyncCtx, serviceErr, nil)
@@ -1657,7 +1717,7 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 	// Handle SSE events (blocking)
 	shouldWaitForTitle := generateTitle && reqCtx.session.Title == ""
 	h.handleAgentEventsForSSE(ctx, reqCtx.c, sessionID, reqCtx.assistantMessage.ID,
-		reqCtx.requestID, streamCtx.eventBus, shouldWaitForTitle, reqCtx.resourceRewriter)
+		reqCtx.requestID, streamCtx.eventBus, shouldWaitForTitle, resourceRewriter)
 }
 
 // runVLMAnalysisIfNeeded runs VLM image analysis within the async goroutine,
@@ -2242,20 +2302,39 @@ func (h *Handler) sessionTenantInfoContext(ctx context.Context) (context.Context
 func (h *Handler) completeStreamAssistantMessage(
 	ctx context.Context, streamCtx *sseStreamContext, query, userMessageID string,
 ) {
+	var suspension *types.PromptSuspension
 	if streamCtx.streamHandler != nil {
-		if suspension := streamCtx.streamHandler.Suspension(); suspension != nil && suspension.Detached {
+		suspension = streamCtx.streamHandler.Suspension()
+		if suspension != nil && suspension.Detached {
 			return
 		}
+	}
+	// A suspension already has a persisted pending prompt. Preserve its
+	// incomplete row and engine completion; the stop marker ends this SSE.
+	stopped := streamCtx.agentStopped.Load() && suspension == nil
+	if stopped && streamCtx.streamHandler != nil {
+		streamCtx.streamHandler.prepareStoppedMessage()
 	}
 	persist := func() error {
 		return h.completeAssistantMessage(ctx, streamCtx.assistantMessage, query, userMessageID)
 	}
-	if streamCtx.streamHandler != nil && streamCtx.streamHandler.Suspension() != nil {
-		// The turn is not over: indexing, memory and follow-ups run when the
-		// resumed run completes.
+	if stopped || streamCtx.agentServiceFailed || suspension != nil {
+		// A stopped or failed turn has no finished answer. A suspended run
+		// likewise must not be indexed or trigger memory and follow-up writes.
 		persist = func() error {
+			if stopped || streamCtx.agentServiceFailed {
+				streamCtx.assistantMessage.IsCompleted = true
+			}
 			streamCtx.assistantMessage.UpdatedAt = time.Now()
-			return h.messageService.UpdateMessage(ctx, streamCtx.assistantMessage)
+			if err := h.messageService.UpdateMessage(ctx, streamCtx.assistantMessage); err != nil {
+				return err
+			}
+			if stopped || streamCtx.agentServiceFailed {
+				// A resumed message can already carry delivered background notices.
+				// Retain the existing successful-save acknowledgement.
+				h.ackBackgroundNotices(ctx, streamCtx.assistantMessage)
+			}
+			return nil
 		}
 	}
 	if err := persist(); err != nil {
@@ -2267,7 +2346,8 @@ func (h *Handler) completeStreamAssistantMessage(
 		}
 		return
 	}
-	if streamCtx.streamHandler != nil {
+	// The accepted stop marker already terminates the stream.
+	if streamCtx.streamHandler != nil && !stopped {
 		if err := streamCtx.streamHandler.publishCompletion(ctx); err != nil {
 			logger.Errorf(ctx, "Append persisted message completion failed: %v", err)
 		}

@@ -179,9 +179,9 @@ func (s *WikiLintService) RunLint(ctx context.Context, kbID string) (*WikiLintRe
 				}
 			}
 
-			// Check 3: Empty content.
+			// Check 3: Empty content (hub pages store source sections in contributions).
 			content := strings.TrimSpace(page.Content)
-			if len(content) < 50 {
+			if len(content) < 50 && (page.ContributionVersion == 0 || len(page.SourceRefs) == 0) {
 				issues = append(issues, WikiLintIssue{
 					Type:        LintIssueEmptyContent,
 					Severity:    SeverityWarning,
@@ -392,8 +392,9 @@ func (s *WikiLintService) AutoFix(ctx context.Context, kbID string) (int, error)
 			if err != nil {
 				continue
 			}
-			// Don't archive the index page.
-			if page.PageType == types.WikiPageTypeIndex {
+			// Don't archive the index page or hub pages backed by source notes.
+			if page.PageType == types.WikiPageTypeIndex ||
+				(page.ContributionVersion > 0 && len(page.SourceRefs) > 0) {
 				continue
 			}
 			page.Status = types.WikiPageStatusArchived

@@ -3,8 +3,10 @@ package agent
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
+	agenttools "github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/chat"
@@ -98,8 +100,7 @@ func (e *AgentEngine) Resume(
 		}
 		e.replayCollaborationDeliveries(&messages, i, false)
 		appendBackground(step)
-		messages = e.appendToolResults(messages, step)
-		messages = e.appendToolImages(ctx, messages, step)
+		messages = e.appendResumedStep(ctx, messages, step)
 	}
 	e.replayCollaborationDeliveries(&messages, len(state.RoundSteps), true)
 	if err := appendUsers(p.Step); err != nil {
@@ -137,8 +138,7 @@ func (e *AgentEngine) Resume(
 			return state, nil
 		}
 		state.RoundSteps = append(state.RoundSteps, step)
-		messages = e.appendToolResults(messages, step)
-		messages = e.appendToolImages(ctx, messages, step)
+		messages = e.appendResumedStep(ctx, messages, step)
 		state.CurrentRound++
 	}
 
@@ -159,6 +159,19 @@ func (e *AgentEngine) Resume(
 		return nil, err
 	}
 	return state, nil
+}
+
+// Older snapshots can contain database calls in either a completed round or
+// the completed prefix of a suspended round. Filter only the model's copy so
+// approval indexes and stored result cards stay intact.
+func (e *AgentEngine) appendResumedStep(
+	ctx context.Context, messages []chat.Message, step types.AgentStep,
+) []chat.Message {
+	step.ToolCalls = slices.DeleteFunc(slices.Clone(step.ToolCalls), func(tc types.ToolCall) bool {
+		return tc.Name == agenttools.LegacyToolDatabaseQuery
+	})
+	messages = e.appendToolResults(messages, step)
+	return e.appendToolImages(ctx, messages, step)
 }
 
 func pendingCallHistory(p PendingRound) []chat.Message {

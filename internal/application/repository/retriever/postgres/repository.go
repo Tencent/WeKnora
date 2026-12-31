@@ -35,6 +35,11 @@ type pgRepository struct {
 	buildHNSWIndex func(dimension int)
 }
 
+// The index is populated before SQL publication. Exclude staging and
+// retired rows before either top-K limit so they cannot displace live hits.
+const liveChunkPredicate = `EXISTS (SELECT 1 FROM chunks live
+	WHERE live.id = embeddings.chunk_id AND live.deleted_at IS NULL)`
+
 // NewPostgresRetrieveEngineRepository creates a new PostgreSQL retriever repository
 func NewPostgresRetrieveEngineRepository(db *gorm.DB) interfaces.RetrieveEngineRepository {
 	logger.GetLogger(context.Background()).Info("[Postgres] Initializing PostgreSQL retriever engine repository")
@@ -242,12 +247,15 @@ func (g *pgRepository) Retrieve(ctx context.Context, params types.RetrieveParams
 func (g *pgRepository) KeywordsRetrieve(ctx context.Context,
 	params types.RetrieveParams,
 ) ([]*types.RetrieveResult, error) {
+	if strings.TrimSpace(params.Query) == "" {
+		return nil, nil
+	}
 	logger.GetLogger(ctx).Infof("[Postgres] Keywords retrieval: query=%s, topK=%d", params.Query, params.TopK)
 	scoreFunction, err := g.resolveKeywordScoreFunction(ctx)
 	if err != nil {
 		return nil, err
 	}
-	conds := make([]clause.Expression, 0)
+	conds := []clause.Expression{clause.Expr{SQL: liveChunkPredicate}}
 
 	// KnowledgeBaseIDs and KnowledgeIDs use AND logic
 	// - If only KnowledgeBaseIDs: search entire knowledge bases
@@ -321,9 +329,13 @@ func (g *pgRepository) KeywordsRetrieve(ctx context.Context,
 
 	logger.GetLogger(ctx).Infof("[Postgres] Keywords retrieval found %d results", len(embeddingDBList))
 	results := make([]*types.IndexWithScore, len(embeddingDBList))
+	k := (*types.RetrievalConfig)(nil).GetEffectiveRRFK()
 	const maxKeywordResultLog = 8
 	for i := range embeddingDBList {
+		// BM25 reflects statistics from a shared index. Only the rank
+		// within this scoped query can be exposed to downstream callers.
 		results[i] = fromDBVectorEmbeddingWithScore(&embeddingDBList[i], types.MatchTypeKeywords)
+		results[i].Score = float64(k+1) / float64(k+i+1)
 		if i < maxKeywordResultLog {
 			logger.GetLogger(ctx).Debugf("[Postgres] Keywords result %d: chunk=%s, score=%f",
 				i, results[i].ChunkID, results[i].Score)
@@ -358,7 +370,7 @@ func (g *pgRepository) VectorRetrieve(ctx context.Context,
 	queryVector := pgvector.NewHalfVector(params.Embedding)
 
 	// Build WHERE conditions for filtering
-	whereParts := make([]string, 0)
+	whereParts := []string{liveChunkPredicate}
 	allVars := make([]interface{}, 0)
 
 	// Add query vector first (used in ORDER BY for HNSW index)
@@ -823,10 +835,15 @@ func generatedQuestionExclusionClause(kbIDs []string) clause.Expression {
 	}
 	// ParadeDB can reject score-ordered BM25 queries with column comparisons
 	// in the filter. Use a prefix test for generated-question source IDs.
+	//
+	// The prefix is built with concat(), not the || operator: inside a BM25
+	// query ParadeDB parses || as its own "match any" operator, so
+	// `chunk_id || '-'` produced "Unsupported query shape (SQLSTATE XX000)"
+	// and took the whole keyword channel down with it.
 	return clause.Expr{
 		SQL: fmt.Sprintf(
 			"NOT (knowledge_base_id IN (%s) AND source_type = %d AND chunk_id <> '' "+
-				"AND starts_with(source_id, chunk_id || '-'))",
+				"AND starts_with(source_id, concat(chunk_id, '-')))",
 			strings.Join(placeholders, ", "),
 			types.ChunkSourceType,
 		),

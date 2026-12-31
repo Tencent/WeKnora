@@ -125,6 +125,14 @@
                           <t-icon name="jump" size="14px" />
                         </a>
                       </div>
+                      <a
+                        v-if="item.sourceUrl && !embeddedMode"
+                        :href="item.sourceUrl"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        @click.stop
+                        @keydown.stop
+                      >{{ t('knowledgeBase.urlSource') }}</a>
                       <p v-if="item.snippet && !expandedKeys.has(item.key)" class="reference-item__snippet">
                         {{ formatReferenceSnippet(item.snippet) }}
                       </p>
@@ -186,6 +194,7 @@ import ArtifactFileIcon from '@/views/chat/components/ArtifactFileIcon.vue'
 import ChatReferenceSourceView from '@/components/ChatReferenceSourceView.vue'
 import PanelResizeHandle from '@/components/PanelResizeHandle.vue'
 import {
+  buildItemSourceTarget,
   buildReferenceSections,
   formatReferenceSnippet,
   resolveReferenceHighlightKey,
@@ -271,14 +280,10 @@ function canOpenSource(item: ReferenceListItem) {
 }
 
 function openItemSource(item: ReferenceListItem) {
-  if (!drawer || !item.knowledgeId) return
-  drawer.openSource({
-    chunkId: item.sourceChunkId || item.chunkId,
-    knowledgeId: item.knowledgeId,
-    knowledgeBaseId: item.knowledgeBaseId,
-    title: item.title,
-    fileName: item.fileName,
-  })
+  if (!drawer) return
+  const target = buildItemSourceTarget(item)
+  if (!target) return
+  drawer.openSource(target)
 }
 
 function backToList() {

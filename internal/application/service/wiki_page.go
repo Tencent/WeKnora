@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
@@ -43,6 +44,9 @@ func stripWikiPageInlineChunkCitations(page *types.WikiPage) {
 // wikiPageRawReadKey 仅供归并写入读取原始存储值；展示读取仍移除旧引用标记。
 // 快照必须与数据库原值一致，不能用展示层规范化后的正文作保存前提。
 type wikiPageRawReadKey struct{}
+
+// Batch lookups need identity, body or links, never the assembled reading view.
+type wikiSkipSourceNotesKey struct{}
 
 // wikiPageService implements the WikiPageService interface
 type wikiPageService struct {
@@ -85,8 +89,11 @@ func (s *wikiPageService) CreatePage(ctx context.Context, page *types.WikiPage) 
 		return nil, fmt.Errorf("create wiki page: %w", err)
 	}
 
-	// Update inbound links on target pages
-	s.updateInLinks(ctx, page.TenantID, page.KnowledgeBaseID, page.Slug, page.OutLinks)
+	// 持久进度路径已原子记录正文成功，反链交给可恢复的收尾，避免中断后重做模型调用。
+	if types.WikiPageProgressCommitFromContext(ctx) == nil {
+		// Update inbound links on target pages
+		s.updateInLinks(ctx, page.TenantID, page.KnowledgeBaseID, page.Slug, page.OutLinks)
+	}
 
 	return page, nil
 }
@@ -111,8 +118,11 @@ func (s *wikiPageService) GetOrCreatePage(ctx context.Context, page *types.WikiP
 		return nil, false, fmt.Errorf("create wiki page: %w", err)
 	}
 	if created {
-		// Update inbound links on target pages
-		s.updateInLinks(ctx, page.TenantID, page.KnowledgeBaseID, page.Slug, page.OutLinks)
+		// 持久进度路径已原子记录正文成功，反链交给可恢复的收尾，避免中断后重做模型调用。
+		if types.WikiPageProgressCommitFromContext(ctx) == nil {
+			// Update inbound links on target pages
+			s.updateInLinks(ctx, page.TenantID, page.KnowledgeBaseID, page.Slug, page.OutLinks)
+		}
 		return createdPage, true, nil
 	}
 	return createdPage, false, nil
@@ -130,6 +140,13 @@ func (s *wikiPageService) prepareWikiPageForCreate(ctx context.Context, page *ty
 	}
 	if page.KnowledgeBaseID == "" {
 		return errors.New("knowledge_base_id is required")
+	}
+	if page.TenantID == 0 {
+		tenantID, ok := types.TenantIDFromContext(ctx)
+		if !ok || tenantID == 0 {
+			return errors.New("workspace context unavailable")
+		}
+		page.TenantID = tenantID
 	}
 	if page.Status == "" {
 		page.Status = types.WikiPageStatusPublished
@@ -169,11 +186,22 @@ func (s *wikiPageService) UpdatePage(ctx context.Context, page *types.WikiPage) 
 	if err != nil {
 		return nil, fmt.Errorf("get existing page: %w", err)
 	}
+	// Ordinary editors carry a metadata snapshot too. A source update can
+	// commit between the handler read and this read without bumping Version.
+	if page.ContributionVersion != existing.ContributionVersion {
+		return nil, repository.ErrWikiPageConflict
+	}
 	// 先拒绝过期模型结果，避免把并发修改误判成行数保护失败。
 	// 仓储会在短事务内再次核对，覆盖这里检查之后的写入竞态。
 	if snapshot, ok := types.WikiPageWriteSnapshotFromContext(ctx); ok &&
 		!types.WikiPageWriteSnapshotMatches(snapshot, existing) {
 		return nil, repository.ErrWikiPageConflict
+	}
+	// 生成过程使用的是最初读取的页面，重读不能把旧结果伪装成基于最新状态的写入。
+	// 元数据变化不递增可见版本，因此持久进度还必须核对完整写入快照。
+	if types.WikiPageProgressCommitFromContext(ctx) != nil &&
+		(page.ProgressSnapshot == "" || page.ProgressSnapshot != existing.ProgressSnapshot) {
+		return nil, fmt.Errorf("update wiki page from stale snapshot: %w", repository.ErrWikiPageConflict)
 	}
 	stripWikiPageInlineChunkCitations(page)
 
@@ -317,13 +345,18 @@ func (s *wikiPageService) UpdatePage(ctx context.Context, page *types.WikiPage) 
 		}
 		// Bound per-page history; best-effort — a failed prune only means
 		// slightly more storage until the next content change.
-		s.pruneRevisions(ctx, existing.ID, existing.Version)
+		s.pruneRevisions(types.WithoutWikiPageProgressCommit(ctx), existing.ID, existing.Version)
 	} else {
 		// No user-visible change — persist bookkeeping fields but preserve
 		// the version so downstream consumers can rely on it.
 		if err := s.repo.UpdateMeta(ctx, existing); err != nil {
 			return nil, fmt.Errorf("update wiki page meta: %w", err)
 		}
+	}
+
+	// 主页面提交与完成回执已经落库；反链失败不能再触发正文重复生成。
+	if types.WikiPageProgressCommitFromContext(ctx) != nil {
+		return existing, nil
 	}
 
 	// 只删除已消失的边；未变链接仍做幂等补齐，避免旧数据缺失反链时失去修复机会。
@@ -339,6 +372,14 @@ func (s *wikiPageService) UpdatePageMeta(ctx context.Context, page *types.WikiPa
 	normalizeWikiHierarchy(page)
 	page.UpdatedAt = time.Now()
 	return s.repo.UpdateMeta(ctx, page)
+}
+
+// PublishDraftPage 只发布指定身份的当前草稿，不回写调用方读到的贡献或关系快照。
+// 已发布或归档页面保持原状；页面被删除或替换、数据库失败和取消仍交给调用方处理。
+func (s *wikiPageService) PublishDraftPage(
+	ctx context.Context, tenantID uint64, kbID, pageID, slug string,
+) error {
+	return s.repo.PublishDraftPage(ctx, tenantID, kbID, pageID, slug)
 }
 
 // UpdateAutoLinkedContent persists content produced by machine-only link
@@ -484,10 +525,10 @@ func (s *wikiPageService) GetPageBySlug(ctx context.Context, kbID string, slug s
 	if err != nil {
 		return nil, err
 	}
-	if raw, _ := ctx.Value(wikiPageRawReadKey{}).(bool); !raw {
-		stripWikiPageInlineChunkCitations(page)
+	if raw, _ := ctx.Value(wikiPageRawReadKey{}).(bool); raw {
+		return page, nil
 	}
-	return page, nil
+	return s.pageDetail(ctx, page)
 }
 
 // GetPageByID retrieves a wiki page by its ID
@@ -495,6 +536,18 @@ func (s *wikiPageService) GetPageByID(ctx context.Context, id string) (*types.Wi
 	page, err := s.repo.GetByID(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	return s.pageDetail(ctx, page)
+}
+
+func (s *wikiPageService) pageDetail(ctx context.Context, page *types.WikiPage) (*types.WikiPage, error) {
+	_, internalRead := ctx.Value(wikiSkipSourceNotesKey{}).(bool)
+	if !internalRead && page != nil && page.ContributionVersion > 0 {
+		contributions, err := s.repo.ListPageContributions(ctx, page)
+		if err != nil {
+			return nil, err
+		}
+		page.Contributions = contributions
 	}
 	stripWikiPageInlineChunkCitations(page)
 	return page, nil
@@ -540,13 +593,11 @@ func (s *wikiPageService) DeletePage(ctx context.Context, kbID string, slug stri
 		return err
 	}
 
-	// Remove inbound link references from pages this page links to
-	s.removeInLinks(ctx, page.TenantID, kbID, slug, page.OutLinks)
-
-	// Delete the page
 	if err := s.repo.Delete(ctx, kbID, slug); err != nil {
 		return err
 	}
+	// A stale rename/delete must not remove links of a still-live page.
+	s.removeInLinks(types.WithWikiPageWriteSnapshot(ctx, nil), page.TenantID, kbID, slug, page.OutLinks)
 
 	// Drop the snapshot history too: the page is gone from every read path,
 	// so its revisions are unreachable rows holding full content bodies.
@@ -1874,17 +1925,38 @@ func recursiveFolderCounts(all []*types.WikiFolder, direct map[string]int64) map
 	return res
 }
 
-// validateFolderName trims and rejects blank names or names carrying directory
-// separators (a folder name is a single tree level).
+// validateFolderName trims and rejects blank names, names carrying directory
+// separators (a folder name is a single tree level), or names longer than the
+// stored column.
 func validateFolderName(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return "", errors.New("folder name is required")
+		return "", apperrors.NewBadRequestError("folder name is required")
 	}
 	if strings.ContainsAny(name, "/｜|／") {
-		return "", fmt.Errorf("folder name %q must not contain a path separator", name)
+		return "", apperrors.NewBadRequestError(
+			fmt.Sprintf("folder name %q must not contain a path separator", name))
+	}
+	if n := utf8.RuneCountInString(name); n > types.MaxWikiFolderNameRunes {
+		return "", apperrors.NewBadRequestError(fmt.Sprintf(
+			"folder name is %d characters; the maximum is %d", n, types.MaxWikiFolderNameRunes))
 	}
 	return name, nil
+}
+
+// wikiFolderPath joins a parent path and folder name and rejects a result that
+// would overflow wiki_folders.path. Validation happens before any write so a
+// rejected create or move cannot leave a partially updated subtree behind.
+func wikiFolderPath(parentPath, name string) (string, error) {
+	path := name
+	if parentPath != "" {
+		path = parentPath + "/" + name
+	}
+	if n := utf8.RuneCountInString(path); n > types.MaxWikiFolderPathRunes {
+		return "", apperrors.NewBadRequestError(fmt.Sprintf(
+			"folder path is %d characters; the maximum is %d", n, types.MaxWikiFolderPathRunes))
+	}
+	return path, nil
 }
 
 // CreateFolder creates a new empty folder under parentID.
@@ -1913,9 +1985,9 @@ func (s *wikiPageService) CreateFolder(
 		return nil, err
 	}
 
-	path := name
-	if parentPath != "" {
-		path = parentPath + "/" + name
+	path, err := wikiFolderPath(parentPath, name)
+	if err != nil {
+		return nil, err
 	}
 	now := time.Now()
 	folder := &types.WikiFolder{
@@ -1944,6 +2016,22 @@ func (s *wikiPageService) FindOrCreateFolderPath(
 	clean := types.CleanWikiCategoryPath(path)
 	if len(clean) == 0 {
 		return types.WikiFolderRootID, nil, nil
+	}
+	plannedPath := ""
+	for _, segment := range clean {
+		if n := utf8.RuneCountInString(segment); n > types.MaxWikiFolderNameRunes {
+			return "", nil, apperrors.NewBadRequestError(fmt.Sprintf(
+				"folder name is %d characters; the maximum is %d", n, types.MaxWikiFolderNameRunes))
+		}
+		if plannedPath == "" {
+			plannedPath = segment
+		} else {
+			plannedPath += "/" + segment
+		}
+		if n := utf8.RuneCountInString(plannedPath); n > types.MaxWikiFolderPathRunes {
+			return "", nil, apperrors.NewBadRequestError(fmt.Sprintf(
+				"folder path is %d characters; the maximum is %d", n, types.MaxWikiFolderPathRunes))
+		}
 	}
 	parentID := types.WikiFolderRootID
 	parentPath := ""
@@ -2055,9 +2143,9 @@ func (s *wikiPageService) RenameOrMoveFolder(
 	}
 
 	oldPath := folder.Path
-	newPath := name
-	if parentPath != "" {
-		newPath = parentPath + "/" + name
+	newPath, err := wikiFolderPath(parentPath, name)
+	if err != nil {
+		return nil, err
 	}
 	if newPath == oldPath && targetParent == folder.ParentID {
 		return folder, nil // no-op
@@ -2069,6 +2157,7 @@ func (s *wikiPageService) RenameOrMoveFolder(
 	}
 	now := time.Now()
 	affected := make([]string, 0)
+	updates := make([]*types.WikiFolder, 0, len(all))
 	var updated *types.WikiFolder
 	for _, f := range all {
 		switch {
@@ -2083,14 +2172,19 @@ func (s *wikiPageService) RenameOrMoveFolder(
 		default:
 			continue
 		}
-		f.UpdatedAt = now
-		if err := s.repo.UpdateFolder(ctx, f); err != nil {
-			return nil, err
+		if n := utf8.RuneCountInString(f.Path); n > types.MaxWikiFolderPathRunes {
+			return nil, apperrors.NewBadRequestError(fmt.Sprintf(
+				"folder path is %d characters; the maximum is %d", n, types.MaxWikiFolderPathRunes))
 		}
+		f.UpdatedAt = now
+		updates = append(updates, f)
 		affected = append(affected, f.ID)
 		if f.ID == folder.ID {
 			updated = f
 		}
+	}
+	if err := s.repo.UpdateFolders(ctx, updates); err != nil {
+		return nil, err
 	}
 
 	if err := s.recomputePagesForFolders(ctx, kbID, affected); err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
@@ -130,7 +131,7 @@ func (r *webSearchProviderRepository) withDefaultTransition(
 // locks, so a no-op write acquires its database writer lock before the read/write
 // transition starts.
 func lockDefaultProviderScope(tx *gorm.DB, tenantID uint64) error {
-	if tx.Name() == "sqlite" {
+	if dialect.IsSQLite(tx) {
 		result := tx.Model(&types.Tenant{}).Where("id = ?", tenantID).UpdateColumn("id", tenantID)
 		if result.Error != nil {
 			return result.Error

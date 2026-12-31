@@ -42,7 +42,7 @@ type fakeDockerEngine struct {
 	inspectErr  error
 	inspectHook func(id string) (container.InspectResponse, error)
 	list        []container.Summary
-	listFilters []client.Filters
+	listOptions []client.ContainerListOptions
 	listErr     error
 
 	// startLeavesState skips the default "start → running" inspect update so
@@ -102,9 +102,11 @@ type fakeDockerEngine struct {
 	statHook func(path string) (container.PathStat, bool)
 	statErr  error
 
-	images       []image.Summary
-	imagePresent map[string]bool
-	pulled       []string
+	images           []image.Summary
+	imagePresent     map[string]bool
+	inspectedID      string
+	inspectedDigests []string
+	pulled           []string
 
 	committed          []client.ContainerCommitOptions
 	commitID           string
@@ -203,7 +205,7 @@ func (f *fakeDockerEngine) ContainerInspect(
 func (f *fakeDockerEngine) ContainerList(
 	_ context.Context, options client.ContainerListOptions,
 ) (client.ContainerListResult, error) {
-	f.listFilters = append(f.listFilters, options.Filters)
+	f.listOptions = append(f.listOptions, options)
 	if f.listErr != nil {
 		return client.ContainerListResult{}, f.listErr
 	}
@@ -380,7 +382,13 @@ func (f *fakeDockerEngine) ImageInspect(
 	_ context.Context, imageID string, _ ...client.ImageInspectOption,
 ) (client.ImageInspectResult, error) {
 	if f.imagePresent[imageID] {
-		return client.ImageInspectResult{}, nil
+		id := f.inspectedID
+		if id == "" {
+			id = "sha256:" + strings.Repeat("1", 64)
+		}
+		return client.ImageInspectResult{
+			InspectResponse: image.InspectResponse{ID: id, RepoDigests: f.inspectedDigests},
+		}, nil
 	}
 	return client.ImageInspectResult{}, cerrdefs.ErrNotFound.WithMessage("no such image")
 }
@@ -525,8 +533,7 @@ func newTestDockerClient(t *testing.T, engine *fakeDockerEngine) *DockerRemoteCl
 		DockerImage: "weknora/sandbox:test",
 	})
 	require.NoError(t, err)
-	// Idle sweeping is disabled: it would race the assertions with a
-	// background goroutine deleting the very containers under test.
+	// Keep terminal activity refresh opt-in for tests using this fake.
 	settings.IdleTTL = 0
 	return newDockerRemoteClientWithAPI(engine, settings)
 }
@@ -562,6 +569,7 @@ func TestDockerClientCreateAppliesIsolationAndMetadata(t *testing.T) {
 	// reads nothing else.
 	require.Equal(t, dockerSandboxPID1User, created.Config.User,
 		"PID 1 must be root so the entrypoint can chmod the activity marker")
+	require.Equal(t, "sha256:"+strings.Repeat("1", 64), created.Image)
 	require.Equal(t, "/bin/sh", created.Config.Entrypoint[0])
 	require.Contains(t, created.Config.Entrypoint[2], "touch "+dockerActivityMarker)
 	require.Contains(t, created.Config.Entrypoint[2], "chmod 666 "+dockerActivityMarker)
@@ -579,6 +587,9 @@ func TestDockerClientCreateAppliesIsolationAndMetadata(t *testing.T) {
 	host := created.HostConfig
 	require.Equal(t, []string{"ALL"}, host.CapDrop)
 	require.Equal(t, dockerSandboxCapabilities, host.CapAdd)
+	require.Empty(t, host.Binds)
+	require.Empty(t, host.Mounts)
+	require.False(t, host.Privileged)
 	require.Contains(t, host.SecurityOpt, "no-new-privileges")
 	require.Equal(t, DefaultDockerMemoryLimit, host.Memory)
 	require.Equal(t, host.Memory, host.MemorySwap, "swap must not soften the memory cap")
@@ -600,6 +611,46 @@ func TestDockerClientCreatePullsMissingImage(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, []string{"weknora/sandbox:test"}, engine.pulled)
+}
+
+func TestDockerClientCreateEnforcesContainerLimitForSkillImages(t *testing.T) {
+	t.Setenv("WEKNORA_SANDBOX_DOCKER_MAX_CONTAINERS", "2")
+	engine := newFakeDockerEngine()
+	const skillImage = "weknora-skill/example"
+	engine.imagePresent[skillImage] = true
+	engine.list = []container.Summary{
+		{ID: "running", State: "running", Labels: map[string]string{dockerManagedLabel: "true"}},
+		{ID: "stopped", State: "exited", Labels: map[string]string{dockerManagedLabel: "true"}},
+	}
+	docker := newTestDockerClient(t, engine)
+	request := RemoteCreateRequest{
+		TemplateID: skillImage,
+		Timeout:    RemoteTimeoutPolicy{Mode: RemoteTimeoutExplicit, Value: 30 * time.Minute},
+	}
+
+	_, err := docker.Create(t.Context(), request)
+	require.Equal(t, RemoteErrorKindCapacity, remoteKind(err),
+		"creation at the managed-container limit should return a capacity error")
+	require.Empty(t, engine.created)
+
+	require.Len(t, engine.listOptions, 1)
+	opts := engine.listOptions[0]
+	require.True(t, opts.All)
+	require.Equal(t, 2, opts.Limit)
+	require.Contains(t, opts.Filters["label"], dockerManagedLabel+"=true")
+
+	engine.listErr = context.DeadlineExceeded
+	_, err = docker.Create(t.Context(), request)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.Empty(t, engine.created, "do not create when the count is unknown")
+
+	engine.listErr = nil
+	engine.list = engine.list[:1]
+	_, err = docker.Create(t.Context(), request)
+	require.NoError(t, err)
+	require.Len(t, engine.created, 1)
+	require.Equal(t, "sha256:"+strings.Repeat("1", 64), engine.created[0].Image)
+	require.Equal(t, "1800", engine.created[0].Config.Labels[dockerIdleTTLLabel])
 }
 
 // A container that cannot start is a leak waiting to happen: nothing binds it,
@@ -787,9 +838,9 @@ func TestDockerClientListFiltersByOwnershipAndMetadata(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Len(t, all, 2, "the daemon does the metadata filtering; the fake does not")
-	require.Len(t, engine.listFilters, 1)
-	require.Contains(t, engine.listFilters[0]["label"], dockerManagedLabel+"=true")
-	require.Contains(t, engine.listFilters[0]["label"], remoteMetadataSessionID+"=s1")
+	require.Len(t, engine.listOptions, 1)
+	require.Contains(t, engine.listOptions[0].Filters["label"], dockerManagedLabel+"=true")
+	require.Contains(t, engine.listOptions[0].Filters["label"], remoteMetadataSessionID+"=s1")
 
 	running, err := docker.List(context.Background(), RemoteListFilter{
 		States: []RemoteSandboxState{RemoteStateRunning},
@@ -829,17 +880,33 @@ func TestDockerClientExecWrapsCommandWithTimeoutAndActivityMarker(t *testing.T) 
 		opts.Cmd[3:], "the command must reach the shell as positional args, never interpolated")
 }
 
-// Every exec the daemon runs passes through dockerExecUser, so a caller that
-// forgets to name an account has to lose privileges here rather than gain them.
-// Falling back to root used to be a container-escape primitive: the artifact
-// bootstrap chowns a path inside the session's own workspace, and chown follows
-// symlinks, so root + a planted link meant the session could take ownership of
-// /etc and rewrite passwd to give itself uid 0.
-func TestDockerExecUserNeverFallsBackToRoot(t *testing.T) {
+func TestDockerExecUserDefaultsToRootAndRespectsExplicitUser(t *testing.T) {
+	require.Equal(t, "root", DefaultSandboxExecUser)
 	require.Equal(t, DefaultSandboxExecUser, dockerExecUser(DefaultSandboxExecUser))
 	require.Equal(t, "1000:1000", dockerExecUser("1000:1000"))
 	require.Equal(t, DefaultSandboxExecUser, dockerExecUser(""))
 	require.Equal(t, DefaultSandboxExecUser, dockerExecUser("   "))
+}
+
+func TestDockerCreateChecksManifestAndStableID(t *testing.T) {
+	engine := newFakeDockerEngine()
+	docker := newTestDockerClient(t, engine)
+	digest := "sha256:" + strings.Repeat("2", 64)
+	ref := "registry.example/image@" + digest
+	req := RemoteCreateRequest{TemplateID: ref}
+	_, err := docker.Create(t.Context(), req)
+	require.ErrorContains(t, err, "digest mismatch")
+	require.Empty(t, engine.created)
+	engine.inspectedDigests = []string{ref}
+	_, err = docker.Create(t.Context(), req)
+	require.NoError(t, err)
+	require.NotEqual(t, ref, engine.created[0].Image)
+	_, err = docker.Create(t.Context(), RemoteCreateRequest{})
+	require.NoError(t, err)
+	engine.inspectedID = "sha256:" + strings.Repeat("3", 64)
+	_, err = docker.Create(t.Context(), RemoteCreateRequest{})
+	require.ErrorContains(t, err, "image changed")
+	require.Len(t, engine.created, 2)
 }
 
 // Cancelling an exec leaves the copy goroutine writing into the output buffers.

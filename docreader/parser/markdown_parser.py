@@ -372,11 +372,12 @@ class MarkdownImageUtil:
     def __init__(self):
         # Pattern to match base64 embedded images
         # Captures alt text, image format, base64 data, and an optional title.
-        # Alt text uses .*? (non-greedy) to allow literal ] (e.g. Windows paths).
+        # Keep literal ] in alt text, but stop at a preceding image's own
+        # destination or reference label so its opener cannot claim this image.
         # MIME subtype uses [^;]+ to handle types with hyphens like x-emf.
         # Match the base64 run atomically to avoid backtracking on long images.
         self.b64_pattern = re.compile(
-            r"!\[(.*?)\]\(data:image/([^;]+);base64,"
+            r"!\[((?:\\[^\n]|[^]\\\n]|\](?![\[(]))*)\]\(data:image/([^;]+);base64,"
             r"(?:(?=(?P<data>[A-Za-z0-9+/= \t\r\n]+))(?P=data)"
             r"(?:(?<=[ \t\r\n])(?P<title>"
             r"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\)))?"
@@ -499,6 +500,15 @@ class MarkdownImageUtil:
 
             def replace_image(match: Match[str]) -> str:
                 nonlocal span
+                escapes = 0
+                index = match.start() - 1
+                while index >= 0 and match.string[index] == "\\":
+                    escapes += 1
+                    index -= 1
+                if escapes % 2:
+                    # An odd backslash run escapes the marker, so Markdown
+                    # renders text here rather than an image.
+                    return match.group(0)
                 while span is not None and span[1] <= match.start():
                     span = next(spans, None)
                 if span is not None and span[0] <= match.start() < span[1]:

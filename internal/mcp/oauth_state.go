@@ -23,13 +23,18 @@ const oauthStateTTL = 10 * time.Minute
 // authorization server — hence server-side storage rather than encoding it
 // into the state parameter.
 type OAuthState struct {
-	TenantID     uint64          `json:"tenant_id"`
-	UserID       string          `json:"user_id"`
-	Principal    types.Principal `json:"principal"`
-	ServiceID    string          `json:"service_id"`
-	CodeVerifier string          `json:"code_verifier"`
-	ClientID     string          `json:"client_id"`
-	RedirectURI  string          `json:"redirect_uri"`
+	BrowserHash   []byte          `json:"browser_hash,omitempty"`
+	Issuer        string          `json:"issuer,omitempty"`
+	TokenEndpoint string          `json:"token_endpoint,omitempty"`
+	RequireIssuer bool            `json:"require_issuer,omitempty"`
+	Handoff       *browserHandoff `json:"handoff,omitempty"`
+	TenantID      uint64          `json:"tenant_id"`
+	UserID        string          `json:"user_id"`
+	Principal     types.Principal `json:"principal"`
+	ServiceID     string          `json:"service_id"`
+	CodeVerifier  string          `json:"code_verifier"`
+	ClientID      string          `json:"client_id"`
+	RedirectURI   string          `json:"redirect_uri"`
 	// FrontendRedirect is where the backend callback redirects the browser
 	// after completing (or failing) the exchange.
 	FrontendRedirect string `json:"frontend_redirect"`
@@ -103,6 +108,9 @@ func (s *oauthStateStore) Put(ctx context.Context, state string, value OAuthStat
 		if err != nil {
 			return err
 		}
+		if value.Handoff != nil {
+			return s.rdb.Set(ctx, s.key(state), data, oauthStateTTL).Err()
+		}
 		attemptData, err := json.Marshal(attempt)
 		if err != nil {
 			return err
@@ -117,7 +125,9 @@ func (s *oauthStateStore) Put(ctx context.Context, state string, value OAuthStat
 	defer s.mu.Unlock()
 	expiresAt := time.Now().Add(oauthStateTTL)
 	s.mem[state] = memStateEntry{value: value, expiresAt: expiresAt}
-	s.attempts[state] = memAttemptEntry{value: attempt, expiresAt: expiresAt}
+	if value.Handoff == nil {
+		s.attempts[state] = memAttemptEntry{value: attempt, expiresAt: expiresAt}
+	}
 	return nil
 }
 

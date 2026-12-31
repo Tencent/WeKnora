@@ -33,11 +33,11 @@ npm run package:site
 
 只需把压缩包上传到服务器。服务器不需要 Node.js，也不需要 WeKnora 后端或独立文档服务。
 
-每次发布使用一个新的空目录，避免混入旧站点文件。下面的 `v091` 是示例发布编号，后续发布换一个编号：
+每次发布使用一个新的空目录，避免混入旧站点文件。下面的 `v0.9.3` 是示例发布编号，后续发布换一个编号：
 
 ```bash
-sudo mkdir -p /srv/www/weknora/releases/v091
-sudo tar -xzf weknora-site-v0.9.1.tar.gz -C /srv/www/weknora/releases/v091
+sudo mkdir -p /srv/www/weknora/releases/v0.9.3
+sudo tar -xzf weknora-site-v0.9.3.tar.gz -C /srv/www/weknora/releases/v0.9.3
 ```
 
 解压后该目录下应直接有 `index.html`、`404.html`、`docs/`，无需再套一层 `static-site/`。
@@ -48,7 +48,7 @@ sudo tar -xzf weknora-site-v0.9.1.tar.gz -C /srv/www/weknora/releases/v091
 
 ```nginx
 server_name 你的域名;
-root /srv/www/weknora/releases/v091;
+root /srv/www/weknora/releases/v0.9.3;
 ```
 
 如果域名已有 HTTPS 配置，保留原来的证书及监听设置，把模板中的 `root`、`index` 和 `location` 规则合入现有站点配置。域名应指向这台服务器。
@@ -82,8 +82,8 @@ sudo nginx -s reload
 在仓库根目录执行：
 
 ```bash
-docker build -t weknora-site:0.9.1 website-docs
-docker run -d --name weknora-site --restart unless-stopped -p 8080:80 weknora-site:0.9.1
+docker build -t weknora-site:0.9.3 website-docs
+docker run -d --name weknora-site --restart unless-stopped -p 8080:80 weknora-site:0.9.3
 ```
 
 访问 `http://服务器地址:8080/`。如使用域名和 HTTPS，让现有反向代理转发到该端口即可。镜像内已经包含官网、文档和 Nginx 路由配置。
@@ -91,12 +91,12 @@ docker run -d --name weknora-site --restart unless-stopped -p 8080:80 weknora-si
 容器内的 Nginx 默认监听 80 端口，可以用环境变量 `WEBSITE_NGINX_PORT` 修改，无需重新构建。使用 `--network host`，或者部署平台要求容器监听指定端口时，这样设置：
 
 ```bash
-docker run -d --name weknora-site --restart unless-stopped -e WEBSITE_NGINX_PORT=8080 -p 8080:8080 weknora-site:0.9.1
+docker run -d --name weknora-site --restart unless-stopped -e WEBSITE_NGINX_PORT=8080 -p 8080:8080 weknora-site:0.9.3
 ```
 
 只是想换一个对外端口时，改 `-p` 左侧的宿主机端口就够了，例如 `-p 9000:80`。
 
-也可以只复制 `website-docs/` 目录，在该目录执行 `docker build -t weknora-site:0.9.1 .`。构建上下文必须是 `website-docs/`，宿主机的依赖、旧构建产物和部署包由 `.dockerignore` 排除。
+也可以只复制 `website-docs/` 目录，在该目录执行 `docker build -t weknora-site:0.9.3 .`。构建上下文必须是 `website-docs/`，宿主机的依赖、旧构建产物和部署包由 `.dockerignore` 排除。
 
 从旧文档镜像迁移时，将容器端口映射或反向代理目标端口从 `8081` 改为 `80`（宿主机端口可自行选择，例如 `-p 8081:80`）。域名根路径 `/` 现在提供官网，`/docs/` 提供文档，反向代理需覆盖整个站点并保留请求路径。容器使用 Nginx 官方镜像的默认入口，无需额外的 `docker-entrypoint.sh`。
 
@@ -104,7 +104,7 @@ docker run -d --name weknora-site --restart unless-stopped -e WEBSITE_NGINX_PORT
 
 ```bash
 cd website-docs
-npm run test:docker -- weknora-site:0.9.1
+npm run test:docker -- weknora-site:0.9.3
 ```
 
 ## 本地开发
@@ -194,8 +194,16 @@ v0.9.0 发布时的首页重点为 WeKnora 助手、多智能体协作、自动�
 
 ## v0.9.1 发布材料
 
-首页版本区与 `07-releases/v0.9.1.md` 使用七张产品截图，分别展示按住录音、编辑转写草稿、沙箱网页登录表单、从个人保险库选用账号、管理凭据，以及从全局搜索结果打开命中原文的前后两步。版本说明另有一张「资料与 Wiki 进度」截图，首页「部署与维护」可直接跳到这段图文。八张图都在候选前端以 1920 × 1056 的浏览器视口、100% 页面缩放直接截取，每个 CSS 像素对应一个 PNG 像素。截图使用虚构的读书会资料、测试麦克风和示例转写结果。
+v0.9.1 发布时的首页版本区与 `07-releases/v0.9.1.md` 使用七张产品截图，分别展示按住录音、编辑转写草稿、沙箱网页登录表单、从个人保险库选用账号、管理凭据，以及从全局搜索结果打开命中原文的前后两步。版本说明另有一张「资料与 Wiki 进度」截图，首页「部署与维护」可直接跳到这段图文。八张图都在候选前端以 1920 × 1056 的浏览器视口、100% 页面缩放直接截取，每个 CSS 像素对应一个 PNG 像素。截图使用虚构的读书会资料、测试麦克风和示例转写结果。
 
 首页的「工作助手与多智能体协作」和「自动化任务与执行审批」是常设章节，复用 v0.9.0 的六张原图。沙箱复用与后台任务、文档解析和飞书 / Lark 同步分别归入对应的产品介绍。v0.9.1 的「其他更新」在版本说明中列出画廊校对、Nextcloud 同步等改动。
 
 首页视频仍默认播放 v0.9.0 英文发布片，原有产品全览也可切换。群通知与双语 GitHub Release 正文位于主仓库 `docs/release-v0.9.1-announcement.md`，发布检查与源码比较范围见 `docs/release-v0.9.1-audit.md`。
+
+## v0.9.3 发布材料
+
+本版[图文与升级说明](07-releases/v0.9.3.md)介绍模型用量与预算、Wiki 恢复、按来源更新、文档重解析、索引重建和智能体如何结束重复调用。首页还链接到企业微信微盘、工具变化和升级步骤。
+
+首页版本区和版本说明共用四张完整界面截图，位于 `public/screenshots/` 下，分别为 `release-v093-usage.png`、`release-v093-wiki-recovery.png`、`release-v093-wiki-sources.png` 和 `release-v093-reparse.png`。使用 v0.9.3 前端和虚构的读书会资料，沿用 v0.9.1 的 1920 × 1056 视口、100% 缩放和 1 倍像素密度。操作指南继续使用局部截图。
+
+语音输入、网页登录、凭据保险库和原文定位移至首页的「语音输入、网页登录与原文检索」章节。v0.9.1 图文和 v0.9.0 视频沿用原路径。主仓库中的 `docs/release-v0.9.3-announcement.md` 和 `docs/release-v0.9.3-audit.md` 分别记录公告与发布核对结果。

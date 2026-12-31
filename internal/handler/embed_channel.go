@@ -14,6 +14,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/embedpolicy"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
+	"github.com/Tencent/WeKnora/internal/handler/dto"
 	"github.com/Tencent/WeKnora/internal/handler/session"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/middleware"
@@ -294,6 +295,51 @@ func (h *EmbedChannelHandler) IssuePreviewSession(c *gin.Context) {
 	})
 }
 
+const (
+	embedExchangeJSONMaxBytes      = 4 << 10
+	defaultEmbedVisitorSessionList = 30
+	maxEmbedVisitorSessionList     = 50
+)
+
+type embedExchangeRequest struct {
+	VisitorID string `json:"visitor_id"`
+}
+
+func parseEmbedExchangeVisitorID(c *gin.Context) (string, int, string) {
+	headerVisitor := strings.TrimSpace(c.GetHeader(types.EmbedVisitorHeader))
+	var bodyVisitor string
+	if c.Request.Body != nil {
+		limitJSONBody(c, embedExchangeJSONMaxBytes)
+		raw, err := io.ReadAll(c.Request.Body)
+		if err != nil {
+			if isRequestBodyTooLarge(err) {
+				return "", http.StatusRequestEntityTooLarge, "request body is too large"
+			}
+			return "", http.StatusBadRequest, "invalid request body"
+		}
+		if len(bytes.TrimSpace(raw)) > 0 {
+			var req embedExchangeRequest
+			if err := json.Unmarshal(raw, &req); err != nil {
+				return "", http.StatusBadRequest, "invalid json"
+			}
+			bodyVisitor = strings.TrimSpace(req.VisitorID)
+		}
+	}
+	if bodyVisitor != "" && headerVisitor != "" && bodyVisitor != headerVisitor {
+		return "", http.StatusBadRequest, "conflicting visitor_id in body and X-Embed-Visitor header"
+	}
+	visitorID := bodyVisitor
+	if visitorID == "" {
+		visitorID = headerVisitor
+	}
+	if visitorID != "" {
+		if err := types.ValidateEmbedVisitorID(visitorID); err != nil {
+			return "", http.StatusBadRequest, "invalid embed visitor id"
+		}
+	}
+	return visitorID, 0, ""
+}
+
 func (h *EmbedChannelHandler) ExchangeEmbedSession(c *gin.Context) {
 	ctx := c.Request.Context()
 	ch, ok := middleware.EmbedChannelFromContext(ctx)
@@ -309,32 +355,50 @@ func (h *EmbedChannelHandler) ExchangeEmbedSession(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "publish token required"})
 		return
 	}
-	sessionToken, expiresIn, err := h.embedSvc.IssueSessionToken(ctx, ch.ID)
+	visitorID, statusCode, errMsg := parseEmbedExchangeVisitorID(c)
+	if statusCode != 0 {
+		c.JSON(statusCode, gin.H{"error": errMsg})
+		return
+	}
+	sessionToken, expiresIn, err := h.embedSvc.IssueSessionToken(ctx, ch.ID, visitorID)
 	if err != nil {
 		if errors.Is(err, service.ErrEmbedSessionUnavailable) {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "session tokens unavailable"})
+			return
+		}
+		if errors.Is(err, service.ErrEmbedVisitorInvalid) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid embed visitor id"})
 			return
 		}
 		logger.ErrorWithFields(ctx, err, nil)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to issue session token"})
 		return
 	}
+	data := gin.H{
+		"session_token": sessionToken,
+		"expires_in":    expiresIn,
+	}
+	if visitorID != "" {
+		data["visitor_id"] = visitorID
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
-		"data": gin.H{
-			"session_token": sessionToken,
-			"expires_in":    expiresIn,
-		},
+		"data":    data,
 	})
 }
 
 func (h *EmbedChannelHandler) GetEmbedConfig(c *gin.Context) {
-	ch, ok := middleware.EmbedChannelFromContext(c.Request.Context())
+	ctx := c.Request.Context()
+	ch, ok := middleware.EmbedChannelFromContext(ctx)
 	if !ok {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": h.embedSvc.PublicConfig(c.Request.Context(), ch)})
+	cfg := h.embedSvc.PublicConfig(ctx, ch)
+	if boundVisitorID := types.EmbedBoundVisitorIDFromContext(ctx); boundVisitorID != "" {
+		cfg.VisitorID = boundVisitorID
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": cfg})
 }
 
 func (h *EmbedChannelHandler) GetEmbedChunk(c *gin.Context) {
@@ -397,6 +461,67 @@ func (h *EmbedChannelHandler) GetEmbedSuggestedQuestions(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"questions": questions}})
 }
 
+// ListEmbedSessions returns the chat sessions owned by a host-bound visitor
+// within this embed channel, along with freshly signed handles so the visitor
+// can restore history after re-login or across devices without localStorage.
+func (h *EmbedChannelHandler) ListEmbedSessions(c *gin.Context) {
+	if len(secutils.SystemHMACKey()) == 0 {
+		c.JSON(http.StatusServiceUnavailable, gin.H{
+			"error": "embed session signing key is not configured: set SYSTEM_SIGNING_KEY on the server",
+		})
+		return
+	}
+	ctx := c.Request.Context()
+	ch, ok := middleware.EmbedChannelFromContext(ctx)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	boundVisitorID := types.EmbedBoundVisitorIDFromContext(ctx)
+	if boundVisitorID == "" {
+		c.JSON(http.StatusForbidden, gin.H{"error": "visitor-bound session token required"})
+		return
+	}
+	limit := defaultEmbedVisitorSessionList
+	if raw := strings.TrimSpace(c.Query("limit")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			limit = n
+			if limit > maxEmbedVisitorSessionList {
+				limit = maxEmbedVisitorSessionList
+			}
+		}
+	}
+	ownerID := types.EmbedUserPrincipal(ch.TenantID, ch.ID, boundVisitorID).StorageID()
+	rows, err := h.sessionService.ListEmbedVisitorSessions(
+		ctx, ch.TenantID, ownerID, service.EmbedSessionDescription(ch.ID), limit,
+	)
+	if err != nil {
+		logger.ErrorWithFields(ctx, err, nil)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list sessions"})
+		return
+	}
+	sessions := make([]gin.H, 0, len(rows))
+	for _, row := range rows {
+		if row == nil || strings.TrimSpace(row.ID) == "" {
+			continue
+		}
+		sessions = append(sessions, gin.H{
+			"id":           row.ID,
+			"sig":          service.SignEmbedSessionHandleForVisitor(ch, row.ID, boundVisitorID),
+			"title":        row.Title,
+			"has_messages": row.HasMessages,
+			"created_at":   row.CreatedAt,
+			"updated_at":   row.UpdatedAt,
+		})
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data": gin.H{
+			"sessions": sessions,
+		},
+	})
+}
+
 func (h *EmbedChannelHandler) CreateEmbedSession(c *gin.Context) {
 	if len(secutils.SystemHMACKey()) == 0 {
 		c.JSON(http.StatusServiceUnavailable, gin.H{
@@ -411,6 +536,7 @@ func (h *EmbedChannelHandler) CreateEmbedSession(c *gin.Context) {
 		return
 	}
 	tenantID := c.GetUint64(types.TenantIDContextKey.String())
+	boundVisitorID := types.EmbedBoundVisitorIDFromContext(ctx)
 	// Leave Title empty so the first visitor message triggers the same async
 	// title generation as normal chat (see setupSSEStream in session/qa.go).
 	// Channel display name belongs on the embed page chrome, not every session row.
@@ -419,10 +545,30 @@ func (h *EmbedChannelHandler) CreateEmbedSession(c *gin.Context) {
 		Title:       "",
 		Description: service.EmbedSessionDescription(ch.ID),
 	}
+	if boundVisitorID != "" {
+		principal := types.EmbedUserPrincipal(tenantID, ch.ID, boundVisitorID)
+		createdSession.UserID = principal.StorageID()
+		ctx = types.WithPrincipalAuthSource(types.WithPrincipal(ctx, principal), types.AuthSourceEmbed)
+	}
 	created, err := h.sessionService.CreateSession(ctx, createdSession)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create session"})
+		return
+	}
+	if boundVisitorID != "" {
+		ownerID := types.EmbedUserPrincipal(tenantID, ch.ID, boundVisitorID).StorageID()
+		if strings.TrimSpace(created.UserID) != ownerID {
+			if err := h.sessionService.SetSessionOwnerID(ctx, tenantID, created.ID, ownerID); err != nil {
+				logger.ErrorWithFields(ctx, err, nil)
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to bind session owner"})
+				return
+			}
+			created.UserID = ownerID
+			created.OwnerAuthSource = types.AuthSourceForBoundOwnerID(ownerID)
+		}
+		sig := service.SignEmbedSessionHandleForVisitor(ch, created.ID, boundVisitorID)
+		c.JSON(http.StatusCreated, gin.H{"success": true, "data": gin.H{"id": created.ID, "sig": sig}})
 		return
 	}
 	ownerID := types.EmbedSessionPrincipal(tenantID, ch.ID, created.ID).StorageID()
@@ -451,6 +597,21 @@ func (h *EmbedChannelHandler) EmbedLoadMessages(c *gin.Context) {
 		return
 	}
 	h.messageHandler.LoadMessages(c)
+}
+
+// EmbedDownloadMessageArtifact streams a sandbox-generated artifact attached to
+// an assistant message in a signed embed session. ensureEmbedSession adds the
+// channel marker, visitor binding, and signed-handle checks; the delegated
+// handler enforces session ownership and artifact index bounds.
+func (h *EmbedChannelHandler) EmbedDownloadMessageArtifact(c *gin.Context) {
+	if err := h.ensureEmbedSession(c); err != nil {
+		return
+	}
+	if h.sessionHandler == nil {
+		_ = c.Error(apperrors.NewInternalServerError("session handler unavailable"))
+		return
+	}
+	h.sessionHandler.DownloadMessageArtifact(c)
 }
 
 func (h *EmbedChannelHandler) EmbedStopSession(c *gin.Context) {
@@ -532,8 +693,36 @@ func (h *EmbedChannelHandler) EmbedCancelMCPOAuth(c *gin.Context) {
 	h.mcpOAuthHandler.CancelMCPOAuth(c)
 }
 
+// ensureChannelMCPService refuses an MCP service the channel's agent cannot
+// use. EmbedAuth only proves the visitor belongs to the channel, and the
+// delegated OAuth handler looks services up by workspace alone — so without
+// this check any channel visitor could start (or inspect) an authorization for
+// another agent's MCP service in the same tenant.
+func (h *EmbedChannelHandler) ensureChannelMCPService(c *gin.Context) error {
+	ch, ok := middleware.EmbedChannelFromContext(c.Request.Context())
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return apperrors.NewUnauthorizedError("unauthorized")
+	}
+	serviceID := strings.TrimSpace(c.Param("id"))
+	allowed, err := h.embedSvc.EmbedMCPServiceAllowed(c.Request.Context(), ch, serviceID)
+	if err != nil {
+		logger.Error(c.Request.Context(), "embed MCP service scope lookup failed", err)
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "failed to verify MCP service"})
+		return apperrors.NewInternalServerError("failed to verify MCP service")
+	}
+	if !allowed {
+		c.JSON(http.StatusNotFound, gin.H{"error": "MCP service not found"})
+		return apperrors.NewNotFoundError("MCP service not found")
+	}
+	return nil
+}
+
 func (h *EmbedChannelHandler) EmbedMCPOAuthAuthorizeURL(c *gin.Context) {
 	if err := h.ensureEmbedSession(c); err != nil {
+		return
+	}
+	if err := h.ensureChannelMCPService(c); err != nil {
 		return
 	}
 	if h.mcpOAuthHandler == nil {
@@ -545,6 +734,9 @@ func (h *EmbedChannelHandler) EmbedMCPOAuthAuthorizeURL(c *gin.Context) {
 
 func (h *EmbedChannelHandler) EmbedMCPOAuthStatus(c *gin.Context) {
 	if err := h.ensureEmbedSession(c); err != nil {
+		return
+	}
+	if err := h.ensureChannelMCPService(c); err != nil {
 		return
 	}
 	if h.mcpOAuthHandler == nil {
@@ -613,9 +805,10 @@ func (h *EmbedChannelHandler) EmbedRelayWebhookEvent(c *gin.Context) {
 	if content := strings.TrimSpace(req.Content); content != "" {
 		payload["content"] = content
 	}
-	sessionID := strings.TrimSpace(req.SessionID)
-	if sessionID == "" {
-		sessionID = secutils.SanitizeForLog(c.Param("session_id"))
+	sessionID := secutils.SanitizeForLog(c.Param("session_id"))
+	if bodySessionID := strings.TrimSpace(req.SessionID); bodySessionID != "" && bodySessionID != sessionID {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "session_id mismatch"})
+		return
 	}
 	service.DispatchEmbedWebhook(ch, eventType, sessionID, payload)
 	c.JSON(http.StatusOK, gin.H{"success": true})
@@ -694,32 +887,59 @@ func (h *EmbedChannelHandler) ensureEmbedSession(c *gin.Context) error {
 		c.JSON(http.StatusForbidden, gin.H{"error": "session not allowed for this embed channel"})
 		return apperrors.NewForbiddenError("session not allowed")
 	}
-	ownerID := types.EmbedSessionPrincipal(ch.TenantID, ch.ID, sessionID).StorageID()
-	if strings.TrimSpace(sess.UserID) == "" {
-		if err := h.sessionService.SetSessionOwnerID(c.Request.Context(), ch.TenantID, sessionID, ownerID); err != nil {
-			logger.Warnf(c.Request.Context(), "failed to backfill embed session owner for %s: %v", sessionID, err)
-		}
-	}
-	// Require the signed handle minted at creation. This is the per-visitor
-	// authorization secret: knowing the session id alone (e.g. from a leaked
-	// access log) is insufficient without the matching signature.
-	sig := c.GetHeader("X-Embed-Session")
-	if !service.VerifyEmbedSessionHandle(ch, sessionID, sig) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "session signature invalid"})
-		return apperrors.NewForbiddenError("session signature invalid")
-	}
-	principal := types.EmbedSessionPrincipal(ch.TenantID, ch.ID, sessionID)
 	ctx := c.Request.Context()
-	if visitorID := strings.TrimSpace(c.GetHeader(types.EmbedVisitorHeader)); visitorID != "" {
-		if err := types.ValidateEmbedVisitorID(visitorID); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid embed visitor id"})
-			return apperrors.NewBadRequestError("invalid embed visitor id")
+	boundVisitorID := types.EmbedBoundVisitorIDFromContext(ctx)
+	sig := c.GetHeader("X-Embed-Session")
+	var principal types.Principal
+	if boundVisitorID != "" {
+		// Host-bound visitor mode: the server-verified visitor ID in the ems_
+		// grant is authoritative. Use the dedicated embed_user principal so an
+		// anonymous browser spoofing X-Embed-Visitor (embed_visitor) can never
+		// collide with this user's sessions or MCP OAuth tokens.
+		principal = types.EmbedUserPrincipal(ch.TenantID, ch.ID, boundVisitorID)
+		if strings.TrimSpace(sess.UserID) != principal.StorageID() {
+			c.JSON(http.StatusForbidden, gin.H{"error": "session does not belong to this visitor"})
+			return apperrors.NewForbiddenError("session does not belong to this visitor")
 		}
-		ctx = types.WithEmbedVisitorID(ctx, visitorID)
+		if !service.VerifyEmbedSessionHandleForVisitor(ch, sessionID, boundVisitorID, sig) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "session signature invalid"})
+			return apperrors.NewForbiddenError("session signature invalid")
+		}
+		ctx = types.WithEmbedVisitorID(ctx, boundVisitorID)
+	} else {
+		// Anonymous mode: never allow an unbound token to access a session
+		// owned by a host-bound user.
+		trimmedOwner := strings.TrimSpace(sess.UserID)
+		if strings.HasPrefix(trimmedOwner, types.PrincipalEmbedUser+":") ||
+			strings.HasPrefix(trimmedOwner, types.PrincipalEmbedVisitor+":") {
+			c.JSON(http.StatusForbidden, gin.H{"error": "session requires visitor-bound authentication"})
+			return apperrors.NewForbiddenError("session requires visitor-bound authentication")
+		}
+		ownerID := types.EmbedSessionPrincipal(ch.TenantID, ch.ID, sessionID).StorageID()
+		if strings.TrimSpace(sess.UserID) == "" {
+			if err := h.sessionService.SetSessionOwnerID(ctx, ch.TenantID, sessionID, ownerID); err != nil {
+				logger.Warnf(ctx, "failed to backfill embed session owner for %s: %v", sessionID, err)
+			}
+		}
+		// Require the signed handle minted at creation. This is the per-visitor
+		// authorization secret: knowing the session id alone (e.g. from a leaked
+		// access log) is insufficient without the matching signature.
+		if !service.VerifyEmbedSessionHandle(ch, sessionID, sig) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "session signature invalid"})
+			return apperrors.NewForbiddenError("session signature invalid")
+		}
+		principal = types.EmbedSessionPrincipal(ch.TenantID, ch.ID, sessionID)
+		if visitorID := strings.TrimSpace(c.GetHeader(types.EmbedVisitorHeader)); visitorID != "" {
+			if err := types.ValidateEmbedVisitorID(visitorID); err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "invalid embed visitor id"})
+				return apperrors.NewBadRequestError("invalid embed visitor id")
+			}
+			ctx = types.WithEmbedVisitorID(ctx, visitorID)
+		}
 	}
 	c.Set(types.PrincipalContextKey.String(), principal)
-	// Embed visitors are anonymous, so every delegated handler must keep
-	// returning `resource://` handles: their images stay behind the
+	// Embed visitors are not WeKnora accounts, so every delegated handler must
+	// keep returning `resource://` handles: their images stay behind the
 	// channel-scoped /embed/:channel_id/files proxy instead of being handed out
 	// as shareable, credential-free URLs. Pinning it here covers both the
 	// `?resource_urls=public` query parameter and a deployment-wide
@@ -745,57 +965,40 @@ func patchEmbedChatPayload(body io.Reader, ch *types.EmbedChannel, agentMode boo
 		// rather than "invalid request body".
 		return nil, fmt.Errorf("%w: %w", errInvalidEmbedChatBody, err)
 	}
-	var payload map[string]any
+	var input map[string]json.RawMessage
 	if len(raw) > 0 {
-		if err := json.Unmarshal(raw, &payload); err != nil {
+		if err := json.Unmarshal(raw, &input); err != nil {
 			return nil, fmt.Errorf("%w: %v", errInvalidEmbedChatJSON, err)
 		}
 	}
-	if payload == nil {
-		payload = make(map[string]any)
+	// Build the delegated request from visitor-owned fields only. Passing
+	// through unknown keys would also let the downstream JSON decoder bind
+	// case variants of fields owned by the channel.
+	var webSearch bool
+	if ch.AllowWebSearch {
+		_ = json.Unmarshal(input["web_search_enabled"], &webSearch)
 	}
-	payload["agent_id"] = ch.AgentID
-	// The channel's agent belongs to the channel's workspace; a visitor-supplied
-	// source workspace would switch it to another workspace's share of that ID.
-	delete(payload, types.AgentSourceTenantIDParam)
-	payload["knowledge_base_ids"] = []string{}
-	// Visitors are anonymous and run as Viewer of the whole channel workspace.
-	// Explicit targets (documents, tags, @mentions) and a model override are
-	// only honored within an agent's scope for shared agents, so for a
-	// channel's own agent they would reach any KB or model of the workspace by
-	// ID. A question origin selects a KB like an @mention for agents that
-	// retrieve only when mentioned. The widget never sends any of them;
-	// retrieval follows the channel agent. (suggestion_attribution is sent,
-	// and is validated against the session's recorded suggestions.)
-	payload["knowledge_ids"] = []string{}
-	payload["tag_ids"] = []string{}
-	payload["mentioned_items"] = []any{}
-	payload["skill_names"] = []string{}
-	delete(payload, "summary_model_id")
-	delete(payload, "question_origin")
-	delete(payload, "page_context")
-	clientWebSearch := false
-	if v, ok := payload["web_search_enabled"].(bool); ok {
-		clientWebSearch = v
+	payload := map[string]any{
+		"agent_id":           ch.AgentID,
+		"agent_enabled":      agentMode,
+		"web_search_enabled": webSearch,
+		"knowledge_base_ids": []string{},
+		"knowledge_ids":      []string{},
+		"tag_ids":            []string{},
+		"mentioned_items":    []any{},
+		"skill_names":        []string{},
+		"mcp_service_ids":    []string{},
 	}
-	// Channel allow_web_search only exposes the visitor toggle; the client must opt in.
-	payload["web_search_enabled"] = ch.AllowWebSearch && clientWebSearch
-	if !ch.AllowFileUpload {
-		delete(payload, "images")
-		delete(payload, "attachment_uploads")
-		delete(payload, "attachment_ids")
+	fields := []string{"query", "disable_title", "suggestion_attribution"}
+	if ch.AllowFileUpload {
+		fields = append(fields, "images", "attachment_uploads", "attachment_ids")
 	}
-	payload["mcp_service_ids"] = []string{}
-	if agentMode {
-		payload["agent_enabled"] = true
-	} else {
-		payload["agent_enabled"] = false
+	for _, key := range fields {
+		if value, ok := input[key]; ok {
+			payload[key] = value
+		}
 	}
-	patched, err := json.Marshal(payload)
-	if err != nil {
-		return nil, err
-	}
-	return patched, nil
+	return json.Marshal(payload)
 }
 
 // GetEmbedChannel returns a single embed channel for management, including the
@@ -803,14 +1006,19 @@ func patchEmbedChatPayload(body io.Reader, ch *types.EmbedChannel, agentMode boo
 func (h *EmbedChannelHandler) GetEmbedChannel(c *gin.Context) {
 	channelID := strings.TrimSpace(c.Param("channel_id"))
 	tenantID := c.GetUint64(types.TenantIDContextKey.String())
-	ch, err := h.embedSvc.GetOwnedChannel(c.Request.Context(), tenantID, channelID)
+	ctx := c.Request.Context()
+	ch, err := h.embedSvc.GetOwnedChannel(ctx, tenantID, channelID)
 	if err != nil {
 		writeEmbedMgmtError(c, err)
 		return
 	}
+	var token string
+	if dto.CanViewAdminFields(ctx, types.APIKeyCapabilityManageChannels) {
+		token = ch.PublishToken
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
-		"data":    embedChannelResponse(ch, ch.PublishToken),
+		"data":    embedChannelResponse(ch, token),
 	})
 }
 

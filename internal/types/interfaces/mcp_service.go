@@ -51,7 +51,9 @@ type MCPServiceService interface {
 	// scalar fields whose zero values cannot represent omission. Supported keys
 	// are "name", "description", "usage_instructions", "enabled", "auth_type",
 	// and "api_key_header"; a nil map means none of those
-	// scalar fields were provided.
+	// scalar fields were provided. A non-zero service.UpdatedAt is the version
+	// the caller read; the update fails with ErrMCPServiceChanged if the
+	// service no longer has it.
 	UpdateMCPService(
 		ctx context.Context,
 		service *types.MCPService,

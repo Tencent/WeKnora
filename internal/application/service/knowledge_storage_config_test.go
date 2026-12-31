@@ -292,3 +292,27 @@ func TestBuildStorageConfig_NoTenantFallsThroughToEmpty(t *testing.T) {
 		})
 	}
 }
+
+func TestBuildStorageConfigManagedMinIO(t *testing.T) {
+	t.Setenv("MINIO_ENDPOINT", "minio:9000")
+	t.Setenv("MINIO_ACCESS_KEY_ID", "managed-id")
+	t.Setenv("MINIO_SECRET_ACCESS_KEY", "managed-secret")
+	t.Setenv("MINIO_BUCKET_NAME", "managed")
+	s := &knowledgeService{}
+	//nolint:staticcheck // Exercise the legacy KB storage column.
+	kb := &types.KnowledgeBase{StorageConfig: types.StorageConfig{Provider: "minio", BucketName: "managed"}}
+	got := s.buildStorageConfig(t.Context(), kb)
+	if got == nil || got.Endpoint != "minio:9000" || got.BucketName != "managed" ||
+		got.AccessKeyID != "managed-id" || got.SecretAccessKey != "managed-secret" {
+		t.Fatal("deployment MinIO configuration was not resolved")
+	}
+	//nolint:staticcheck // Check that the legacy fields stay empty.
+	if kb.StorageConfig.SecretID != "" || kb.StorageConfig.SecretKey != "" {
+		t.Fatal("deployment credentials must not be persisted on the KB")
+	}
+	//nolint:staticcheck // Exercise a different legacy bucket.
+	kb.StorageConfig.BucketName = "other"
+	if s.buildStorageConfig(t.Context(), kb) != nil {
+		t.Fatal("managed credentials must stay bound to the deployment bucket")
+	}
+}

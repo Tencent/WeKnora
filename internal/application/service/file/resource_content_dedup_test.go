@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"testing"
 	"time"
 
@@ -19,24 +20,34 @@ import (
 // location-based dedup would otherwise mask the content-hash path under test.
 type contentCatalogStub struct {
 	byHash     map[string]string
+	byRef      map[string]*types.StoredResource
 	registered []interfaces.ResourceRegistration
 	reuseCalls int
 	reuseErr   error
 }
 
 func newContentCatalogStub() *contentCatalogStub {
-	return &contentCatalogStub{byHash: map[string]string{}}
+	return &contentCatalogStub{
+		byHash: map[string]string{},
+		byRef:  map[string]*types.StoredResource{},
+	}
 }
 
 func (c *contentCatalogStub) Register(
 	_ context.Context,
-	_ uint64,
-	_ string,
+	tenantID uint64,
+	physicalPath string,
 	meta interfaces.ResourceRegistration,
 ) (string, error) {
 	// "Handle" + 16 digits is exactly types.ResourceHandleLength characters.
 	ref := types.BuildResourcePath(fmt.Sprintf("Handle%016d", len(c.registered)))
+	backendID, _, _ := types.ParseStorageBackendPath(physicalPath)
 	c.registered = append(c.registered, meta)
+	c.byRef[ref] = &types.StoredResource{
+		TenantID:         tenantID,
+		StorageBackendID: backendID,
+		PhysicalPath:     physicalPath,
+	}
 	if meta.ContentHash != "" {
 		if _, exists := c.byHash[meta.ContentHash]; !exists {
 			c.byHash[meta.ContentHash] = ref
@@ -56,8 +67,8 @@ func (c *contentCatalogStub) ReuseByContentHash(
 	return ref, ok, nil
 }
 
-func (c *contentCatalogStub) Resolve(context.Context, string) (*types.StoredResource, error) {
-	return nil, nil
+func (c *contentCatalogStub) Resolve(_ context.Context, ref string) (*types.StoredResource, error) {
+	return c.byRef[ref], nil
 }
 
 func (c *contentCatalogStub) ResolvePath(
@@ -210,5 +221,52 @@ func TestIsImagePayloadKeepsNameBoundary(t *testing.T) {
 	}
 	for _, tc := range cases {
 		require.Equalf(t, tc.want, isImagePayload(tc.name, tc.data), "case %s", tc.label)
+	}
+}
+
+func TestResourceCatalogFileServiceDoesNotReuseAcrossBackends(t *testing.T) {
+	ctx := context.Background()
+	catalog := newContentCatalogStub()
+
+	innerA := &countingFileStub{}
+	svcA := NewResourceCatalogFileService(NewBackendScopedFileService("backend-a", innerA), catalog)
+	innerB := &countingFileStub{}
+	svcB := NewResourceCatalogFileService(NewBackendScopedFileService("backend-b", innerB), catalog)
+
+	firstA, err := svcA.SaveBytes(ctx, pngPayload(), 7, "page-1.png", false)
+	require.NoError(t, err)
+	secondA, err := svcA.SaveBytes(ctx, pngPayload(), 7, "page-2.png", false)
+	require.NoError(t, err)
+	require.Equal(t, firstA, secondA, "identical image on the same backend must still reuse")
+	require.Equal(t, 1, innerA.saveBytesCalls)
+
+	firstB, err := svcB.SaveBytes(ctx, pngPayload(), 7, "page-3.png", false)
+	require.NoError(t, err)
+	require.NotEqual(t, firstA, firstB, "identical image on a different backend must not cross-alias")
+	require.Equal(t, 1, innerB.saveBytesCalls)
+
+	// An unscoped or global writer must also refuse to alias onto concrete backend-a.
+	innerUnscoped := &countingFileStub{}
+	svcUnscoped := NewResourceCatalogFileService(innerUnscoped, catalog)
+	firstUnscoped, err := svcUnscoped.SaveBytes(ctx, pngPayload(), 7, "page-4.png", false)
+	require.NoError(t, err)
+	require.NotEqual(t, firstA, firstUnscoped, "unscoped writer must not reuse concrete backend resource")
+	require.Equal(t, 1, innerUnscoped.saveBytesCalls)
+
+	innerGlobal := &countingFileStub{}
+	svcGlobal := NewGlobalResourceCatalogFileService(innerGlobal, catalog)
+	require.False(t, svcGlobal.(*resourceCatalogFileService).canReuseResource(ctx, firstA))
+}
+
+func TestLocalFileServiceDeleteRejectsForeignSchemes(t *testing.T) {
+	svc := NewLocalFileService(t.TempDir(), "")
+	for _, p := range []string{
+		"s3://bucket/7/k1/doc.pdf",
+		"cos://bucket/ap-guangzhou/7/k1/doc.pdf",
+		"storage://backend-a/s3://bucket/7/k1/doc.pdf",
+	} {
+		err := svc.DeleteFile(context.Background(), p)
+		require.Error(t, err)
+		require.NotErrorIs(t, err, os.ErrNotExist, "foreign scheme must be rejected, not reported as not found")
 	}
 }

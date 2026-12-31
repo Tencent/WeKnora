@@ -114,6 +114,8 @@ func TestIsTransientLLMError_RateLimit403(t *testing.T) {
 		want bool
 	}{
 		{"qpm gateway", `API request failed with status 403: {"code":"0x04030020","message":"调用频率（qpm）超限"}`, true},
+		{"HTTP gateway", "HTTP 403 Forbidden: rate limit", true},
+		{"SDK gateway", "status code: 403, throttled", true},
 		{"qps gateway", `API request failed with status 403: {"message":"qps exceeded"}`, true},
 		{"rate limit", "API request failed with status 403: rate limit reached", true},
 		{"too many requests", "API request failed with status 403: too many requests", true},

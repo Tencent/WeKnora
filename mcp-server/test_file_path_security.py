@@ -2,6 +2,7 @@
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 from upload_paths import clear_active_transport, resolve_upload_file_path, set_active_transport
 
@@ -36,6 +37,14 @@ class ResolveUploadFilePathTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.addCleanup(os.chdir, self._old_cwd)
         return directory.name
+
+    def test_outside_root_rejected_before_file_check(self):
+        os.environ["MCP_ALLOWED_UPLOAD_DIRS"] = self._temp_dir()
+        outside = os.path.join(self._temp_dir(), "absent.txt")
+        with mock.patch("upload_paths.os.path.isfile", return_value=False) as isfile:
+            with self.assertRaisesRegex(ValueError, "outside allowed"):
+                resolve_upload_file_path(outside)
+            isfile.assert_not_called()
 
     def test_network_transport_blocks_path_outside_cwd(self):
         os.environ["MCP_TRANSPORT"] = "http"
