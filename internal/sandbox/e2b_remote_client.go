@@ -106,6 +106,11 @@ func newE2BRemoteClient(
 	if timeout <= 0 {
 		timeout = DefaultE2BHTTPTimeout
 	}
+	if transport == nil {
+		transport = NewGuardedTransportWithPolicy(OutboundURLPolicy{
+			AllowPrivate: cfg.AllowPrivateEndpoints,
+		})
+	}
 	// Attach the inbound-token injector even when the caller did not go
 	// through the gateway pool. go-e2b stores TrafficAccessToken but never
 	// sends the header; without this wrap, NewE2BRemoteClient / WithTransport
