@@ -140,3 +140,33 @@ func TestKeenableProvider_Name(t *testing.T) {
 		t.Errorf("Name() = %q, want keenable", name)
 	}
 }
+
+func TestKeenableProvider_Search_Objective(t *testing.T) {
+	var bodies []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		bodies = append(bodies, body)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"results": []map[string]any{}})
+	}))
+	defer srv.Close()
+
+	p := &KeenableProvider{client: srv.Client(), baseURL: srv.URL}
+	ctx := context.Background()
+	if _, err := p.Search(ctx, types.WebSearchRequest{Query: "q", Objective: "  find the official docs  "}); err != nil {
+		t.Fatalf("Search with objective: %v", err)
+	}
+	if _, err := p.Search(ctx, types.WebSearchRequest{Query: "q"}); err != nil {
+		t.Fatalf("Search without objective: %v", err)
+	}
+	if len(bodies) != 2 {
+		t.Fatalf("expected 2 requests, got %d", len(bodies))
+	}
+	if got := bodies[0]["objective"]; got != "find the official docs" {
+		t.Errorf("objective = %v, want trimmed objective", got)
+	}
+	if _, present := bodies[1]["objective"]; present {
+		t.Errorf("empty objective must be omitted from the request body: %v", bodies[1])
+	}
+}

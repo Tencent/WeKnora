@@ -107,6 +107,9 @@ func (c *webClient) Search(ctx context.Context, req types.WebSearchRequest) ([]*
 			return nil, err
 		}
 	}
+	if req.Objective != "" && !c.capabilities.Objective {
+		return nil, fmt.Errorf("provider %s does not support search objectives; omit objective", c.providerType)
+	}
 	searcher, err := c.registry.NewSearcher(c.providerType, c.params)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create provider %s: %w", c.providerType, err)

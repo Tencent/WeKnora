@@ -14,16 +14,17 @@ import (
 )
 
 type fakeWebSearchProvider struct {
-	results  []*types.WebSearchResult
-	request  types.WebSearchRequest
-	calls    int
-	filtered bool
-	mu       sync.Mutex
-	fetched  []string
+	results   []*types.WebSearchResult
+	request   types.WebSearchRequest
+	calls     int
+	filtered  bool
+	objective bool
+	mu        sync.Mutex
+	fetched   []string
 }
 
 func (p *fakeWebSearchProvider) Capabilities() types.WebSearchCapabilities {
-	return types.WebSearchCapabilities{Filters: p.filtered}
+	return types.WebSearchCapabilities{Filters: p.filtered, Objective: p.objective}
 }
 
 func (p *fakeWebSearchProvider) Fetch(_ context.Context, pageURL string) (*types.WebPage, error) {
@@ -268,4 +269,46 @@ func TestPatchWebSearchCountSchema(t *testing.T) {
 
 	noProperties := json.RawMessage(`{"type":"object"}`)
 	assert.Equal(t, noProperties, patchWebSearchCountSchema(noProperties, 7))
+}
+
+func TestWebSearchObjectiveOnlyReachesSupportingProviders(t *testing.T) {
+	schemaProps := func(tool *WebSearchTool) map[string]any {
+		t.Helper()
+		var schema map[string]any
+		require.NoError(t, json.Unmarshal(tool.Parameters(), &schema))
+		return schema["properties"].(map[string]any)
+	}
+
+	// Providers without the Objective capability keep their existing schema.
+	plain := NewWebSearchTool(&fakeWebSearchProvider{}, 5)
+	assert.NotContains(t, schemaProps(plain), "objective")
+	filtered := NewWebSearchTool(&fakeWebSearchProvider{filtered: true}, 5)
+	assert.NotContains(t, schemaProps(filtered), "objective")
+
+	// The supporting provider offers objective and receives it trimmed.
+	svc := &fakeWebSearchProvider{
+		objective: true,
+		results:   []*types.WebSearchResult{{URL: "https://example.com/a", Title: "A"}},
+	}
+	tool := NewWebSearchTool(svc, 5)
+	props := schemaProps(tool)
+	assert.Contains(t, props, "objective")
+	assert.Contains(t, props, "content")
+
+	ctx := context.WithValue(t.Context(), types.TenantIDContextKey, uint64(1))
+	result, err := tool.Execute(ctx, json.RawMessage(`{"query":"q","objective":"  compare vendor pricing  "}`))
+	require.NoError(t, err)
+	require.True(t, result.Success)
+	assert.Equal(t, "compare vendor pricing", svc.request.Objective)
+
+	// A blank objective leaves the request as it was before the field existed.
+	_, err = tool.Execute(ctx, json.RawMessage(`{"query":"q","objective":"   "}`))
+	require.NoError(t, err)
+	assert.Equal(t, types.WebSearchRequest{Query: "q", MaxResults: 5}, svc.request)
+
+	// The argument is ignored for providers that do not declare the capability.
+	svcNo := &fakeWebSearchProvider{results: []*types.WebSearchResult{{URL: "https://example.com/a"}}}
+	_, err = NewWebSearchTool(svcNo, 5).Execute(ctx, json.RawMessage(`{"query":"q","objective":"should not pass"}`))
+	require.NoError(t, err)
+	assert.Empty(t, svcNo.request.Objective)
 }

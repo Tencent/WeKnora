@@ -83,6 +83,10 @@ type WebSearchRequest struct {
 	Query       string
 	MaxResults  int
 	IncludeDate bool
+	// Objective is an optional statement of what the agent is trying to
+	// achieve, used by providers that rerank on it. It must be empty unless
+	// the provider's capabilities include Objective.
+	Objective string
 	// Filters must be empty unless the provider's capabilities include Filters.
 	Filters WebSearchFilters
 }
@@ -91,6 +95,8 @@ type WebSearchRequest struct {
 type WebSearchCapabilities struct {
 	// Filters means the provider accepts WebSearchRequest.Filters (country and freshness).
 	Filters bool
+	// Objective means the provider accepts WebSearchRequest.Objective.
+	Objective bool
 }
 
 // WebSearchClients names the readers registered for a provider type.

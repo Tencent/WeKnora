@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -77,7 +78,9 @@ func (p *KeenableProvider) Search(
 	endpoint := p.baseURL + path
 	logger.Infof(ctx, "[WebSearch][Keenable] query=%q maxResults=%d url=%s", query, maxResults, endpoint)
 
-	bodyBytes, err := json.Marshal(keenableSearchRequest{Query: query, Mode: "pro"})
+	bodyBytes, err := json.Marshal(keenableSearchRequest{
+		Query: query, Mode: "pro", Objective: strings.TrimSpace(request.Objective),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
@@ -148,8 +151,9 @@ func (p *KeenableProvider) Search(
 
 // keenableSearchRequest defines the request body for the Keenable search API.
 type keenableSearchRequest struct {
-	Query string `json:"query"`
-	Mode  string `json:"mode"`
+	Query     string `json:"query"`
+	Mode      string `json:"mode"`
+	Objective string `json:"objective,omitempty"`
 }
 
 // keenableSearchResponse defines the response structure for the Keenable search API.

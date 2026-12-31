@@ -20,7 +20,9 @@ type Spec struct {
 	Type string
 	// Filters declares that Search accepts country and freshness filters.
 	Filters bool
-	Search  SearchFactory
+	// Objective declares that Search accepts an objective describing the agent's goal.
+	Objective bool
+	Search    SearchFactory
 	// Fetch is nil when the provider has no fetch API; the local page reader is used instead.
 	Fetch FetchFactory
 }
@@ -52,7 +54,7 @@ func (r *Registry) Capabilities(providerType string) (types.WebSearchCapabilitie
 	if err != nil {
 		return types.WebSearchCapabilities{}, err
 	}
-	return types.WebSearchCapabilities{Filters: spec.Filters}, nil
+	return types.WebSearchCapabilities{Filters: spec.Filters, Objective: spec.Objective}, nil
 }
 
 // Clients reports which readers serve providerType's search and fetch calls.

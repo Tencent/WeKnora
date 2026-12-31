@@ -60,6 +60,15 @@ type WebSearchFilteredInput struct {
 	Content   bool   `json:"content,omitempty" jsonschema:"Fetch page excerpts; default false"`
 }
 
+// WebSearchObjectiveInput is the web_search schema for providers that accept an
+// objective describing the agent's goal next to the query (Keenable).
+type WebSearchObjectiveInput struct {
+	Query     string `json:"query" jsonschema:"Search query string"`
+	Count     *int   `json:"count,omitempty" jsonschema:"Number of results to return (1 to the configured maximum)"`
+	Content   bool   `json:"content,omitempty" jsonschema:"Fetch page excerpts; default false"`
+	Objective string `json:"objective,omitempty" jsonschema:"Optional one to three sentences on what you are trying to achieve, used to rerank results; omit when the query is self-contained"`
+}
+
 // WebSearchTool performs web searches and returns results
 type WebSearchTool struct {
 	BaseTool
@@ -67,6 +76,7 @@ type WebSearchTool struct {
 	pages      *WebFetchTool
 	maxResults int
 	filtered   bool // Brave, Serply, and SearchApi use WebSearchFilteredInput
+	objective  bool // Keenable accepts an objective and uses WebSearchObjectiveInput
 }
 
 // NewWebSearchTool creates a web_search tool for the provider resolved for this run.
@@ -76,12 +86,19 @@ func NewWebSearchTool(provider interfaces.WebClient, maxResults int) *WebSearchT
 		maxResults = types.DefaultWebSearchMaxResults
 	}
 	maxResults = min(maxResults, 20)
-	filtered := provider != nil && provider.Capabilities().Filters
+	capabilities := types.WebSearchCapabilities{}
+	if provider != nil {
+		capabilities = provider.Capabilities()
+	}
+	filtered := capabilities.Filters
+	objective := capabilities.Objective
 	countHint := webSearchPlainCountHint
 	schema := utils.GenerateSchema[WebSearchInput]()
 	if filtered {
 		countHint = webSearchFilteredCountHint
 		schema = utils.GenerateSchema[WebSearchFilteredInput]()
+	} else if objective {
+		schema = utils.GenerateSchema[WebSearchObjectiveInput]()
 	}
 	return &WebSearchTool{
 		BaseTool: BaseTool{
@@ -93,6 +110,7 @@ func NewWebSearchTool(provider interfaces.WebClient, maxResults int) *WebSearchT
 		pages:      NewWebFetchTool(provider),
 		maxResults: maxResults,
 		filtered:   filtered,
+		objective:  objective,
 	}
 }
 
@@ -204,8 +222,18 @@ func (t *WebSearchTool) Execute(ctx context.Context, args json.RawMessage) (*typ
 		includeDate = types.EffectiveWebSearchConfig(tenant.WebSearchConfig).IncludeDate
 	}
 
+	objective := ""
+	if t.objective {
+		var objectiveInput struct {
+			Objective string `json:"objective"`
+		}
+		if err := json.Unmarshal(args, &objectiveInput); err == nil {
+			objective = strings.TrimSpace(objectiveInput.Objective)
+		}
+	}
+
 	webResults, err := t.provider.Search(ctx, types.WebSearchRequest{
-		Query: query, MaxResults: maxResults, IncludeDate: includeDate, Filters: filters,
+		Query: query, MaxResults: maxResults, IncludeDate: includeDate, Objective: objective, Filters: filters,
 	})
 	if err != nil {
 		logger.Errorf(ctx, "[Tool][WebSearch] Web search failed: %v", err)
