@@ -52,6 +52,7 @@ func (p *PluginIntoChatMessage) OnEvent(ctx context.Context,
 	// exactFAQ is the position in faqResults of the FAQ that cleared the
 	// direct-answer threshold; only that entry is marked as an exact match.
 	exactFAQ := -1
+	chatManage.DirectAnswerFAQID = ""
 
 	if chatManage.FAQPriorityEnabled {
 		for _, result := range chatManage.MergeResult {
@@ -156,6 +157,7 @@ func (p *PluginIntoChatMessage) OnEvent(ctx context.Context,
 			passage := getEnrichedPassageForChat(ctx, result)
 			contextOrder = append(contextOrder, result)
 			if i == exactFAQ {
+				chatManage.DirectAnswerFAQID = result.ID
 				contextsBuilder.WriteString(fmt.Sprintf("<context id=\"FAQ-%d\" match=\"exact\">%s</context>\n", i+1, passage))
 			} else {
 				contextsBuilder.WriteString(fmt.Sprintf("<context id=\"FAQ-%d\">%s</context>\n", i+1, passage))

@@ -213,6 +213,8 @@ type PipelineState struct {
 	GraphResult      *GraphData      `json:"-"`
 	UserContent      string          `json:"-"`
 	RenderedContexts string          `json:"-"`
+	// DirectAnswerFAQID identifies the exact match across context reordering and citation expansion.
+	DirectAnswerFAQID string `json:"-"`
 	// ContextImages are retrieved images, as data URIs, shown to a vision
 	// chat model beside the contexts they belong to; see INTO_CHAT_MESSAGE.
 	ContextImages []string `json:"-"`
@@ -382,6 +384,7 @@ func (c *ChatManage) Clone() *ChatManage {
 			MemoryPrompt:         c.MemoryPrompt,
 			UsedMemories:         append(UsedMemories(nil), c.UsedMemories...),
 			RenderedContexts:     c.RenderedContexts,
+			DirectAnswerFAQID:    c.DirectAnswerFAQID,
 			ContextImages:        slices.Clone(c.ContextImages),
 			ContextImageChunkIDs: slices.Clone(c.ContextImageChunkIDs),
 			Entity:               entity,
