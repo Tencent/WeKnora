@@ -532,7 +532,7 @@ func backgroundInjectionMessages(step types.AgentStep) []chat.Message {
 }
 
 // buildAgentStepMessages expands one persisted step into the OpenAI-shaped
-// assistant + tool pair. Steps whose only calls were terminal or synthetic
+// assistant + tool pair. Steps whose only calls were excluded from replay
 // produce nothing, so callers can treat an empty result as "not a real round".
 func buildAgentStepMessages(step types.AgentStep) []chat.Message {
 	nonTerminalCalls := filterNonTerminalToolCalls(step.ToolCalls)
@@ -648,15 +648,14 @@ func finalAnswerReasoningStep(steps types.AgentSteps) *types.AgentStep {
 // answer or confuse the model into thinking the previous turn is mid-flight.
 const legacyFinalAnswerToolName = "final_answer"
 
-// filterNonTerminalToolCalls drops legacy final_answer entries from historical
-// tool calls (see legacyFinalAnswerToolName), plus the pipeline stages a
-// fast-answer turn records for its own timeline (see
-// types.PipelineToolCallIDPrefix): the model never issued those, so replaying
-// them would attribute calls to it that it cannot answer for.
+// Keep timeline-only stages, legacy final answers and retired database calls
+// out of model history. Filtering the call and result together keeps the
+// protocol paired without modifying the stored steps shown to the user.
 func filterNonTerminalToolCalls(calls []types.ToolCall) []types.ToolCall {
 	out := make([]types.ToolCall, 0, len(calls))
 	for _, tc := range calls {
-		if tc.Name == legacyFinalAnswerToolName || types.IsPipelineToolCallID(tc.ID) {
+		if tc.Name == legacyFinalAnswerToolName || tc.Name == agenttools.LegacyToolDatabaseQuery ||
+			types.IsPipelineToolCallID(tc.ID) {
 			continue
 		}
 		out = append(out, tc)

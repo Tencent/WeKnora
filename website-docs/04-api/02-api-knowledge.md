@@ -677,13 +677,16 @@ curl $BASE/api/v1/knowledge/k-1/preview -H "Authorization: Bearer $TOKEN"
 
 ### PUT /api/v1/knowledge/image/:id/:chunk_id
 
-用途：更新某分块的图片信息（caption/OCR 等）。权限：KB 创建者 OR Admin+，KB write。路径参数：`id` 知识 ID、`chunk_id` 分块 ID。请求体为图片信息 JSON。
+更新文档中已有图片的说明或 OCR 文字。调用者需为知识库创建者或管理员，并有知识库写权限。`id` 为知识 ID，`chunk_id` 为图片所在的文本分块或对应的图片子块 ID。
+
+`image_info` 是一个 JSON 字符串，内容为只含一张图片的数组。请原样传回该图片已有的 `url` 和 `original_url`，至少一个非空。`caption` 和 `ocr_text` 可单独更新，省略的字段保持原值，传空字符串可清空对应文字。
 
 响应：200 `{"success":true,...}`
 
 ```bash
 curl -X PUT $BASE/api/v1/knowledge/image/k-1/c-1 -H "Authorization: Bearer $TOKEN" \
-  -H 'Content-Type: application/json' -d '{"caption":"架构图"}'
+  -H 'Content-Type: application/json' \
+  -d '{"image_info":"[{\"url\":\"local://7/exports/figure.png\",\"original_url\":\"figure.png\",\"caption\":\"架构图\"}]"}'
 ```
 
 ### GET /api/v1/knowledge/search

@@ -70,3 +70,14 @@ func TestKnowledgeBaseScopesForPrompt_NilConfig(t *testing.T) {
 	assert.Nil(t, ids)
 	assert.Empty(t, tenantMap)
 }
+
+func TestKnowledgeBaseScopesForPrompt_OnlyResolvedTargets(t *testing.T) {
+	cfg := &types.AgentConfig{KnowledgeBases: []string{"missing", "shared"}, SearchTargets: types.SearchTargets{
+		{KnowledgeBaseID: "shared", TenantID: 42},
+	}}
+	ids, _ := knowledgeBaseScopesForPrompt(cfg)
+	assert.Equal(t, []string{"shared"}, ids)
+	cfg.SearchTargets = nil
+	ids, _ = knowledgeBaseScopesForPrompt(cfg)
+	assert.Empty(t, ids)
+}

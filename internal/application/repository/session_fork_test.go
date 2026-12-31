@@ -19,7 +19,8 @@ func newSessionRepositoryForForkTest(t *testing.T) (interfaces.SessionRepository
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(
-		&types.Session{}, &types.Message{}, &types.MessageArtifactRecord{}, &types.ForkSnapshotLease{},
+		&types.Session{}, &testIMChannelSession{}, &types.Message{}, &types.MessageArtifactRecord{},
+		&types.ForkSnapshotLease{},
 	))
 
 	return NewSessionRepository(db), db

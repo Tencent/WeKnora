@@ -36,9 +36,11 @@ import (
 type stubKBCreateService struct {
 	interfaces.KnowledgeBaseService
 	createErr error
+	request   types.KnowledgeBase
 }
 
 func (s *stubKBCreateService) CreateKnowledgeBase(_ context.Context, kb *types.KnowledgeBase) (*types.KnowledgeBase, error) {
+	s.request = *kb
 	if s.createErr != nil {
 		return nil, s.createErr
 	}
@@ -184,5 +186,19 @@ func TestBuildKBResponse_KeepsVectorStoreIDForOwnerKB(t *testing.T) {
 	}
 	if m["vector_store_name"] != "prod-es" {
 		t.Fatalf("owner KB must surface store name, got %v", m["vector_store_name"])
+	}
+}
+
+func TestCreateKB_ServerAssignedIdentity(t *testing.T) {
+	svc := &stubKBCreateService{}
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(
+		http.MethodPost, "/knowledge-bases",
+		strings.NewReader(`{"id":"client-id","name":"example","creator_id":"test","is_temporary":true}`),
+	)
+	req.Header.Set("Content-Type", "application/json")
+	newCreateKBRouter(svc).ServeHTTP(w, req)
+	if svc.request.Name != "example" || svc.request.ID != "" || svc.request.CreatorID != "" || svc.request.IsTemporary {
+		t.Fatal("knowledge base identity and internal status must be assigned by server")
 	}
 }

@@ -18,11 +18,21 @@ import (
 
 // Custom agent related errors
 var (
-	ErrAgentNotFound       = errors.New("agent not found")
-	ErrCannotModifyBuiltin = errors.New("cannot modify built-in agent basic info")
-	ErrCannotDeleteBuiltin = errors.New("cannot delete built-in agent")
-	ErrAgentNameRequired   = errors.New("agent name is required")
+	ErrAgentNotFound             = errors.New("agent not found")
+	ErrCannotModifyBuiltin       = errors.New("cannot modify built-in agent basic info")
+	ErrCannotDeleteBuiltin       = errors.New("cannot delete built-in agent")
+	ErrAgentNameRequired         = errors.New("agent name is required")
+	ErrAgentSandboxRequiresAdmin = errors.New("changing an agent's sandbox requires workspace administrator access")
 )
+
+// CheckAgentSandboxBinding protects workspace-managed execution settings.
+// Authors may edit their agents without changing an existing binding.
+func CheckAgentSandboxBinding(ctx context.Context, stored, requested string) error {
+	if stored != requested && !types.TenantRoleFromContext(ctx).HasPermission(types.TenantRoleAdmin) {
+		return ErrAgentSandboxRequiresAdmin
+	}
+	return nil
+}
 
 const (
 	// suggestionDefaultLimit is the fallback count when neither the caller nor
@@ -71,9 +81,16 @@ func NewCustomAgentService(
 
 // CreateAgent creates a new custom agent
 func (s *customAgentService) CreateAgent(ctx context.Context, agent *types.CustomAgent) (*types.CustomAgent, error) {
+	if err := CheckAgentSandboxBinding(ctx, "", agent.Config.SandboxConfigID); err != nil {
+		return nil, err
+	}
 	// Validate required fields
 	if strings.TrimSpace(agent.Name) == "" {
 		return nil, ErrAgentNameRequired
+	}
+
+	if err := agent.Config.ValidateKBSelectionMode(); err != nil {
+		return nil, err
 	}
 
 	// Generate UUID and set creation timestamps
@@ -259,6 +276,10 @@ func (s *customAgentService) UpdateAgent(
 		return nil, errors.New("agent ID cannot be empty")
 	}
 
+	if err := agent.Config.ValidateKBSelectionMode(); err != nil {
+		return nil, err
+	}
+
 	// Get tenant ID from context
 	tenantID, ok := types.TenantIDFromContext(ctx)
 	if !ok {
@@ -282,6 +303,11 @@ func (s *customAgentService) UpdateAgent(
 	// Cannot modify built-in status
 	if existingAgent.IsBuiltin {
 		return nil, ErrCannotModifyBuiltin
+	}
+	if err := CheckAgentSandboxBinding(
+		ctx, existingAgent.Config.SandboxConfigID, agent.Config.SandboxConfigID,
+	); err != nil {
+		return nil, err
 	}
 
 	// Validate name
@@ -371,6 +397,13 @@ func (s *customAgentService) updateBuiltinAgent(ctx context.Context, agent *type
 		return nil, err
 	}
 
+	stored := defaultAgent.Config.SandboxConfigID
+	if existingAgent != nil {
+		stored = existingAgent.Config.SandboxConfigID
+	}
+	if err := CheckAgentSandboxBinding(ctx, stored, agent.Config.SandboxConfigID); err != nil {
+		return nil, err
+	}
 	if existingAgent != nil {
 		// Update existing record - only update config, keep basic info unchanged
 		existingAgent.Config = agent.Config
@@ -489,6 +522,9 @@ func (s *customAgentService) CopyAgent(ctx context.Context, id string) (*types.C
 	if err != nil {
 		return nil, err
 	}
+	if err := CheckAgentSandboxBinding(ctx, "", sourceAgent.Config.SandboxConfigID); err != nil {
+		return nil, err
+	}
 
 	// Create a new agent with copied data
 	newAgent := &types.CustomAgent{
@@ -502,6 +538,9 @@ func (s *customAgentService) CopyAgent(ctx context.Context, id string) (*types.C
 		CreatedAt:   time.Now(),
 		UpdatedAt:   time.Now(),
 	}
+	// Copy bypasses the create/update handler. Drop retired tools without
+	// expanding an unset list to defaults or changing the source agent.
+	newAgent.Config.AllowedTools = tools.NormalizeAllowedTools(sourceAgent.Config.AllowedTools)
 	// The clone is owned by whoever ran the copy, not the original
 	// creator — same reasoning as CopyKnowledgeBase. Skip synthetic
 	// API-key users.

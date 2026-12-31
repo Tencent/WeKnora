@@ -41,6 +41,7 @@ import (
 
 // DownloadTask 下载任务信息
 type DownloadTask struct {
+	TenantID  uint64     `json:"-"`
 	ID        string     `json:"id"`
 	ModelName string     `json:"modelName"`
 	Status    string     `json:"status"` // pending, downloading, completed, failed
@@ -813,6 +814,7 @@ func (h *InitializationHandler) validateMultimodalConfig(ctx context.Context, re
 		}
 	case "minio":
 		if req.Multimodal.Minio == nil || req.Multimodal.Minio.BucketName == "" ||
+			req.Multimodal.Minio.BucketName != os.Getenv("MINIO_BUCKET_NAME") ||
 			os.Getenv("MINIO_ACCESS_KEY_ID") == "" || os.Getenv("MINIO_SECRET_ACCESS_KEY") == "" {
 			logger.Error(ctx, "MinIO configuration incomplete")
 			return errors.NewBadRequestError("MinIO配置不完整")
@@ -1077,10 +1079,8 @@ func (h *InitializationHandler) applyKnowledgeBaseInitialization(
 				// Legacy: also write to cos_config for backward compat with old code paths
 				kb.StorageConfig = types.StorageConfig{
 					Provider:   req.Multimodal.StorageType,
-					BucketName: req.Multimodal.Minio.BucketName,
-					PathPrefix: req.Multimodal.Minio.PathPrefix,
-					SecretID:   os.Getenv("MINIO_ACCESS_KEY_ID"),
-					SecretKey:  os.Getenv("MINIO_SECRET_ACCESS_KEY"),
+					BucketName: os.Getenv("MINIO_BUCKET_NAME"),
+					PathPrefix: os.Getenv("MINIO_PATH_PREFIX"),
 				}
 			}
 		}
@@ -1254,10 +1254,14 @@ func (h *InitializationHandler) CheckOllamaModels(c *gin.Context) {
 // @Success      200      {object}  map[string]interface{}    "下载任务信息"
 // @Failure      400      {object}  errors.AppError           "请求参数错误"
 // @Security     Bearer
-// @Security     ApiKeyAuth
 // @Router       /initialization/ollama/models/download [post]
 func (h *InitializationHandler) DownloadOllamaModel(c *gin.Context) {
 	ctx := c.Request.Context()
+	tenantID, _ := types.TenantIDFromContext(ctx)
+	if tenantID == 0 {
+		_ = c.Error(errors.NewBadRequestError("workspace required"))
+		return
+	}
 
 	logger.Info(ctx, "Starting async Ollama model download")
 
@@ -1302,10 +1306,12 @@ func (h *InitializationHandler) DownloadOllamaModel(c *gin.Context) {
 	}
 
 	// 检查是否已有相同模型的下载任务
-	tasksMutex.RLock()
-	for _, task := range downloadTasks {
-		if task.ModelName == req.ModelName && (task.Status == "pending" || task.Status == "downloading") {
-			tasksMutex.RUnlock()
+	tasksMutex.Lock()
+	for _, stored := range downloadTasks {
+		task := *stored
+		if task.TenantID == tenantID && task.ModelName == req.ModelName &&
+			(task.Status == "pending" || task.Status == "downloading") {
+			tasksMutex.Unlock()
 			c.JSON(http.StatusOK, gin.H{
 				"success": true,
 				"message": "模型下载任务已存在",
@@ -1319,11 +1325,11 @@ func (h *InitializationHandler) DownloadOllamaModel(c *gin.Context) {
 			return
 		}
 	}
-	tasksMutex.RUnlock()
 
 	// 创建下载任务
 	taskID := uuid.New().String()
 	task := &DownloadTask{
+		TenantID:  tenantID,
 		ID:        taskID,
 		ModelName: req.ModelName,
 		Status:    "pending",
@@ -1332,7 +1338,6 @@ func (h *InitializationHandler) DownloadOllamaModel(c *gin.Context) {
 		StartTime: time.Now(),
 	}
 
-	tasksMutex.Lock()
 	downloadTasks[taskID] = task
 	tasksMutex.Unlock()
 
@@ -1366,7 +1371,6 @@ func (h *InitializationHandler) DownloadOllamaModel(c *gin.Context) {
 // @Success      200     {object}  handler.DataResponse{data=handler.DownloadTask}  "下载进度"
 // @Failure      404     {object}  errors.AppError         "任务不存在"
 // @Security     Bearer
-// @Security     ApiKeyAuth
 // @Router       /initialization/ollama/download/progress/{taskId} [get]
 func (h *InitializationHandler) GetDownloadProgress(c *gin.Context) {
 	taskID := c.Param("taskId")
@@ -1377,14 +1381,16 @@ func (h *InitializationHandler) GetDownloadProgress(c *gin.Context) {
 	}
 
 	tasksMutex.RLock()
-	task, exists := downloadTasks[taskID]
-	tasksMutex.RUnlock()
-
-	if !exists {
+	stored := downloadTasks[taskID]
+	tenantID, _ := types.TenantIDFromContext(c.Request.Context())
+	if stored == nil || tenantID == 0 || stored.TenantID != tenantID {
+		tasksMutex.RUnlock()
 		c.Error(errors.NewNotFoundError("下载任务不存在"))
 		return
 	}
 
+	task := *stored
+	tasksMutex.RUnlock()
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"data":    task,
@@ -1399,13 +1405,15 @@ func (h *InitializationHandler) GetDownloadProgress(c *gin.Context) {
 // @Produce      json
 // @Success      200  {object}  handler.DataResponse{data=[]handler.DownloadTask}  "任务列表"
 // @Security     Bearer
-// @Security     ApiKeyAuth
 // @Router       /initialization/ollama/download/tasks [get]
 func (h *InitializationHandler) ListDownloadTasks(c *gin.Context) {
 	tasksMutex.RLock()
-	tasks := make([]*DownloadTask, 0, len(downloadTasks))
+	tenantID, _ := types.TenantIDFromContext(c.Request.Context())
+	tasks := make([]DownloadTask, 0, len(downloadTasks))
 	for _, task := range downloadTasks {
-		tasks = append(tasks, task)
+		if tenantID != 0 && task.TenantID == tenantID {
+			tasks = append(tasks, *task)
+		}
 	}
 	tasksMutex.RUnlock()
 

@@ -358,7 +358,7 @@ type SubmitJoinRequestRequest struct {
 type ReviewJoinRequestRequest struct {
 	Approved bool          `json:"approved"`
 	Message  string        `json:"message" binding:"max=500"`
-	Role     OrgMemberRole `json:"role"` // Optional: role to assign when approving; overrides applicant's requested role
+	Role     OrgMemberRole `json:"role"` // New members default to viewer. An upgrade requires an explicit higher role.
 }
 
 // RequestRoleUpgradeRequest represents a request to upgrade role in an organization

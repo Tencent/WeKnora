@@ -11,32 +11,53 @@ import (
 
 // NewRequestRewriter builds the Rewriter for one API request or response stream.
 //
-// ModeHandle yields a disabled Rewriter, so the default path resolves nothing
-// and costs no access-grant rows. The tenant is taken from ctx because a
-// reference may live on a tenant-configured storage backend rather than the
-// process-wide default.
-//
-// No extra authorization gate applies here, unlike the `/files` proxy which
-// rejects KB-restricted API keys. That gate exists because `/files` takes an
-// arbitrary caller-supplied path it cannot bind to a KB allow-list. Here the
-// references come from a response the caller is already authorized to receive,
-// so the server — not the client — chooses which resources get a URL.
+// The default handle mode does no lookups. In public mode, authorize each
+// object before selecting credentials or issuing a grant.
 func NewRequestRewriter(
 	ctx context.Context,
 	mode Mode,
 	defaultSvc interfaces.FileService,
 	storageResolver interfaces.StorageBackendResolver,
+	access RequestAccess,
 ) *Rewriter {
-	if mode != ModePublic {
+	if mode != ModePublic || HandleModeForced(ctx) {
+		return NewRewriter(nil, "API")
+	}
+	if key, ok := types.TenantAPIKeyScopeFromContext(ctx); ok && key.IsKnowledgeBaseRestricted() {
 		return NewRewriter(nil, "API")
 	}
 	tenant, _ := types.TenantInfoFromContext(ctx)
-	var resolvers []interfaces.StorageBackendResolver
-	if storageResolver != nil {
-		resolvers = append(resolvers, storageResolver)
+	if tenant != nil && tenant.ID != types.CallerFromContext(ctx).TenantID {
+		tenant = nil
 	}
-	resolver := NewFileServiceResolver(tenant, defaultSvc, resolvers...).WithContext(ctx)
-	return NewRewriter(resolver, "API")
+	scoped := func(message *types.Message, streaming bool) *Rewriter {
+		resolver := NewFileServiceResolver(tenant, defaultSvc, storageResolver).WithContext(ctx)
+		if storageResolver != nil {
+			resolver.WithResources(access.Catalog, access.Tenants)
+		}
+		resolver.WithAuthorization(func(ctx context.Context, ref string) error {
+			return access.authorize(ctx, ref, message, streaming)
+		})
+		return NewRewriter(resolver, "API")
+	}
+	w := scoped(nil, false)
+	w.forMessage = scoped
+	return w
+}
+
+// ForStream snapshots file access metadata before the producer starts
+// modifying the message. Live replies and replay use the same file checks.
+func (w *Rewriter) ForStream(message *types.Message) *StreamRewriter {
+	if w.Enabled() && w.forMessage != nil && message != nil {
+		if message.Role == "user" {
+			return NewStreamRewriter(nil)
+		}
+		w = w.forMessage(&types.Message{
+			ID: message.ID, AgentID: message.AgentID, AgentTenantID: message.AgentTenantID,
+			Artifacts: slices.Clone(message.Artifacts),
+		}, true)
+	}
+	return NewStreamRewriter(w)
 }
 
 // RewriteMessagesResponse returns rewritten message copies so callers can keep
@@ -46,7 +67,10 @@ func (w *Rewriter) RewriteMessagesResponse(ctx context.Context, messages []*type
 		return messages
 	}
 	out := cloneMessages(messages)
-	w.RewriteMessages(ctx, out)
+	if out == nil {
+		return messages
+	}
+	w.rewriteMessages(ctx, out, messages)
 	return out
 }
 
@@ -55,11 +79,11 @@ func (w *Rewriter) RewriteMessagesResponse(ctx context.Context, messages []*type
 func cloneMessages(messages []*types.Message) []*types.Message {
 	data, err := json.Marshal(messages)
 	if err != nil {
-		return messages
+		return nil
 	}
 	var out []*types.Message
 	if err := json.Unmarshal(data, &out); err != nil {
-		return messages
+		return nil
 	}
 	return out
 }
@@ -67,20 +91,37 @@ func cloneMessages(messages []*types.Message) []*types.Message {
 // RewriteMessages replaces storage references in a message history response so
 // clients receive loadable image URLs. Messages are mutated in place.
 func (w *Rewriter) RewriteMessages(ctx context.Context, messages []*types.Message) {
+	w.rewriteMessages(ctx, messages, messages)
+}
+
+func (w *Rewriter) rewriteMessages(ctx context.Context, messages, originals []*types.Message) {
 	if !w.Enabled() {
 		return
 	}
-	for _, message := range messages {
+	for i, message := range messages {
 		if message == nil {
 			continue
 		}
-		message.Content = w.String(ctx, message.Content)
-		for i := range message.Images {
-			message.Images[i].URL = w.Ref(ctx, message.Images[i].URL)
-			message.Images[i].Caption = w.String(ctx, message.Images[i].Caption)
+		// A URL authorized for one message must never be reused in another
+		// message with different sharing permissions or deleted artifacts.
+		rw := w
+		if w.forMessage != nil {
+			rw = w.forMessage(originals[i], false)
 		}
-		message.KnowledgeReferences = w.CopyReferences(ctx, message.KnowledgeReferences)
-		w.rewriteAgentSteps(ctx, message.AgentSteps)
+		for i := range message.Images {
+			message.Images[i].URL = rw.Ref(ctx, message.Images[i].URL)
+		}
+		// Uploaded image URLs are populated by the server. Keep user-authored
+		// prose literal even when it happens to mention a storage handle.
+		if message.Role == "user" {
+			continue
+		}
+		message.Content = rw.String(ctx, message.Content)
+		for i := range message.Images {
+			message.Images[i].Caption = rw.String(ctx, message.Images[i].Caption)
+		}
+		message.KnowledgeReferences = rw.CopyReferences(ctx, message.KnowledgeReferences)
+		rw.rewriteAgentSteps(ctx, message.AgentSteps)
 	}
 }
 

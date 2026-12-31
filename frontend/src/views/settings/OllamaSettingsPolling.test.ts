@@ -15,6 +15,7 @@ function deferred<T>() {
 function setup(t: TestContext, options: {
   holdStatus?: boolean
   holdModels?: boolean
+  isSystemAdmin?: boolean
   autoStatus?: Status | null
   autoModels?: unknown[] | null
 } = {}) {
@@ -70,6 +71,7 @@ function setup(t: TestContext, options: {
         error: (message: string) => errorMessages.push(message),
       },
     },
+    '@/stores/auth': { useAuthStore: () => ({ isSystemAdmin: options.isSystemAdmin ?? true }) },
     '@/stores/settings': { useSettingsStore: () => settings },
     '@/api/initialization': {
       checkOllamaStatus: () => {
@@ -188,6 +190,15 @@ function setup(t: TestContext, options: {
     },
   }
 }
+
+test('workspace administrators cannot start a shared model download', async t => {
+  const s = await setup(t, { isSystemAdmin: false })
+  await s.settleMount()
+  await s.startDownload('llama3')
+  assert.equal(s.downloadPending.length, 0)
+  assert.equal(s.progressPending.length, 0)
+  s.close()
+})
 
 test('unmount during downloadOllamaModel prevents progress polling and drops late results', async t => {
   const s = await setup(t)

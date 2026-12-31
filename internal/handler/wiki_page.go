@@ -48,11 +48,13 @@ func NewWikiPageHandler(
 	}
 }
 
-// validateWikiKB validates that the KB exists and is a wiki type
+// validateWikiKB validates that the KB exists and is a wiki type.
+// Returns kb.TenantID (the owning workspace) rather than Gin c.Keys so
+// org-shared Editors never stamp their own tenant_id onto another workspace's
+// wiki folders or pages.
 func (h *WikiPageHandler) validateWikiKB(c *gin.Context) (string, uint64, error) {
 	ctx := c.Request.Context()
 	kbID := secutils.SanitizeForLog(c.Param("kb_id"))
-	tenantID := c.GetUint64(types.TenantIDContextKey.String())
 
 	if kbID == "" {
 		return "", 0, errors.NewBadRequestError("Knowledge base ID is required")
@@ -68,7 +70,7 @@ func (h *WikiPageHandler) validateWikiKB(c *gin.Context) (string, uint64, error)
 		return "", 0, errors.NewBadRequestError("Wiki feature is not enabled for this knowledge base")
 	}
 
-	return kbID, tenantID, nil
+	return kbID, kb.TenantID, nil
 }
 
 // getSlugParam extracts and cleans the slug from gin's wildcard path param
@@ -341,13 +343,19 @@ func (h *WikiPageHandler) MovePage(c *gin.Context) {
 
 // writeWikiFolderError maps folder/page service errors to HTTP status codes.
 func writeWikiFolderError(c *gin.Context, err error) {
+	var appErr *errors.AppError
+	if stderrors.As(err, &appErr) {
+		c.JSON(appErr.HTTPCode, gin.H{"error": appErr.Message})
+		return
+	}
 	switch {
 	case stderrors.Is(err, repository.ErrWikiFolderNotFound), stderrors.Is(err, repository.ErrWikiPageNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 	case stderrors.Is(err, repository.ErrWikiFolderConflict), stderrors.Is(err, repository.ErrWikiFolderNotEmpty):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	default:
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		logger.Error(c.Request.Context(), "Wiki folder operation failed", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
 	}
 }
 

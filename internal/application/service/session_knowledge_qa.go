@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/agent/tools"
+	"github.com/Tencent/WeKnora/internal/application/access"
 	chatpipeline "github.com/Tencent/WeKnora/internal/application/service/chat_pipeline"
 	"github.com/Tencent/WeKnora/internal/common"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
@@ -496,6 +497,9 @@ func (s *sessionService) resolveSearchTargets(
 			return kbTenantMap[kbID]
 		}
 		kb := kbByID[kbID]
+		if access.IsChatHistoryIndex(ctx, kb) {
+			return 0
+		}
 		kbTenantMap[kbID] = caller.TenantID
 		if kb != nil {
 			kbTenantMap[kbID] = 0
@@ -549,6 +553,24 @@ func (s *sessionService) resolveSearchTargets(
 				continue
 			}
 			kbToKnowledgeIDs[k.KnowledgeBaseID] = append(kbToKnowledgeIDs[k.KnowledgeBaseID], k.ID)
+		}
+
+		// A selected file must not expose internal message indexes.
+		if len(kbToKnowledgeIDs) > 0 {
+			ids := make([]string, 0, len(kbToKnowledgeIDs))
+			for id := range kbToKnowledgeIDs {
+				ids = append(ids, id)
+			}
+			owners, err := s.knowledgeBaseService.GetKnowledgeBasesByIDsOnly(ctx, ids)
+			if err != nil {
+				return nil, nil, fmt.Errorf("resolve selected knowledge bases: %w", err)
+			}
+			for _, kb := range owners {
+				if access.IsChatHistoryIndex(ctx, kb) {
+					delete(kbToKnowledgeIDs, kb.ID)
+					delete(tagIDsByKB, kb.ID)
+				}
+			}
 		}
 
 		// Create SearchTargetTypeKnowledge targets for each KB with specific files

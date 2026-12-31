@@ -20,10 +20,12 @@ func runPersistenceErrorStream(t *testing.T, mode string, events []interfaces.St
 		streams = &growingStreamManager{stubStreamManager: stubStreamManager{events: events}, visible: 1}
 	}
 	h := &Handler{
-		sessionService: &stubSessionService{}, messageService: &stubMessageServiceForStream{},
+		resourceCatalog: resourceURLTestCatalog(),
+		sessionService:  &stubSessionService{}, messageService: &stubMessageServiceForStream{},
 		streamManager: streams, fileService: &stubResourceFileService{},
 	}
 	c, recorder := newTestGinContext(t, "?message_id=msg1&resource_urls=public")
+	resourceURLTestCaller(c)
 	c.Params = gin.Params{{Key: "session_id", Value: "sess1"}}
 	ctx, cancel := context.WithCancel(c.Request.Context())
 	defer cancel()

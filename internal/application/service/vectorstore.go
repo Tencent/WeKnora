@@ -474,8 +474,8 @@ func validateConnectionConfig(engineType types.RetrieverEngineType, config types
 // validateConnectionAddrSSRF validates every user-supplied address field of a
 // connection config against the SSRF policy (whitelist first, then the strict
 // IP / port / DNS checks inside secutils.ValidateURLForSSRF). It is applied
-// ONLY at user-input boundaries — CreateStore and TestRawConnection. Env
-// stores and already-stored configs are trusted and intentionally skip it.
+// at user-input boundaries and when probing saved Weaviate settings, where
+// a missing address can select a default host.
 //
 // Unknown engine types are REJECTED (fail-closed): a newly added engine must
 // not be able to reach a dial path without an explicit address mapping here.
@@ -513,13 +513,11 @@ func validateConnectionAddrSSRF(engineType types.RetrieverEngineType, config typ
 		}
 		return check(addr)
 	case types.WeaviateRetrieverEngineType:
-		// Both the HTTP host and the gRPC address are dialed by the driver,
-		// so both must be validated (validating Host alone leaves GrpcAddress
-		// as an open SSRF vector).
-		if err := check(config.Host); err != nil {
+		host, grpcAddress := config.WeaviateEndpoints()
+		if err := check(host); err != nil {
 			return err
 		}
-		return check(config.GrpcAddress)
+		return check(grpcAddress)
 	case types.SQLiteRetrieverEngineType:
 		// File-based engine; no remote address to validate.
 		return nil

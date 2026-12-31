@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/config"
@@ -826,6 +827,16 @@ func (s *knowledgeService) GetKnowledgeFile(ctx context.Context, id string) (io.
 	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
 	knowledge, err := s.repo.GetKnowledgeByID(ctx, tenantID, id)
 	if err != nil {
+		return nil, "", err
+	}
+
+	// A transfer can change the KB after the handler resolved download or
+	// preview access. Never substitute execution-tenant ownership for the grant.
+	if knowledge == nil || knowledge.ID != id || knowledge.TenantID != tenantID ||
+		!access.HasKBGrant(ctx, knowledge.KnowledgeBaseID, tenantID, types.OrgRoleViewer) {
+		return nil, "", werrors.NewNotFoundError("knowledge not found")
+	}
+	if err := access.RejectMovingKnowledge(knowledge); err != nil {
 		return nil, "", err
 	}
 

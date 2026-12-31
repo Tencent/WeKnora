@@ -46,6 +46,36 @@ func NewLocalFileService(baseDir, externalURL string) interfaces.FileService {
 	}
 }
 
+// openRootAndRel validates candidate against s.baseDir and opens an os.Root
+// handle anchored at s.baseDir together with the clean relative path inside the
+// root. Using os.Root enforces kernel-level confinement against both path
+// traversal and symlink escapes.
+func (s *localFileService) openRootAndRel(candidate string, ensureBaseDir bool) (*os.Root, string, error) {
+	resolved, err := secutils.SafePathUnderBase(s.baseDir, candidate)
+	if err != nil {
+		return nil, "", err
+	}
+	baseAbs, err := filepath.Abs(filepath.Clean(s.baseDir))
+	if err != nil {
+		return nil, "", fmt.Errorf("resolve storage base dir: %w", err)
+	}
+	if ensureBaseDir {
+		if err := os.MkdirAll(baseAbs, 0o750); err != nil {
+			return nil, "", fmt.Errorf("ensure storage base dir: %w", err)
+		}
+	}
+	rel, err := filepath.Rel(baseAbs, resolved)
+	if err != nil || rel == "" || rel == "." || filepath.IsAbs(rel) ||
+		rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return nil, "", fmt.Errorf("path escapes storage root")
+	}
+	root, err := os.OpenRoot(baseAbs)
+	if err != nil {
+		return nil, "", fmt.Errorf("open storage root: %w", err)
+	}
+	return root, rel, nil
+}
+
 // SaveFile stores an uploaded file to the local file system
 // The file is stored in a directory structure: baseDir/tenantID/knowledgeID/filename
 // Returns the full file path or an error if saving fails
@@ -56,23 +86,24 @@ func (s *localFileService) SaveFile(ctx context.Context,
 	logger.Infof(ctx, "File information: name=%s, size=%d, tenant ID=%d, knowledge ID=%s",
 		file.Filename, file.Size, tenantID, knowledgeID)
 
-	// Create storage directory with tenant and knowledge ID
-	dir := filepath.Join(s.baseDir, fmt.Sprintf("%d", tenantID), knowledgeID)
-	if _, err := secutils.SafePathUnderBase(s.baseDir, dir); err != nil {
-		logger.Errorf(ctx, "Path traversal denied for SaveFile dir: %v", err)
-		return "", fmt.Errorf("invalid path: %w", err)
-	}
-	logger.Infof(ctx, "Creating directory: %s", dir)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		logger.Errorf(ctx, "Failed to create directory: %v", err)
-		return "", fmt.Errorf("failed to create directory: %w", err)
-	}
-
 	// Generate unique filename using timestamp
 	ext := filepath.Ext(file.Filename)
 	filename := fmt.Sprintf("%d%s", time.Now().UnixNano(), ext)
-	filePath := filepath.Join(dir, filename)
-	logger.Infof(ctx, "Generated file path: %s", filePath)
+	candidate := filepath.Join(s.baseDir, fmt.Sprintf("%d", tenantID), knowledgeID, filename)
+
+	root, relFilePath, err := s.openRootAndRel(candidate, true)
+	if err != nil {
+		logger.Errorf(ctx, "Path traversal denied for SaveFile: %v", err)
+		return "", fmt.Errorf("invalid path: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+
+	relDir := filepath.Dir(relFilePath)
+	logger.Infof(ctx, "Creating directory: %s", relDir)
+	if err := root.MkdirAll(relDir, 0o755); err != nil {
+		logger.Errorf(ctx, "Failed to create directory: %v", err)
+		return "", fmt.Errorf("failed to create directory: %w", err)
+	}
 
 	// Open source file for reading
 	logger.Info(ctx, "Opening source file")
@@ -83,9 +114,9 @@ func (s *localFileService) SaveFile(ctx context.Context,
 	}
 	defer src.Close()
 
-	// Create destination file for writing
+	// Create destination file for writing inside the confined root
 	logger.Info(ctx, "Creating destination file")
-	dst, err := os.Create(filePath)
+	dst, err := root.Create(relFilePath)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to create destination file: %v", err)
 		return "", fmt.Errorf("failed to create file: %w", err)
@@ -99,32 +130,31 @@ func (s *localFileService) SaveFile(ctx context.Context,
 		return "", fmt.Errorf("failed to save file: %w", err)
 	}
 
-	logger.Infof(ctx, "File saved successfully: %s", filePath)
-	// Return provider:// path format: local://{relative_path}
-	relPath, _ := filepath.Rel(s.baseDir, filePath)
-	return localScheme + filepath.ToSlash(relPath), nil
+	logger.Infof(ctx, "File saved successfully: %s", relFilePath)
+	return localScheme + filepath.ToSlash(relFilePath), nil
 }
 
 // GetFile retrieves a file from the local file system by its path
 // Returns a ReadCloser for reading the file content
 // Supports both provider scheme: local://{relative_path} and legacy absolute paths.
-// 路径必须在 baseDir 下，防止路径遍历（如 ../../）
+// 路径必须在 baseDir 下，通过 os.OpenRoot 在内核层防路径穿越与符号链接逃逸
 func (s *localFileService) GetFile(ctx context.Context, filePath string) (io.ReadCloser, error) {
 	logger.Infof(ctx, "Getting file: %s", filePath)
 
 	candidate := s.normalizePathForBase(filePath)
-	resolved, err := secutils.SafePathUnderBase(s.baseDir, candidate)
+	root, relPath, err := s.openRootAndRel(candidate, false)
 	if err != nil {
 		logger.Errorf(ctx, "Path traversal denied for GetFile: %v", err)
 		return nil, fmt.Errorf("invalid file path: %w", err)
 	}
+	defer func() { _ = root.Close() }()
 
-	file, err := os.Open(resolved)
+	file, err := root.Open(relPath)
 	if err != nil {
-		// baseDir/resolved are logged so a storage base-dir mismatch (e.g.
+		// baseDir/relPath are logged so a storage base-dir mismatch (e.g.
 		// writer and reader started with different LOCAL_STORAGE_BASE_DIR)
 		// is immediately visible instead of just "no such file or directory".
-		logger.Errorf(ctx, "Failed to open file: baseDir=%s resolvedPath=%s err=%v", s.baseDir, resolved, err)
+		logger.Errorf(ctx, "Failed to open file: baseDir=%s relPath=%s err=%v", s.baseDir, relPath, err)
 		return nil, fmt.Errorf("failed to open file: %w", err)
 	}
 
@@ -134,7 +164,7 @@ func (s *localFileService) GetFile(ctx context.Context, filePath string) (io.Rea
 
 // DeleteFile removes a file from the local file system
 // Returns an error if deletion fails
-// 路径必须在 baseDir 下，防止路径遍历（如 ../../）
+// 路径必须在 baseDir 下，通过 os.OpenRoot 在内核层防路径穿越与符号链接逃逸
 func (s *localFileService) DeleteFile(ctx context.Context, filePath string) error {
 	logger.Infof(ctx, "Deleting file: %s", filePath)
 
@@ -144,13 +174,14 @@ func (s *localFileService) DeleteFile(ctx context.Context, filePath string) erro
 	}
 
 	candidate := s.normalizePathForBase(filePath)
-	resolved, err := secutils.SafePathUnderBase(s.baseDir, candidate)
+	root, relPath, err := s.openRootAndRel(candidate, false)
 	if err != nil {
 		logger.Errorf(ctx, "Path traversal denied for DeleteFile: %v", err)
 		return fmt.Errorf("invalid file path: %w", err)
 	}
+	defer func() { _ = root.Close() }()
 
-	err = os.Remove(resolved)
+	err = root.Remove(relPath)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to delete file: %v", err)
 		return fmt.Errorf("failed to delete file: %w", err)
@@ -174,35 +205,35 @@ func (s *localFileService) CopyFile(ctx context.Context,
 		return "", fmt.Errorf("local file service cannot copy %q: %w", srcPath, ErrCrossBackendCopy)
 	}
 
-	// Validate and resolve the source path under baseDir (same guard as GetFile).
 	srcCandidate := s.normalizePathForBase(srcPath)
-	srcResolved, err := secutils.SafePathUnderBase(s.baseDir, srcCandidate)
+	root, srcRel, err := s.openRootAndRel(srcCandidate, false)
 	if err != nil {
 		logger.Errorf(ctx, "Path traversal denied for CopyFile src: %v", err)
 		return "", fmt.Errorf("invalid source path: %w", err)
 	}
-
-	// Build destination path with the knowledge-owned layout.
-	dir := filepath.Join(s.baseDir, fmt.Sprintf("%d", tenantID), knowledgeID)
-	if _, err := secutils.SafePathUnderBase(s.baseDir, dir); err != nil {
-		logger.Errorf(ctx, "Path traversal denied for CopyFile dir: %v", err)
-		return "", fmt.Errorf("invalid path: %w", err)
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", fmt.Errorf("failed to create directory: %w", err)
-	}
+	defer func() { _ = root.Close() }()
 
 	ext := filepath.Ext(srcPath)
 	filename := fmt.Sprintf("%d%s", time.Now().UnixNano(), ext)
-	dstPath := filepath.Join(dir, filename)
+	dstCandidate := filepath.Join(s.baseDir, fmt.Sprintf("%d", tenantID), knowledgeID, filename)
+	dstRoot, dstRel, err := s.openRootAndRel(dstCandidate, true)
+	if err != nil {
+		logger.Errorf(ctx, "Path traversal denied for CopyFile dst: %v", err)
+		return "", fmt.Errorf("invalid path: %w", err)
+	}
+	defer func() { _ = dstRoot.Close() }()
 
-	src, err := os.Open(srcResolved)
+	if err := dstRoot.MkdirAll(filepath.Dir(dstRel), 0o755); err != nil {
+		return "", fmt.Errorf("failed to create directory: %w", err)
+	}
+
+	src, err := root.Open(srcRel)
 	if err != nil {
 		return "", fmt.Errorf("failed to open source file: %w", err)
 	}
 	defer src.Close()
 
-	dst, err := os.Create(dstPath)
+	dst, err := dstRoot.Create(dstRel)
 	if err != nil {
 		return "", fmt.Errorf("failed to create destination file: %w", err)
 	}
@@ -212,8 +243,7 @@ func (s *localFileService) CopyFile(ctx context.Context,
 		return "", fmt.Errorf("failed to copy file content: %w", err)
 	}
 
-	relPath, _ := filepath.Rel(s.baseDir, dstPath)
-	newPath := localScheme + filepath.ToSlash(relPath)
+	newPath := localScheme + filepath.ToSlash(dstRel)
 	logger.Infof(ctx, "Copied local file %s to %s", srcPath, newPath)
 	return newPath, nil
 }
@@ -230,28 +260,30 @@ func (s *localFileService) SaveBytes(ctx context.Context, data []byte, tenantID 
 		return "", fmt.Errorf("invalid file name: %w", err)
 	}
 
-	// Create storage directory with tenant ID
-	dir := filepath.Join(s.baseDir, fmt.Sprintf("%d", tenantID), "exports")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	ext := filepath.Ext(safeName)
+	baseName := safeName[:len(safeName)-len(ext)]
+	uniqueFileName := fmt.Sprintf("%s_%d%s", baseName, time.Now().UnixNano(), ext)
+	candidate := filepath.Join(s.baseDir, fmt.Sprintf("%d", tenantID), "exports", uniqueFileName)
+
+	root, relFilePath, err := s.openRootAndRel(candidate, true)
+	if err != nil {
+		logger.Errorf(ctx, "Path traversal denied for SaveBytes: %v", err)
+		return "", fmt.Errorf("invalid path: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+
+	if err := root.MkdirAll(filepath.Dir(relFilePath), 0o755); err != nil {
 		logger.Errorf(ctx, "Failed to create directory: %v", err)
 		return "", fmt.Errorf("failed to create directory: %w", err)
 	}
 
-	// Generate unique filename using timestamp
-	ext := filepath.Ext(safeName)
-	baseName := safeName[:len(safeName)-len(ext)]
-	uniqueFileName := fmt.Sprintf("%s_%d%s", baseName, time.Now().UnixNano(), ext)
-	filePath := filepath.Join(dir, uniqueFileName)
-
-	// Write data to file
-	if err := os.WriteFile(filePath, data, 0o644); err != nil {
+	if err := root.WriteFile(relFilePath, data, 0o600); err != nil {
 		logger.Errorf(ctx, "Failed to write file: %v", err)
 		return "", fmt.Errorf("failed to write file: %w", err)
 	}
 
-	logger.Infof(ctx, "Bytes data saved successfully: %s", filePath)
-	relPath, _ := filepath.Rel(s.baseDir, filePath)
-	return localScheme + filepath.ToSlash(relPath), nil
+	logger.Infof(ctx, "Bytes data saved successfully: %s", relFilePath)
+	return localScheme + filepath.ToSlash(relFilePath), nil
 }
 
 // GetFileURL returns a download URL for the file.

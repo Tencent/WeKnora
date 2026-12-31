@@ -839,8 +839,16 @@ func (h *ModelHandler) UpdateModel(c *gin.Context) {
 			"deprecated: app_secret in PUT /models/%s body is ignored; use PUT /credentials instead", id)
 	}
 	newParams := req.Parameters
-	newParams.APIKey = storedAPIKey
-	newParams.AppSecret = storedAppSecret
+	// Drop stored credentials if the caller redirects the model to a different
+	// destination origin or provider so PUT /models/{id} cannot be used to
+	// exfiltrate write-only secrets to an attacker-controlled endpoint.
+	if modelDestinationChanged(model.Parameters, newParams) {
+		newParams.APIKey = ""
+		newParams.AppSecret = ""
+	} else {
+		newParams.APIKey = storedAPIKey
+		newParams.AppSecret = storedAppSecret
+	}
 	// Preserve backend-managed fields not sent by the frontend either.
 	newParams.ParameterSize = model.Parameters.ParameterSize
 	if newParams.InterfaceType == "" {
@@ -1017,4 +1025,13 @@ func (h *ModelHandler) DeleteModel(c *gin.Context) {
 // call. Every model type is checked; see modelruntime.ValidateRow.
 func validateCatalogParameters(name string, modelType types.ModelType, params *types.ModelParameters) error {
 	return modelruntime.ValidateRow(name, modelType, params)
+}
+
+// modelDestinationChanged reports whether an update redirects a model to a
+// different destination origin (or switches provider when no explicit BaseURL
+// is configured). Stored APIKey / AppSecret values must not be carried over
+// when the destination changes, while keeping the same explicit origin allows
+// the CredentialResource + PUT /models/:id save flow to preserve rotated keys.
+func modelDestinationChanged(prev, next types.ModelParameters) bool {
+	return !secutils.SameDestination(prev.BaseURL, prev.Provider, next.BaseURL, next.Provider)
 }

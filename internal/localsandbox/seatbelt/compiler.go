@@ -180,7 +180,9 @@ func seatbeltNetworkRules(p core.Policy) ([]string, error) {
 		return nil, nil
 	case core.NetworkUnrestricted:
 		return []string{
-			"(allow network-outbound)",
+			// Internet access must never imply access to host Unix-domain
+			// sockets such as the Docker daemon.
+			`(allow network-outbound (remote ip "*:*"))`,
 			"(allow network-inbound)",
 			"(allow network-bind)",
 			`(allow system-socket)`,

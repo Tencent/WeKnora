@@ -103,7 +103,7 @@ func TestAddGraphUsesStableNodeAndRelationshipOrder(t *testing.T) {
 			session := &graphWriteSession{tx: tx}
 			repo := NewNeo4jRepository(&graphWriteDriver{session: session})
 			require.NoError(t, repo.AddGraph(
-				context.Background(), types.NameSpace{Knowledge: "doc"}, []*types.GraphData{graph},
+				context.Background(), types.NameSpace{KnowledgeBase: "kb", Knowledge: "doc"}, []*types.GraphData{graph},
 			))
 			require.Len(t, tx.payloads, 2)
 			nodes, relations := nodeNames(tx.payloads[0]), relationKeys(tx.payloads[1])
@@ -171,11 +171,14 @@ func TestRelationshipQueryMergesEndpointsInCanonicalOrder(t *testing.T) {
 	tx := &graphWriteTransaction{}
 	session := &graphWriteSession{tx: tx}
 	repo := NewNeo4jRepository(&graphWriteDriver{session: session})
-	require.NoError(t, repo.AddGraph(context.Background(), types.NameSpace{Knowledge: "doc"}, []*types.GraphData{{
+	ns := types.NameSpace{KnowledgeBase: "kb", Knowledge: "doc"}
+	require.NoError(t, repo.AddGraph(context.Background(), ns, []*types.GraphData{{
 		Relation: []*types.GraphRelation{{Node1: "z", Node2: "a", Type: "R"}},
 	}}))
 	require.Len(t, tx.queries, 2)
 	query := tx.queries[1]
+	assert.Contains(t, query, "MERGE (source)-[rel:$(row.type)]->(target)")
+	assert.NotContains(t, query, "apoc.merge.")
 	assert.Contains(t, query, "ORDER BY first_name ASC, second_name ASC, row.type ASC",
 		"the database, not just the Go slice, must establish canonical relationship lock order")
 	assert.Contains(t, query, "CASE WHEN row.source <= row.target THEN row.source ELSE row.target END")
@@ -239,8 +242,16 @@ func TestAddGraphConsumesBothWriteResults(t *testing.T) {
 	tx := &graphWriteTransaction{}
 	session := &graphWriteSession{tx: tx}
 	repo := NewNeo4jRepository(&graphWriteDriver{session: session})
-	require.NoError(t, repo.AddGraph(context.Background(), types.NameSpace{}, []*types.GraphData{{}}))
+	ns := types.NameSpace{KnowledgeBase: "kb", Knowledge: "doc"}
+	require.NoError(t, repo.AddGraph(context.Background(), ns, []*types.GraphData{{}}))
 	assert.Equal(t, 2, tx.calls)
 	assert.Equal(t, 2, tx.consumed)
 	assert.True(t, session.closed)
+}
+
+func TestGraphNamespaceLabels(t *testing.T) {
+	repo := &Neo4jRepository{nodePrefix: "ENTITY"}
+	uuid := repo.Labels(types.NameSpace{KnowledgeBase: "kb-123"})
+	require.Equal(t, []string{"ENTITYkb_123"}, uuid)
+	require.NotEqual(t, uuid, repo.Labels(types.NameSpace{KnowledgeBase: "kb_123"}))
 }

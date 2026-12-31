@@ -139,6 +139,17 @@ func CheckOssConnectivity(ctx context.Context, endpoint, region, accessKey, secr
 	return nil
 }
 
+func (s *ossFileService) parseFilePath(path string) (string, string, error) {
+	bucket, key, err := parseOssFilePath(path)
+	if err != nil {
+		return "", "", err
+	}
+	if bucket != s.bucketName && bucket != s.tempBucketName {
+		return "", "", fmt.Errorf("bucket mismatch in OSS path")
+	}
+	return bucket, key, nil
+}
+
 // parseOssFilePath extracts bucket and object key from: oss://{bucket}/{objectKey}
 // Canonical storage://<backend-id>/oss://{bucket}/{objectKey} paths are
 // accepted too (see storageBackendInnerPath, #3151).
@@ -267,7 +278,7 @@ func (s *ossFileService) SaveBytes(ctx context.Context, data []byte, tenantID ui
 func (s *ossFileService) CopyFile(ctx context.Context,
 	srcPath string, tenantID uint64, knowledgeID string,
 ) (string, error) {
-	srcBucket, srcKey, err := parseOssFilePath(srcPath)
+	srcBucket, srcKey, err := s.parseFilePath(srcPath)
 	if err != nil {
 		return "", fmt.Errorf("oss copy rejected source %q: %w", srcPath, ErrCrossBackendCopy)
 	}
@@ -297,7 +308,7 @@ func (s *ossFileService) CopyFile(ctx context.Context,
 
 // GetFile retrieves a file from OSS by its path.
 func (s *ossFileService) GetFile(ctx context.Context, filePath string) (io.ReadCloser, error) {
-	bucketName, objectName, err := parseOssFilePath(filePath)
+	bucketName, objectName, err := s.parseFilePath(filePath)
 	if err != nil {
 		return nil, err
 	}
@@ -327,7 +338,7 @@ func (s *ossFileService) GetFile(ctx context.Context, filePath string) (io.ReadC
 
 // DeleteFile removes a file from OSS.
 func (s *ossFileService) DeleteFile(ctx context.Context, filePath string) error {
-	bucketName, objectName, err := parseOssFilePath(filePath)
+	bucketName, objectName, err := s.parseFilePath(filePath)
 	if err != nil {
 		return err
 	}
@@ -357,7 +368,7 @@ func (s *ossFileService) DeleteFile(ctx context.Context, filePath string) error 
 
 // GetFileURL returns a presigned download URL for the file.
 func (s *ossFileService) GetFileURL(ctx context.Context, filePath string) (string, error) {
-	bucketName, objectName, err := parseOssFilePath(filePath)
+	bucketName, objectName, err := s.parseFilePath(filePath)
 	if err != nil {
 		return "", err
 	}

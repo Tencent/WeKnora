@@ -18,6 +18,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -248,9 +249,8 @@ func (a *Adapter) SupportsFullOutputProgress() bool {
 }
 
 // VerifyCallback verifies the Feishu event callback by checking the verification token.
-// If no verification token is configured (e.g., WebSocket mode), skip verification.
 func (a *Adapter) VerifyCallback(c *gin.Context) error {
-	if a.verificationToken == "" {
+	if strings.TrimSpace(a.verificationToken) == "" {
 		return fmt.Errorf("webhook verification secret is required")
 	}
 
@@ -285,11 +285,16 @@ func (a *Adapter) VerifyCallback(c *gin.Context) error {
 		return fmt.Errorf("unmarshal event header: %w", err)
 	}
 
-	if eventBody.Header == nil || eventBody.Header.Token != a.verificationToken {
+	if eventBody.Header == nil || !a.validVerificationToken(eventBody.Header.Token) {
 		return fmt.Errorf("invalid verification token")
 	}
 
 	return nil
+}
+
+func (a *Adapter) validVerificationToken(token string) bool {
+	return strings.TrimSpace(a.verificationToken) != "" &&
+		subtle.ConstantTimeCompare([]byte(token), []byte(a.verificationToken)) == 1
 }
 
 // HandleURLVerification handles the Feishu URL verification challenge.
@@ -325,6 +330,12 @@ func (a *Adapter) HandleURLVerification(c *gin.Context) bool {
 
 	// Check if this is a URL verification challenge
 	if challenge, ok := body["challenge"].(string); ok {
+		// Verification challenges carry a top-level token instead of header.token.
+		token, _ := body["token"].(string)
+		if !a.validVerificationToken(token) {
+			c.String(http.StatusForbidden, "verification failed")
+			return true
+		}
 		c.JSON(http.StatusOK, gin.H{"challenge": challenge})
 		return true
 	}

@@ -8187,8 +8187,8 @@ definitions:
       role:
         allOf:
         - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.OrgMemberRole'
-        description: 'Optional: role to assign when approving; overrides applicant''s
-          requested role'
+        description: New members default to viewer. An upgrade requires an explicit
+          higher role.
     type: object
   github_com_Tencent_WeKnora_internal_types.RuntimeTaskAction:
     enum:
@@ -18185,14 +18185,14 @@ paths:
     put:
       consumes:
       - application/json
-      description: 整体写入 credentials 映射，必须非空
+      description: 整体写入非空 credentials 映射。RSS 可改用 rss_update 一次校验并保存订阅设置和新请求头。
       parameters:
       - description: 数据源 ID
         in: path
         name: id
         required: true
         type: string
-      - description: '{credentials: {字段: 值}}（必须非空）'
+      - description: credentials 或 rss_update（source、auth_headers）
         in: body
         name: request
         required: true
@@ -18649,7 +18649,8 @@ paths:
       - application/json
       description: Validate connectivity to an external data source using type + credentials
       parameters:
-      - description: type and credentials
+      - description: type and credentials, optional rss_source_id for edits using
+          saved headers
         in: body
         name: request
         required: true
@@ -19296,7 +19297,6 @@ paths:
             $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
       security:
       - Bearer: []
-      - ApiKeyAuth: []
       summary: 获取下载进度
       tags:
       - 初始化
@@ -19321,7 +19321,6 @@ paths:
               type: object
       security:
       - Bearer: []
-      - ApiKeyAuth: []
       summary: 列出下载任务
       tags:
       - 初始化
@@ -19412,7 +19411,6 @@ paths:
             $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
       security:
       - Bearer: []
-      - ApiKeyAuth: []
       summary: 下载Ollama模型
       tags:
       - 初始化

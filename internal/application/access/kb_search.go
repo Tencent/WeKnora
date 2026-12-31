@@ -8,6 +8,30 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
+// IsChatHistoryIndex also handles a document resolver that only has its
+// parent ID and tenant. The persisted marker covers retired indexes.
+func IsChatHistoryIndex(ctx context.Context, kb *types.KnowledgeBase) bool {
+	if types.IsChatHistoryKnowledgeBase(kb) {
+		return true
+	}
+	tenant, ok := types.TenantInfoFromContext(ctx)
+	return ok && kb != nil && kb.ID != "" && tenant.ID == kb.TenantID &&
+		tenant.ChatHistoryConfig != nil && tenant.ChatHistoryConfig.KnowledgeBaseID == kb.ID
+}
+
+type historySearchKey struct{}
+
+// WithChatHistorySearch admits only the tenant's configured index for the
+// message search that filters results by session ownership before returning.
+func WithChatHistorySearch(ctx context.Context) context.Context {
+	tenant, ok := types.TenantInfoFromContext(ctx)
+	if !ok || tenant.ID == 0 || tenant.ID != types.CallerFromContext(ctx).TenantID ||
+		!tenant.ChatHistoryConfig.IsConfigured() {
+		return ctx
+	}
+	return context.WithValue(ctx, historySearchKey{}, tenant.ChatHistoryConfig.KnowledgeBaseID)
+}
+
 // AuthorizeKBAccess rejects multi-KB searches whose scope includes a KB
 // that the original caller is not entitled to read. Exact upstream grants
 // support shared KB/agent execution; other foreign KBs need an organization
@@ -31,6 +55,15 @@ func AuthorizeKBAccess(
 
 	kbIDs := make([]string, 0, len(kbs))
 	for _, kb := range kbs {
+		if kb == nil {
+			return apperrors.NewNotFoundError("knowledge base not found")
+		}
+		if IsChatHistoryIndex(ctx, kb) {
+			id, _ := ctx.Value(historySearchKey{}).(string)
+			if len(kbs) != 1 || id == "" || id != kb.ID || kb.TenantID != types.CallerFromContext(ctx).TenantID {
+				return apperrors.NewNotFoundError("knowledge base not found")
+			}
+		}
 		kbIDs = append(kbIDs, kb.ID)
 	}
 	if err := types.AuthorizeTenantAPIKeyKnowledgeBases(ctx, kbIDs...); err != nil {

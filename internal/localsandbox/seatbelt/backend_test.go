@@ -5,8 +5,10 @@ package seatbelt
 import (
 	"context"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
@@ -577,6 +579,35 @@ func TestSeatbeltAllowsTmpAndDeniesVarFolders(t *testing.T) {
 	status, out = runSandboxedArgv(t, backend, p, append(noProfile, `cat `+vfSecret), env)
 	require.NotEqual(t, 0, status.Code, out)
 	require.NotContains(t, out, "VFSECRET")
+}
+
+func TestSeatbeltInternetModeRejectsHostSocket(t *testing.T) {
+	const socketEnv = "WEKNORA_SEATBELT_TEST_SOCKET"
+	if path := os.Getenv(socketEnv); path != "" {
+		conn, err := net.DialTimeout("unix", path, time.Second)
+		if conn != nil {
+			_ = conn.Close()
+		}
+		require.ErrorIs(t, err, syscall.EPERM)
+		return
+	}
+	backend, p, _ := darwinFixture(t)
+	p.Network = core.NetworkUnrestricted
+	dir, err := os.MkdirTemp("/tmp", "wk-unix-")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	path := filepath.Join(dir, "test.sock")
+	listener, err := net.Listen("unix", path)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
+	conn, err := net.DialTimeout("unix", path, time.Second)
+	require.NoError(t, err)
+	_ = conn.Close()
+	exe, err := os.Executable()
+	require.NoError(t, err)
+	status, out := runSandboxedArgv(t, backend, p, []string{exe, "-test.run=^" + t.Name() + "$"},
+		map[string]string{socketEnv: path})
+	require.Equal(t, 0, status.Code, out)
 }
 
 func TestSeatbeltDeniesNetwork(t *testing.T) {

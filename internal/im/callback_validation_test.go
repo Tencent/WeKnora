@@ -3,6 +3,7 @@ package im_test
 import (
 	"context"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/im"
@@ -25,6 +26,31 @@ func TestMissingWebhookSecretsFailClosed(t *testing.T) {
 		ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
 		ctx.Request = httptest.NewRequest("POST", "/callback", nil)
 		require.Error(t, adapter.VerifyCallback(ctx), "%T", adapter)
+	}
+}
+
+func TestWebhookSecretsMustBeNonblankAndMatch(t *testing.T) {
+	for _, tc := range []struct {
+		secret, provided string
+		valid            bool
+	}{
+		{"", "", false},
+		{"   ", "   ", false},
+		{"test-secret", "other", false},
+		{"test-secret", "test-secret", true},
+	} {
+		for _, adapter := range []im.Adapter{
+			telegram.NewWebhookAdapter("test-bot", tc.secret),
+			mattermost.NewAdapter(nil, tc.secret, "", false),
+		} {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			body := strings.NewReader(`{"token":"` + tc.provided + `"}`)
+			c.Request = httptest.NewRequest("POST", "/callback", body)
+			c.Request.Header.Set("Content-Type", "application/json")
+			c.Request.Header.Set("X-Telegram-Bot-Api-Secret-Token", tc.provided)
+			err := adapter.VerifyCallback(c)
+			require.Equal(t, tc.valid, err == nil, "%T", adapter)
+		}
 	}
 }
 

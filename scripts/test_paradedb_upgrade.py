@@ -1,7 +1,7 @@
 """Verify a ParadeDB patch upgrade using disposable Docker volumes and real migrations.
 
 Requires Python 3 and Docker; no database credentials or running WeKnora needed.
-Run: python3 scripts/test_paradedb_upgrade.py [--to 0.25.11|0.22.6]
+Run: python3 scripts/test_paradedb_upgrade.py [--from 0.25.11|0.22.2] [--to 0.26.1|0.25.11|0.22.6]
 Artifacts (snapshots, plans, logs and a synthetic-data backup) are kept in /tmp.
 """
 import argparse
@@ -17,12 +17,15 @@ import uuid
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 OUT = None
 CONTAINER = 'weknora-pdb-upgrade-' + uuid.uuid4().hex[:12]
-# target pg_search version -> (image, expected vector version or None if unchanged)
-TARGETS = {
+# pg_search version -> (image, expected vector version or None if unchanged)
+IMAGES = {
+    '0.22.2': ('paradedb/paradedb:v0.22.2-pg17', None),
     '0.22.6': ('paradedb/paradedb:v0.22.6-pg17', None),
     '0.25.11': ('paradedb/paradedb:v0.25.11-pg17', '0.8.4'),
+    '0.26.1': ('paradedb/paradedb:v0.26.1-pg17', '0.8.6'),
 }
-UPGRADES = ['000099_pg_search_0226.up.sql', '000115_pg_search_02511.up.sql']
+TARGETS = {k: v for k, v in IMAGES.items() if k != '0.22.2'}
+UPGRADES = ['000099_pg_search_0226.up.sql', '000115_pg_search_02511.up.sql', '000148_pg_search_0261.up.sql']
 
 def sql(query, db='weknora'):
     p = subprocess.run(['docker', 'exec', '-i', CONTAINER, 'psql', '-X', '-qAt', '-U', 'postgres', '-d', db, '-v', 'ON_ERROR_STOP=1'], input=query, text=True, capture_output=True)
@@ -157,16 +160,20 @@ def main():
     global OUT
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output-dir', type=pathlib.Path)
-    parser.add_argument('--to', choices=sorted(TARGETS), default='0.25.11', help='target pg_search version')
+    parser.add_argument('--from', dest='source', choices=['0.22.2', '0.25.11'], default='0.25.11', help='starting pg_search version')
+    parser.add_argument('--to', choices=sorted(TARGETS), default='0.26.1', help='target pg_search version')
     args = parser.parse_args()
+    source = args.source
+    target = args.to
+    if tuple(map(int, source.split('.'))) >= tuple(map(int, target.split('.'))):
+        parser.error('--to must be newer than --from')
     OUT = args.output_dir or pathlib.Path(tempfile.mkdtemp(prefix='weknora-pdb-upgrade-'))
     OUT.mkdir(parents=True, exist_ok=True)
     if any(OUT.iterdir()):
         raise RuntimeError('Use an empty output directory')
     print('Evidence: '+str(OUT), flush=True)
     volume = CONTAINER+'-data'
-    old = 'paradedb/paradedb:v0.22.2-pg17'
-    target = args.to
+    old = IMAGES[source][0]
     new, vector_target = TARGETS[target]
     paths = sorted((ROOT/'migrations/versioned').glob('*.up.sql'))
     baseline = [p for p in paths if int(p.name.split('_')[0]) < 99]
@@ -179,11 +186,11 @@ def main():
     try:
         start(old, volume)
         migrate('weknora', baseline, 'old-migrations')
-        assert sql(search_version) == '0.22.2'
+        assert sql(search_version) == source
         old_vector = sql(vector_version)
         # Older external servers without the target package must remain usable.
         migrate('weknora', upgrade, 'unavailable-target')
-        assert sql(search_version) == '0.22.2'
+        assert sql(search_version) == source
         assert sql(vector_version) == old_vector
         seed()
         snapshot('before')
@@ -193,9 +200,9 @@ def main():
         docker('rm', CONTAINER)
         start(new, volume)
         # Replacing the image alone leaves the SQL catalog at the old version.
-        assert sql(search_version) == '0.22.2'
+        assert sql(search_version) == source
         sql("BEGIN; SET LOCAL app.skip_embedding='true';\n"+upgrade_sql+"\nCOMMIT;")
-        assert sql(search_version) == '0.22.2'
+        assert sql(search_version) == source
         migrate('weknora', upgrade + upgrade, 'extension-upgrade-and-idempotence')
         assert sql(search_version) == target
         assert sql(vector_version) == (vector_target or old_vector)

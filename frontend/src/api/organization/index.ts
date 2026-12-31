@@ -230,7 +230,7 @@ export interface SubmitJoinRequestRequest {
 export interface ReviewJoinRequestRequest {
   approved: boolean
   message?: string
-  role?: 'admin' | 'editor' | 'viewer' // Optional: role to assign when approving; overrides applicant's requested role
+  role?: 'admin' | 'editor' | 'viewer' // New members default to viewer. An upgrade requires an explicit higher role.
 }
 
 export interface RequestRoleUpgradeRequest {

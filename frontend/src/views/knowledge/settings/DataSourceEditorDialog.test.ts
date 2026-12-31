@@ -52,8 +52,9 @@ async function fixture({
   const warnings: string[] = []
   let storedToken = configured ? 'expired-token' : ''
   const api = {
-    async validateCredentials(type: string, credentials: Record<string, string>) {
-      calls.push({ method: 'validateCredentials', args: [type, { ...credentials }] })
+    async validateCredentials(type: string, credentials: Record<string, string>, rssSourceId?: string) {
+      calls.push({ method: 'validateCredentials', args: [type, { ...credentials }, ...rssSourceId ? [rssSourceId] : []] })
+      if (type === 'rss') return
       if (type === 'wecom_drive') return
       if (type !== 'confluence' && credentials.access_token !== 'rotated-token') throw new Error('gitlab API /user: status 401')
     },
@@ -69,7 +70,12 @@ async function fixture({
     },
     async putDataSourceCredentials(id: string, credentials: Record<string, string>, type: string) {
       calls.push({ method: 'putDataSourceCredentials', args: [id, { ...credentials }, type] })
+      if (credentials.access_token === 'rejected') throw new Error('credential rejected')
       storedToken = credentials.access_token
+    },
+    async updateRSSDataSource(id: string, source: any, headers: string) {
+      calls.push({ method: 'updateRSSDataSource', args: [id, JSON.parse(JSON.stringify(source)), headers] })
+      if (updateFails) throw new Error('update failed')
     },
     async createDataSource(data: any) {
       calls.push({ method: 'createDataSource', args: [JSON.parse(JSON.stringify(data))] })
@@ -187,6 +193,104 @@ test('Next tests the replacement and final save commits credentials before setti
     assert.deepEqual(f.calls[2].args[1].config.credentials, {})
   } finally { f.close() }
 })
+
+test('a rejected credential save leaves the drawer ready to retry', async () => {
+  const f = await fixture()
+  try {
+    await f.replace('rejected')
+    await f.vm.handleSubmit()
+    assert.equal(f.vm.submitting, false)
+    assert.equal(f.vm.replaceCredentialsMode, true)
+    assert.equal(f.vm.tempDsId, 'source-one')
+    assert.deepEqual(f.calls.map(call => call.method), ['putDataSourceCredentials'])
+    await f.replace()
+    await f.vm.handleSubmit()
+    assert.equal(f.storedToken(), 'rotated-token')
+  } finally { f.close() }
+})
+
+test('RSS probes edited feeds against the saved origin without writing the source', async () => {
+  const f = await fixture({ type: 'rss', settings: { feed_urls: 'https://feeds.example/old' } })
+  try {
+    f.vm.form.config.settings.feed_urls = 'https://feeds.example/new'
+    await nextTick()
+    assert.equal(f.vm.testResult, '')
+    await f.vm.nextStep()
+    await flush()
+    assert.deepEqual(f.calls, [{ method: 'validateCredentials', args: [
+      'rss', { feed_urls: 'https://feeds.example/new' }, 'source-one',
+    ] }])
+    assert.equal(f.vm.step, 2)
+  } finally { f.close() }
+})
+
+test('RSS reopens a draft with the new feed and headers after going back', async () => {
+  const f = await fixture({ create: true })
+  try {
+    f.vm.selectType(f.vm.connectorDefs.find((d: any) => d.type === 'rss'))
+    const [oldFeed, nextFeed] = ['https://first.example/feed', 'https://second.example/feed']
+    f.vm.form.config.settings.feed_urls = oldFeed
+    f.vm.rssAuthHeaders = [{ key: 'X-Feed', value: 'first' }]
+    await f.vm.nextStep()
+    await flush()
+    assert.equal(f.vm.tempDsId, 'source-temp')
+    f.vm.selectedResourceIds = [oldFeed]
+    f.vm.prevStep()
+    f.vm.form.config.settings.feed_urls = nextFeed
+    f.vm.rssAuthHeaders[0].value = 'second'
+    await nextTick()
+    await f.vm.nextStep()
+    await flush()
+    const drafts = f.calls.filter(call => call.method === 'createDataSource')
+    assert.equal(drafts.length, 2)
+    assert.equal(drafts[1].args[0].config.settings.feed_urls, nextFeed)
+    assert.deepEqual(drafts[1].args[0].config.credentials, { auth_headers: 'X-Feed: second' })
+    assert.deepEqual([...f.vm.selectedResourceIds], [])
+    assert.equal(f.calls.filter(call => call.method === 'deleteDataSource').length, 1)
+    await f.vm.handleSubmit()
+    const update = f.calls.find(call => call.method === 'updateDataSource')
+    assert.deepEqual(update?.args[1].config.credentials, {})
+    assert.equal(f.calls.at(-1)?.method, 'triggerSync')
+  } finally { f.close() }
+})
+
+test('RSS keeps configured headers when replacement is left empty', async () => {
+  const f = await fixture({ type: 'rss', settings: { feed_urls: 'https://first.example/feed' } })
+  try {
+    f.vm.enterReplaceCredentials()
+    f.vm.form.config.settings.feed_urls = 'https://first.example/next'
+    await f.vm.testConnection()
+    assert.deepEqual(f.calls[0].args, ['rss', { feed_urls: 'https://first.example/next' }, 'source-one'])
+  } finally { f.close() }
+})
+
+for (const updateFails of [false, true]) {
+  test(`RSS saves edited feeds and replacement headers together (updateFails=${updateFails})`, async () => {
+    const oldFeed = 'https://old.example/feed'
+    const newFeed = 'https://new.example/feed'
+    const f = await fixture({ type: 'rss', settings: { feed_urls: oldFeed }, updateFails })
+    try {
+      f.vm.selectedResourceIds = [oldFeed]
+      f.vm.enterReplaceCredentials()
+      f.vm.form.config.settings.feed_urls = newFeed
+      f.vm.rssAuthHeaders = [{ key: 'X-Feed', value: 'replacement' }]
+      await f.vm.loadResources()
+      assert.equal(f.vm.resources[0]?.external_id, newFeed)
+      await f.vm.handleSubmit()
+      assert.deepEqual(f.calls.map(call => call.method), ['updateRSSDataSource'])
+      const config = f.calls[0].args[1].config
+      assert.deepEqual(config.resource_ids, [])
+      assert.deepEqual(config.credentials, {})
+      assert.equal(config.settings.feed_urls, newFeed)
+      assert.equal(f.calls[0].args[2], 'X-Feed: replacement')
+      assert.equal(f.vm.submitting, false)
+      if (updateFails) {
+        assert.equal(f.vm.tempDsId, 'source-one')
+        assert.equal(f.vm.rssAuthHeaders[0].value, 'replacement')
+      }
+    } finally { f.close() }
+  })
+}
 
 test('invalid replacement stays on the credentials step and can be corrected', async () => {
   const f = await fixture()
@@ -1118,41 +1222,44 @@ test('Confluence Cloud folder-limited spaces do not misclassify unexpanded live 
   } finally { f.close() }
 })
 
-test('selecting a DingTalk workspace or folder subsumes vanished child selections', async () => {
-  const wsId = 'ws-eng'
-  const folderId = 'dingtalk:v1?node=folder-1&workspace=ws-eng'
-  const vanishedDocId = 'dingtalk:v1?ancestor=folder-1&node=doc-deleted&workspace=ws-eng'
-  const f = await fixture({
-    type: 'dingtalk',
-    resources: [
-      { external_id: wsId, name: '研发空间', type: 'workspace', has_children: true },
-      { external_id: folderId, name: '架构目录', type: 'folder', parent_id: wsId, has_children: true },
-    ],
-    dataSource: {
-      id: 'ds-dingtalk-cover',
-      name: 'DingTalk',
-      type: 'dingtalk',
-      credentials: { credentials: { configured: true } },
-      config: { resource_ids: [vanishedDocId], settings: {} },
-      sync_schedule: '0 0 */6 * * *',
-      sync_mode: 'incremental',
-      conflict_strategy: 'overwrite',
-      sync_deletions: true,
-    },
+for (const type of ['dingtalk', 'dingtalk_drive']) {
+  test(`selecting a ${type} space or folder subsumes vanished child selections`, async () => {
+    const wsId = 'ws-eng'
+    const prefix = type === 'dingtalk_drive' ? 'dingtalk-drive:v1?' : 'dingtalk:v1?'
+    const folderId = `${prefix}node=folder-1&workspace=ws-eng`
+    const vanishedDocId = `${prefix}ancestor=folder-1&node=doc-deleted&workspace=ws-eng`
+    const f = await fixture({
+      type,
+      resources: [
+        { external_id: wsId, name: '研发空间', type: 'workspace', has_children: true },
+        { external_id: folderId, name: '架构目录', type: 'folder', parent_id: wsId, has_children: true },
+      ],
+      dataSource: {
+        id: 'ds-dingtalk-cover',
+        name: 'DingTalk',
+        type,
+        credentials: { credentials: { configured: true } },
+        config: { resource_ids: [vanishedDocId], settings: {} },
+        sync_schedule: '0 0 */6 * * *',
+        sync_mode: 'incremental',
+        conflict_strategy: 'overwrite',
+        sync_deletions: true,
+      },
+    })
+    try {
+      await f.vm.nextStep()
+      await flush()
+      await f.vm.ensureChildrenLoaded(wsId)
+      f.vm.toggleResource(folderId)
+      assert.deepEqual([...f.vm.selectedResourceIds], [folderId])
+      assert.equal(f.vm.resourceRowState(wsId), 'indeterminate')
+      f.vm.toggleResource(wsId)
+      assert.deepEqual([...f.vm.selectedResourceIds], [])
+      f.vm.toggleResource(wsId)
+      assert.deepEqual([...f.vm.selectedResourceIds], [wsId])
+    } finally { f.close() }
   })
-  try {
-    await f.vm.nextStep()
-    await flush()
-    await f.vm.ensureChildrenLoaded(wsId)
-    f.vm.toggleResource(folderId)
-    assert.deepEqual([...f.vm.selectedResourceIds], [folderId])
-    assert.equal(f.vm.resourceRowState(wsId), 'indeterminate')
-    f.vm.toggleResource(wsId)
-    assert.deepEqual([...f.vm.selectedResourceIds], [])
-    f.vm.toggleResource(wsId)
-    assert.deepEqual([...f.vm.selectedResourceIds], [wsId])
-  } finally { f.close() }
-})
+}
 
 test('editing a Feishu Drive source does not overwrite saved sub-selections before save', async () => {
   const f = await fixture({
@@ -1221,5 +1328,26 @@ test('unavailable Feishu selection refreshes deleted item title when list snapsh
       { external_id: deletedId, label: '文档 A.md' },
     ])
     assert.ok(f.calls.some(c => c.method === 'getDataSource' && c.args[0] === 'ds-feishu-stale'))
+  } finally { f.close() }
+})
+
+test('DingTalk Drive uses current Storage permissions and discovers roots without a folder token', async () => {
+  const f = await fixture({ type: 'dingtalk_drive', resources: [
+    { external_id: 'team-space', name: 'Team files', type: 'space', has_children: true },
+  ] })
+  try {
+    assert.deepEqual([...f.vm.currentDef.requiredPermissions], [
+      'Drive.Space.Read', 'Storage.File.Read', 'Storage.DownloadInfo.Read',
+    ])
+    assert.equal(f.vm.currentDef.available, true)
+    assert.equal(f.vm.isDriveConnector('dingtalk_drive'), false)
+    await f.vm.nextStep()
+    await flush()
+    assert.equal(f.vm.step, 2)
+    assert.equal(f.vm.resources[0].external_id, 'team-space')
+    f.vm.toggleResource('team-space')
+    await f.vm.nextStep()
+    assert.equal(f.vm.step, 3)
+    assert.deepEqual([...f.vm.selectedResourceIds], ['team-space'])
   } finally { f.close() }
 })

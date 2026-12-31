@@ -909,6 +909,9 @@ func (s *knowledgeService) reparseKnowledge(
 		return nil, err
 	}
 
+	if existing.IsManualDraft() {
+		return nil, werrors.NewBadRequestError("请先发布手工知识草稿")
+	}
 	replacing := replacementPath != ""
 	_, versioned := s.repo.(repository.KnowledgeIndexStore)
 	installed := replacing && versioned
@@ -1497,6 +1500,9 @@ func (s *knowledgeService) ProcessManualUpdate(ctx context.Context, t *asynq.Tas
 	}
 
 	if attemptSuperseded(ctx, s.tracker(), payload.KnowledgeID, payload.Attempt) {
+		return nil
+	}
+	if knowledge.IsManualDraft() {
 		return nil
 	}
 	if meta, err := knowledge.ManualMetadata(); err == nil && meta != nil && meta.Content != payload.Content {
@@ -2225,6 +2231,20 @@ func (s *knowledgeService) convert(
 				werrors.ErrCodeDocReaderParseFailed, "failed to read file", err, taskErr != nil)
 			return result, taskErr
 		}
+		// Validate the exact bytes passed to the parser. An earlier check at
+		// enqueue time would still allow the stored object to change later.
+		if !uploadedFileMatchesHash(knowledge, contentBytes) {
+			cause := errors.New(
+				"stored document does not match the uploaded file; replace the source file before retrying",
+			)
+			if err := s.failIndexBuild(ctx, knowledge, cause); err != nil {
+				return nil, err
+			}
+			s.failStage(
+				ctx, knowledge.ID, types.StageDocReader, werrors.ErrCodeDocReaderParseFailed, cause.Error(), cause,
+			)
+			return nil, nil
+		}
 		req.FileContent = contentBytes
 		req.FileName = payload.FileName
 		req.FileType = fileType
@@ -2297,6 +2317,12 @@ func (s *knowledgeService) convert(
 func (s *knowledgeService) callDocReaderWithTimeout(
 	ctx context.Context, reader interfaces.DocReader, req *types.ReadRequest,
 ) (*types.ReadResult, error) {
+	// Queueing consumes the parent task budget, never the parser's RPC budget.
+	reader, release := docparser.AcquireParseSlot(ctx, reader)
+	defer release()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	timeout := 30 * time.Minute
 	if s.config != nil && s.config.KnowledgeBase != nil && s.config.KnowledgeBase.DocReaderCallTimeout > 0 {
 		timeout = s.config.KnowledgeBase.DocReaderCallTimeout
