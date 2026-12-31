@@ -485,7 +485,8 @@ func TestCopyKnowledgeBaseRetryKeepsReservedTargetRetrievalConfig(t *testing.T) 
 	require.NoError(t, err)
 	require.Equal(t, first.ID, target.ID)
 	require.Equal(t, first.RetrievalConfig, target.RetrievalConfig)
-	require.Equal(t, &types.KnowledgeBaseRetrievalConfig{RerankThreshold: &original}, repo.rows[target.ID].RetrievalConfig)
+	require.Equal(t, &types.KnowledgeBaseRetrievalConfig{RerankThreshold: &original},
+		repo.rows[target.ID].RetrievalConfig)
 	require.Len(t, repo.rows, 2)
 }
 
