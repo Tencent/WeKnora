@@ -14,12 +14,14 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	secutils "github.com/Tencent/WeKnora/internal/utils"
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 	"github.com/redis/go-redis/v9"
@@ -122,6 +124,50 @@ func isImageExt(ext string) bool {
 	}
 }
 
+// cloneImageSource confines copies to the source document and its extracted
+// images. Legacy images without catalog bindings must be in the KB exports area.
+func (s *knowledgeService) cloneImageSource(
+	ctx context.Context, kb *types.KnowledgeBase, knowledgeID string,
+) func(string) interfaces.FileService {
+	resolve := s.newPathFileServiceResolver(ctx, kb, s.resolveFileService(ctx, kb))
+	// The catalog's derived-reference list deliberately omits the original file.
+	isSourceFile := func(ref string) bool {
+		doc, err := s.repo.GetKnowledgeByID(ctx, kb.TenantID, knowledgeID)
+		return err == nil && doc != nil && doc.KnowledgeBaseID == kb.ID && doc.FilePath == ref
+	}
+	var bound map[string]bool
+	return func(ref string) interfaces.FileService {
+		denied := errorFileService{err: access.ErrForbidden}
+		if _, registered := types.ParseResourcePath(ref); registered {
+			if s.resourceCatalog == nil {
+				return denied
+			}
+			if bound == nil {
+				refs, err := s.resourceCatalog.ListReferencesByOwner(ctx, types.ResourceOwnerKnowledge, knowledgeID)
+				if err != nil {
+					return errorFileService{err: err}
+				}
+				bound = make(map[string]bool, len(refs))
+				for _, r := range refs {
+					bound[r] = true
+				}
+			}
+			if !bound[ref] && !isSourceFile(ref) {
+				return denied
+			}
+			resource, err := s.resourceCatalog.Resolve(ctx, ref)
+			if err != nil || resource == nil || resource.TenantID != kb.TenantID {
+				return denied
+			}
+		} else if secutils.ValidateKBScopedStoragePath(ref, kb.TenantID) != nil {
+			if secutils.ValidateStoragePathTenant(ref, kb.TenantID) != nil || !isSourceFile(ref) {
+				return denied
+			}
+		}
+		return resolve(ref)
+	}
+}
+
 // cloneChunkImageInfo parses a chunk's image_info JSON, copies every referenced
 // object for (tenantID, knowledgeID), and returns the re-serialized image_info
 // plus copied resource URLs (including reused images, for ownership-aware
@@ -137,6 +183,7 @@ func isImageExt(ext string) bool {
 // too; an OriginalURL from a different/external source is preserved.
 func cloneChunkImageInfo(
 	ctx context.Context,
+	resolveSrcSvc func(srcPath string) interfaces.FileService,
 	dstSvc interfaces.FileService,
 	srcImageInfo string,
 	tenantID uint64,
@@ -154,15 +201,29 @@ func cloneChunkImageInfo(
 	}
 
 	for _, img := range images {
-		if img == nil || img.URL == "" {
+		if img == nil {
+			continue
+		}
+		// Legacy records may only have original_url. A stored object must go
+		// through the same ownership check and copy as an explicit URL.
+		if img.URL == "" && isStoredImageURL(img.OriginalURL) {
+			img.URL = img.OriginalURL
+		}
+		if img.URL == "" || isExternalHTTPURL(img.URL) {
 			continue
 		}
 		originalMatchedURL := img.OriginalURL == img.URL
 
 		newURL, cached := urlCache[img.URL]
 		if !cached {
+			srcSvc := dstSvc
+			if resolveSrcSvc != nil {
+				if resolved := resolveSrcSvc(img.URL); resolved != nil {
+					srcSvc = resolved
+				}
+			}
 			newURL, err = copyOwnedObject(
-				ctx, dstSvc, dstSvc, img.URL, tenantID, knowledgeID,
+				ctx, srcSvc, dstSvc, img.URL, tenantID, knowledgeID,
 				catalog, types.ResourceRelationExtractedImage)
 			if err != nil {
 				return "", copiedURLs, fmt.Errorf("failed to copy chunk image %q: %w", img.URL, err)
@@ -221,6 +282,18 @@ func cleanupCopiedObjects(ctx context.Context, svc interfaces.FileService, relea
 		return
 	}
 	deleteExtractedImages(ctx, svc, releaser, paths)
+}
+
+func cleanupCopiedObjectsWithResolver(
+	ctx context.Context,
+	resolveSvc func(path string) interfaces.FileService,
+	releaser *resourceReleaser,
+	paths []string,
+) {
+	if len(paths) == 0 || resolveSvc == nil {
+		return
+	}
+	deleteExtractedImagesWithResolver(ctx, resolveSvc, releaser, paths)
 }
 
 func (s *knowledgeService) CloneKnowledgeBase(ctx context.Context, srcID, dstID string) error {
@@ -293,15 +366,17 @@ func (s *knowledgeService) CloneChunk(ctx context.Context, src, dst *types.Knowl
 	tagIDMapping := map[string]string{} // srcTagID -> dstTagID
 	targetChunks := make([]*types.Chunk, 0, 10)
 
-	// Resolve the destination FileService so extracted images can be copied
-	// into objects owned by the destination knowledge. urlCache dedups identical
-	// source images across chunks; copiedURLs accumulates new objects so they can
-	// be cleaned up if the clone fails partway through.
-	dstKB, dstKBErr := s.kbService.GetKnowledgeBaseByID(ctx, dst.KnowledgeBaseID)
-	if dstKBErr != nil {
-		return fmt.Errorf("failed to load destination knowledge base for image copy: %w", dstKBErr)
+	// Resolve both source (per-image path) and destination FileServices so
+	// cross-storage-backend clones and historical/reused resource:// images
+	// read from their actual source backend and write into targetKB's backend.
+	// urlCache dedups identical source images across chunks; copiedURLs tracks
+	// new objects for rollback if the clone fails partway through.
+	dstSvc, dstErr := s.resolveStrictKBFileService(ctx, targetKB)
+	if dstErr != nil {
+		return fmt.Errorf("resolve destination storage backend: %w", dstErr)
 	}
-	dstSvc := s.resolveFileService(ctx, dstKB)
+	resolveSrcSvc := s.cloneImageSource(ctx, sourceKB, src.ID)
+	resolveDstCleanupSvc := s.newPathFileServiceResolver(ctx, targetKB, dstSvc)
 	urlCache := map[string]string{}
 	var copiedURLs []string
 	chunksAttempted := false
@@ -334,7 +409,12 @@ func (s *knowledgeService) CloneChunk(ctx context.Context, src, dst *types.Knowl
 		// The source file is already owned by this destination before chunk
 		// cloning. An identical embedded image must not release that claim.
 		copiedURLs = slices.DeleteFunc(copiedURLs, func(ref string) bool { return ref == stored.FilePath })
-		cleanupCopiedObjects(ctx, dstSvc, knowledgeResourceOwners(s.resourceCatalog, dst.ID), copiedURLs)
+		cleanupCopiedObjectsWithResolver(
+			ctx,
+			resolveDstCleanupSvc,
+			knowledgeResourceOwners(s.resourceCatalog, dst.ID),
+			copiedURLs,
+		)
 	}()
 
 	now := time.Now()
@@ -362,7 +442,7 @@ func (s *knowledgeService) CloneChunk(ctx context.Context, src, dst *types.Knowl
 		// child chunks, so a parent text chunk's ![](url) reference cannot be
 		// rewritten until its child image chunk has been processed).
 		newImageInfo, copied, copyErr := cloneChunkImageInfo(
-			ctx, dstSvc, sourceChunk.ImageInfo, dst.TenantID, dst.ID, urlCache, s.resourceCatalog)
+			ctx, resolveSrcSvc, dstSvc, sourceChunk.ImageInfo, dst.TenantID, dst.ID, urlCache, s.resourceCatalog)
 		copiedURLs = append(copiedURLs, copied...)
 		if copyErr != nil {
 			err = fmt.Errorf("clone chunk image copy failed: %w", copyErr)
@@ -444,7 +524,9 @@ func (s *knowledgeService) CloneChunk(ctx context.Context, src, dst *types.Knowl
 	if err != nil {
 		return err
 	}
-	embeddingModel, err := s.modelService.GetEmbeddingModel(ctx, dst.EmbeddingModelID)
+	embeddingModel, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, dst.EmbeddingModelID, dst.TenantID,
+	)
 	if err != nil {
 		return err
 	}
@@ -663,10 +745,15 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 		return err
 	}
 
-	// Deep-copy extracted FAQ images into objects owned by the destination KB.
-	// urlCache dedups identical source images across chunks; copiedURLs tracks
-	// new objects for best-effort cleanup if the clone fails partway through.
-	dstSvc := s.resolveFileService(ctx, dstKB)
+	// Deep-copy extracted FAQ images from source KB storage into destination KB
+	// storage. urlCache dedups identical source images across chunks;
+	// copiedImageURLs tracks new objects for rollback on partial failure.
+	dstSvc, dstErr := s.resolveStrictKBFileService(ctx, dstKB)
+	if dstErr != nil {
+		handleError(progress, dstErr, "Failed to resolve destination storage backend")
+		return fmt.Errorf("resolve destination storage backend: %w", dstErr)
+	}
+	resolveDstCleanupSvc := s.newPathFileServiceResolver(ctx, dstKB, dstSvc)
 	imageURLCache := map[string]string{}
 
 	// Get source FAQ knowledge first (FAQ KB has exactly one Knowledge entry)
@@ -686,6 +773,7 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 		return nil
 	}
 	srcKnowledge := srcKnowledgeList[0]
+	resolveSrcSvc := s.cloneImageSource(ctx, srcKB, srcKnowledge.ID)
 
 	// Get chunk-level differences based on content_hash.
 	diff, err := s.chunkRepo.FAQChunkDiff(ctx, srcKB.TenantID, srcKB.ID, dstKB.TenantID, dstKB.ID)
@@ -780,7 +868,9 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 	}
 
 	// Get embedding model
-	embeddingModel, err := s.modelService.GetEmbeddingModel(ctx, dstKB.EmbeddingModelID)
+	embeddingModel, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, dstKB.EmbeddingModelID, dstKB.TenantID,
+	)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to get embedding model: %v", err)
 		handleError(progress, err, "Failed to get embedding model")
@@ -854,7 +944,12 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 			}
 		}
 		copiedImageURLs = slices.DeleteFunc(copiedImageURLs, func(ref string) bool { return retainedImages[ref] })
-		cleanupCopiedObjects(ctx, dstSvc, knowledgeResourceOwners(s.resourceCatalog, dstKnowledge.ID), copiedImageURLs)
+		cleanupCopiedObjectsWithResolver(
+			ctx,
+			resolveDstCleanupSvc,
+			knowledgeResourceOwners(s.resourceCatalog, dstKnowledge.ID),
+			copiedImageURLs,
+		)
 	}()
 
 	// Clone FAQ chunks from source to destination
@@ -883,7 +978,9 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 			// Deep-copy extracted images into objects owned by the destination
 			// FAQ knowledge so deleting the source never breaks this clone.
 			newImageInfo, copied, copyErr := cloneChunkImageInfo(
-				ctx, dstSvc, srcChunk.ImageInfo, dstKB.TenantID, dstKnowledge.ID, imageURLCache, s.resourceCatalog)
+				ctx, resolveSrcSvc, dstSvc, srcChunk.ImageInfo,
+				dstKB.TenantID, dstKnowledge.ID, imageURLCache, s.resourceCatalog,
+			)
 			copiedImageURLs = append(copiedImageURLs, copied...)
 			if copyErr != nil {
 				logger.Errorf(ctx, "Failed to copy FAQ chunk images: %v", copyErr)
@@ -927,7 +1024,7 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 
 		// Index in vector store using existing method
 		// This will index standard question + similar questions based on FAQConfig
-		if err := s.indexFAQChunks(ctx, dstKB, dstKnowledge, newChunks, embeddingModel, false, false); err != nil {
+		if err := s.indexFAQChunks(ctx, dstKB, dstKnowledge, newChunks, embeddingModel, faqIndexClone); err != nil {
 			logger.Errorf(ctx, "Failed to index FAQ chunks: %v", err)
 			handleError(progress, err, "Failed to index FAQ entries")
 			return err
@@ -1516,7 +1613,9 @@ func (s *knowledgeService) moveKnowledgeReuseVectors(
 		if err != nil {
 			return err
 		}
-		model, err := s.modelService.GetEmbeddingModel(ctx, knowledge.EmbeddingModelID)
+		model, err := getEmbeddingModelForTenant(
+			ctx, s.modelService, knowledge.EmbeddingModelID, knowledge.TenantID,
+		)
 		if err != nil {
 			return err
 		}
@@ -1604,10 +1703,16 @@ func (s *knowledgeService) moveKnowledgeReparse(
 		return fmt.Errorf("move state unavailable")
 	}
 	state.Phase = "reparse_pending"
-	if err := setTransferState(knowledge, *state); err != nil {
-		return err
+	setAttempt := func(attempt int) error {
+		state.ParseAttempt = attempt
+		return setTransferState(knowledge, *state)
 	}
-	if err := s.repo.UpdateKnowledgeForTransfer(ctx, &before, knowledge); err != nil {
+	if store, ok := s.repo.(repository.KnowledgeIndexStore); ok {
+		err = store.CheckpointMovedParse(ctx, &before, knowledge, newParseRoot(knowledge.ID, ""), setAttempt)
+	} else if err = setAttempt(0); err == nil {
+		err = s.repo.UpdateKnowledgeForTransfer(ctx, &before, knowledge)
+	}
+	if err != nil {
 		return err
 	}
 	if err := s.cleanupMovedSourceWiki(ctx, knowledge, sourceKB, targetKB); err != nil {
@@ -1633,6 +1738,11 @@ func (s *knowledgeService) enqueueMovedKnowledge(
 		}
 	}
 	tenantID := knowledge.TenantID
+	state, err := transferState(knowledge)
+	if err != nil || state == nil {
+		return errors.New("move state unavailable")
+	}
+	ctx = withAttempt(ctx, state.ParseAttempt)
 	taskID := "move-reparse:" + access.TransferTaskID(ctx) + ":" + knowledge.ID
 	// 3. Enqueue document processing task with target KB's configuration
 	if knowledge.IsManual() {
@@ -1667,6 +1777,7 @@ func (s *knowledgeService) enqueueMovedKnowledge(
 
 		lang := types.LanguageFromContextOrDefault(ctx)
 		taskPayload := types.DocumentProcessPayload{
+			Attempt:                  state.ParseAttempt,
 			TenantID:                 tenantID,
 			KnowledgeID:              knowledge.ID,
 			KnowledgeBaseID:          targetKB.ID,

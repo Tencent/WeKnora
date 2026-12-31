@@ -30,7 +30,12 @@ const (
 
 const (
 	searchKnowledgeDefaultLimit = 10
-	searchKnowledgeMaxLimit     = 30
+	// searchKnowledgeMaxLimit is the largest limit up to the default context
+	// window; WithContextWindow grows it for a larger one.
+	searchKnowledgeMaxLimit = 30
+	// searchKnowledgeCeiling bounds the grown limit, which also sizes the
+	// candidate pool of every knowledge base searched.
+	searchKnowledgeCeiling = 200
 )
 
 // errSearchPanicked reports a retrieval adapter that panicked. The barrier
@@ -58,7 +63,13 @@ var searchKnowledgeTool = BaseTool{
 		"document from its start. Retrieval " +
 		"matches chunk text; the relevance model also " +
 		"sees the document title. To find a document by its title or file name use list_documents(keyword=...).",
-	schema: json.RawMessage(`{
+	schema: searchKnowledgeSchema(searchKnowledgeMaxLimit),
+}
+
+// searchKnowledgeSchema renders the parameter schema with the limit the tool
+// accepts, so the model is told the bound that clampSearchLimit applies.
+func searchKnowledgeSchema(maxLimit int) json.RawMessage {
+	return json.RawMessage(fmt.Sprintf(`{
   "type": "object",
   "properties": {
     "query": {
@@ -79,13 +90,13 @@ var searchKnowledgeTool = BaseTool{
     },
     "limit": {
       "type": "integer",
-      "description": "Maximum chunks to return (default 10, max 30)",
+      "description": "Maximum chunks to return (default %d, max %d)",
       "minimum": 1,
-      "maximum": 30
+      "maximum": %d
     }
   },
   "required": ["query"]
-}`),
+}`, searchKnowledgeDefaultLimit, maxLimit, maxLimit))
 }
 
 // SearchKnowledgeInput defines the input parameters for search_knowledge.
@@ -122,6 +133,31 @@ type SearchKnowledgeTool struct {
 	// contextImages attaches the images of results found by an image's own
 	// vector, for a model that can see them; see WithContextImages.
 	contextImages bool
+	// maxLimit is the largest limit this instance accepts; zero means
+	// searchKnowledgeMaxLimit. See WithContextWindow.
+	maxLimit int
+}
+
+// WithContextWindow grows the largest accepted limit for a context window above
+// types.DefaultMaxContextTokens (types.ScaleWithContextWindow), capped at
+// searchKnowledgeCeiling, and advertises it in the schema. A model with a large
+// window would otherwise need repeated searches to see what one search found.
+func (t *SearchKnowledgeTool) WithContextWindow(maxContextTokens int) *SearchKnowledgeTool {
+	limit := min(types.ScaleWithContextWindow(searchKnowledgeMaxLimit, maxContextTokens), searchKnowledgeCeiling)
+	if limit == t.limitCeiling() {
+		return t
+	}
+	t.maxLimit = limit
+	t.schema = searchKnowledgeSchema(limit)
+	return t
+}
+
+// limitCeiling is the largest limit this instance accepts.
+func (t *SearchKnowledgeTool) limitCeiling() int {
+	if t.maxLimit > 0 {
+		return t.maxLimit
+	}
+	return searchKnowledgeMaxLimit
 }
 
 // WithContextImages attaches to the result the images of the results that
@@ -174,13 +210,13 @@ func normalizeSearchMode(mode string) (string, error) {
 	}
 }
 
-// clampSearchLimit applies the default and upper bound for limit.
-func clampSearchLimit(limit int) int {
+// clampSearchLimit applies the default and the upper bound maxLimit.
+func clampSearchLimit(limit, maxLimit int) int {
 	if limit <= 0 {
-		return searchKnowledgeDefaultLimit
+		return min(searchKnowledgeDefaultLimit, maxLimit)
 	}
-	if limit > searchKnowledgeMaxLimit {
-		return searchKnowledgeMaxLimit
+	if limit > maxLimit {
+		return maxLimit
 	}
 	return limit
 }
@@ -200,7 +236,7 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 	if err != nil {
 		return &types.ToolResult{Success: false, Error: err.Error()}, err
 	}
-	limit := clampSearchLimit(input.Limit)
+	limit := clampSearchLimit(input.Limit, t.limitCeiling())
 
 	// Optional KB filter: reject hallucinated or out-of-scope handles.
 	searchTargets := t.searchTargets
@@ -245,7 +281,7 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 
 	retrievalLimit := limit
 	if t.patternFilter != nil {
-		retrievalLimit = searchKnowledgeMaxLimit
+		retrievalLimit = t.limitCeiling()
 	}
 	topK, vectorThreshold, keywordThreshold := t.retrievalParams(retrievalLimit)
 	logger.Infof(ctx,
@@ -563,7 +599,7 @@ func (t *SearchKnowledgeTool) retrievalParams(limit int) (topK int, vectorThresh
 		keywordThreshold = t.config.Conversation.KeywordThreshold
 	}
 	if topK <= 0 {
-		topK = searchKnowledgeMaxLimit
+		topK = t.limitCeiling()
 	}
 	if topK < limit {
 		topK = limit

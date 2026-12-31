@@ -3,6 +3,7 @@ package secrets
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/zalando/go-keyring"
 )
@@ -10,6 +11,11 @@ import (
 // keyringService is the namespace prefix passed to OS keyring backends.
 // Final keyring entries look like service="weknora:<profile>", account="<key>".
 const keyringService = "weknora"
+
+const keyringProbeTimeout = 2 * time.Second
+
+// ErrKeyringProbeTimeout leaves storage unknown rather than selecting a different store.
+var ErrKeyringProbeTimeout = errors.New("keyring availability probe timed out")
 
 // KeyringStore is the OS-backed credential store: macOS Keychain, GNOME
 // libsecret, KWallet, Windows Credential Manager. Falls back to ErrUnsupported
@@ -77,4 +83,23 @@ func NewBestEffortStore() (Store, error) {
 	}
 	// Anything else (including keyring.ErrUnsupportedPlatform) → file store.
 	return NewFileStore()
+}
+
+// ProbeStore bounds diagnostics without imposing a deadline on interactive keyring unlocks.
+func ProbeStore(factory func() (Store, error)) (Store, error) {
+	type result struct {
+		store Store
+		err   error
+	}
+	done := make(chan result, 1)
+	go func() {
+		store, err := factory()
+		done <- result{store, err}
+	}()
+	select {
+	case value := <-done:
+		return value.store, value.err
+	case <-time.After(keyringProbeTimeout):
+		return nil, ErrKeyringProbeTimeout
+	}
 }

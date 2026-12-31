@@ -11,6 +11,7 @@ import (
 	"time"
 
 	openSearchRepo "github.com/Tencent/WeKnora/internal/application/repository/retriever/opensearch"
+	weaviateRepo "github.com/Tencent/WeKnora/internal/application/repository/retriever/weaviate"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -20,9 +21,6 @@ import (
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 	"github.com/qdrant/go-client/qdrant"
 	"github.com/tencent/vectordatabase-sdk-go/tcvectordb"
-	"github.com/weaviate/weaviate-go-client/v5/weaviate"
-	"github.com/weaviate/weaviate-go-client/v5/weaviate/auth"
-	wgrpc "github.com/weaviate/weaviate-go-client/v5/weaviate/grpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -251,34 +249,10 @@ func testWeaviateConnection(ctx context.Context, config types.ConnectionConfig) 
 	testCtx, cancel := context.WithTimeout(ctx, connectionTestTimeout)
 	defer cancel()
 
-	host := config.Host
-	if host == "" {
-		host = "weaviate:8080"
+	if err := validateConnectionAddrSSRF(types.WeaviateRetrieverEngineType, config); err != nil {
+		return "", err
 	}
-	grpcAddress := config.GrpcAddress
-	if grpcAddress == "" {
-		grpcAddress = "weaviate:50051"
-	}
-	scheme := config.Scheme
-	if scheme == "" {
-		scheme = "http"
-	}
-
-	weaviateCfg := weaviate.Config{
-		Host:             host,
-		ConnectionClient: secutils.NewSSRFSafeHTTPClient(secutils.DefaultSSRFSafeHTTPClientConfig()),
-		GrpcConfig: &wgrpc.Config{
-			Host: grpcAddress,
-		},
-		Scheme: scheme,
-	}
-	if config.APIKey != "" {
-		weaviateCfg.AuthConfig = auth.ApiKey{Value: config.APIKey}
-	}
-
-	// Weaviate Go client v5 does not expose a Close() method;
-	// it uses HTTP + gRPC transports that are managed internally.
-	client, err := weaviate.NewClient(weaviateCfg)
+	client, err := weaviateRepo.NewClient(testCtx, config)
 	if err != nil {
 		logger.Warnf(ctx, "Weaviate connection test failed: %v", err)
 		return "", errors.NewBadRequestError("failed to create weaviate client: invalid configuration")

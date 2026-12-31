@@ -157,7 +157,7 @@ func (r *mcpOAuthRepository) TryAcquireTokenRefreshLease(
 	if !principal.Valid() || leaseID == "" {
 		return false, nil
 	}
-	now := time.Now()
+	now := time.Now().UTC()
 	result := r.db.WithContext(ctx).
 		Model(&types.MCPOAuthToken{}).
 		Where(
@@ -167,7 +167,7 @@ func (r *mcpOAuthRepository) TryAcquireTokenRefreshLease(
 		Where("refresh_lease_until IS NULL OR refresh_lease_until < ?", now).
 		Updates(map[string]interface{}{
 			"refresh_lease_id":    leaseID,
-			"refresh_lease_until": leaseUntil,
+			"refresh_lease_until": leaseUntil.UTC(),
 		})
 	return result.RowsAffected == 1, result.Error
 }

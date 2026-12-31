@@ -38,7 +38,7 @@ func TestClientPreservesStructuredToolResult(t *testing.T) {
 		ID: "results", Enabled: true, URL: &upstream.URL, TransportType: types.MCPTransportHTTPStreamable,
 	})
 	require.NoError(t, err)
-	result, err := client.CallTool(context.Background(), "lookup", map[string]any{})
+	result, err := client.CallTool(context.Background(), "lookup", map[string]any{}, nil)
 	require.NoError(t, err)
 	wire, err := json.Marshal(result)
 	require.NoError(t, err)

@@ -259,6 +259,10 @@ func RegisterEmbedPublicRoutes(
 		embed.POST("/knowledge-chat/:session_id", embedHandler.EmbedKnowledgeChat)
 		embed.POST("/agent-chat/:session_id", embedHandler.EmbedAgentChat)
 		embed.GET("/messages/:session_id/load", embedHandler.EmbedLoadMessages)
+		embed.GET(
+			"/sessions/:session_id/messages/:message_id/artifacts/:index/download",
+			embedHandler.EmbedDownloadMessageArtifact,
+		)
 		embed.POST("/sessions/:session_id/stop", embedHandler.EmbedStopSession)
 		embed.GET("/sessions/:session_id/messages/:message_id/suggestions", embedHandler.EmbedGetMessageSuggestions)
 		embed.POST("/sessions/:session_id/messages/:message_id/suggestions", embedHandler.EmbedEnsureMessageSuggestions)
@@ -271,9 +275,10 @@ func RegisterEmbedPublicRoutes(
 		embed.POST("/sessions/:session_id/tool-approvals/:pending_id", embedHandler.EmbedResolveToolApproval)
 		embed.POST("/sessions/:session_id/prompts/:prompt_id", embedHandler.EmbedResolveAgentPrompt)
 		// Serve images embedded in bot replies (e.g. chart exports). EmbedAuth
-		// injects the channel's tenant, and the handler enforces that the
-		// requested path belongs to that tenant.
-		embed.GET("/files", newFileServeHandler(fileService, storageResolver, resourceCatalogs...))
+		// only proves the publish token; the handler additionally requires the
+		// object to be a live knowledge document of a KB this channel's agent
+		// can retrieve from, and marks the response private.
+		embed.GET("/files", newEmbedFileServeHandler(embedService, fileService, storageResolver, resourceCatalogs...))
 	}
 }
 

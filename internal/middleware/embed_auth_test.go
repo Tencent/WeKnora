@@ -131,6 +131,16 @@ func (f *fakeEmbedChannelService) IssuePreviewSession(
 	return "", 0, nil
 }
 
+func (f *fakeEmbedChannelService) EmbedFileScope(
+	context.Context, *types.EmbedChannel,
+) types.EmbedFileScope {
+	return types.EmbedFileScope{}
+}
+
+func (f *fakeEmbedChannelService) EmbedMCPServiceAllowed(context.Context, *types.EmbedChannel, string) (bool, error) {
+	return true, nil
+}
+
 func (f *fakeEmbedChannelService) EmbedDisplayTitle(ctx context.Context, ch *types.EmbedChannel) string {
 	return ""
 }

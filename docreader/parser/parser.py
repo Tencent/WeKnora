@@ -2,6 +2,7 @@ import logging
 from typing import Any, Optional
 
 from docreader.models.document import Document
+from docreader.parser.archive_limits import validate_archive
 from docreader.parser.registry import registry
 from docreader.parser.stream import ParsedDocumentStream
 from docreader.parser.web_parser import WebParser
@@ -70,6 +71,7 @@ class Parser:
             engine or "builtin",
         )
 
+        validate_archive(content)
         effective_file_type = detect_effective_file_type(file_type, content)
         cls = self.registry.get_parser_class(engine, effective_file_type)
         logger.info(
@@ -102,6 +104,7 @@ class Parser:
         """Parse a file for ReadStream, using a parser's lazy image path when available."""
         engine = parser_engine or ""
         overrides = engine_overrides or {}
+        validate_archive(content)
         effective_file_type = detect_effective_file_type(file_type, content)
         cls = self.registry.get_parser_class(engine, effective_file_type)
         parser = cls(

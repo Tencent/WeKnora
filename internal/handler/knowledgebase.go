@@ -48,6 +48,7 @@ type KnowledgeBaseHandler struct {
 	// default handle mode is available.
 	fileService     interfaces.FileService
 	storageResolver interfaces.StorageBackendResolver
+	resourceAccess  storageurl.RequestAccess
 }
 
 // NewKnowledgeBaseHandler creates a new knowledge base handler instance
@@ -63,6 +64,7 @@ func NewKnowledgeBaseHandler(
 	fileService interfaces.FileService,
 	storageResolver interfaces.StorageBackendResolver,
 	profileService interfaces.KnowledgeBaseProfileService,
+	resourceAccess storageurl.RequestAccess,
 ) *KnowledgeBaseHandler {
 	return &KnowledgeBaseHandler{
 		cfg:                cfg,
@@ -76,6 +78,7 @@ func NewKnowledgeBaseHandler(
 		userService:        userService,
 		fileService:        fileService,
 		storageResolver:    storageResolver,
+		resourceAccess:     resourceAccess,
 	}
 }
 
@@ -92,7 +95,7 @@ func (h *KnowledgeBaseHandler) resolveResourceRewriter(c *gin.Context) (*storage
 		}
 		return nil, apperrors.NewBadRequestError(err.Error())
 	}
-	return storageurl.NewRequestRewriter(ctx, mode, h.fileService, h.storageResolver), nil
+	return storageurl.NewRequestRewriter(ctx, mode, h.fileService, h.storageResolver, h.resourceAccess), nil
 }
 
 // buildKBResponse turns a knowledge base into a JSON-ready response shape,

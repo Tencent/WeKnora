@@ -128,3 +128,19 @@ func TestDocumentReadersDoNotWidenTheDerivedKBFilter(t *testing.T) {
 		t.Fatal("a reader-only tool set still derives its own filter")
 	}
 }
+
+func TestRetiredTableToolIsOnlyAnAllowlistMigration(t *testing.T) {
+	got := EffectiveAllowedTools([]string{"data_schema", "data_analysis", "query_table"})
+	if !reflect.DeepEqual(got, []string{"data_schema", "query_table"}) {
+		t.Fatalf("unexpected table tools: %v", got)
+	}
+	saved := CheckAllowedTools([]string{"data_analysis"}, []string{"data_analysis", "query_table"})
+	if !reflect.DeepEqual(saved.Tools, []string{"query_table"}) || len(saved.Rejected) > 0 {
+		t.Fatalf("unexpected saved configuration: %+v", saved)
+	}
+	for _, def := range AvailableToolDefinitions() {
+		if def.Name == "data_analysis" {
+			t.Fatal("the retired SQL tool is still advertised")
+		}
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -192,7 +193,7 @@ func (s *vectorStoreService) DeleteStore(ctx context.Context, tenantID uint64, i
 		// 1. Lock the store row (PG row-level X-lock; skipped on SQLite).
 		var store types.VectorStore
 		q := tx.Where("id = ? AND tenant_id = ?", id, tenantID)
-		if s.isPostgres(tx) {
+		if dialect.IsPostgres(tx) {
 			q = q.Clauses(clause.Locking{Strength: "UPDATE"})
 		}
 		if err := q.First(&store).Error; err != nil {
@@ -245,13 +246,6 @@ func (s *vectorStoreService) unregisterSafely(ctx context.Context, storeID strin
 	if s.storeRegistry != nil {
 		s.storeRegistry.UnregisterByStoreID(storeID)
 	}
-}
-
-// isPostgres reports whether the active GORM dialector is PostgreSQL.
-// Used to gate dialect-specific clauses (e.g., SELECT FOR UPDATE) that
-// SQLite would either ignore (recent versions) or fail to compile on.
-func (s *vectorStoreService) isPostgres(db *gorm.DB) bool {
-	return db != nil && db.Dialector != nil && db.Dialector.Name() == "postgres"
 }
 
 // SaveDetectedVersion updates the connection_config.version for a stored vector store.
@@ -480,8 +474,8 @@ func validateConnectionConfig(engineType types.RetrieverEngineType, config types
 // validateConnectionAddrSSRF validates every user-supplied address field of a
 // connection config against the SSRF policy (whitelist first, then the strict
 // IP / port / DNS checks inside secutils.ValidateURLForSSRF). It is applied
-// ONLY at user-input boundaries — CreateStore and TestRawConnection. Env
-// stores and already-stored configs are trusted and intentionally skip it.
+// at user-input boundaries and when probing saved Weaviate settings, where
+// a missing address can select a default host.
 //
 // Unknown engine types are REJECTED (fail-closed): a newly added engine must
 // not be able to reach a dial path without an explicit address mapping here.
@@ -519,13 +513,11 @@ func validateConnectionAddrSSRF(engineType types.RetrieverEngineType, config typ
 		}
 		return check(addr)
 	case types.WeaviateRetrieverEngineType:
-		// Both the HTTP host and the gRPC address are dialed by the driver,
-		// so both must be validated (validating Host alone leaves GrpcAddress
-		// as an open SSRF vector).
-		if err := check(config.Host); err != nil {
+		host, grpcAddress := config.WeaviateEndpoints()
+		if err := check(host); err != nil {
 			return err
 		}
-		return check(config.GrpcAddress)
+		return check(grpcAddress)
 	case types.SQLiteRetrieverEngineType:
 		// File-based engine; no remote address to validate.
 		return nil

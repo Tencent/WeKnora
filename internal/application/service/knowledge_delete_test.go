@@ -7,6 +7,37 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestDeleteTaskDequeuesOnlyInFlightParses(t *testing.T) {
+	for _, tc := range []struct {
+		status  string
+		dequeue bool
+	}{
+		{types.ParseStatusPending, true},
+		{types.ParseStatusProcessing, true},
+		{types.ParseStatusFinalizing, true},
+		{types.ParseStatusCompleted, false},
+		{types.ParseStatusFailed, false},
+		{types.ParseStatusCancelled, false},
+	} {
+		t.Run(tc.status, func(t *testing.T) {
+			f := newDocumentWriteFixture(t)
+			require.NoError(t, f.db.Model(&types.Knowledge{}).Where("id = ?", "doc").
+				Update("parse_status", tc.status).Error)
+			var events []string
+			f.svc.taskInspector = &replaceFileInspector{events: &events}
+			task := deleteDocumentTask(t, types.KnowledgeListDeletePayload{
+				TenantID: 7, KnowledgeBaseID: "kb", KnowledgeIDs: []string{"doc", "doc"},
+			})
+			require.NoError(t, f.svc.ProcessKnowledgeListDelete(f.ctx, task))
+			if tc.dequeue {
+				require.Equal(t, []string{"dequeue:doc"}, events)
+			} else {
+				require.Empty(t, events)
+			}
+		})
+	}
+}
+
 func TestRemoveChunkRefs(t *testing.T) {
 	got := removeChunkRefs(
 		types.StringArray{"chunk-a", "chunk-b", "chunk-c"},

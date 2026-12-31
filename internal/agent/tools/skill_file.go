@@ -242,12 +242,19 @@ func NewEditSkillFileTool(store SkillFileStore, skillDir string) *EditSkillFileT
 func (t *EditSkillFileTool) Execute(ctx context.Context, args json.RawMessage) (*types.ToolResult, error) {
 	logger.Infof(ctx, "[Tool][EditSkillFile] Execute started")
 
-	var input EditSkillFileInput
+	var input struct {
+		Path string `json:"path"`
+		fileEditArgs
+	}
 	if err := json.Unmarshal(args, &input); err != nil {
 		return &types.ToolResult{
 			Success: false,
 			Error:   fmt.Sprintf("Failed to parse args: %v", err),
 		}, nil
+	}
+	edit, err := input.edit()
+	if err != nil {
+		return &types.ToolResult{Success: false, Error: err.Error()}, nil
 	}
 	if t.store == nil {
 		return &types.ToolResult{
@@ -312,11 +319,7 @@ func (t *EditSkillFileTool) Execute(ctx context.Context, args json.RawMessage) (
 		}, nil
 	}
 
-	updated, replacements, err := applySandboxEdits(string(raw), []SandboxEdit{{
-		OldString:  input.OldString,
-		NewString:  input.NewString,
-		ReplaceAll: input.ReplaceAll,
-	}})
+	updated, replacements, err := applySandboxEdits(string(raw), []SandboxEdit{edit})
 	if err != nil {
 		return &types.ToolResult{Success: false, Error: err.Error()}, nil
 	}

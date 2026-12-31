@@ -159,7 +159,7 @@ type TaskPendingOpsFinalizingSeeder interface {
 	SeedKnowledgeFinalizingWithPendingOp(
 		ctx context.Context,
 		knowledgeID string,
-		expectedSubtasks int,
+		expectedSubtasks, attempt int,
 		op *types.TaskPendingOp,
 	) (promoted bool, err error)
 }

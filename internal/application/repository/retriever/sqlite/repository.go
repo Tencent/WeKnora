@@ -47,6 +47,8 @@ type sqliteRepository struct {
 	// cannot exist in such a build at all, so its writes are skipped instead of
 	// failing every ingestion; Lite release builds always pass the tag.
 	ftsUnavailable bool
+	// A standalone index need not have the application's chunk table.
+	hasChunks bool
 }
 
 func NewSQLiteRetrieveEngineRepository(db *gorm.DB) interfaces.RetrieveEngineRepository {
@@ -59,6 +61,7 @@ func NewSQLiteRetrieveEngineRepository(db *gorm.DB) interfaces.RetrieveEngineRep
 	repo := &sqliteRepository{
 		db:        db,
 		vecTables: make(map[int]bool),
+		hasChunks: db.Migrator().HasColumn(&types.Chunk{}, "deleted_at"),
 	}
 
 	if err := repo.initFTS5(); err != nil {
@@ -581,6 +584,9 @@ func (r *sqliteRepository) keywordsRetrieve(ctx context.Context, params types.Re
 		AND (e.is_enabled IS NULL OR e.is_enabled = 1)
 	`
 
+	if r.hasChunks {
+		sql += " AND EXISTS (SELECT 1 FROM chunks live WHERE live.id = e.chunk_id AND live.deleted_at IS NULL)"
+	}
 	args := []interface{}{ftsQuery}
 
 	for _, wp := range buildFilterWhere(params, "e") {
@@ -679,6 +685,10 @@ func (r *sqliteRepository) vectorRetrieve(ctx context.Context, params types.Retr
 		params.TopK, // 这里就是 k
 	}
 
+	if r.hasChunks {
+		vecSQL += ` AND EXISTS (SELECT 1 FROM chunks live
+			WHERE live.id = filtered.chunk_id AND live.deleted_at IS NULL)`
+	}
 	// 追加过滤条件
 	for _, wp := range buildFilterWhere(params, "filtered") {
 		vecSQL += " AND " + wp.clause

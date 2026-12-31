@@ -1,6 +1,8 @@
 package utils
 
 import (
+	"encoding/base64"
+	"encoding/hex"
 	"strings"
 	"testing"
 
@@ -40,6 +42,22 @@ func TestEncryptAESGCM(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "sk-secret-key", encrypted)
 	})
+}
+
+func TestEncryptAESGCMAlways(t *testing.T) {
+	key := []byte(testAESKey)
+
+	inner, err := EncryptAESGCM("victim-secret", key)
+	require.NoError(t, err)
+
+	wrapped, err := EncryptAESGCMAlways(inner, key)
+	require.NoError(t, err)
+	assert.True(t, strings.HasPrefix(wrapped, EncPrefix))
+	assert.NotEqual(t, inner, wrapped, "must encrypt even when input starts with enc:v1:")
+
+	unwrapped, err := DecryptAESGCM(wrapped, key)
+	require.NoError(t, err)
+	assert.Equal(t, inner, unwrapped, "single decrypt must return literal caller string, not inner secret")
 }
 
 func TestDecryptAESGCM(t *testing.T) {
@@ -155,5 +173,70 @@ func TestGetAESKey(t *testing.T) {
 		t.Setenv("SYSTEM_AES_KEY", "too-short")
 		key := GetAESKey()
 		assert.Nil(t, key)
+	})
+
+	t.Run("decodes 64 hex chars to 32 bytes (openssl rand -hex 32 output)", func(t *testing.T) {
+		t.Setenv("SYSTEM_AES_KEY", hex.EncodeToString([]byte(testAESKey)))
+		key := GetAESKey()
+		assert.Equal(t, []byte(testAESKey), key)
+	})
+
+	t.Run("decodes standard base64 of 32 bytes", func(t *testing.T) {
+		t.Setenv("SYSTEM_AES_KEY", base64.StdEncoding.EncodeToString([]byte(testAESKey)))
+		key := GetAESKey()
+		assert.Equal(t, []byte(testAESKey), key)
+	})
+
+	t.Run("decodes padded URL base64 of 32 bytes", func(t *testing.T) {
+		rawKey := make([]byte, 32)
+		for i := range rawKey {
+			rawKey[i] = 0xfe
+		}
+		t.Setenv("SYSTEM_AES_KEY", base64.URLEncoding.EncodeToString(rawKey))
+		key := GetAESKey()
+		assert.Equal(t, rawKey, key)
+	})
+
+	t.Run("decodes raw URL base64 of 32 bytes", func(t *testing.T) {
+		rawKey := make([]byte, 32)
+		for i := range rawKey {
+			rawKey[i] = 0xff
+		}
+		t.Setenv("SYSTEM_AES_KEY", base64.RawURLEncoding.EncodeToString(rawKey))
+		key := GetAESKey()
+		assert.Equal(t, rawKey, key)
+	})
+
+	t.Run("decodes raw standard base64 of 32 bytes", func(t *testing.T) {
+		rawKey := make([]byte, 32)
+		for i := range rawKey {
+			rawKey[i] = 0xfb
+		}
+		t.Setenv("SYSTEM_AES_KEY", base64.RawStdEncoding.EncodeToString(rawKey))
+		key := GetAESKey()
+		assert.Equal(t, rawKey, key)
+	})
+
+	t.Run("returns nil for 64 chars that are not hex", func(t *testing.T) {
+		t.Setenv("SYSTEM_AES_KEY", strings.Repeat("z", 64))
+		key := GetAESKey()
+		assert.Nil(t, key)
+	})
+
+	t.Run("returns nil for base64 decoding to non-32 bytes", func(t *testing.T) {
+		t.Setenv("SYSTEM_AES_KEY", base64.StdEncoding.EncodeToString([]byte("short")))
+		key := GetAESKey()
+		assert.Nil(t, key)
+	})
+
+	t.Run("round-trips through the hex form end to end", func(t *testing.T) {
+		t.Setenv("SYSTEM_AES_KEY", hex.EncodeToString([]byte(testAESKey)))
+		encrypted, err := EncryptAESGCM("sk-secret", GetAESKey())
+		require.NoError(t, err)
+		assert.True(t, strings.HasPrefix(encrypted, EncPrefix))
+
+		out, err := DecryptStoredSecret(encrypted)
+		require.NoError(t, err)
+		assert.Equal(t, "sk-secret", out)
 	})
 }

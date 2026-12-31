@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -16,10 +17,12 @@ import (
 	sessionhandler "github.com/Tencent/WeKnora/internal/handler/session"
 	"github.com/Tencent/WeKnora/internal/mcp"
 	"github.com/Tencent/WeKnora/internal/middleware"
+	"github.com/Tencent/WeKnora/internal/storageurl"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/alicebob/miniredis/v2"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
@@ -63,8 +66,11 @@ func setupEmbedVisitorE2E(t *testing.T) (
 	t.Setenv("SYSTEM_SIGNING_KEY", "test-embed-visitor-e2e-signing-key-32b")
 	t.Setenv("SYSTEM_AES_KEY", "test-embed-visitor-aes-key-32b!!")
 
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "embed-visitor.sqlite")), &gorm.Config{})
 	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
 	require.NoError(t, db.AutoMigrate(
 		&types.EmbedChannel{},
 		&types.Session{},
@@ -98,14 +104,14 @@ func setupEmbedVisitorE2E(t *testing.T) (
 	const (
 		tenantID   = uint64(42)
 		agentID    = "agent-order-bot"
-		channelID  = "ch-order-portal"
 		publishTok = "em_order_portal_publish_token"
 		origin     = "https://orders.example.com"
 	)
 	mcpServiceID = "mcp-orders-oauth"
 
 	ch = &types.EmbedChannel{
-		ID:                 channelID,
+		// Process-wide rate limiters use the channel ID as part of their key.
+		ID:                 uuid.NewString(),
 		TenantID:           tenantID,
 		AgentID:            agentID,
 		Name:               "Order Portal",
@@ -140,6 +146,12 @@ func setupEmbedVisitorE2E(t *testing.T) (
 		ID:       agentID,
 		TenantID: tenantID,
 		Name:     "Order Assistant",
+		// The channel's agent must be able to use the service; the embed
+		// OAuth endpoints scope every call to the agent's MCP selection.
+		Config: types.CustomAgentConfig{
+			MCPSelectionMode: "selected",
+			MCPServices:      []string{mcpServiceID},
+		},
 	}}
 	tenantSvc := e2eEmbedTenantService{tenant: &types.Tenant{ID: tenantID}}
 
@@ -159,7 +171,7 @@ func setupEmbedVisitorE2E(t *testing.T) (
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 	)
-	messageH := handler.NewMessageHandler(messageSvc, nil, nil, nil)
+	messageH := handler.NewMessageHandler(messageSvc, nil, nil, nil, storageurl.RequestAccess{})
 	oauthH := handler.NewMCPOAuthHandler(oauthMgr, nil, mcpSvc, nil, nil)
 	embedH := handler.NewEmbedChannelHandler(embedSvc, sessionSvc, sessionH, messageH, nil, oauthH, nil, rdb)
 
@@ -298,6 +310,23 @@ func TestEmbedHostBoundVisitorIsolationAndRecovery(t *testing.T) {
 		IsCompleted: true,
 		CreatedAt:   time.Now().Add(-time.Minute),
 	}).Error)
+
+	// 4b. An MCP service outside the channel agent's selection must not be
+	// addressable through the embed OAuth surface, even when it belongs to the
+	// same workspace.
+	w = doReq(http.MethodGet, "/sessions/"+sessionA+"/mcp-services/other-agent-service/oauth/status",
+		tokenA, sigA, "", "")
+	require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
+	w = doReq(http.MethodPost, "/sessions/"+sessionA+"/mcp-services/other-agent-service/oauth/authorize-url",
+		tokenA, sigA, "", "{\"redirect_uri\":\"https://orders.example.com/api/v1/mcp-oauth/callback\"}")
+	require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
+
+	// 4c. The channel-scoped service still cannot register a redirect hosted
+	// outside this deployment: the registration is shared by every later
+	// authorization of the service.
+	w = doReq(http.MethodPost, "/sessions/"+sessionA+"/mcp-services/"+mcpServiceID+"/oauth/authorize-url",
+		tokenA, sigA, "", "{\"redirect_uri\":\"https://evil.example.net/api/v1/mcp-oauth/callback\"}")
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 
 	// 5. Persist an OAuth token for User A under embed_visitor principal.
 	require.NoError(t, oauthRepo.SaveTokenForPrincipal(context.Background(), &types.MCPOAuthToken{
@@ -496,11 +525,10 @@ func TestEmbedHostBoundVisitorIsolationAndRecovery(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &listA))
 	require.Empty(t, listA.Data.Sessions)
 
-	// 9. Rolling-upgrade compatibility: legacy plain channelID value in Redis still authenticates as unbound.
+	// 9. Unsigned legacy cache entries cannot authorize a request.
 	require.NoError(t, mr.Set("embed:session:ems_legacy_plain_token", ch.ID))
 	w = doReq(http.MethodGet, "/config", "ems_legacy_plain_token", "", "", "")
-	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	require.NotContains(t, w.Body.String(), `"visitor_id"`)
+	require.Equal(t, http.StatusUnauthorized, w.Code, w.Body.String())
 
 	// 10. Non-ASCII (Unicode) visitor_id works end-to-end without X-Embed-Visitor header.
 	w = doReq(http.MethodPost, "/exchange", ch.PublishToken, "", "", `{"visitor_id":"客户-a"}`)

@@ -2074,6 +2074,10 @@ class PDFScannedParser(BaseParser):
     performs OCR on the extracted page images.
     """
 
+    def __init__(self, *args, max_pages: int = 0, **kwargs):
+        self._max_pages = max(0, int(max_pages or 0))
+        super().__init__(*args, **kwargs)
+
     def parse_into_text(self, content: bytes) -> Document:
         import pypdfium2 as pdfium
 
@@ -2095,13 +2099,26 @@ class PDFScannedParser(BaseParser):
                 pdf = pdfium.PdfDocument(content)
                 try:
                     page_count = len(pdf)
+                    rendered_count = (
+                        min(page_count, self._max_pages)
+                        if self._max_pages > 0
+                        else page_count
+                    )
+                    if rendered_count < page_count:
+                        logger.warning(
+                            "PDFScannedParser: capping %s from %d to %d page(s) (max_pages=%d)",
+                            self.file_name,
+                            page_count,
+                            rendered_count,
+                            self._max_pages,
+                        )
                     scale = max(1, CONFIG.pdf_render_dpi) / 72
                     quality = _normalize_image_quality(CONFIG.pdf_jpeg_quality)
 
                     rendered = _render_scanned_pages(
                         pdf,
                         content,
-                        list(range(page_count)),
+                        list(range(rendered_count)),
                         scale,
                         quality,
                         CONFIG.pdf_render_max_edge,
@@ -2112,7 +2129,7 @@ class PDFScannedParser(BaseParser):
             source_blocks = []
             offset = 0
             images.update(_encode_rendered_page_images(rendered, base_name))
-            for i in range(page_count):
+            for i in range(rendered_count):
                 page_filename = f"{base_name}_page_{i+1}.jpg"
                 ref_path = f"images/{page_filename}"
                 line = f"![{page_filename}]({ref_path})"
@@ -2154,10 +2171,22 @@ class PDFScannedParser(BaseParser):
             finally:
                 _close_pdfium_resource(pdf)
 
+        rendered_count = (
+            min(page_count, self._max_pages) if self._max_pages > 0 else page_count
+        )
+        if rendered_count < page_count:
+            logger.warning(
+                "PDFScannedParser: capping %s from %d to %d page(s) (max_pages=%d)",
+                self.file_name,
+                page_count,
+                rendered_count,
+                self._max_pages,
+            )
+
         markdown_lines = []
         source_blocks = []
         offset = 0
-        for index in range(page_count):
+        for index in range(rendered_count):
             page_filename = f"{base_name}_page_{index + 1}.jpg"
             ref_path = f"images/{page_filename}"
             line = f"![{page_filename}]({ref_path})"
@@ -2178,13 +2207,13 @@ class PDFScannedParser(BaseParser):
             metadata={"image_source_type": "scanned_pdf", "page_count": page_count},
             source_blocks=source_blocks,
         )
-        image_count = page_count
-        if page_count == 0:
+        image_count = rendered_count
+        if rendered_count == 0:
             return ParsedDocumentStream(document=document, image_count=0)
 
         scale = max(1, CONFIG.pdf_render_dpi) / 72
         quality = _normalize_image_quality(CONFIG.pdf_jpeg_quality)
-        indices = list(range(page_count))
+        indices = list(range(rendered_count))
 
         pdf_path = _write_pdf_temp_file(content)
         return ParsedDocumentStream(

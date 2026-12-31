@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://weknora.weixin.qq.com"><img alt="Website" src="https://img.shields.io/badge/website-weknora.weixin.qq.com-b8863b?style=flat-square&labelColor=101f38"></a>
   <a href="https://weknora.weixin.qq.com/docs/"><img alt="Docs" src="https://img.shields.io/badge/docs-read-b8863b?style=flat-square&labelColor=101f38"></a>
-  <a href="./CHANGELOG.md"><img alt="Release" src="https://img.shields.io/badge/release-v0.9.1-b8863b?style=flat-square&labelColor=101f38"></a>
+  <a href="./CHANGELOG.md"><img alt="Release" src="https://img.shields.io/badge/release-v0.9.3-b8863b?style=flat-square&labelColor=101f38"></a>
   <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-b8863b?style=flat-square&labelColor=101f38"></a>
   <a href="https://github.com/Tencent/WeKnora/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/Tencent/WeKnora?style=flat-square&labelColor=101f38&color=b8863b"></a>
   <br/>
@@ -138,13 +138,13 @@ docker compose down     # Stop services
 If you already have WeKnora running and downloaded a newer release:
 
 ```bash
-# Set WEKNORA_VERSION in .env to the target release (e.g. v0.9.1), or keep latest
+# Set WEKNORA_VERSION in .env to the target release (e.g. v0.9.3), or keep latest
 docker compose pull     # Pull images matching WEKNORA_VERSION
 docker compose up -d    # Recreate containers with new images
 ```
 
 > [!NOTE]
-> `docker compose up -d` alone reuses locally cached images and may leave the UI version out of sync with the release you downloaded. Read the [upgrade notes](https://weknora.weixin.qq.com/docs/07-releases/v0.9.1#upgrade-notes) before upgrading. Deployments older than v0.8.2 should also read the [v0.8.2 notes](https://weknora.weixin.qq.com/docs/07-releases/v0.8.2#upgrade-notes).
+> `docker compose up -d` alone reuses locally cached images and may leave the UI version out of sync with the release you downloaded. Read the [upgrade notes](./docs/release-v0.9.3-announcement.md#upgrade-notes) before upgrading. Deployments older than v0.8.2 should also read the [v0.8.2 notes](https://weknora.weixin.qq.com/docs/07-releases/v0.8.2#upgrade-notes).
 
 ### Other ways to deploy
 
@@ -166,7 +166,16 @@ All options, hardware requirements and deployment topologies: [Installation guid
 
 ## What's New
 
-### v0.9.1 <sub>· [release notes](https://weknora.weixin.qq.com/docs/07-releases/v0.9.1)</sub>
+### v0.9.3 <sub>· 2026-12-25 · [release notes](./docs/release-v0.9.3-announcement.md)</sub>
+
+- **[Model usage and budgets](./docs/release-v0.9.3-announcement.md#model-usage-and-budgets)** Trace usage to agents, knowledge bases and scheduled tasks. Set alerts and spending limits or choose fallback chat models.
+- **[Agent tool loops](./docs/release-v0.9.3-announcement.md#when-an-agent-gets-stuck)** When calls keep failing or return the same evidence, the agent can stop calling tools and answer from the results it already has.
+- **[Wiki recovery](./docs/release-v0.9.3-announcement.md#wiki-recovery)** Retry unfinished work from a saved build plan. Large topics can show notes and citations from each source separately.
+- **[Document processing](./docs/release-v0.9.3-announcement.md#reprocessing-documents)** Review overrides and keep the old content searchable during an in-place reparse. The API can rebuild the index from saved chunks. WPS files are now supported.
+- **[WeCom Drive and MCP](./docs/release-v0.9.3-announcement.md#wecom-drive-and-mcp)** Sync selected files and online documents from WeCom Drive. Pass session secrets or caller information to trusted MCP services.
+- **[Before upgrading](./docs/release-v0.9.3-announcement.md#upgrade-notes)** Check DocReader authentication and database migrations. Use structured `query_table` calls for spreadsheets. The `database_query` tool has been removed.
+
+### v0.9.1 <sub>· 2026-11-24 · [release notes](https://weknora.weixin.qq.com/docs/07-releases/v0.9.1)</sub>
 
 - **[Voice input](https://weknora.weixin.qq.com/docs/07-releases/v0.9.1#voice)** Enable audio uploads and choose a speech recognition model for the agent. Hold the microphone to dictate, then edit the transcript before sending.
 - **[Sandbox browser handoff](https://weknora.weixin.qq.com/docs/07-releases/v0.9.1#sandbox)** Sign in on the session desktop and let the agent continue on the same page.
@@ -393,7 +402,7 @@ The full product documentation lives at **[weknora.weixin.qq.com/docs](https://w
 | [Configuration](https://weknora.weixin.qq.com/docs/01-getting-started/04-configuration) | Environment variables and models |
 | [Troubleshooting FAQ](https://weknora.weixin.qq.com/docs/01-getting-started/05-troubleshooting) | Common problems and fixes |
 | [API reference](https://weknora.weixin.qq.com/docs/04-api/01-api-overview) | REST API overview |
-| [Release notes](https://weknora.weixin.qq.com/docs/07-releases/v0.9.1) | What changed in each release |
+| [Release notes](./docs/release-v0.9.3-announcement.md) | What changed in each release |
 
 ## Development
 
@@ -416,10 +425,11 @@ The documentation site and product homepage are built from [`website-docs/`](./w
 
 ## Contributing
 
-Welcome to submit [Issues](https://github.com/Tencent/WeKnora/issues) or Pull Requests.
+Welcome to submit [Issues](https://github.com/Tencent/WeKnora/issues) or Pull Requests. Before opening a PR, please read our [Contributing Guide](./CONTRIBUTING.md) (including contributor PR rate limits, AI agent contribution rules, and local self-review & re-testing requirements).
 
-- **Process:** Fork → Create branch → Commit changes → Open PR
+- **Process:** Fork → Create branch → Commit changes → Local self-review & re-test → Open PR
 - **Standards:** Format code with `gofmt`, follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:` / `fix:` / `docs:` / `test:` / `refactor:`)
+- **Guidelines:** See [CONTRIBUTING.md](./CONTRIBUTING.md) for PR quotas (max 3 PRs/24h, max 20 open PRs per contributor; maintainers exempt) and AI-assisted PR policies
 
 <details>
 <summary><b>Validating your change</b></summary>

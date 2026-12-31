@@ -21,6 +21,9 @@ type DataSourceService interface {
 	// UpdateDataSource updates an existing data source
 	UpdateDataSource(ctx context.Context, ds *types.DataSource) (*types.DataSource, error)
 
+	// UpdateRSSDataSource validates replacement headers against the proposed feeds before a single write.
+	UpdateRSSDataSource(ctx context.Context, ds *types.DataSource, authHeaders string) (*types.DataSource, error)
+
 	// PatchDataSourceSyncSettings writes only the selected sync settings.
 	PatchDataSourceSyncSettings(
 		ctx context.Context,
@@ -55,6 +58,11 @@ type DataSourceService interface {
 	// ListAvailableResources lists resources available for sync in the external system.
 	// parentID enables lazy loading: "" lists the top level, a resource ExternalID lists its children.
 	ListAvailableResources(ctx context.Context, dsID string, parentID string) ([]types.Resource, error)
+
+	// ListAvailableResourcesPage requests one page on connectors that support cursor pagination.
+	ListAvailableResourcesPage(
+		ctx context.Context, dsID, parentID, cursor string, pageSize int,
+	) ([]types.Resource, string, error)
 
 	// ResolveResourceAncestors returns the deduplicated ExternalIDs of every
 	// ancestor that must be expanded to reveal the given (possibly deeply nested)
@@ -132,6 +140,13 @@ type SyncLogRepository interface {
 
 	// Update updates an existing sync log entry
 	Update(ctx context.Context, log *types.SyncLog) error
+
+	// TouchRunningSync records worker acceptance before the first connector call.
+	TouchRunningSync(ctx context.Context, log *types.SyncLog) (bool, error)
+
+	// FinishUnqueuedSync settles an untouched log and, for a manual sync,
+	// records the error only if the source still matches the submitted snapshot.
+	FinishUnqueuedSync(ctx context.Context, log *types.SyncLog, source *types.DataSource) error
 
 	// UpdateResult updates only fields produced by a sync run.
 	UpdateResult(ctx context.Context, log *types.SyncLog) error

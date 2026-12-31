@@ -20,7 +20,7 @@ import (
 
 const (
 	embedSessionTokenPrefix = "ems_"
-	embedSessionRedisPrefix = "embed:session:"
+	embedSessionRedisPrefix = "embed:session:v2:"
 	embedSessionTTL         = 30 * time.Minute
 )
 
@@ -37,6 +37,24 @@ func generateEmbedSessionToken() (string, error) {
 		return "", err
 	}
 	return embedSessionTokenPrefix + base64.RawURLEncoding.EncodeToString(buf), nil
+}
+
+// Never store bearer tokens in Redis. Authenticate the exact record and its
+// lookup key so copying or editing a grant cannot grant another identity.
+type cachedEmbedGrant struct {
+	types.EmbedSessionGrant
+	ExpiresAt int64 `json:"expires_at"`
+}
+
+func embedGrantKey(token string) string {
+	digest := sha256.Sum256([]byte(token))
+	return embedSessionRedisPrefix + base64.RawURLEncoding.EncodeToString(digest[:])
+}
+
+func embedGrantMAC(secret []byte, key, record string) []byte {
+	mac := hmac.New(sha256.New, secret)
+	mac.Write([]byte("embed-grant:v2\x00" + key + "\x00" + record))
+	return mac.Sum(nil)
 }
 
 // IssueSessionToken mints a short-lived session token bound to channelID and,
@@ -61,27 +79,28 @@ func (s *embedChannelService) IssueSessionToken(
 	if err != nil {
 		return "", 0, err
 	}
-	payload := channelID
-	if visitorID != "" {
-		encoded, err := json.Marshal(types.EmbedSessionGrant{
-			ChannelID: channelID,
-			VisitorID: visitorID,
-		})
-		if err != nil {
-			return "", 0, err
-		}
-		payload = string(encoded)
+	secret := utils.SystemHMACKey()
+	if len(secret) == 0 {
+		return "", 0, ErrEmbedSessionUnavailable
 	}
-	key := embedSessionRedisPrefix + token
+	record, err := json.Marshal(cachedEmbedGrant{
+		EmbedSessionGrant: types.EmbedSessionGrant{ChannelID: channelID, VisitorID: visitorID},
+		ExpiresAt:         time.Now().Add(embedSessionTTL).Unix(),
+	})
+	if err != nil {
+		return "", 0, err
+	}
+	key := embedGrantKey(token)
+	tag := base64.RawURLEncoding.EncodeToString(embedGrantMAC(secret, key, string(record)))
+	payload := tag + "." + string(record)
 	if err := s.redis.Set(ctx, key, payload, embedSessionTTL).Err(); err != nil {
 		return "", 0, err
 	}
 	return token, int(embedSessionTTL.Seconds()), nil
 }
 
-// ResolveSessionToken returns the channel and optional host-bound visitor
-// stored for a session token. Supports both legacy plain channel-id values and
-// JSON-encoded EmbedSessionGrant payloads for zero-downtime upgrades.
+// ResolveSessionToken rejects unsigned legacy grants. On upgrade, clients
+// must exchange their credentials again. Redis TTL is only a cleanup mechanism.
 func (s *embedChannelService) ResolveSessionToken(
 	ctx context.Context, token string,
 ) (*types.EmbedSessionGrant, error) {
@@ -92,35 +111,32 @@ func (s *embedChannelService) ResolveSessionToken(
 	if s.redis == nil {
 		return nil, ErrEmbedSessionUnavailable
 	}
-	raw, err := s.redis.Get(ctx, embedSessionRedisPrefix+token).Result()
+	secret := utils.SystemHMACKey()
+	if len(secret) == 0 {
+		return nil, ErrEmbedSessionUnavailable
+	}
+	key := embedGrantKey(token)
+	raw, err := s.redis.Get(ctx, key).Result()
 	if err == redis.Nil {
 		return nil, ErrEmbedTokenInvalid
 	}
 	if err != nil {
 		return nil, err
 	}
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
+	tag, record, ok := strings.Cut(raw, ".")
+	if !ok {
 		return nil, ErrEmbedTokenInvalid
 	}
-	if strings.HasPrefix(raw, "{") {
-		var grant types.EmbedSessionGrant
-		if err := json.Unmarshal([]byte(raw), &grant); err != nil {
-			return nil, ErrEmbedTokenInvalid
-		}
-		grant.ChannelID = strings.TrimSpace(grant.ChannelID)
-		grant.VisitorID = strings.TrimSpace(grant.VisitorID)
-		if grant.ChannelID == "" {
-			return nil, ErrEmbedTokenInvalid
-		}
-		if grant.VisitorID != "" {
-			if err := types.ValidateEmbedVisitorID(grant.VisitorID); err != nil {
-				return nil, ErrEmbedTokenInvalid
-			}
-		}
-		return &grant, nil
+	sig, err := base64.RawURLEncoding.DecodeString(tag)
+	if err != nil || !hmac.Equal(sig, embedGrantMAC(secret, key, record)) {
+		return nil, ErrEmbedTokenInvalid
 	}
-	return &types.EmbedSessionGrant{ChannelID: raw}, nil
+	var grant cachedEmbedGrant
+	if err := json.Unmarshal([]byte(record), &grant); err != nil ||
+		grant.ChannelID == "" || grant.ExpiresAt <= time.Now().Unix() {
+		return nil, ErrEmbedTokenInvalid
+	}
+	return &grant.EmbedSessionGrant, nil
 }
 
 // LookupEnabledChannel loads an embed channel and verifies it is enabled.

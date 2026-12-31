@@ -114,7 +114,7 @@
         v-model:web-search-enabled="webSearchEnabled"
         :show-file-upload-toggle="showFileUploadToggle"
         @send-msg="onSendMsg"
-        @stop-generation="handleStopGeneration"
+        @stop-generation="onStopGeneration"
       />
     </div>
     <ChatReferencesDrawer embedded-mode />
@@ -126,9 +126,9 @@ import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ensureEmbedMessageSuggestions,
+  getEmbedMessageList,
   getEmbedMessageSuggestions,
   getEmbedSuggestedQuestions,
-  onEmbedHostOpenWithQuery,
   recordEmbedMessageSuggestionEvent,
   type SuggestedQuestion,
 } from '@/api/embed'
@@ -140,6 +140,7 @@ import PendingPromptDock from '@/views/chat/components/PendingPromptDock.vue'
 import { providePromptDock } from '@/composables/usePromptDock'
 import { provideChatReferencesDrawer } from '@/composables/useChatReferencesDrawer'
 import { useEmbedChatSession } from '@/composables/useEmbedChatSession'
+import type { PendingHostQuery } from '@/composables/useEmbedBridge'
 import { isAwaitingInput } from '@/composables/useChatStreamHandler'
 import FollowUpSuggestions from '@/components/chat/FollowUpSuggestions.vue'
 import MessageTimestamp from '@/components/chat/MessageTimestamp.vue'
@@ -168,11 +169,14 @@ const props = defineProps<{
   agentImageUploadEnabled?: boolean
   useSessionHeaderTitle?: boolean
   hostContext?: Record<string, unknown>
+  pendingQuery?: PendingHostQuery | null
 }>()
 
 const emit = defineEmits<{
   (e: 'session-title', title: string): void
   (e: 'messages-state', hasMessages: boolean): void
+  (e: 'consume-pending-query'): void
+  (e: 'clear-pending-queries'): void
 }>()
 
 const { t } = useI18n()
@@ -284,6 +288,7 @@ const {
   scrollToBottom,
   onClickScrollToBottom,
   sendMsg,
+  reloadHistory,
   handleStopGeneration,
   setSuggestionAttribution,
 } = useEmbedChatSession({
@@ -393,18 +398,69 @@ const dismissFollowUps = (message: Record<string, unknown>, set: MessageSuggesti
   recordFollowUpEvent(set, 'dismiss')
 }
 
-let removeOpenQueryListener: (() => void) | null = null
+const onStopGeneration = () => {
+  emit('clear-pending-queries')
+  handleStopGeneration()
+}
+
+const isMounted = ref(false)
+const hasAwaitingInput = computed(() =>
+  messagesList.some((msg) => msg.role === 'assistant' && isAwaitingInput(msg)),
+)
+let awaitingRecheckFor: PendingHostQuery | null = null
+
+const recheckAwaitingInputStatus = async (pending: PendingHostQuery) => {
+  const awaitingMsg = messagesList.find((msg) => msg.role === 'assistant' && isAwaitingInput(msg))
+  const awaitingId = String(awaitingMsg?.id || '')
+  const targetSessionId = props.sessionId
+  if (!awaitingId || !targetSessionId) return
+  try {
+    const res = await getEmbedMessageList(
+      props.channelId, props.token, targetSessionId, 20, undefined, props.sessionSig,
+    )
+    if (props.sessionId !== targetSessionId || props.pendingQuery !== pending) return
+    const batch = res?.data as Record<string, unknown>[] | undefined
+    const latest = batch?.find((m) => String(m?.id || '') === awaitingId)
+    if (latest && !isAwaitingInput(latest)) {
+      reloadHistory()
+    }
+  } catch {
+    // Keep protecting the awaiting turn on transient errors.
+  }
+}
+
+watch(
+  () => [
+    props.pendingQuery,
+    isMounted.value,
+    historyLoading.value,
+    isReplying.value,
+    hasAwaitingInput.value,
+  ] as const,
+  ([pending, mounted, loadingHistory, replying, awaitingInput]) => {
+    if (!mounted || loadingHistory || replying || !pending) return
+    if (awaitingInput) {
+      if (awaitingRecheckFor !== pending) {
+        awaitingRecheckFor = pending
+        void recheckAwaitingInputStatus(pending)
+      }
+      return
+    }
+    awaitingRecheckFor = null
+    const text = (pending.query || '').trim()
+    emit('consume-pending-query')
+    if (!text) return
+    void sendMsg(text, {
+      webSearchEnabled: webSearchEnabled.value,
+      hostContextOverride: pending.context,
+    })
+  },
+  { flush: 'post' },
+)
 
 onMounted(() => {
+  isMounted.value = true
   fetchSuggestedQuestions()
-  removeOpenQueryListener = onEmbedHostOpenWithQuery((query) => {
-    if (isReplying.value) return
-    void sendMsg(query, { webSearchEnabled: webSearchEnabled.value })
-  })
-})
-
-onUnmounted(() => {
-  removeOpenQueryListener?.()
 })
 
 watch(

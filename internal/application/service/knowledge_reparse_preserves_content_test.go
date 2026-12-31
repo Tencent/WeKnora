@@ -214,6 +214,7 @@ func newReparseE2EHarness(t *testing.T) *reparseE2EHarness {
 		&types.Knowledge{},
 		&types.Chunk{},
 		&types.ChunkRevision{},
+		&types.TaskPendingOp{},
 		&types.StoredResource{},
 		&types.ResourceBinding{},
 		&types.ResourceAccessGrant{},
@@ -522,6 +523,7 @@ func TestBatchReparseKeepsIndexedContentSearchableUntilWorkerSwapsIt(t *testing.
 	err = h.svc.ProcessDocument(retry0Ctx, reparseTasks[0])
 	require.ErrorContains(t, err, "429 rate limit")
 
+	require.Len(t, h.vectorSearchWithModel("embed-4d", "alphauniquev1token"), 1)
 	var afterRetry0Tenant types.Tenant
 	require.NoError(t, h.db.First(&afterRetry0Tenant, "id = ?", h.tenant.ID).Error)
 	require.Equal(t, indexedDoc.StorageSize, afterRetry0Tenant.StorageUsed,

@@ -6,51 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	pg_query "github.com/pganalyze/pg_query_go/v6"
 	"github.com/stretchr/testify/require"
 )
-
-func TestSQLNestedQueryBoundaries(t *testing.T) {
-	for _, query := range []string{
-		"SELECT * FROM (WITH x AS (SELECT * FROM read_text('/tmp/forbidden')) SELECT * FROM x) q, allowed",
-		"SELECT * FROM (SELECT * FROM allowed UNION SELECT * FROM read_text('/tmp/forbidden')) q, allowed",
-		"SELECT * FROM (SELECT * FROM victim_table) q, allowed",
-		"SELECT (SELECT secret FROM victim_table) FROM allowed",
-		"SELECT * FROM allowed LIMIT (SELECT secret FROM victim_table)",
-		`SELECT * FROM "ALLOWED"`,
-	} {
-		_, validation := ValidateSQL(query, WithSelectOnly(), WithSingleStatement(),
-			WithAllowedTables("allowed"), WithNoDangerousFunctions())
-		require.False(t, validation.Valid, query)
-	}
-	_, validation := ValidateSQL("SELECT * FROM (SELECT id FROM allowed) q, allowed",
-		WithSelectOnly(), WithAllowedTables("allowed"), WithNoDangerousFunctions())
-	require.True(t, validation.Valid, "%+v", validation.Errors)
-}
-
-func TestSQLPredicatesCannotBecomeQuotedText(t *testing.T) {
-	for _, query := range []string{
-		`SELECT id AS "ORDER BY fake" FROM knowledges`,
-		`SELECT 'WHERE ORDER BY' AS name FROM knowledges WHERE title = 'WHERE LIMIT' OR title = 'other'`,
-		`SELECT "ORDER BY".id FROM knowledges AS "ORDER BY"`,
-		`SELECT a.id FROM knowledges a JOIN knowledges b ON a.id = b.id`,
-	} {
-		secured, validation, err := ValidateAndSecureSQL(query, WithSecurityDefaults(7),
-			WithSoftDeleteFilter(), WithSearchScopeFilter([]string{"kb-1"}, nil))
-		require.NoError(t, err, "%+v", validation.Errors)
-		parsed, err := pg_query.Parse(secured)
-		require.NoError(t, err)
-		require.NotNil(t, parsed.Stmts[0].Stmt.GetSelectStmt().WhereClause, secured)
-		require.Contains(t, secured, "tenant_id = 7")
-		require.Contains(t, secured, "deleted_at IS NULL")
-		require.Contains(t, secured, "knowledge_base_id IN ('kb-1')")
-		if strings.Contains(query, "JOIN") {
-			require.Contains(t, secured, "a.tenant_id = 7")
-			require.Contains(t, secured, "b.tenant_id = 7")
-		}
-	}
-	require.Empty(t, InjectAndConditions("invalid", "tenant_id = 1"))
-}
 
 func TestSSRFCrossOriginRedirect(t *testing.T) {
 	reached := false

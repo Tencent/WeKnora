@@ -1,6 +1,7 @@
 package automation
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -67,6 +68,20 @@ func TestOnceFiresOnce(t *testing.T) {
 		require.Nil(t, s.Next(at))
 		require.Len(t, s.Upcoming(from, 3), 1)
 	}
+}
+
+func TestUpcomingOncePreviewJSON(t *testing.T) {
+	s, err := Parse(types.AutomationTrigger{Type: types.AutomationTriggerOnce, At: "2026-10-20T15:00:00+08:00"})
+	require.NoError(t, err)
+	at := time.Date(2026, 10, 20, 7, 0, 0, 0, time.UTC)
+
+	upcoming, err := json.Marshal(s.Upcoming(at.Add(-time.Second), 3))
+	require.NoError(t, err)
+	require.JSONEq(t, `["2026-10-20T07:00:00Z"]`, string(upcoming))
+
+	expired, err := json.Marshal(s.Upcoming(at.Add(time.Second), 3))
+	require.NoError(t, err)
+	require.JSONEq(t, `[]`, string(expired))
 }
 
 // Normalizing a once trigger must not move the planned instant: the At

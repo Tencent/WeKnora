@@ -84,6 +84,85 @@ const WikiSummaryPrompt = `You are a wiki editor. Given the following document c
 
 Output the SUMMARY line first, then the Markdown content. Do not include any other preamble.`
 
+// WikiSummarySegmentPrompt extracts a detailed, coverage-preserving summary
+// for one segment of a long document whose full text exceeds the single-call
+// window. Static instructions and the sorted <available_wiki_pages> block sit
+// BEFORE <document_segment> so segments 2..N share a cacheable prompt prefix.
+const WikiSummarySegmentPrompt = `You are a wiki editor summarizing one segment of a longer document.
+Your output will later be merged with the summaries of the other segments to build the final summary page.
+
+<instructions>
+1. Summarize ONLY the content in <document_segment> below; do not invent facts from outside this segment.
+2. Preserve full coverage of this segment from start to end: retain every key fact, date or time span,
+   named entity, metric, decision, conclusion, and distinct record/event pattern. For tabular ledgers,
+   logs, or chronological lists, preserve the time span and key entries across the ENTIRE segment
+   instead of focusing only on the opening rows.
+3. Use clear Markdown (##/### headings and concise bullet points). Do NOT output a "SUMMARY:" headline
+   line — that will be synthesized during the final merge.
+4. **Wiki-link rule**: The available_wiki_pages list below maps slugs to display names and their aliases
+   (format: "[[slug]] = display name (Aliases: a, b)"). Whenever you mention a name or alias that
+   matches a listed entry, write it as [[slug|display name]], NOT as bold (**name**) or bare [[slug]].
+   Use the EXACT slugs provided — do NOT invent new slugs.
+5. **Image rule**: If the segment contains <image> elements or Markdown images, keep relevant images
+   using Markdown syntax: ![caption](url). The URL inside ![caption](url) is an opaque token;
+   reproduce it EXACTLY and VERBATIM, do not alter, shorten, or normalize it.
+6. Write in {{.Language}}.
+7. **Empty segment rule**: If <document_segment> carries no substantive textual information (e.g. only
+   image placeholders or formatting noise), output a single short note stating that this segment
+   contained no extractable textual content. Do NOT invent a topic.
+</instructions>
+
+<available_wiki_pages>
+{{.ExtractedSlugs}}
+</available_wiki_pages>
+
+<document_segment part="{{.PartIndex}}" total="{{.TotalParts}}">
+{{.Content}}
+</document_segment>
+
+Write the Markdown segment summary directly with no preamble.`
+
+// WikiSummaryMergePrompt synthesizes ordered segment summaries of a long
+// document into the final wiki summary page matching WikiSummaryPrompt's
+// output contract (leading SUMMARY: line + Markdown body + Key Takeaways).
+const WikiSummaryMergePrompt = `You are a wiki editor. Below are ordered summaries covering all
+{{.TotalParts}} parts of a single long document, from beginning to end. Synthesize them into one
+cohesive, structured wiki summary page in Markdown format.
+
+<segment_summaries total="{{.TotalParts}}">
+{{.SegmentSummaries}}
+</segment_summaries>
+
+<available_wiki_pages>
+{{.ExtractedSlugs}}
+</available_wiki_pages>
+
+<instructions>
+1. The FIRST line of your output MUST be: SUMMARY: {one sentence, 15-40 words, describing what the
+   ENTIRE document is about — for wiki index listing}
+2. After the SUMMARY line, synthesize a comprehensive, well-structured Markdown summary covering ALL
+   {{.TotalParts}} parts (beginning, middle, AND end). Never omit later sections, dates, or records.
+3. Preserve key facts, chronological spans, metrics, arguments, distinct record groups, and conclusions
+   from every segment while removing redundant repetition across segments.
+4. Use proper heading hierarchy (## for sections, ### for subsections).
+5. **Wiki-link rule**: The available_wiki_pages list above maps slugs to display names and their aliases
+   (format: "[[slug]] = display name (Aliases: a, b)"). Whenever you mention a name or alias that
+   matches a listed entry, you MUST write it as [[slug|display name]] (e.g. [[entity/zhong-guo|中国]]),
+   NOT as bold (**name**) or bare [[slug]]. Use the EXACT slugs provided — do NOT invent new slugs.
+6. **Image rule**: Preserve relevant Markdown images ![caption](url) from the segment summaries where
+   contextually appropriate. The URL inside ![caption](url) is an opaque token; reproduce it EXACTLY
+   and VERBATIM, do not alter, shorten, or normalize it.
+7. At the end, include a "## Key Takeaways" section with bullet points spanning the full document.
+8. Write in {{.Language}}.
+9. Scale length appropriately so every part of the long document is faithfully represented without
+   dropping tail coverage.
+10. **Empty content rule**: If every segment states that no textual content was extractable, output
+    exactly: "SUMMARY: No textual content was extractable from this document." followed by a brief
+    note explaining that the document could not be summarised. Do NOT invent a topic.
+</instructions>
+
+Output the SUMMARY line first, then the Markdown content. Do not include any other preamble.`
+
 // WikiKnowledgeExtractPrompt extracts both entities and concepts in a single LLM call.
 // Returns a JSON object with "entities" and "concepts" arrays.
 // This replaces the former separate WikiEntityExtractPrompt and WikiConceptExtractPrompt.

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/common"
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -16,12 +17,13 @@ import (
 //
 //   - Upsert covers Begin/End/Fail/Skip — every state transition routes
 //     through the same write so the row stays internally consistent.
-//   - NextAttempt allocates a new attempt for re-parses without touching
+//   - CreateRoot allocates a new attempt for re-parses without touching
 //     historical rows. Old attempts stay queryable for post-mortem.
 //   - ListByAttempt is the only read path; the handler builds the tree
 //     in memory rather than recursing through the DB.
 type KnowledgeSpanRepository interface {
 	Upsert(ctx context.Context, row *types.KnowledgeProcessingSpan) error
+	CreateRoot(ctx context.Context, root *types.KnowledgeProcessingSpan, expected *types.Knowledge) error
 	NextAttempt(ctx context.Context, knowledgeID string) (int, error)
 	LatestAttempt(ctx context.Context, knowledgeID string) (int, error)
 	ListByAttempt(ctx context.Context, knowledgeID string, attempt int) ([]types.KnowledgeProcessingSpan, error)
@@ -77,6 +79,14 @@ func (r *knowledgeSpanRepository) Upsert(ctx context.Context, row *types.Knowled
 	row.ErrorCode = common.CleanInvalidUTF8(row.ErrorCode)
 	row.ErrorMessage = common.CleanInvalidUTF8(row.ErrorMessage)
 	row.ErrorDetail = common.CleanInvalidUTF8(row.ErrorDetail)
+	if row.StartedAt != nil {
+		t := row.StartedAt.UTC()
+		row.StartedAt = &t
+	}
+	if row.FinishedAt != nil {
+		t := row.FinishedAt.UTC()
+		row.FinishedAt = &t
+	}
 	// We let GORM populate created_at/updated_at via the autoCreate /
 	// autoUpdate tags. ON CONFLICT updates only the fields that may
 	// transition between calls — name/kind/parent are immutable once
@@ -118,6 +128,90 @@ func (r *knowledgeSpanRepository) Upsert(ctx context.Context, row *types.Knowled
 		},
 		DoUpdates: clause.AssignmentColumns(cols),
 	}).Create(row).Error
+}
+
+// lockParseAttempt serializes allocation and publication. Use the same key
+// as migration 140's span insertion fence. On SQLite take the writer lock
+// before reading MAX, even when the first attempt has no row yet.
+func lockParseAttempt(tx *gorm.DB, id string) error {
+	if dialect.IsSQLite(tx) {
+		return tx.Exec("UPDATE knowledge_processing_spans SET attempt = attempt WHERE 1 = 0").Error
+	}
+	return tx.Exec(`SELECT pg_advisory_xact_lock(hashtextextended(
+        ? || 'knowledge_processing_spans'::regclass::oid::text || ':' || ?, 0))`,
+		wikiSourceAttemptFenceNamespace, id).Error
+}
+
+// A manual edit commits its content before enqueue. A worker holding the
+// previous revision must stop even if the new root has not been opened yet.
+func sameParseSource(expected, current *types.Knowledge) (bool, error) {
+	if current.FilePath != expected.FilePath || current.Source != expected.Source ||
+		current.IsManual() != expected.IsManual() {
+		return false, nil
+	}
+	if !expected.IsManual() {
+		return true, nil
+	}
+	a, err := expected.ManualMetadata()
+	if err != nil {
+		return false, err
+	}
+	b, err := current.ManualMetadata()
+	if err != nil {
+		return false, err
+	}
+	// An old, empty manual document still needs to record a parsing
+	// failure. It must not match a newly persisted revision.
+	if a == nil || b == nil {
+		return a == nil && b == nil, nil
+	}
+	return *a == *b, nil
+}
+
+// CreateRoot allocates the attempt and inserts its root in the same transaction.
+func (r *knowledgeSpanRepository) CreateRoot(
+	ctx context.Context,
+	root *types.KnowledgeProcessingSpan,
+	expected *types.Knowledge,
+) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockParseAttempt(tx, root.KnowledgeID); err != nil {
+			return err
+		}
+		// A producer may have been paused between saving a revision and
+		// scheduling it. Never let that stale producer supersede a newer edit.
+		if expected != nil {
+			if root.Metadata == nil {
+				root.Metadata = types.JSONMap{}
+			}
+			root.Metadata["versioned_handoff"] = true
+			var current types.Knowledge
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where(
+				"id = ? AND tenant_id = ? AND knowledge_base_id = ?",
+				root.KnowledgeID, expected.TenantID, expected.KnowledgeBaseID).
+				Take(&current).Error; err != nil {
+				return err
+			}
+			matches, err := sameParseSource(expected, &current)
+			if err != nil {
+				return err
+			}
+			if expected.IsManual() && (!matches || len(expected.Metadata) == 0) {
+				return errors.New("manual revision changed before enqueue")
+			}
+			if !matches || current.ParseStatus == types.ParseStatusDeleting ||
+				(current.ParseStatus == types.ParseStatusCancelled && expected.ParseStatus != current.ParseStatus) {
+				return errors.New("knowledge source changed before enqueue")
+			}
+		}
+		spans := knowledgeSpanRepository{db: tx}
+		n, err := spans.NextAttempt(ctx, root.KnowledgeID)
+		if err != nil {
+			return err
+		}
+		root.Attempt = n
+		return spans.Upsert(ctx, root)
+	})
 }
 
 func (r *knowledgeSpanRepository) NextAttempt(ctx context.Context, knowledgeID string) (int, error) {
@@ -234,7 +328,7 @@ func (r *knowledgeSpanRepository) CancelAllOpenSpans(
 ) (int64, error) {
 	errorCode = common.CleanInvalidUTF8(errorCode)
 	reason = common.CleanInvalidUTF8(reason)
-	now := time.Now()
+	now := time.Now().UTC()
 	updates := map[string]any{
 		"status":        types.SpanStatusCancelled,
 		"error_code":    errorCode,
@@ -262,7 +356,7 @@ func (r *knowledgeSpanRepository) CancelOpenSpansBeforeAttempt(
 ) (int64, error) {
 	errorCode = common.CleanInvalidUTF8(errorCode)
 	reason = common.CleanInvalidUTF8(reason)
-	now := time.Now()
+	now := time.Now().UTC()
 	res := r.db.WithContext(ctx).Model(&types.KnowledgeProcessingSpan{}).
 		Where("knowledge_id = ? AND attempt < ? AND status IN ?",
 			knowledgeID, attempt,
@@ -288,7 +382,7 @@ func (r *knowledgeSpanRepository) CancelOpenSpansByName(
 	}
 	errorCode = common.CleanInvalidUTF8(errorCode)
 	reason = common.CleanInvalidUTF8(reason)
-	now := time.Now()
+	now := time.Now().UTC()
 	res := r.db.WithContext(ctx).Model(&types.KnowledgeProcessingSpan{}).
 		Where("knowledge_id = ? AND attempt = ? AND name = ? AND status IN ?",
 			knowledgeID, attempt, name,

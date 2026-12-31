@@ -65,8 +65,9 @@ type Resolver interface {
 //     APP_EXTERNAL_URL is unset, the most common cause of "image broken in the
 //     IM channel / in my app" reports.
 type Rewriter struct {
-	resolver  Resolver
-	logPrefix string
+	resolver   Resolver
+	logPrefix  string
+	forMessage func(message *types.Message, streaming bool) *Rewriter
 
 	mu   sync.Mutex
 	memo map[string]string

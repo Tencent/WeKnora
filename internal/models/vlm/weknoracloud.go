@@ -204,8 +204,9 @@ func (v *WeKnoraCloudVLM) PredictWithOptions(
 func readWeKnoraCloudVLMResponse(resp *http.Response) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK {
 		preview, _ := io.ReadAll(io.LimitReader(resp.Body, maxWeKnoraCloudVLMErrorPreviewBytes))
-		return nil, fmt.Errorf("weknoracloud VLM: status %d: %s",
-			resp.StatusCode, trimPartialUTF8(string(preview)))
+		return nil, fmt.Errorf("weknoracloud VLM: %w", &api.HTTPError{
+			StatusCode: resp.StatusCode, Body: trimPartialUTF8(string(preview)), Header: resp.Header.Clone(),
+		})
 	}
 	data, err := api.ReadResponseCapped(resp.Body, api.MaxResponseBytes)
 	if err != nil {

@@ -201,6 +201,10 @@ const metadataReasoningDetails = "reasoning_details"
 // the encoded JSON is alphabetical, which keeps golden tests stable.
 func (c *Client) buildBody(messages []api.Message, opts *api.Options, stream bool) (map[string]any, error) {
 	s := c.cfg.Settings
+	if opts != nil && opts.RequireImageInput && !s.SupportsMultiContent {
+		return nil, &api.RejectedError{Reason: fmt.Sprintf(
+			"model %q cannot receive required images with supports_multi_content=false", c.cfg.Endpoint.Model)}
+	}
 	wireMessages := c.convertMessages(messages)
 	if opts != nil && opts.RuntimeNotice != "" {
 		wireMessages = append(
@@ -283,7 +287,7 @@ func (c *Client) applySampling(body map[string]any, opts *api.Options) {
 	} else if s.FixedTemperature != nil {
 		body["temperature"] = *s.FixedTemperature
 		return
-	} else if opts.Temperature > 0 {
+	} else if opts.Temperature > 0 || opts.TemperatureSet {
 		body["temperature"] = opts.Temperature
 	}
 	if opts.TopP > 0 {

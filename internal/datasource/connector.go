@@ -51,6 +51,16 @@ type Connector interface {
 	FetchIncremental(ctx context.Context, config *types.DataSourceConfig, cursor *types.SyncCursor) ([]types.FetchedItem, *types.SyncCursor, error)
 }
 
+// PagedResourceConnector exposes a single page for interactive browsing.
+// A non-empty next cursor indicates more pages, even when all items in this
+// page were filtered out. The cursor belongs to the same source and parent.
+type PagedResourceConnector interface {
+	Connector
+	ListResourcesPage(
+		ctx context.Context, config *types.DataSourceConfig, parentID, cursor string, pageSize int,
+	) ([]types.Resource, string, error)
+}
+
 // ValidateCredentials uses a discovery-only check when the connector offers one.
 // Other connectors use their regular configuration validation.
 func ValidateCredentials(ctx context.Context, connector Connector, config *types.DataSourceConfig) error {
@@ -314,6 +324,14 @@ var ConnectorMetadataRegistry = map[string]ConnectorMetadata{
 		AuthType:     "oauth2",
 		Capabilities: []string{"incremental", "deletion_sync"},
 	},
+	types.ConnectorTypeDingTalkDrive: {
+		Type:         types.ConnectorTypeDingTalkDrive,
+		Name:         "DingTalk Drive (钉钉云盘)",
+		Description:  "Sync uploaded files from DingTalk Drive team spaces",
+		Priority:     7,
+		AuthType:     "oauth2",
+		Capabilities: []string{"incremental", "hierarchical", "deletion_sync"},
+	},
 	types.ConnectorTypeWebCrawler: {
 		Type:         types.ConnectorTypeWebCrawler,
 		Name:         "Web Crawler (Sitemap)",
@@ -369,6 +387,14 @@ var ConnectorMetadataRegistry = map[string]ConnectorMetadata{
 		Priority:     14,
 		AuthType:     "password",
 		Capabilities: []string{"incremental", "hierarchical", "deletion_sync"},
+	},
+	types.ConnectorTypeWecomDrive: {
+		Type:         types.ConnectorTypeWecomDrive,
+		Name:         "WeCom Drive (企业微信微盘)",
+		Description:  "Sync WeCom Drive files, online documents and spreadsheets using a WeCom bot",
+		Priority:     15,
+		AuthType:     "api_key",
+		Capabilities: []string{"incremental", "hierarchical"},
 	},
 }
 
