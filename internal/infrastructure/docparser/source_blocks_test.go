@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/Tencent/WeKnora/docreader/proto"
+	"github.com/Tencent/WeKnora/internal/sourceloc"
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -72,6 +73,54 @@ func TestPaddleOCRVLPageUnits(t *testing.T) {
 	require.Len(t, units, 2)
 	assert.Nil(t, units[1].Locator.BBox)
 	assert.True(t, strings.Contains(units[1].Text, "第二段"))
+}
+
+func TestPaddleOCRMergedColumnLocators(t *testing.T) {
+	const paragraph = "这一段从左栏延续到右栏"
+	page := paddleOCRVLPage{PrunedResult: json.RawMessage(`{
+		"width":100,"height":100,"parsing_res_list":[
+			{"group_id":0,"block_content":"","block_bbox":[55,5,95,35]},
+			{"group_id":0,"block_content":"这一段从左栏延续到右栏","block_bbox":[5,70,45,95]},
+			{"group_id":0,"block_content":"","block_bbox":[110,5,130,35]},
+			{"block_content":"","block_bbox":[20,20,40,40]}]}`)}
+	// Group numbers restart on each page. This orphan must not join page 1.
+	nextPage := paddleOCRVLPage{PrunedResult: json.RawMessage(`{
+		"width":100,"height":100,"parsing_res_list":[
+			{"group_id":0,"block_content":"","block_bbox":[10,10,30,30]}]}`)}
+	pages := []paddleOCRVLPageLayout{
+		{markdown: paragraph, units: paddleOCRVLPageUnits(1, page)},
+		{units: paddleOCRVLPageUnits(2, nextPage)},
+	}
+	blocks := paddleOCRVLSourceBlocks(paragraph, pages, "pdf")
+	for _, markdown := range []string{paragraph, "**" + paragraph + "**"} {
+		remapped := sourceloc.RemapBlocks(blocks, paragraph, markdown)
+		locators := sourceloc.NewIndex(markdown, remapped).Locators(0, len([]rune(markdown)))
+		require.Len(t, locators, 2)
+		assert.Equal(t, []float64{0.05, 0.7, 0.45, 0.95}, locators[0].BBox)
+		assert.Equal(t, []float64{0.55, 0.05, 0.95, 0.35}, locators[1].BBox)
+		for _, loc := range locators {
+			assert.Equal(t, 1, loc.Page)
+			assert.Equal(t, "exact", loc.Mapping)
+		}
+	}
+	assert.Empty(t, paddleOCRVLSourceBlocks("无匹配正文", pages, "pdf"))
+}
+
+func TestPaddleOCRSeparateTextInGroup(t *testing.T) {
+	page := paddleOCRVLPage{PrunedResult: json.RawMessage(`{
+		"width":100,"height":100,"parsing_res_list":[
+			{"group_id":3,"block_content":"左栏正文","block_bbox":[5,20,45,40]},
+			{"group_id":3,"block_content":"右栏正文","block_bbox":[55,20,95,40]},
+			{"group_id":3,"block_content":"","block_bbox":[5,50,45,60]},
+			{"group_id":"unknown","block_content":"末段正文","block_bbox":[55,50,95,60]}]}`)}
+	const md = "左栏正文\n\n右栏正文\n\n末段正文"
+	pages := []paddleOCRVLPageLayout{{markdown: md, units: paddleOCRVLPageUnits(1, page)}}
+	blocks := paddleOCRVLSourceBlocks(md, pages, "pdf")
+	require.Len(t, blocks, 3)
+	assert.Equal(t, []float64{0.05, 0.2, 0.45, 0.4}, blocks[0].Locator.BBox)
+	assert.Equal(t, []float64{0.55, 0.2, 0.95, 0.4}, blocks[1].Locator.BBox)
+	assert.Equal(t, []float64{0.55, 0.5, 0.95, 0.6}, blocks[2].Locator.BBox)
+	assert.LessOrEqual(t, blocks[0].End, blocks[1].Start)
 }
 
 func TestSourceBlocksFromProto(t *testing.T) {

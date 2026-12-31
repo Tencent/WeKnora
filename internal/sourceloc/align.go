@@ -13,8 +13,9 @@ import (
 // Unit is one structural piece of an original file (a paragraph, a slide
 // shape, a sheet row) with the locator it should resolve to.
 type Unit struct {
-	Text    string
-	Locator types.SourceLocator
+	Text          string
+	Locator       types.SourceLocator
+	ExtraLocators []types.SourceLocator // other regions of the same text span
 }
 
 // Skip units too short to place reliably.
@@ -106,9 +107,14 @@ func Align(markdown string, units []Unit) []types.SourceBlock {
 				end = lead
 			}
 		}
-		loc := u.Locator
-		loc.Mapping = "exact"
-		blocks = append(blocks, types.SourceBlock{Start: start, End: end, Locator: loc})
+		appendExact := func(loc types.SourceLocator) {
+			loc.Mapping = "exact"
+			blocks = append(blocks, types.SourceBlock{Start: start, End: end, Locator: loc})
+		}
+		appendExact(u.Locator)
+		for _, loc := range u.ExtraLocators {
+			appendExact(loc)
+		}
 		cursor, floor = endByte, end
 	}
 	return blocks
