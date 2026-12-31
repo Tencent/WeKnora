@@ -62,7 +62,7 @@ func (r *loggerResponseBodyWriter) Write(b []byte) (int, error) {
 var sensitiveFieldRegex = regexp.MustCompile(
 	`(?i)("(?:[^"]*(?:secret|token|password|passwd|` +
 		`api[_-]?key|secret[_-]?key|private[_-]?key|secret[_-]?access[_-]?key)|` +
-		`ticket|pairing[_-]?link|authorization|authorization[_-]?url|authorization[_-]?attempt|` +
+		`ticket|invite[_-]?code|pairing[_-]?link|authorization|authorization[_-]?url|authorization[_-]?attempt|` +
 		`assertion|auth[_-]?headers)")\s*:\s*"[^"]*"`,
 )
 
@@ -193,11 +193,26 @@ func RequestID() gin.HandlerFunc {
 	}
 }
 
+func metadataOnlyPath(path string) bool {
+	path = strings.TrimRight(path, "/")
+	for _, base := range []string{
+		"/api/v1/embed", "/api/v1/embed-channels", "/api/v1/organizations", "/api/v1/mcp-oauth",
+	} {
+		if path == base || strings.HasPrefix(path, base+"/") {
+			return true
+		}
+	}
+	return strings.HasPrefix(path, "/api/v1/agents/") && strings.HasSuffix(path, "/embed-channels")
+}
+
 // skipsBodyLogging reports routes whose bodies carry credentials, page
 // content or screenshots. Their access metadata is still logged; their
 // bodies are never read or buffered. sanitizeBody is no substitute: it only
 // knows fixed key names, and a value containing \" ends its match early.
 func skipsBodyLogging(path string) bool {
+	if metadataOnlyPath(path) {
+		return true
+	}
 	return strings.HasPrefix(path, "/api/v1/local-browser/") ||
 		path == "/api/v1/me/browser" || strings.HasSuffix(path, "/local-browser") ||
 		strings.HasPrefix(path, "/api/v1/agent/secure-forms/") ||
@@ -222,10 +237,11 @@ func Logger() gin.HandlerFunc {
 			return
 		}
 
-		browserTraffic := skipsBodyLogging(path)
+		metadataOnly := metadataOnlyPath(path) || metadataOnlyPath(c.FullPath())
+		skipBody := metadataOnly || skipsBodyLogging(path)
 		// 读取请求体（在Next之前读取，因为Next会消费body）
 		var requestBody string
-		if !browserTraffic && (c.Request.Method == "POST" || c.Request.Method == "PUT" || c.Request.Method == "PATCH") {
+		if !skipBody && (c.Request.Method == "POST" || c.Request.Method == "PUT" || c.Request.Method == "PATCH") {
 			requestBody = readRequestBody(c)
 		}
 
@@ -235,7 +251,7 @@ func Logger() gin.HandlerFunc {
 			ResponseWriter: c.Writer,
 			body:           responseBody,
 		}
-		if !browserTraffic {
+		if !skipBody {
 			c.Writer = responseWriter
 		}
 
@@ -260,7 +276,9 @@ func Logger() gin.HandlerFunc {
 		statusCode := c.Writer.Status()
 		method := c.Request.Method
 
-		if raw != "" {
+		if metadataOnly {
+			path = c.FullPath()
+		} else if raw != "" {
 			path = path + "?" + sanitizeQuery(raw)
 		}
 
@@ -305,7 +323,7 @@ func Logger() gin.HandlerFunc {
 		if responseBodyStr != "" {
 			logMsg = logMsg.WithField("response_body", secutils.SanitizeForLog(responseBodyStr))
 		}
-		if last := c.Errors.Last(); last != nil && last.Err != nil {
+		if last := c.Errors.Last(); !metadataOnly && last != nil && last.Err != nil {
 			logMsg = logMsg.WithField("error", secutils.SanitizeForLog(last.Err.Error()))
 		}
 		switch {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/http"
+	"os"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -11,6 +13,41 @@ import (
 	sdk "github.com/weaviate/weaviate-go-client/v5/weaviate"
 	wgrpc "github.com/weaviate/weaviate-go-client/v5/weaviate/grpc"
 )
+
+// NewEnvClient resolves endpoints from the deployment only. Use a private
+// transport with no redirects, so its trust cannot transfer to another host.
+func NewEnvClient() (*sdk.Client, error) {
+	store := types.FindEnvVectorStore("weaviate", os.Getenv, "__env_weaviate__")
+	config := store.ConnectionConfig
+	host, grpcAddress := config.WeaviateEndpoints()
+	for _, endpoint := range []string{host, grpcAddress} {
+		name, _, err := net.SplitHostPort(endpoint)
+		if err != nil {
+			name = endpoint
+		}
+		if err := utils.CheckSSRFWhitelistOnly(name); err != nil {
+			return nil, err
+		}
+	}
+	scheme := config.Scheme
+	if scheme == "" {
+		scheme = "http"
+	}
+	cfg := sdk.Config{
+		Host: host, Scheme: scheme,
+		GrpcConfig: &wgrpc.Config{Host: grpcAddress},
+		ConnectionClient: &http.Client{
+			Transport:     &http.Transport{},
+			Timeout:       utils.DefaultSSRFSafeHTTPClientConfig().Timeout,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+	}
+	key := strings.TrimSpace(config.APIKey)
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("WEAVIATE_AUTH_ENABLED")), "true") && key != "" {
+		cfg.Headers = map[string]string{"Authorization": "Bearer " + key}
+	}
+	return sdk.NewClient(cfg)
+}
 
 // NewClient builds the same client for connection probes and the live engine.
 // Callers validate both effective endpoints against the vector store policy.
@@ -50,23 +87,18 @@ func grpcTarget(ctx context.Context, addr string) (string, error) {
 	if err != nil || host == "" || port == "" {
 		return "", fmt.Errorf("invalid Weaviate gRPC address")
 	}
-	if utils.IsSSRFWhitelisted(host) {
+	if utils.IsSSRFWhitelistedByName(host) {
 		return addr, nil
 	}
 	if err := utils.CheckDialWhitelistOnly(host); err != nil {
 		return "", err
 	}
-	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	ips, err := net.DefaultResolver.LookupIP(ctx, "ip", host)
 	if err != nil {
 		return "", err
 	}
-	if len(ips) == 0 {
-		return "", fmt.Errorf("no addresses for Weaviate gRPC host")
+	if err := utils.ValidateSSRFResolvedIPs(host, port, ips); err != nil {
+		return "", fmt.Errorf("invalid Weaviate gRPC target: %w", err)
 	}
-	for _, ip := range ips {
-		if !utils.IsPublicIP(ip.IP) {
-			return "", fmt.Errorf("restricted Weaviate gRPC address")
-		}
-	}
-	return net.JoinHostPort(ips[0].IP.String(), port), nil
+	return net.JoinHostPort(ips[0].String(), port), nil
 }

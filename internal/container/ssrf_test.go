@@ -2,6 +2,7 @@ package container
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -53,5 +54,35 @@ func TestRuntimeWeaviateAppliesAddressDefaultsBeforeValidation(t *testing.T) {
 	store.ConnectionConfig.GrpcAddress = "localhost:50051"
 	if err := validateRuntimeVectorStoreAddresses(store); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestComposeVectorStoresNotGloballyTrusted(t *testing.T) {
+	body, err := os.ReadFile("../../docker-compose.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const defaults = "searxng,minio"
+	if !strings.Contains(string(body), "SSRF_WHITELIST_EXTRA=${SSRF_WHITELIST_EXTRA:-"+defaults+"}\n") {
+		t.Fatal("unexpected app URL allowlist")
+	}
+	whitelistOnly(t, defaults, "true")
+	for _, host := range []string{"qdrant", "milvus", "weaviate", "doris-fe", "doris-be"} {
+		if utils.IsSSRFWhitelistedByName(host) || utils.ValidateURLForSSRF("http://"+host+"/") == nil {
+			t.Fatalf("deployment store %s must stay private", host)
+		}
+	}
+	for _, store := range []types.VectorStore{
+		{EngineType: types.MilvusRetrieverEngineType, ConnectionConfig: types.ConnectionConfig{Addr: "milvus:19530"}},
+		{
+			EngineType:       types.QdrantRetrieverEngineType,
+			ConnectionConfig: types.ConnectionConfig{Host: "qdrant", Port: 6334},
+		},
+		{EngineType: types.WeaviateRetrieverEngineType},
+		{EngineType: types.DorisRetrieverEngineType, ConnectionConfig: types.ConnectionConfig{Addr: "doris-fe:9030"}},
+	} {
+		if err := validateRuntimeVectorStoreAddresses(store); err == nil {
+			t.Errorf("%s custom configuration must still require authorization", store.EngineType)
+		}
 	}
 }

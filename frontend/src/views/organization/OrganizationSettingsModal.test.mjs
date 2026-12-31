@@ -35,3 +35,10 @@ test('organization settings lock and restore background scrolling', () => {
   assert.match(shellSource, /\.settings-overlay\s*\{[\s\S]*?overscroll-behavior: none;/)
   assert.match(source, /\.content-wrapper\s*\{[\s\S]*?overscroll-behavior: contain;/)
 })
+
+test('reviewers choose the assigned role independently of the requested role', () => {
+  assert.match(source, /approveAssignRole\.value = req\.request_type === 'upgrade' \? undefined : 'viewer'/)
+  assert.match(source, /:disabled="!approveAssignRole"/)
+  assert.match(source, /if \(!approveAssignRole\.value\) return/)
+  assert.match(source, /\{ approved: true, role: assignRole \}/)
+})

@@ -717,16 +717,25 @@ func (s *organizationService) ReviewJoinRequest(ctx context.Context, orgID strin
 	if approved {
 		status = types.JoinRequestStatusApproved
 
+		// RequestedRole is the applicant's preference, never an assignment.
 		role := types.OrgRoleViewer
-		if assignRole != nil && assignRole.IsValid() {
+		if assignRole != nil {
+			if !assignRole.IsValid() {
+				return ErrInvalidRole
+			}
 			role = *assignRole
-		} else if request.RequestedRole != "" && request.RequestedRole.IsValid() {
-			role = request.RequestedRole
 		}
 
 		if request.RequestType == types.JoinRequestTypeUpgrade {
-			if err := s.orgRepo.UpdateTenantMemberRole(ctx, request.OrganizationID, request.TenantID, role); err != nil {
+			if assignRole == nil {
+				return ErrInvalidRole
+			}
+			promoted, err := s.orgRepo.PromoteTenantMember(ctx, request.OrganizationID, request.TenantID, role)
+			if err != nil {
 				return err
+			}
+			if !promoted {
+				return ErrCannotUpgradeToSameRole
 			}
 			logger.Infof(ctx, "Upgrade request %s approved, tenant %d role updated to %s in organization %s", requestID, request.TenantID, role, request.OrganizationID)
 		} else {

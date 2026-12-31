@@ -33,7 +33,7 @@ var (
 // Adapter implements im.Adapter for Telegram Bot API.
 type Adapter struct {
 	botToken    string
-	secretToken string // optional X-Telegram-Bot-Api-Secret-Token for webhook verification
+	secretToken string // required for webhook verification, unused by long polling
 	client      *LongConnClient
 }
 
@@ -64,7 +64,7 @@ func (a *Adapter) HandleURLVerification(c *gin.Context) bool {
 }
 
 func (a *Adapter) VerifyCallback(c *gin.Context) error {
-	if a.secretToken == "" {
+	if strings.TrimSpace(a.secretToken) == "" {
 		return fmt.Errorf("webhook verification secret is required")
 	}
 	token := c.GetHeader("X-Telegram-Bot-Api-Secret-Token")

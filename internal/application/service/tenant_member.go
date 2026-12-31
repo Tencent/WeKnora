@@ -11,6 +11,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/golang-jwt/jwt/v5"
 	"gorm.io/gorm"
 )
 
@@ -91,8 +92,8 @@ type tenantMemberService struct {
 //
 // userRepo / tokenRepo are also optional and only used by RemoveMember
 // cleanup: after a membership is soft-deleted we best-effort clear a
-// dangling users.tenant_id / LastActiveTenantID and revoke outstanding
-// sessions so the removed user cannot keep a JWT scoped to a workspace
+// dangling users.tenant_id / LastActiveTenantID and revoke workspace
+// access tokens so the removed user cannot keep a JWT scoped to a workspace
 // they no longer belong to. Passing nil keeps unit tests that only
 // exercise membership invariants free of extra stubs.
 func NewTenantMemberService(
@@ -325,6 +326,9 @@ func (s *tenantMemberService) UpdateRole(
 	if current == nil {
 		return ErrMembershipNotFound
 	}
+	if err := rejectAPIKeyOwnerAssignment(ctx, current.Role); err != nil {
+		return err
+	}
 	if current.Role == newRole {
 		return nil
 	}
@@ -391,7 +395,7 @@ func (s *tenantMemberService) emitRoleChangeAudit(
 //
 // After a successful soft-delete, best-effort cleanup clears any
 // dangling users.tenant_id / LastActiveTenantID that still points at
-// the removed workspace and revokes outstanding auth tokens. Without
+// the removed workspace and revokes workspace access tokens. Without
 // this, a tenantless→invited→removed user keeps a stale home pointer
 // and the login path synthesises the removed workspace back into the
 // space switcher (see issue #2586). Cleanup failures are logged but
@@ -404,6 +408,9 @@ func (s *tenantMemberService) RemoveMember(ctx context.Context, userID string, t
 	}
 	if current == nil {
 		return ErrMembershipNotFound
+	}
+	if err := rejectAPIKeyOwnerAssignment(ctx, current.Role); err != nil {
+		return err
 	}
 	if current.Role == types.TenantRoleOwner {
 		err := s.repo.RemoveOwnerAtomically(ctx, userID, tenantID)
@@ -426,7 +433,7 @@ func (s *tenantMemberService) RemoveMember(ctx context.Context, userID string, t
 }
 
 // cleanupRemovedMemberState drops stale home/preference pointers that
-// reference the removed tenant and revokes the user's sessions so any
+// reference the removed tenant and revokes its access tokens so any
 // JWT still scoped to that tenant cannot keep serving 403-only UI.
 // All steps are best-effort and nil-safe for partial DI graphs in tests.
 func (s *tenantMemberService) cleanupRemovedMemberState(ctx context.Context, userID string, tenantID uint64) {
@@ -460,10 +467,34 @@ func (s *tenantMemberService) cleanupRemovedMemberState(ctx context.Context, use
 	if s.tokenRepo == nil {
 		return
 	}
-	if err := s.tokenRepo.RevokeTokensByUserID(ctx, userID); err != nil {
-		logger.Warnf(ctx,
-			"RemoveMember cleanup: failed to revoke tokens for user %s after removing tenant %d: %v",
-			userID, tenantID, err)
+	// Refresh tokens are account-wide and re-resolve the active membership.
+	// Only access tokens issued for the removed workspace can be revoked here.
+	tokens, err := s.tokenRepo.GetTokensByUserID(ctx, userID)
+	if err != nil {
+		logger.Warnf(ctx, "RemoveMember cleanup: failed to load sessions: %v", err)
+		return
+	}
+	for _, record := range tokens {
+		if record == nil || record.IsRevoked || record.TokenType != "access_token" ||
+			record.UserID != userID || record.ExpiresAt.Before(time.Now()) {
+			continue
+		}
+		claims := struct {
+			jwt.RegisteredClaims
+			UserID   string `json:"user_id"`
+			TenantID uint64 `json:"tenant_id"`
+			Kind     string `json:"type"`
+		}{}
+		_, err := jwt.ParseWithClaims(record.Token, &claims, func(*jwt.Token) (any, error) {
+			return []byte(getJwtSecret()), nil
+		}, jwt.WithValidMethods([]string{"HS256"}))
+		if err != nil || claims.Kind != "access" || claims.TenantID != tenantID || claims.UserID != userID {
+			continue
+		}
+		record.IsRevoked = true
+		if err := s.tokenRepo.UpdateToken(ctx, record); err != nil {
+			logger.Warnf(ctx, "RemoveMember cleanup: failed to revoke workspace session: %v", err)
+		}
 	}
 }
 

@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/types"
 	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
@@ -306,6 +307,63 @@ func ValidateDockerRemoteTLS(host, tlsCertPath string) error {
 			return fmt.Errorf(
 				"sandbox: remote docker host %q requires a TLS certificate directory", host)
 		}
+	}
+	return nil
+}
+
+const (
+	maxTenantDockerCPULimit       = 64.0
+	maxTenantDockerMemoryLimitMB  = 65536
+	maxTenantDockerPidsLimit      = 4096
+	maxTenantDockerIdleTTLSeconds = 86400
+)
+
+// ValidateTenantDockerImage prevents a workspace admin from booting daemon-local
+// skill/fork snapshots belonging to other tenants or arbitrary local image IDs.
+func ValidateTenantDockerImage(image string) error {
+	trimmed := strings.TrimSpace(image)
+	if trimmed == "" {
+		return nil
+	}
+	lower := strings.ToLower(trimmed)
+	if dockerIsLocalSnapshotRef(trimmed) {
+		return fmt.Errorf("sandbox: docker image %q cannot reference internal snapshot repositories", trimmed)
+	}
+	if strings.HasPrefix(lower, "sha256:") {
+		return fmt.Errorf("sandbox: docker image must be a named repository reference, not a raw image ID")
+	}
+	return nil
+}
+
+// ValidateTenantDockerLimits enforces upper bounds on workspace-configured
+// Docker container resources to prevent host resource exhaustion.
+func ValidateTenantDockerLimits(docker *types.DockerSandboxConfig) error {
+	if docker == nil {
+		return nil
+	}
+	if docker.CPULimit > maxTenantDockerCPULimit {
+		return fmt.Errorf(
+			"sandbox: docker cpu_limit %.2f exceeds maximum %.0f",
+			docker.CPULimit, maxTenantDockerCPULimit,
+		)
+	}
+	if docker.MemoryLimitMB > maxTenantDockerMemoryLimitMB {
+		return fmt.Errorf(
+			"sandbox: docker memory_limit_mb %d exceeds maximum %d",
+			docker.MemoryLimitMB, maxTenantDockerMemoryLimitMB,
+		)
+	}
+	if docker.PidsLimit > maxTenantDockerPidsLimit {
+		return fmt.Errorf(
+			"sandbox: docker pids_limit %d exceeds maximum %d",
+			docker.PidsLimit, maxTenantDockerPidsLimit,
+		)
+	}
+	if docker.IdleTTLSeconds > maxTenantDockerIdleTTLSeconds {
+		return fmt.Errorf(
+			"sandbox: docker idle_ttl_seconds %d exceeds maximum %d",
+			docker.IdleTTLSeconds, maxTenantDockerIdleTTLSeconds,
+		)
 	}
 	return nil
 }

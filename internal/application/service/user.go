@@ -23,6 +23,7 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -548,7 +549,7 @@ func (s *userService) LoginWithOIDC(
 	ctx context.Context,
 	code, redirectURI string,
 	provisioning types.TenantProvisioningMode,
-	codeVerifier string,
+	codeVerifier string, allowProvision bool,
 ) (*types.OIDCCallbackResponse, error) {
 	if strings.TrimSpace(code) == "" {
 		return nil, errors.New("code is required")
@@ -575,17 +576,9 @@ func (s *userService) LoginWithOIDC(
 		return nil, errors.New("OIDC provider did not return email")
 	}
 
-	user, err := s.userRepo.GetUserByEmail(ctx, userInfo.Email)
-	if err != nil && !isUserLookupNotFound(err) {
-		return nil, fmt.Errorf("failed to query user by email: %w", err)
-	}
-	isNewUser := false
-	if isUserLookupNotFound(err) || user == nil {
-		user, err = s.provisionOIDCUser(ctx, userInfo, provisioning)
-		if err != nil {
-			return nil, err
-		}
-		isNewUser = true
+	user, isNewUser, err := s.resolveOIDCAccount(ctx, userInfo, provisioning, allowProvision)
+	if err != nil {
+		return nil, err
 	}
 
 	if !user.IsActive {
@@ -1060,7 +1053,7 @@ func (s *userService) resolveLoginTenantID(ctx context.Context, user *types.User
 
 	// Membership (or cross-tenant superuser) must still be valid. Mirrors
 	// the gate in SwitchTenant so the two entry points stay consistent.
-	if !user.CanAccessAllTenants {
+	if !access.IsCrossTenantSuperuserUser(user, s.config) {
 		if s.memberService == nil {
 			logger.Warnf(ctx,
 				"resolveLoginTenantID: member service unavailable; falling back to home for user %s",
@@ -1103,7 +1096,7 @@ func (s *userService) homeOrFirstMembershipTenant(ctx context.Context, user *typ
 	if user.TenantID == 0 {
 		return s.resolveFirstMembershipTenant(ctx, user)
 	}
-	if user.CanAccessAllTenants || s.memberService == nil {
+	if access.IsCrossTenantSuperuserUser(user, s.config) || s.memberService == nil {
 		return user.TenantID
 	}
 	member, err := s.memberService.GetMembership(ctx, user.ID, user.TenantID)
@@ -1301,9 +1294,9 @@ func (s *userService) SwitchTenant(
 		return nil, errors.New("target workspace ID is required")
 	}
 
-	// Verify membership unless the caller is a cross-tenant superuser
+	// Verify membership unless the caller is an active cross-tenant superuser
 	// switching outside their home tenant.
-	if !user.CanAccessAllTenants || targetTenantID == user.TenantID {
+	if !access.IsCrossTenantSuperuserUser(user, s.config) || targetTenantID == user.TenantID {
 		if s.memberService == nil {
 			return nil, errors.New("workspace membership service unavailable")
 		}
@@ -1588,15 +1581,20 @@ func (s *userService) RefreshToken(
 		return "", "", errors.New("not a refresh token")
 	}
 
-	// Get user
+	// Get user and verify account is still active before issuing fresh tokens.
 	user, err := s.userRepo.GetUserByID(ctx, userID)
 	if err != nil {
 		return "", "", err
 	}
+	if user == nil || !user.IsActive {
+		return "", "", errors.New("user account is inactive")
+	}
 
-	// Revoke old refresh token
+	// Revoke old refresh token; fail closed if revocation cannot be persisted.
 	tokenRecord.IsRevoked = true
-	_ = s.tokenRepo.UpdateToken(ctx, tokenRecord)
+	if err := s.tokenRepo.UpdateToken(ctx, tokenRecord); err != nil {
+		return "", "", fmt.Errorf("revoke refresh token: %w", err)
+	}
 
 	// Generate new tokens
 	return s.GenerateTokens(ctx, user)
@@ -1851,6 +1849,20 @@ func (s *userService) resolveOIDCUserInfo(ctx context.Context, cfg *config.OIDCA
 			}
 			logger.Warnf(ctx, "Failed to fetch OIDC userinfo, using verified id_token claims: %v", err)
 		} else {
+			sub, _ := userInfoClaims["sub"].(string)
+			if strings.TrimSpace(sub) == "" || (verifiedFromIDToken && claims["sub"] != sub) {
+				return nil, errors.New("OIDC userinfo subject mismatch")
+			}
+			// Never transfer a verification flag between different email claims or
+			// combine an email from one source with a floating flag from another.
+			key := strings.TrimSpace(cfg.UserInfoMapping.Email)
+			if _, present := userInfoClaims[key]; present {
+				if extractClaimAsString(claims, key) != extractClaimAsString(userInfoClaims, key) {
+					delete(claims, "email_verified")
+				}
+			} else if flag, ok := userInfoClaims["email_verified"]; ok && flag == true {
+				delete(userInfoClaims, "email_verified")
+			}
 			for k, v := range userInfoClaims {
 				claims[k] = v
 			}
@@ -1866,7 +1878,15 @@ func (s *userService) resolveOIDCUserInfo(ctx context.Context, cfg *config.OIDCA
 		info.Subject = sub
 	}
 	info.Username = extractClaimAsString(claims, cfg.UserInfoMapping.Username)
-	info.Email = extractClaimAsString(claims, cfg.UserInfoMapping.Email)
+	email, _ := claims[strings.TrimSpace(cfg.UserInfoMapping.Email)].(string)
+	info.Email = strings.TrimSpace(email)
+	verified, _ := claims["email_verified"].(bool)
+	if !verified || info.Email == "" || strings.TrimSpace(info.Subject) == "" {
+		return nil, errors.New("OIDC login requires a verified email address and subject")
+	}
+	if standard, present := claims["email"]; present && standard != info.Email {
+		return nil, errors.New("OIDC verified email differs from configured email claim")
+	}
 	if info.Username == "" {
 		info.Username = extractClaimAsString(claims, "preferred_username")
 	}
@@ -1906,6 +1926,28 @@ func (s *userService) fetchOIDCUserInfo(ctx context.Context, endpoint, accessTok
 		return nil, err
 	}
 	return claims, nil
+}
+
+func (s *userService) resolveOIDCAccount(
+	ctx context.Context, info *types.OIDCUserInfo, provisioning types.TenantProvisioningMode, allowProvision bool,
+) (*types.User, bool, error) {
+	user, err := s.userRepo.GetUserByEmail(ctx, info.Email)
+	if err != nil && !isUserLookupNotFound(err) {
+		return nil, false, fmt.Errorf("failed to query user by email: %w", err)
+	}
+	if user != nil && err == nil {
+		// Only the server sets this pointer on OIDC provisioned accounts.
+		// Changing the password sets it to false, preserving the login origin.
+		if user.Preferences.OidcOnlyLogin == nil {
+			return nil, false, errors.New("use the original sign-in method for this account")
+		}
+		return user, false, nil
+	}
+	if !allowProvision {
+		return nil, false, errors.New("new account registration is disabled")
+	}
+	user, err = s.provisionOIDCUser(ctx, info, provisioning)
+	return user, err == nil, err
 }
 
 // provisionOIDCUser auto-creates a local account for a first-time OIDC

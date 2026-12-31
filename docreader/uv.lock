@@ -492,6 +492,7 @@ dependencies = [
     { name = "requests" },
     { name = "textract" },
     { name = "trafilatura" },
+    { name = "urllib3" },
     { name = "xlrd" },
 ]
 
@@ -524,6 +525,7 @@ requires-dist = [
     { name = "requests", specifier = ">=2.33.0" },
     { name = "textract", specifier = "==1.5.0" },
     { name = "trafilatura", specifier = ">=2.0.0" },
+    { name = "urllib3", specifier = ">=2.7.0" },
     { name = "xlrd", specifier = ">=2.0.0" },
 ]
 

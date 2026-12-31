@@ -5815,9 +5815,6 @@
                 "security": [
                     {
                         "Bearer": []
-                    },
-                    {
-                        "ApiKeyAuth": []
                     }
                 ]
             }
@@ -5861,9 +5858,6 @@
                 "security": [
                     {
                         "Bearer": []
-                    },
-                    {
-                        "ApiKeyAuth": []
                     }
                 ]
             }
@@ -6010,9 +6004,6 @@
                 "security": [
                     {
                         "Bearer": []
-                    },
-                    {
-                        "ApiKeyAuth": []
                     }
                 ]
             }
@@ -36611,7 +36602,7 @@
                     "maxLength": 500
                 },
                 "role": {
-                    "description": "Optional: role to assign when approving; overrides applicant's requested role",
+                    "description": "New members default to viewer. An upgrade requires an explicit higher role.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.OrgMemberRole"

@@ -18,8 +18,9 @@ import os
 import re
 import shutil
 import tempfile
-import urllib.error
-import urllib.request
+from urllib.parse import urlsplit
+
+import urllib3
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Mapping, Optional, Set, Tuple
 
 from docreader.config import CONFIG
@@ -28,6 +29,7 @@ from docreader.parser.base_parser import BaseParser
 from docreader.parser.concurrency import parser_worker_limit
 from docreader.parser.stream import ParsedDocumentStream, StreamedImage
 from docreader.utils.ssrf import is_ssrf_safe_url
+from docreader.utils.ssrf_proxy import checked_address_sync
 
 logger = logging.getLogger(__name__)
 
@@ -45,13 +47,6 @@ _IMAGE_REF_RE = re.compile(
 _MD_TITLE_SUFFIX_RE = re.compile(r"""\s+(?:"[^"]*"|'[^']*')\s*$""")
 _IMAGE_FILE_NUM_RE = re.compile(r"^imageFile(\d+)\.", re.I)
 _EXCESS_BLANK_LINES_RE = re.compile(r"\n{3,}")
-
-
-class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Health probes never need redirects; refusing them closes redirect SSRF."""
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
 
 
 def _override_str(overrides: Optional[Mapping[str, Any]], key: str, default: str = "") -> str:
@@ -93,27 +88,40 @@ def _ping_hybrid(
 ) -> Tuple[bool, str]:
     import time
 
-    base = url.rstrip("/")
-    health_url = f"{base}/health"
-    safe, reason = is_ssrf_safe_url(health_url)
-    if not safe:
-        return False, f"OpenDataLoader hybrid URL 被 SSRF 防护拦截: {reason}"
+    try:
+        parsed = urlsplit(url)
+        if (parsed.scheme not in {"http", "https"} or not parsed.hostname
+                or parsed.username is not None or parsed.query or parsed.fragment
+                or "\\" in url or parsed.port == 0):
+            raise ValueError("invalid hybrid base URL")
+        path = parsed.path.rstrip("/") + "/health"
+        ip, port = checked_address_sync(parsed._replace(path=path).geturl())
+    except ValueError as exc:
+        return False, f"OpenDataLoader hybrid URL 被 SSRF 防护拦截: {exc}"
 
-    opener = urllib.request.build_opener(_NoRedirectHandler())
+    # Dial only the validated address. Preserve the original host for HTTP,
+    # SNI and certificate verification. Health checks never follow redirects.
+    if parsed.scheme == "https":
+        pool = urllib3.HTTPSConnectionPool(
+            ip, port, server_hostname=parsed.hostname, assert_hostname=parsed.hostname,
+        )
+    else:
+        pool = urllib3.HTTPConnectionPool(ip, port)
     last_err = ""
-    for attempt in range(max(1, retries)):
-        try:
-            req = urllib.request.Request(health_url, method="GET")
-            with opener.open(req, timeout=timeout_sec) as resp:
-                if 200 <= resp.status < 300:
-                    return True, ""
-                last_err = f"hybrid 健康检查 HTTP {resp.status}: {health_url}"
-        except urllib.error.URLError as e:
-            last_err = f"无法连接 OpenDataLoader hybrid 服务 ({health_url}): {e}"
-        except Exception as e:
-            last_err = f"hybrid 健康检查失败: {e}"
-        if attempt + 1 < retries:
-            time.sleep(retry_delay_sec)
+    with pool:
+        for attempt in range(max(1, retries)):
+            try:
+                with pool.urlopen(
+                    "GET", path, headers={"Host": parsed.netloc}, retries=False,
+                    redirect=False, timeout=timeout_sec, preload_content=False,
+                ) as resp:
+                    if 200 <= resp.status < 300:
+                        return True, ""
+                    last_err = f"hybrid 健康检查 HTTP {resp.status}"
+            except (urllib3.exceptions.HTTPError, OSError) as exc:
+                last_err = f"hybrid 健康检查失败: {exc}"
+            if attempt + 1 < retries:
+                time.sleep(retry_delay_sec)
     hint = (
         "；若刚执行 make dev-start --odl-hybrid，请等待镜像构建/服务就绪"
         "（docker logs WeKnora-odl-hybrid）"
@@ -667,6 +675,40 @@ def _load_kept_images_base64(kept_entries: List[Tuple[str, str]]) -> Dict[str, s
     return images
 
 
+_ALLOWED_ODL_HYBRID_BACKENDS = {"docling-fast", "hancom-ai"}
+_ALLOWED_ODL_HYBRID_MODES = {"auto", "full"}
+
+
+def _validate_and_pin_hybrid_url(raw_url: str) -> str:
+    """Validate an OpenDataLoader hybrid URL against SSRF rules.
+
+    Rejects embedded credentials, query/fragment smuggling, non-http(s) schemes,
+    and private/metadata addresses using the same strict parser as _ping_hybrid.
+    """
+    parsed = urlsplit(raw_url)
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.query
+        or parsed.fragment
+        or "\\" in raw_url
+        or parsed.port == 0
+    ):
+        raise RuntimeError("OpenDataLoader hybrid URL 格式非法")
+    safe, reason = is_ssrf_safe_url(raw_url)
+    if not safe:
+        raise RuntimeError(f"OpenDataLoader hybrid URL 被 SSRF 防护拦截: {reason}")
+    try:
+        ip, port = checked_address_sync(raw_url)
+    except ValueError as exc:
+        raise RuntimeError(f"OpenDataLoader hybrid URL 被 SSRF 防护拦截: {exc}") from exc
+    if parsed.scheme == "http":
+        host = f"[{ip}]" if ":" in ip else ip
+        return parsed._replace(netloc=f"{host}:{port}").geturl()
+    return raw_url
+
+
 def _run_convert(
     pdf_path: str,
     output_dir: str,
@@ -688,18 +730,19 @@ def _run_convert(
     }
     hybrid = _resolve_hybrid(overrides)
     if hybrid and hybrid.lower() not in ("off", ""):
-        kwargs["hybrid"] = hybrid
+        normalized_hybrid = hybrid.strip().lower()
+        if normalized_hybrid not in _ALLOWED_ODL_HYBRID_BACKENDS:
+            raise RuntimeError(f"不支持的 OpenDataLoader hybrid 后端: {hybrid}")
+        kwargs["hybrid"] = normalized_hybrid
         hybrid_url = _resolve_hybrid_url(overrides)
         if hybrid_url:
-            safe, reason = is_ssrf_safe_url(hybrid_url)
-            if not safe:
-                raise RuntimeError(
-                    f"OpenDataLoader hybrid URL 被 SSRF 防护拦截: {reason}"
-                )
-            kwargs["hybrid_url"] = hybrid_url
+            kwargs["hybrid_url"] = _validate_and_pin_hybrid_url(hybrid_url)
         hybrid_mode = _override_str(overrides, "odl_hybrid_mode", CONFIG.odl_hybrid_mode)
         if hybrid_mode:
-            kwargs["hybrid_mode"] = hybrid_mode
+            normalized_mode = hybrid_mode.strip().lower()
+            if normalized_mode not in _ALLOWED_ODL_HYBRID_MODES:
+                raise RuntimeError(f"不支持的 OpenDataLoader hybrid 模式: {hybrid_mode}")
+            kwargs["hybrid_mode"] = normalized_mode
         if _override_bool(overrides, "odl_hybrid_fallback", CONFIG.odl_hybrid_fallback):
             kwargs["hybrid_fallback"] = True
 

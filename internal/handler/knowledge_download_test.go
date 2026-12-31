@@ -14,6 +14,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/middleware"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -42,6 +43,9 @@ func (s *downloadKnowledgeStub) GetKnowledgeFile(ctx context.Context, id string)
 	}
 	if types.MustTenantIDFromContext(ctx) != want {
 		return nil, "", fmt.Errorf("错误的租户上下文")
+	}
+	if !access.HasKBGrant(ctx, "kb-1", want, types.OrgRoleEditor) {
+		return nil, "", fmt.Errorf("missing download grant")
 	}
 	s.opened = append(s.opened, id)
 	if s.failID == id {

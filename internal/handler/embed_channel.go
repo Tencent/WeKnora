@@ -14,6 +14,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/embedpolicy"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
+	"github.com/Tencent/WeKnora/internal/handler/dto"
 	"github.com/Tencent/WeKnora/internal/handler/session"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/middleware"
@@ -1005,14 +1006,19 @@ func patchEmbedChatPayload(body io.Reader, ch *types.EmbedChannel, agentMode boo
 func (h *EmbedChannelHandler) GetEmbedChannel(c *gin.Context) {
 	channelID := strings.TrimSpace(c.Param("channel_id"))
 	tenantID := c.GetUint64(types.TenantIDContextKey.String())
-	ch, err := h.embedSvc.GetOwnedChannel(c.Request.Context(), tenantID, channelID)
+	ctx := c.Request.Context()
+	ch, err := h.embedSvc.GetOwnedChannel(ctx, tenantID, channelID)
 	if err != nil {
 		writeEmbedMgmtError(c, err)
 		return
 	}
+	var token string
+	if dto.CanViewAdminFields(ctx, types.APIKeyCapabilityManageChannels) {
+		token = ch.PublishToken
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
-		"data":    embedChannelResponse(ch, ch.PublishToken),
+		"data":    embedChannelResponse(ch, token),
 	})
 }
 

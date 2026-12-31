@@ -19,7 +19,7 @@ type UserService interface {
 	// (resolved by the caller from auth.default_tenant_mode).
 	LoginWithOIDC(
 		ctx context.Context, code, redirectURI string,
-		provisioning types.TenantProvisioningMode, codeVerifier string,
+		provisioning types.TenantProvisioningMode, codeVerifier string, allowProvision bool,
 	) (*types.OIDCCallbackResponse, error)
 	// GetUserByID gets a user by ID
 	GetUserByID(ctx context.Context, id string) (*types.User, error)

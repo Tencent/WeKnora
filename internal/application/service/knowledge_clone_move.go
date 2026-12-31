@@ -569,6 +569,15 @@ func (s *knowledgeService) ProcessKBClone(ctx context.Context, t *asynq.Task) er
 	if payload.TenantID == 0 || payload.SourceID == "" || payload.TaskID == "" {
 		return fmt.Errorf("invalid clone task: %w", asynq.SkipRetry)
 	}
+	// Redis deliveries bind the progress key to the signed queue identity.
+	// Legacy in-process tasks may have opaque IDs without tenant metadata.
+	taskTenant, idErr := secutils.TaskTenantID(payload.TaskID)
+	if deliveryID, ok := asynq.GetTaskID(ctx); ok && (deliveryID != payload.TaskID || idErr != nil) {
+		return fmt.Errorf("invalid clone task identity: %w", asynq.SkipRetry)
+	}
+	if idErr == nil && taskTenant != payload.TenantID {
+		return fmt.Errorf("invalid clone task tenant: %w", asynq.SkipRetry)
+	}
 	ctx = types.WithExecutionTenant(ctx, payload.TenantID)
 	source, err := s.kbService.GetKnowledgeBaseByID(ctx, payload.SourceID)
 	if err != nil {
@@ -640,6 +649,12 @@ func (s *knowledgeService) ProcessKBClone(ctx context.Context, t *asynq.Task) er
 			},
 		)
 		return err
+	}
+
+	// The copy step may have resolved a previously reserved destination.
+	// Recheck the exact pair before writing progress or starting either clone.
+	if err := access.RequireKBTransfer(ctx, srcKB, dstKB, access.KBTransferClone); err != nil {
+		return fmt.Errorf("invalid clone result: %w", asynq.SkipRetry)
 	}
 
 	// Check if this is the last retry

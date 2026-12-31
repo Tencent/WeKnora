@@ -40,6 +40,7 @@ help:
 	@echo "开发工具:"
 	@echo "  fmt               格式化代码"
 	@echo "  lint              代码检查"
+	@echo "  security-check    运行安全架构门禁（Go/前端/Python/Compose/Helm）"
 	@echo "  deps              安装依赖"
 	@echo "  docs              生成 Swagger API 文档"
 	@echo "  docs-check        校验 Swagger API 文档是否与代码注解同步"
@@ -275,13 +276,23 @@ install-swagger:
 	go install github.com/swaggo/swag/cmd/swag@latest
 
 # Format code
-.PHONY: fmt lint deps
+.PHONY: fmt lint security-check deps
 fmt:
 	go fmt ./...
 
 # Lint code
 lint:
 	golangci-lint run
+
+# Run fast security guardrails across Go, frontend, Python, Dockerfile, Compose, and Helm
+security-check:
+	go test -v -count=1 ./internal/securitycheck/...
+	python3 scripts/security_guard.py
+	@if [ -d frontend/node_modules ]; then \
+		npm --prefix frontend test -- src/security/securityGuard.test.ts; \
+	else \
+		echo ">> Skipping frontend security guard test (run 'npm --prefix frontend ci' first)"; \
+	fi
 
 # Install dependencies
 deps:

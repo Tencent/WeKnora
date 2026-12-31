@@ -271,3 +271,22 @@ func TestWeaviateProbeAppliesEndpointPolicyToStoredConfig(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "1.32.0", version)
 }
+
+func TestEnvVectorStoreProbesRespectRestrictedMode(t *testing.T) {
+	withSSRFWhitelist(t, "searxng,minio")
+	t.Setenv("SSRF_DNS_WHITELIST_ONLY", "true")
+	t.Setenv("RETRIEVE_DRIVER", "qdrant,milvus,weaviate,doris")
+	t.Setenv("QDRANT_HOST", "qdrant")
+	t.Setenv("QDRANT_PORT", "6334")
+	t.Setenv("MILVUS_ADDRESS", "milvus:19530")
+	for _, name := range []string{"WEAVIATE_HOST", "WEAVIATE_GRPC_ADDRESS", "WEAVIATE_SCHEME", "DORIS_ADDR"} {
+		t.Setenv(name, "")
+	}
+	svc := &vectorStoreService{}
+	for _, engine := range []string{"qdrant", "milvus", "weaviate", "doris"} {
+		_, err := svc.TestEnvConnection(t.Context(), "__env_"+engine+"__")
+		require.ErrorIs(t, err, utils.ErrSSRFHostNotWhitelisted, engine)
+	}
+	_, err := svc.TestEnvConnection(t.Context(), "custom")
+	require.Error(t, err)
+}

@@ -123,6 +123,12 @@ func ResolveEffectiveConfig(
 	}
 
 	if docker := tenantCfg.Docker; docker != nil {
+		if err := ValidateTenantDockerImage(docker.Image); err != nil {
+			return nil, err
+		}
+		if err := ValidateTenantDockerLimits(docker); err != nil {
+			return nil, err
+		}
 		overrideString(&effective.DockerImage, docker.Image)
 		if err := ValidateDockerNetworkMode(docker.NetworkMode); err != nil {
 			return nil, err

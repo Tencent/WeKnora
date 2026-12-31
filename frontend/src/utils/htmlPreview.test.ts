@@ -4,7 +4,14 @@ import test from 'node:test'
 import vm from 'node:vm'
 import { buildHtmlPreview } from './htmlPreview.ts'
 
-const bootstrap = buildHtmlPreview('').slice('<script>'.length, -'</script>'.length)
+const previewPrelude = buildHtmlPreview('')
+const bootstrap = previewPrelude.match(/<script>([\s\S]*)<\/script>/)?.[1] ?? ''
+
+test('html preview injects a network-egress-blocking CSP meta tag', () => {
+  assert.match(previewPrelude, /Content-Security-Policy/)
+  assert.match(previewPrelude, /connect-src 'none'/)
+  assert.match(previewPrelude, /default-src 'none'/)
+})
 
 function createFrame(overrides: Record<string, unknown> = {}) {
   const window = Object.defineProperties({}, {

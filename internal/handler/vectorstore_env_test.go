@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -19,10 +20,9 @@ type envConnectionTestService struct {
 	called bool
 }
 
-func (s *envConnectionTestService) TestConnection(
-	_ context.Context, engine types.RetrieverEngineType, config types.ConnectionConfig,
-) (string, error) {
-	s.called, s.engine, s.config = true, engine, config
+func (s *envConnectionTestService) TestEnvConnection(_ context.Context, id string) (string, error) {
+	store := types.FindEnvVectorStore(os.Getenv("RETRIEVE_DRIVER"), os.Getenv, id)
+	s.called, s.engine, s.config = true, store.EngineType, store.ConnectionConfig
 	return "test-version", nil
 }
 

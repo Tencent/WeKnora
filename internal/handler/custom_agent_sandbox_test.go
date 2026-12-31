@@ -5,11 +5,16 @@ import (
 	"encoding/json"
 	stderrors "errors"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Tencent/WeKnora/internal/application/service"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
+	"github.com/Tencent/WeKnora/internal/middleware"
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -114,4 +119,50 @@ func TestAgentSandboxConfigValidationSkipsWhenServiceMissing(t *testing.T) {
 
 	require.NoError(t, h.validateAgentSandboxConfig(agentTenantContext(),
 		types.CustomAgentConfig{SandboxConfigID: "cfg-a"}))
+}
+
+func TestAgentSandboxBindingRequiresAdmin(t *testing.T) {
+	const binding = `{"name":"Test","config":{"sandbox_config_id":"cfg-a","agent_mode":"smart-reasoning"}}`
+	for _, tc := range []struct {
+		name, method, path, before, body string
+		role                             types.TenantRole
+		want                             int
+	}{
+		{"create", "POST", "/agents", "", binding, types.TenantRoleContributor, 403},
+		{"update", "PUT", "/agents/custom-1", "", binding, types.TenantRoleContributor, 403},
+		{"change", "PUT", "/agents/custom-1", "cfg-b", binding, types.TenantRoleContributor, 403},
+		{"preserve", "PUT", "/agents/custom-1", "cfg-a", binding, types.TenantRoleContributor, 200},
+		{"copy", "POST", "/agents/custom-1/copy", "cfg-a", "", types.TenantRoleContributor, 403},
+		{"ordinary", "POST", "/agents", "", `{"name":"Test"}`, types.TenantRoleContributor, 201},
+		{"admin", "POST", "/agents", "", binding, types.TenantRoleAdmin, 201},
+		{"owner", "POST", "/agents/custom-1/copy", "cfg-a", "", types.TenantRoleOwner, 201},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &agentAvatarRepository{agent: patchTestAgent()}
+			repo.agent.Config.SandboxConfigID = tc.before
+			lookup := &stubSandboxConfigLookup{entity: &types.TenantSandboxConfigEntity{ID: "cfg-a", TenantID: 1}}
+			h := &CustomAgentHandler{
+				service:        service.NewCustomAgentService(repo, nil, nil, nil, nil, nil, nil, nil),
+				sandboxConfigs: lookup,
+			}
+			router := gin.New()
+			router.Use(middleware.ErrorHandler())
+			router.POST("/agents", h.CreateAgent)
+			router.PUT("/agents/:id", h.UpdateAgent)
+			router.POST("/agents/:id/copy", h.CopyAgent)
+			ctx := context.WithValue(t.Context(), types.TenantIDContextKey, uint64(1))
+			ctx = context.WithValue(ctx, types.TenantRoleContextKey, tc.role)
+			req := httptest.NewRequestWithContext(ctx, tc.method, tc.path, strings.NewReader(tc.body))
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, req)
+			require.Equal(t, tc.want, w.Code, w.Body.String())
+			if tc.want == http.StatusForbidden {
+				require.Zero(t, repo.writes)
+				require.Empty(t, lookup.lookups)
+			} else {
+				require.Equal(t, 1, repo.writes)
+			}
+		})
+	}
 }

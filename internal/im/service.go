@@ -450,6 +450,7 @@ func withIMIdentity(ctx context.Context, channel *IMChannel, msg *IncomingMessag
 	}
 	ctx = context.WithValue(ctx, types.LanguageContextKey, locale)
 	if msg != nil {
+		ctx = context.WithValue(ctx, directMessageContextKey{}, msg.ChatType == ChatTypeDirect)
 		principalID := fmt.Sprintf("%d:%s:%s:%s", tenantID, channel.ID, msg.Platform, msg.UserID)
 		ctx = types.WithPrincipal(ctx, types.Principal{Type: types.PrincipalIMUser, ID: principalID})
 		ctx = types.WithPrincipalAuthSource(ctx, types.AuthSourceIM)
@@ -462,6 +463,8 @@ func withIMIdentity(ctx context.Context, channel *IMChannel, msg *IncomingMessag
 	ctx = types.WithMCPOAuthNonInteractive(ctx)
 	return ctx
 }
+
+type directMessageContextKey struct{}
 
 // imMCPAuthService identifies an OAuth-enabled MCP service that the IM user has
 // not authorized yet, collected during a turn so an authorization notice can be
@@ -505,6 +508,7 @@ func (s *Service) buildIMMCPAuthNotice(ctx context.Context, services []imMCPAuth
 	tenantID, _ := types.TenantIDFromContext(ctx)
 	principal := types.MCPOAuthPrincipalFromContext(ctx)
 	redirectURI := mcpOAuthCallbackURL()
+	direct, _ := ctx.Value(directMessageContextKey{}).(bool)
 	frontendRedirect := strings.TrimSpace(os.Getenv("APP_EXTERNAL_URL"))
 	if frontendRedirect == "" {
 		frontendRedirect = "/"
@@ -517,14 +521,14 @@ func (s *Service) buildIMMCPAuthNotice(ctx context.Context, services []imMCPAuth
 			name = svc.ID
 		}
 		var authURL string
-		if s.oauthManager != nil && redirectURI != "" && tenantID != 0 && principal.Valid() {
-			url, err := s.oauthManager.StartAuthorizationForService(
+		if direct && s.oauthManager != nil && redirectURI != "" && tenantID != 0 && principal.Valid() {
+			login, err := s.oauthManager.StartAuthorizationForService(
 				ctx, tenantID, principal, svc.ID, redirectURI, frontendRedirect,
 			)
 			if err != nil {
 				logger.Warnf(ctx, "[IM] Failed to build MCP OAuth URL for service %s: %v", svc.ID, err)
 			} else {
-				authURL = url
+				authURL = fmt.Sprintf("%s\n请在授权页输入配对码 %s，请勿转发。", login.URL, login.PairingCode)
 			}
 		}
 		if authURL != "" {

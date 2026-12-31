@@ -279,6 +279,11 @@ func (s *knowledgeService) UpdateImageInfo(
 		return err
 	}
 
+	// Caption and OCR edits leave the uploaded source bytes unchanged.
+	// Reparse checks those bytes against the original upload digest.
+	if knowledge.Type == "file" {
+		return nil
+	}
 	// Update the knowledge file hash
 	knowledge, err = s.repo.GetKnowledgeByID(ctx, tenantID, knowledgeID)
 	if err != nil {

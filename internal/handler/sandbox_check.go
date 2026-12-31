@@ -147,7 +147,8 @@ func (h *SystemHandler) CheckSandboxConfig(c *gin.Context) {
 	result := &SandboxCheckResponse{OK: true, Provider: string(effective.Type)}
 	client, err := sandbox.NewRemoteClientForCheck(effective)
 	if err != nil {
-		result.add("client_build", false, err.Error(), 0)
+		logger.Warnf(ctx, "[SandboxCheck] failed to build remote client for provider=%s: %v", effective.Type, err)
+		result.add("client_build", false, "沙箱客户端初始化失败，请检查配置参数与凭据路径", 0)
 		c.JSON(http.StatusOK, gin.H{"success": true, "data": result})
 		return
 	}

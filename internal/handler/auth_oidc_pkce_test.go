@@ -48,13 +48,15 @@ func TestOIDCPKCEProofCookie(t *testing.T) {
 
 type stubOIDCPKCECallback struct {
 	interfaces.UserService
-	verifier string
+	verifier       string
+	allowProvision bool
 }
 
 func (s *stubOIDCPKCECallback) LoginWithOIDC(
-	_ context.Context, _, _ string, _ types.TenantProvisioningMode, verifier string,
+	_ context.Context, _, _ string, _ types.TenantProvisioningMode, verifier string, allowProvision bool,
 ) (*types.OIDCCallbackResponse, error) {
 	s.verifier = verifier
+	s.allowProvision = allowProvision
 	return &types.OIDCCallbackResponse{Success: false, Message: "stop after exchange boundary"}, nil
 }
 
@@ -78,7 +80,7 @@ func TestOIDCPKCECallbackRequiresProofAndConsumesCookies(t *testing.T) {
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, req)
 		if provideProof {
-			if us.verifier != "proof-key" {
+			if us.verifier != "proof-key" || !us.allowProvision {
 				t.Fatal("callback did not forward the bound verifier")
 			}
 			cleared := 0
