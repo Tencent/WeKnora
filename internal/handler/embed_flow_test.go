@@ -11,9 +11,11 @@ import (
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/application/service"
+	"github.com/Tencent/WeKnora/internal/handler/session"
 	"github.com/Tencent/WeKnora/internal/middleware"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/require"
 )
 
 type flowEmbedSvc struct {
@@ -391,4 +393,85 @@ func (badReader) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
 
 func (f *flowTenantSvc) UpdateTenantProfile(context.Context, uint64, *string, *string) (*types.Tenant, error) {
 	panic("unexpected UpdateTenantProfile call")
+}
+
+func TestPatchEmbedChatPayloadForwardsOnlyVisitorFields(t *testing.T) {
+	ch := &types.EmbedChannel{AgentID: "bound", AllowWebSearch: true}
+	for _, agentMode := range []bool{false, true} {
+		body := `{"query":"hello","suggestion_attribution":{"message_id":"msg"},"web_search_enabled":true,
+ "other_field":"private","Knowledge_Base_Ids":["other"],"Tag_Ids":["other"],"Agent_Id":"other",
+ "Summary_Model_Id":"other","Assistant_Access":"other","Attachment_Ids":["other"]}`
+		patched, err := patchEmbedChatPayload(strings.NewReader(body), ch, agentMode)
+		require.NoError(t, err)
+		var req session.CreateKnowledgeQARequest
+		require.NoError(t, json.Unmarshal(patched, &req))
+		require.Equal(t, "hello", req.Query)
+		require.True(t, req.WebSearchEnabled)
+		require.Equal(t, agentMode, req.AgentEnabled)
+		require.Equal(t, ch.AgentID, req.AgentID)
+		require.NotNil(t, req.SuggestionAttribution)
+		require.Empty(t, req.KnowledgeBaseIDs)
+		require.Empty(t, req.TagIDs)
+		require.Empty(t, req.SummaryModelID)
+		require.Empty(t, req.AssistantAccess)
+		require.Empty(t, req.AttachmentIDs)
+		require.NotContains(t, string(patched), "other_field")
+	}
+}
+
+func TestEmbedChannelPublishTokenVisibility(t *testing.T) {
+	ch := &types.EmbedChannel{ID: "channel", TenantID: 7, PublishToken: "test-token"}
+	repo := &updateEmbedChannelRepo{ch: ch}
+	h := &EmbedChannelHandler{embedSvc: service.NewEmbedChannelService(repo, nil, nil, nil, nil)}
+	require.NotContains(t, embedChannelsResponse([]*types.EmbedChannel{ch})[0], "publish_token")
+	for _, tc := range []struct {
+		name string
+		role types.TenantRole
+		key  types.APIKeyCapability
+		show bool
+	}{
+		{"missing", "", "", false},
+		{"viewer", types.TenantRoleViewer, "", false},
+		{"contributor", types.TenantRoleContributor, "", false},
+		{"admin", types.TenantRoleAdmin, "", true},
+		{"owner", types.TenantRoleOwner, "", true},
+		{"channel key", types.TenantRoleViewer, types.APIKeyCapabilityManageChannels, true},
+		{"space key", types.TenantRoleViewer, types.APIKeyCapabilityManageSpaces, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			if tc.role != "" {
+				ctx = context.WithValue(ctx, types.TenantRoleContextKey, tc.role)
+			}
+			if tc.key != "" {
+				ctx = types.WithTenantAPIKeyScope(ctx, types.TenantAPIKeyScope{
+					Capabilities: types.StringArray{string(tc.key)},
+				})
+			}
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequestWithContext(ctx, http.MethodGet, "/", nil)
+			c.Params = gin.Params{{Key: "channel_id", Value: ch.ID}}
+			c.Set(types.TenantIDContextKey.String(), ch.TenantID)
+			h.GetEmbedChannel(c)
+			require.Equal(t, http.StatusOK, w.Code)
+			var result struct{ Data map[string]any }
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &result))
+			require.Equal(t, ch.ID, result.Data["id"])
+			if tc.show {
+				require.Equal(t, ch.PublishToken, result.Data["publish_token"])
+			} else {
+				require.NotContains(t, result.Data, "publish_token")
+			}
+		})
+	}
+	t.Run("other tenant", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
+		c.Params = gin.Params{{Key: "channel_id", Value: ch.ID}}
+		c.Set(types.TenantIDContextKey.String(), ch.TenantID+1)
+		h.GetEmbedChannel(c)
+		require.Equal(t, http.StatusNotFound, w.Code)
+	})
 }

@@ -36,7 +36,7 @@ func newEmbedWikiService(agent *types.CustomAgent, pages map[string]*types.WikiP
 
 func TestEmbedWikiPageAllowedKB(t *testing.T) {
 	svc := newEmbedWikiService(
-		&types.CustomAgent{Config: types.CustomAgentConfig{
+		&types.CustomAgent{TenantID: 5, Config: types.CustomAgentConfig{
 			KBSelectionMode: "selected",
 			KnowledgeBases:  []string{"kb-allowed"},
 		}},
@@ -58,9 +58,9 @@ func TestEmbedWikiPageAllowedKB(t *testing.T) {
 	}
 }
 
-func TestEmbedWikiPageDefaultModeAllowed(t *testing.T) {
+func TestEmbedWikiPageAllModeAllowed(t *testing.T) {
 	svc := newEmbedWikiService(
-		&types.CustomAgent{Config: types.CustomAgentConfig{KBSelectionMode: "all"}},
+		&types.CustomAgent{TenantID: 5, Config: types.CustomAgentConfig{KBSelectionMode: "all"}},
 		map[string]*types.WikiPage{
 			"kb-1/entity/acme": {
 				ID: "page-1", TenantID: 5, KnowledgeBaseID: "kb-1", Slug: "entity/acme",
@@ -75,9 +75,27 @@ func TestEmbedWikiPageDefaultModeAllowed(t *testing.T) {
 	}
 }
 
+func TestEmbedWikiPageRequiresChannelScope(t *testing.T) {
+	ch := &types.EmbedChannel{ID: "ch-1", TenantID: 5, AgentID: "agent-1"}
+	for name, agent := range map[string]*types.CustomAgent{
+		"unset mode":   {TenantID: 5},
+		"other tenant": {TenantID: 6, Config: types.CustomAgentConfig{KBSelectionMode: "all"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := newEmbedWikiService(agent, map[string]*types.WikiPage{
+				"kb-1/entity/acme": {TenantID: 5, KnowledgeBaseID: "kb-1", Status: types.WikiPageStatusPublished},
+			})
+			page, err := svc.EmbedWikiPage(context.Background(), ch, "kb-1", "entity/acme")
+			if page != nil || !errors.Is(err, ErrEmbedWikiPageForbidden) {
+				t.Fatalf("EmbedWikiPage() = (%v, %v), want (nil, ErrEmbedWikiPageForbidden)", page, err)
+			}
+		})
+	}
+}
+
 func TestEmbedWikiPageKBNotAllowed(t *testing.T) {
 	svc := newEmbedWikiService(
-		&types.CustomAgent{Config: types.CustomAgentConfig{
+		&types.CustomAgent{TenantID: 5, Config: types.CustomAgentConfig{
 			KBSelectionMode: "selected",
 			KnowledgeBases:  []string{"kb-allowed"},
 		}},
@@ -100,7 +118,7 @@ func TestEmbedWikiPageCrossTenantDenied(t *testing.T) {
 	// KBSelectionMode "all" passes the KB check unconditionally, so the
 	// explicit tenant re-check must catch the cross-tenant page.
 	svc := newEmbedWikiService(
-		&types.CustomAgent{Config: types.CustomAgentConfig{KBSelectionMode: "all"}},
+		&types.CustomAgent{TenantID: 5, Config: types.CustomAgentConfig{KBSelectionMode: "all"}},
 		map[string]*types.WikiPage{
 			"kb-1/entity/acme": {
 				ID: "page-3", TenantID: 999, KnowledgeBaseID: "kb-1", Slug: "entity/acme",
@@ -118,7 +136,7 @@ func TestEmbedWikiPageCrossTenantDenied(t *testing.T) {
 
 func TestEmbedWikiPageMismatchedKnowledgeBaseNotFound(t *testing.T) {
 	svc := newEmbedWikiService(
-		&types.CustomAgent{Config: types.CustomAgentConfig{KBSelectionMode: "all"}},
+		&types.CustomAgent{TenantID: 5, Config: types.CustomAgentConfig{KBSelectionMode: "all"}},
 		map[string]*types.WikiPage{
 			"kb-1/entity/acme": {
 				ID: "page-5", TenantID: 5, KnowledgeBaseID: "kb-other", Slug: "entity/acme",
@@ -136,7 +154,7 @@ func TestEmbedWikiPageMismatchedKnowledgeBaseNotFound(t *testing.T) {
 
 func TestEmbedWikiPageNotFound(t *testing.T) {
 	svc := newEmbedWikiService(
-		&types.CustomAgent{Config: types.CustomAgentConfig{KBSelectionMode: "all"}},
+		&types.CustomAgent{TenantID: 5, Config: types.CustomAgentConfig{KBSelectionMode: "all"}},
 		map[string]*types.WikiPage{},
 	)
 	ch := &types.EmbedChannel{ID: "ch-1", TenantID: 5, AgentID: "agent-1"}
@@ -162,7 +180,7 @@ func TestEmbedWikiPageHidesUnpublishedPages(t *testing.T) {
 		"",
 	} {
 		svc := newEmbedWikiService(
-			&types.CustomAgent{Config: types.CustomAgentConfig{KBSelectionMode: "all"}},
+			&types.CustomAgent{TenantID: 5, Config: types.CustomAgentConfig{KBSelectionMode: "all"}},
 			map[string]*types.WikiPage{
 				"kb-1/entity/acme": {
 					ID: "page-4", TenantID: 5, KnowledgeBaseID: "kb-1", Slug: "entity/acme",
@@ -183,7 +201,8 @@ func TestEmbedWikiPagePropagatesLookupErrors(t *testing.T) {
 	dbErr := errors.New("database is down")
 	svc := &embedChannelService{
 		agentService: &stubAgentForEmbed{agent: &types.CustomAgent{
-			Config: types.CustomAgentConfig{KBSelectionMode: "all"},
+			TenantID: 5,
+			Config:   types.CustomAgentConfig{KBSelectionMode: "all"},
 		}},
 		wikiService: &stubWikiForEmbed{err: dbErr},
 	}

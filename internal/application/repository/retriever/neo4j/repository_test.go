@@ -16,7 +16,7 @@ import (
 // hits, and both LIMITs are preceded by the same ordering key so a truncated
 // result keeps the neighbourhoods of the highest-ranked seeds.
 func TestGraphSearchCypherBoundsAndOrders(t *testing.T) {
-	query, params := graphSearchCypher("ENTITY_kb", []string{"安恒"})
+	query, params := graphSearchCypher([]string{"ENTITY_kb"}, []string{"安恒"})
 
 	for _, want := range []string{
 		"EXISTS { (n)--() }",
@@ -66,11 +66,10 @@ func TestGraphSearchCypherBoundsAndOrders(t *testing.T) {
 		t.Errorf("nodes param = %#v, want []string{\"安恒\"}", params["nodes"])
 	}
 
-	// The label expression is interpolated rather than parameterised, so it has
-	// to reach every match in the query.
-	if !strings.Contains(query, "MATCH (n:ENTITY_kb)") || !strings.Contains(query, "MATCH (n)-[r]-(m:ENTITY_kb)") {
-		t.Errorf("label expression not applied to both matches:\n%s", query)
-	}
+	require.Equal(t, []string{"ENTITY_kb"}, params["labels"])
+	require.NotContains(t, query, "ENTITY_kb")
+	require.Contains(t, query, "MATCH (n:$($labels))")
+	require.Contains(t, query, "MATCH (n)-[r]-(m:$($labels))")
 }
 
 type graphRecordResult struct {

@@ -211,6 +211,10 @@ func NewRouter(params RouterParams) *gin.Engine {
 	r.POST("/api/v1/local-browser/extension/authorize", params.SessionHandler.BrowserSkillAuthorize)
 	r.POST("/api/v1/local-browser/internal", params.SessionHandler.BrowserSkillInternal)
 
+	// Fail fast at startup if any route registered before global Auth is not
+	// explicitly accounted for in the reviewed pre-auth manifest.
+	assertPreAuthRoutesAreReviewed(r.Routes())
+
 	// 认证中间件
 	r.Use(middleware.Auth(params.TenantService, params.UserService, params.TenantMemberService, params.TenantAPIKeyService, params.Config))
 

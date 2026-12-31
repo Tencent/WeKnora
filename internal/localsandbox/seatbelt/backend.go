@@ -90,6 +90,9 @@ func (b *seatbeltBackend) Spawn(
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if os.Geteuid() == 0 || os.Getuid() == 0 {
+		return nil, errors.New("localsandbox: refusing to run a desktop command as root")
+	}
 	if err := cmd.Validate(); err != nil {
 		return nil, err
 	}

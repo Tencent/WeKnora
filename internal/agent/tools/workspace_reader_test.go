@@ -257,7 +257,9 @@ func TestReadFileWorkspaceCacheIsDroppedAfterAMutation(t *testing.T) {
 
 	// A same-length edit leaves size and mtime untouched, which is exactly the
 	// case stat cannot detect.
-	lockSandboxFile("session-1", "/workspace/run.py")()
+	release, err := lockSandboxFile(context.Background(), "session-1", "/workspace/run.py")
+	require.NoError(t, err)
+	release()
 	source.data = []byte("DEBUG = 0")
 
 	third, err := tool.Execute(sandboxFileTestContext(), args)

@@ -6,7 +6,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/config"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -43,7 +45,7 @@ func CheckSandboxTerminalAuth(
 	members interfaces.TenantMemberService,
 	sessions interfaces.SessionService,
 	claims SandboxTerminalTicketClaims,
-	rbacEnforced bool,
+	cfg *config.Config,
 	rejectExpired bool,
 ) (*types.User, error) {
 	if users == nil || members == nil || sessions == nil {
@@ -86,7 +88,7 @@ func CheckSandboxTerminalAuth(
 		return nil, ErrTerminalAuthDenied
 	}
 
-	if err := terminalMembershipStillValid(ctx, members, user, claims.TenantID, rbacEnforced); err != nil {
+	if err := terminalMembershipStillValid(ctx, members, user, claims.TenantID, cfg); err != nil {
 		return nil, err
 	}
 
@@ -159,7 +161,7 @@ func terminalMembershipStillValid(
 	members interfaces.TenantMemberService,
 	user *types.User,
 	tenantID uint64,
-	rbacEnforced bool,
+	cfg *config.Config,
 ) error {
 	member, err := members.GetMembership(ctx, user.ID, tenantID)
 	if err != nil {
@@ -168,10 +170,10 @@ func terminalMembershipStillValid(
 	if member != nil && member.Status == types.TenantMemberStatusActive {
 		return nil
 	}
-	if user.CanAccessAllTenants {
+	if access.IsCrossTenantSuperuserUser(user, cfg) {
 		return nil
 	}
-	if !rbacEnforced {
+	if cfg == nil || !cfg.Tenant.IsRBACEnforced() {
 		return nil
 	}
 	return ErrTerminalAuthDenied

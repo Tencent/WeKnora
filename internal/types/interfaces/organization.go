@@ -72,6 +72,7 @@ type OrganizationRepository interface {
 	AddTenantMember(ctx context.Context, member *types.OrganizationTenantMember, memberLimit int) error
 	RemoveTenantMember(ctx context.Context, orgID string, tenantID uint64) error
 	UpdateTenantMemberRole(ctx context.Context, orgID string, tenantID uint64, role types.OrgMemberRole) error
+	PromoteTenantMember(ctx context.Context, orgID string, tenantID uint64, role types.OrgMemberRole) (bool, error)
 	ListTenantMembers(ctx context.Context, orgID string) ([]*types.OrganizationTenantMember, error)
 	GetTenantMember(ctx context.Context, orgID string, tenantID uint64) (*types.OrganizationTenantMember, error)
 	ListTenantMembersByTenantForOrgs(ctx context.Context, tenantID uint64, orgIDs []string) (map[string]*types.OrganizationTenantMember, error)

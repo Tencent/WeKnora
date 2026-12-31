@@ -31,6 +31,7 @@ const (
 	ChannelFeishuDrive      = "feishu_drive"      // Feishu Drive (云盘)
 	ChannelLarkDrive        = "lark_drive"        // Lark Drive (international)
 	ChannelDingtalk         = "dingtalk"          // DingTalk
+	ChannelDingtalkDrive    = "dingtalk_drive"    // DingTalk team files
 	ChannelSlack            = "slack"             // Slack
 	ChannelIM               = "im"                // Generic IM channel
 	ChannelNotion           = "notion"            // Notion
@@ -477,6 +478,22 @@ func (k *Knowledge) GetLastFAQImportResult() (*FAQImportResult, error) {
 // IsManual returns true if the knowledge item is manual Markdown knowledge.
 func (k *Knowledge) IsManual() bool {
 	return k != nil && k.Type == KnowledgeTypeManual
+}
+
+// IsManualDraft also recognizes drafts whose parse status was changed by
+// an earlier reparse job without publishing the manual revision.
+func (k *Knowledge) IsManualDraft() bool {
+	if !k.IsManual() {
+		return false
+	}
+	if k.ParseStatus == ManualKnowledgeStatusDraft {
+		return true
+	}
+	var meta struct {
+		Status string `json:"status"`
+	}
+	return len(k.Metadata) > 0 &&
+		(json.Unmarshal(k.Metadata, &meta) != nil || meta.Status == ManualKnowledgeStatusDraft)
 }
 
 // EnsureManualDefaults sets default values for manual knowledge entries.

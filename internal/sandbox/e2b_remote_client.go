@@ -106,6 +106,11 @@ func newE2BRemoteClient(
 	if timeout <= 0 {
 		timeout = DefaultE2BHTTPTimeout
 	}
+	if transport == nil {
+		transport = NewGuardedTransportWithPolicy(OutboundURLPolicy{
+			AllowPrivate: cfg.AllowPrivateEndpoints,
+		})
+	}
 	// Attach the inbound-token injector even when the caller did not go
 	// through the gateway pool. go-e2b stores TrafficAccessToken but never
 	// sends the header; without this wrap, NewE2BRemoteClient / WithTransport
@@ -466,7 +471,10 @@ func decodeE2BTemplatesV2Page(body []byte, headerNextToken string) ([]e2b.Templa
 func (c *E2BRemoteClient) listTemplatesV2(ctx context.Context) ([]e2b.TemplateDetail, error) {
 	httpClient := c.httpClient
 	if httpClient == nil {
-		httpClient = http.DefaultClient
+		httpClient = &http.Client{
+			Transport: NewGuardedTransport(),
+			Timeout:   DefaultE2BHTTPTimeout,
+		}
 	}
 	baseURL := strings.TrimRight(c.apiBaseURL, "/")
 	if baseURL == "" {

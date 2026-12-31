@@ -45,6 +45,7 @@ func newSecretsTestEnv(t *testing.T) *secretsTestEnv {
 	sqlDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	require.NoError(t, db.AutoMigrate(&types.Tenant{}, &types.Session{}, &types.SessionSecret{}))
+	require.NoError(t, db.Exec("CREATE TABLE im_channel_sessions (session_id TEXT)").Error)
 	require.NoError(t, db.Create(&types.Tenant{ID: 7}).Error)
 	for id, owner := range map[string]any{
 		"mine": "alice", "other": "bob", "empty": "", "null": nil,

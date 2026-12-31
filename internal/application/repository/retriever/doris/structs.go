@@ -24,7 +24,8 @@ import (
 type dorisRepository struct {
 	db *sql.DB
 
-	httpClient *http.Client
+	httpClient        *http.Client
+	composeStreamLoad bool
 	// fe HTTP base，例如 "http://doris-fe:8030"。Stream Load 路径
 	// 由 streamLoadURL(table) 拼接：<feHTTPBase>/api/<database>/<table>/_stream_load。
 	feHTTPBase string

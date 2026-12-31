@@ -29,7 +29,7 @@ func TestVerifyCallbackSignature(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	msg := callbackMessage{
 		Type: 2, RobotID: "robot", RobotName: "WeKnora", OperatorOpenid: "user",
-		OperatorName: "User", Time: 123, MsgID: "message", Content: "@WeKnora hello",
+		OperatorName: "User", Time: time.Now().UnixMilli(), MsgID: "message", Content: "@WeKnora hello",
 	}
 	body, err := json.Marshal(msg)
 	if err != nil {
@@ -51,6 +51,17 @@ func TestVerifyCallbackSignature(t *testing.T) {
 	}
 	if parsed == nil || parsed.Content != "hello" {
 		t.Fatalf("parsed message = %#v, want content hello", parsed)
+	}
+
+	stale := msg
+	stale.Time = time.Now().Add(-10 * time.Minute).UnixMilli()
+	staleBody, _ := json.Marshal(stale)
+	staleReq := httptest.NewRequest(http.MethodPost, "/callback", bytes.NewReader(staleBody))
+	staleReq.Header.Set("Sign", computeSignature("secret", &stale))
+	staleCtx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	staleCtx.Request = staleReq
+	if err := adapter.VerifyCallback(staleCtx); err == nil {
+		t.Fatal("VerifyCallback() succeeded for stale timestamp, want error")
 	}
 }
 

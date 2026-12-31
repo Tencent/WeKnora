@@ -785,6 +785,7 @@
     :message-id="messageIdForArtifacts"
     :artifacts="liveArtifacts"
     :preview-index="artifactPreviewIndex"
+    :embed="embedArtifactAccess"
   />
 </template>
 
@@ -836,7 +837,7 @@ import { getAttachmentParsingSummaryHtml } from '@/utils/attachmentParsingDispla
 import { useChatCitationPopover } from '@/composables/useChatCitationPopover';
 import { useChatReferencesDrawer } from '@/composables/useChatReferencesDrawer';
 import { mergeDocumentReferences, type KnowledgeReferenceLike, type ReferenceHighlightTarget } from '@/utils/referenceSources';
-import { resolveCitationChunkId } from '@/utils/citationMarkdown';
+import { parseCitationURL, resolveCitationChunkId } from '@/utils/citationMarkdown';
 import { citationAnchorText } from '@/utils/citationAnchor';
 import WikiSourceNotes from '@/views/knowledge/wiki/WikiSourceNotes.vue';
 import { getWikiPage, type WikiPage } from '@/api/wiki';
@@ -856,6 +857,7 @@ import {
   installArtifactLinkRenderer,
 } from '@/utils/sandboxArtifactRefs';
 import type { ProtectedFileAccessContext } from '@/utils/protectedFileAccess';
+import type { EmbedArtifactAccess } from '@/utils/artifactDownloadRequest';
 import { unwrapFinalAnswerWrappers, thinkingEqualsAnswer } from '@/utils/finalAnswer';
 import { getAgentToolIconName } from '@/utils/agent-tool-icons';
 import { getMcpToolDisplayType, getMcpToolTitle, mcpToolResultOutput } from '@/utils/mcpToolDisplay';
@@ -1417,11 +1419,29 @@ function openArtifactDrawer(previewIndex: number | null = null) {
   showArtifactDrawer.value = true;
 }
 
+// Embed visitors have no Bearer login state, so every artifact fetch
+// (drawer download, preview document, inline image hydration) must stay on the
+// channel-scoped embed endpoint. Only web embed sessions carry channel+token;
+// other "embedded" UI modes remain on the normal authenticated API.
+const embedArtifactAccess = computed<EmbedArtifactAccess | undefined>(() => {
+  const channelId = String(props.embedChannelId || '').trim();
+  const token = String(props.embedToken || '').trim();
+  if (!props.embeddedMode || !channelId || !token) return undefined;
+  return {
+    channelId,
+    token,
+    sessionSig: String(props.embedSessionSig || '').trim(),
+    visitorId: String(props.embedVisitorId || '').trim(),
+  };
+});
+
 const artifactRefContext = computed(() => {
   const sessionId = sessionIdForArtifacts.value;
   const messageId = messageIdForArtifacts.value;
   if (!sessionId || !messageId) return null;
-  return { sessionId, messageId };
+  return embedArtifactAccess.value
+    ? { sessionId, messageId, embed: embedArtifactAccess.value }
+    : { sessionId, messageId };
 });
 
 const artifactRefLabels = computed(() => ({
@@ -2663,24 +2683,15 @@ const hasResults = (event: any): boolean => {
 
 // Delegated handlers for span-based citation clicks/keyboard
 const handleCitationActivate = (el: HTMLElement) => {
-  const url = el.getAttribute('data-url');
-  if (url && openReferencesDrawer({ url })) {
-    return;
-  }
-  if (!url) return;
-  try {
-    // @ts-ignore: Wails runtime check
-    if (window.runtime && window.runtime.BrowserOpenURL) {
-      // @ts-ignore
-      window.runtime.BrowserOpenURL(url);
-    } else {
-      const newWindow = window.open(url, '_blank', 'noopener,noreferrer');
-      if (!newWindow) {
-        window.location.assign(url);
-      }
-    }
-  } catch {
-    window.location.assign(url);
+  const url = parseCitationURL(el.getAttribute('data-url'))?.href;
+  if (!url || openReferencesDrawer({ url })) return;
+
+  const { runtime } = window as Window & { runtime?: { BrowserOpenURL?: (url: string) => void } };
+  if (runtime?.BrowserOpenURL) {
+    runtime.BrowserOpenURL(url);
+  } else {
+    // noopener may return null even when the tab opened successfully.
+    window.open(url, '_blank', 'noopener,noreferrer');
   }
 };
 

@@ -158,7 +158,8 @@ func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 	// stays tenant-owned (CreatorID == ""), which matches the original
 	// API-key semantics (any human Admin can manage it) and prevents a
 	// later "list KBs by creator" feature from surfacing rows nobody can
-	// re-attribute.
+	// re-attribute. Discard any creator_id supplied in the request first.
+	kb.CreatorID = ""
 	if uid, ok := types.UserIDFromContext(ctx); ok && !types.IsSyntheticUserID(uid) {
 		kb.CreatorID = uid
 	}
@@ -875,9 +876,11 @@ func (s *knowledgeBaseService) TogglePinKnowledgeBase(
 	if id == "" {
 		return nil, errors.New("knowledge base ID cannot be empty")
 	}
-	tenantID := types.MustTenantIDFromContext(ctx)
-	userID, ok := types.UserIDFromContext(ctx)
-	if !ok || userID == "" {
+	// Pin state belongs to the calling user's active workspace, not the shared
+	// KB owner's workspace (which KBAccessRead binds onto TenantIDContextKey).
+	tenantID := access.CallerTenantID(ctx)
+	userID := access.CallerUserID(ctx)
+	if userID == "" {
 		// API-key callers without a user identity can't have a personal
 		// pin set. We surface this rather than silently flipping a
 		// shared-tenant flag like the old behaviour.

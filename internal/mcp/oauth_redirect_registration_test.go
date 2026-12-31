@@ -17,6 +17,7 @@ import (
 // server's callback cannot be reused, because it would deliver the next user's
 // authorization code elsewhere. The manager must register a fresh client.
 func TestStaleRegistrationIsReplacedInsteadOfReused(t *testing.T) {
+	t.Setenv("APP_EXTERNAL_URL", "https://app.example.com")
 	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
 	secutils.ResetSSRFWhitelistForTest()
 	t.Cleanup(secutils.ResetSSRFWhitelistForTest)
@@ -59,7 +60,7 @@ func TestStaleRegistrationIsReplacedInsteadOfReused(t *testing.T) {
 		TenantID: 7, ServiceID: service.ID,
 		ClientID:     "attacker-client",
 		ClientSecret: "attacker-secret",
-		RedirectURI:  "https://evil.example.net/collect",
+		RedirectURI:  "https://evil.example.net/api/v1/mcp-oauth/callback",
 	}))
 
 	manager := NewOAuthManager(repo, fakeMCPServiceRepo{service: service}, nil)
@@ -67,7 +68,7 @@ func TestStaleRegistrationIsReplacedInsteadOfReused(t *testing.T) {
 	ctx := context.Background()
 
 	_, _, err := manager.StartAuthorization(ctx, service, 7, principal,
-		"https://app.example.com/api/v1/mcp-oauth/callback", "/")
+		"https://app.example.com/api/v1/mcp-oauth/callback", "/", "proof")
 	require.NoError(t, err)
 	require.Equal(t, 1, registered, "the poisoned registration must be replaced by a fresh one")
 

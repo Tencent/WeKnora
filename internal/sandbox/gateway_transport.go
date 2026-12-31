@@ -107,7 +107,7 @@ func attachInboundTokenTransport(
 		return next
 	}
 	if next == nil {
-		next = http.DefaultTransport
+		next = NewGuardedTransport()
 	}
 	return &gatewaySplitTransport{
 		control:      next,

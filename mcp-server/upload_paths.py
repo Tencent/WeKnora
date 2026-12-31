@@ -45,6 +45,11 @@ def _allowed_upload_roots() -> List[str]:
             raise ValueError("allowed upload directories must not be empty")
         return roots
 
+    if _current_transport() in ("sse", "http"):
+        raise ValueError(
+            "MCP_ALLOWED_UPLOAD_DIRS must be explicitly configured when running over network transports (sse/http)"
+        )
+
     root = os.path.realpath(os.getcwd())
     if os.path.dirname(root) == root:
         raise ValueError("configure upload directories when working directory is the filesystem root")
@@ -60,10 +65,9 @@ def resolve_upload_file_path(file_path: str) -> str:
         raise ValueError("file path contains invalid characters")
 
     resolved = os.path.realpath(raw)
-    if not os.path.isfile(resolved):
-        raise ValueError(f"file not found: {file_path}")
-
     roots = _allowed_upload_roots()
     if roots and not any(_path_within_root(resolved, root) for root in roots):
         raise ValueError("file path is outside allowed upload directories")
+    if not os.path.isfile(resolved):
+        raise ValueError(f"file not found: {file_path}")
     return resolved

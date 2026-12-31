@@ -9,6 +9,7 @@ import { DOMParser } from '@xmldom/xmldom'
 import type { Options as DocxOptions } from 'docx-preview'
 import ts from 'typescript'
 import { createRenderer, h, ref } from 'vue'
+import * as docxSanitize from '../utils/docxSanitize'
 import * as filePreview from '../utils/filePreview'
 
 const require = createRequire(import.meta.url)
@@ -24,6 +25,7 @@ const compiled = ts.transpileModule(script, {
 function fixture(bytes: Uint8Array, fileType: string) {
   const exports: any = {}
   const docxOptions: Partial<DocxOptions>[] = []
+  let docxSanitizeCalls = 0
   runInNewContext(compiled, {
     exports,
     require(name: string) {
@@ -31,6 +33,13 @@ function fixture(bytes: Uint8Array, fileType: string) {
         renderAsync: (_blob: Blob, _container: HTMLElement, _style: unknown, options: Partial<DocxOptions>) => {
           docxOptions.push(options)
         },
+      }
+      if (name === '@/utils/docxSanitize') return {
+        sanitizeDocxBlob: async (blob: Blob) => {
+          docxSanitizeCalls += 1
+          return blob
+        },
+        sanitizeRenderedDocxContainer: docxSanitize.sanitizeRenderedDocxContainer,
       }
       if (name === '@/utils/sourceImage') return { indexEmbeddedSourceImages: async () => {} }
       if (name === 'vue' || name === 'xlsx') return require(name)
@@ -63,7 +72,12 @@ function fixture(bytes: Uint8Array, fileType: string) {
     }),
   })
   app.mount({})
-  return { vm: instance.value, docxOptions, close: () => app.unmount() }
+  return {
+    vm: instance.value,
+    docxOptions,
+    getDocxSanitizeCalls: () => docxSanitizeCalls,
+    close: () => app.unmount(),
+  }
 }
 
 for (const fileType of ['csv', 'tsv', 'tab']) {
@@ -95,14 +109,32 @@ for (const fileType of ['csv', 'tsv', 'tab']) {
   }
 }
 
-test('DOCX preview disables embedded HTML before rendering the document', async () => {
+test('DOCX preview disables embedded HTML and keeps only supported link destinations', async () => {
   const f = fixture(new Uint8Array(), 'docx')
   try {
-    f.vm.docxContainer = { innerHTML: '' }
+    const removed: string[] = []
+    const relSet: string[] = []
+    const links = ['https://example.com/', 'mailto:reader@example.com', '#section', 'file:///tmp/manual']
+      .map(href => ({
+        protocol: href.startsWith('#') ? '' : new URL(href).protocol,
+        getAttribute: () => href,
+        removeAttribute: (name: string) => { if (name === 'href') removed.push(href) },
+        setAttribute: (name: string, val: string) => { if (name === 'rel') relSet.push(`${href}:${val}`) },
+      }))
+    f.vm.docxContainer = {
+      innerHTML: '',
+      querySelectorAll: (selector: string) => (selector === 'a[href]' ? links : []),
+    }
     await f.vm.loadPreview()
     assert.equal(f.vm.error, '')
+    assert.equal(f.getDocxSanitizeCalls(), 1)
     assert.equal(f.docxOptions.length, 1)
     assert.equal(f.docxOptions[0].renderAltChunks, false)
+    assert.deepEqual(removed, ['file:///tmp/manual'])
+    assert.deepEqual(relSet, [
+      'https://example.com/:noopener noreferrer',
+      'mailto:reader@example.com:noopener noreferrer',
+    ])
   } finally {
     f.close()
   }

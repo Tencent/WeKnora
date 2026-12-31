@@ -2,7 +2,9 @@ package file
 
 import (
 	"context"
+	"io"
 	"net/url"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -84,4 +86,53 @@ func TestNormalizePathForBase_StripsStorageBackendScope(t *testing.T) {
 			assert.Equal(t, tc.want, filepath.ToSlash(svc.normalizePathForBase(tc.in)))
 		})
 	}
+}
+
+func TestLocalFileServiceOpenRootBlocksSymlinkEscapeAndTraversal(t *testing.T) {
+	ctx := context.Background()
+	baseDir := t.TempDir()
+	outsideDir := t.TempDir()
+	secretPath := filepath.Join(outsideDir, "secret.txt")
+	require.NoError(t, os.WriteFile(secretPath, []byte("top-secret"), 0o600))
+
+	// Plant a symlink inside baseDir pointing to the outside file.
+	tenantDir := filepath.Join(baseDir, "1", "kb1")
+	require.NoError(t, os.MkdirAll(tenantDir, 0o755))
+	escapeLink := filepath.Join(tenantDir, "escape.txt")
+	require.NoError(t, os.Symlink(secretPath, escapeLink))
+
+	svc := NewLocalFileService(baseDir, "")
+
+	// Legitimate SaveBytes + GetFile + CopyFile + DeleteFile round-trip still works.
+	savedPath, err := svc.SaveBytes(ctx, []byte("hello"), 1, "note.txt", false)
+	require.NoError(t, err)
+	rc, err := svc.GetFile(ctx, savedPath)
+	require.NoError(t, err)
+	data, err := io.ReadAll(rc)
+	require.NoError(t, rc.Close())
+	require.NoError(t, err)
+	assert.Equal(t, "hello", string(data))
+
+	copiedPath, err := svc.CopyFile(ctx, savedPath, 1, "kb2")
+	require.NoError(t, err)
+	require.NoError(t, svc.DeleteFile(ctx, savedPath))
+	require.NoError(t, svc.DeleteFile(ctx, copiedPath))
+
+	// Symlink escape must be blocked at kernel level by os.OpenRoot.
+	_, err = svc.GetFile(ctx, "local://1/kb1/escape.txt")
+	require.Error(t, err, "GetFile must refuse symlink escaping baseDir")
+
+	_, err = svc.CopyFile(ctx, "local://1/kb1/escape.txt", 1, "kb2")
+	require.Error(t, err, "CopyFile must refuse symlink escaping baseDir")
+
+	// Path traversal must be blocked for all operations.
+	_, err = svc.GetFile(ctx, "local://../../etc/passwd")
+	require.Error(t, err)
+	err = svc.DeleteFile(ctx, "local://../../etc/passwd")
+	require.Error(t, err)
+
+	// Outside secret file must remain untouched.
+	after, err := os.ReadFile(secretPath)
+	require.NoError(t, err)
+	assert.Equal(t, "top-secret", string(after))
 }

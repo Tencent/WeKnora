@@ -440,3 +440,16 @@ func TestResolveItem_FileNamePolicy(t *testing.T) {
 		})
 	}
 }
+
+func TestAuthenticatedSelectionStaysWithinConfiguredOrigins(t *testing.T) {
+	f := newFakeFeed(t)
+	other := newFakeFeed(t)
+	cfg := makeConfig(f.feedURL(), "X-Test-Auth: test")
+	_, err := NewConnector().FetchAll(t.Context(), cfg, []string{other.feedURL()})
+	if !errors.Is(err, datasource.ErrInvalidConfig) {
+		t.Fatalf("unexpected resource selection result: %v", err)
+	}
+	if _, err := NewConnector().FetchAll(t.Context(), cfg, []string{f.feedURL()}); err != nil {
+		t.Fatal(err)
+	}
+}

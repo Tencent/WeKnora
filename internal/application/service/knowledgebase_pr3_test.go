@@ -76,8 +76,11 @@ func (f *fakeRegistry) GetOrLoadByStoreID(
 // keyed by ID. No tenant scoping is applied — the tested paths already
 // enforce that explicitly.
 type fakeKBRepo struct {
-	rows      map[string]*types.KnowledgeBase
-	createErr error
+	rows            map[string]*types.KnowledgeBase
+	createErr       error
+	lastPinTenantID uint64
+	lastPinUserID   string
+	lastListTenant  uint64
 }
 
 func (r *fakeKBRepo) UpdateKnowledgeBaseGeneratedProfile(
@@ -149,11 +152,20 @@ func (r *fakeKBRepo) ListModelUsages(_ context.Context, _ uint64, _ string) ([]t
 	return []types.ModelUsageResource{}, nil
 }
 
-func (r *fakeKBRepo) SetUserKBPin(_ context.Context, _ uint64, _ string, _ string, _ bool) (*time.Time, error) {
+func (r *fakeKBRepo) SetUserKBPin(
+	_ context.Context, tenantID uint64, userID string, _ string, pinned bool,
+) (*time.Time, error) {
+	r.lastPinTenantID = tenantID
+	r.lastPinUserID = userID
+	if pinned {
+		now := time.Now()
+		return &now, nil
+	}
 	return nil, nil
 }
 
-func (r *fakeKBRepo) ListUserKBPinIDs(_ context.Context, _ uint64, _ string) (map[string]time.Time, error) {
+func (r *fakeKBRepo) ListUserKBPinIDs(_ context.Context, tenantID uint64, _ string) (map[string]time.Time, error) {
+	r.lastListTenant = tenantID
 	return map[string]time.Time{}, nil
 }
 
@@ -182,6 +194,33 @@ func ctxWithTenantStorage(tenantID uint64, defaultProvider string) context.Conte
 		},
 	}
 	return context.WithValue(ctx, types.TenantInfoContextKey, tenant)
+}
+
+func TestCreateKnowledgeBase_CreatorFromContext(t *testing.T) {
+	for _, tc := range []struct {
+		name, userID, suppliedCreator, wantCreator string
+	}{
+		{"workspace API key", "system-42", "", ""},
+		{"workspace API key with supplied creator", "system-42", "other-user", ""},
+		{"signed-in user", "user-1", "", "user-1"},
+		{"signed-in user with supplied creator", "user-1", "other-user", "user-1"},
+		{"no user with supplied creator", "", "other-user", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newFakeKBRepo()
+			svc := newPR3KBService(repo, &fakeRegistry{}, &fakeOwnership{})
+			ctx := ctxWithTenant(42)
+			if tc.userID != "" {
+				ctx = context.WithValue(ctx, types.UserIDContextKey, tc.userID)
+			}
+			kb, err := svc.CreateKnowledgeBase(ctx, &types.KnowledgeBase{
+				Name: "kb", CreatorID: tc.suppliedCreator,
+			})
+			require.NoError(t, err)
+			require.NotNil(t, repo.rows[kb.ID])
+			assert.Equal(t, tc.wantCreator, repo.rows[kb.ID].CreatorID)
+		})
+	}
 }
 
 func TestCreateKnowledgeBase_DefaultStorageProviderFromTenant(t *testing.T) {
@@ -603,4 +642,30 @@ func copyTaskTestContext(t *testing.T, repo *fakeKBRepo, dst string) context.Con
 	)
 	require.NoError(t, err)
 	return ctx
+}
+
+func TestTogglePinKnowledgeBase_UsesCallerTenantForSharedKB(t *testing.T) {
+	repo := newFakeKBRepo()
+	repo.rows["shared-kb"] = &types.KnowledgeBase{
+		ID:       "shared-kb",
+		Name:     "Shared KB",
+		Type:     types.KnowledgeBaseTypeDocument,
+		TenantID: 200, // owned by tenant 200
+	}
+	svc := newPR3KBService(repo, &fakeRegistry{}, &fakeOwnership{})
+
+	// Simulate KBAccessRead: authenticated caller belongs to tenant 100, while
+	// execution TenantIDContextKey was switched to the shared KB's owner (200).
+	ctx := types.WithCaller(context.Background(), types.Caller{
+		TenantID: 100,
+		UserID:   "user-caller",
+	})
+	ctx = types.WithExecutionTenant(ctx, 200)
+
+	kb, err := svc.TogglePinKnowledgeBase(ctx, "shared-kb")
+	require.NoError(t, err)
+	require.NotNil(t, kb)
+	assert.Equal(t, uint64(100), repo.lastListTenant, "ListUserKBPinIDs must scope to caller tenant")
+	assert.Equal(t, uint64(100), repo.lastPinTenantID, "SetUserKBPin must scope to caller tenant")
+	assert.Equal(t, "user-caller", repo.lastPinUserID)
 }
