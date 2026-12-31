@@ -23,6 +23,8 @@ function setup(t: TestContext) {
   const f = fixture(t)
   let handler: Handler = async () => pageRes([], 0)
   const api = {
+    createFAQEntry: t.mock.fn(async (_kb: string, _payload: { answers: string[] }) => ({})),
+    updateFAQEntry: t.mock.fn(async (_kb: string, _id: number, _payload: { answers: string[] }) => ({})),
     listFAQEntries: t.mock.fn((_kbId: string, opts: { page: number; keyword?: string }) =>
       handler(opts.page, opts.keyword)),
     listKnowledgeTags: t.mock.fn(async () => pageRes([], 0)),
@@ -136,4 +138,35 @@ test('does not request the same FAQ page again after a load fails', async (t) =>
   t.mock.timers.tick(350)
   await flush()
   assert.equal(api.listFAQEntries.mock.callCount(), 1)
+})
+
+test('saving directly includes pending FAQ inputs without a separate add click', async (t) => {
+  const { vm, api } = setup(t)
+  vm.openEditor()
+  vm.editorFormRef = { validate: async () => true }
+  vm.editorForm.standard_question = 'What is the return period?'
+  vm.answerInput = '  30 days  '
+  vm.similarInput = 'How long do I have?'
+  vm.negativeInput = 'Which store?'
+  await vm.handleSubmitEntry()
+  assert.deepEqual(structuredClone(api.createFAQEntry.mock.calls[0].arguments[1]), {
+    standard_question: 'What is the return period?',
+    answers: ['30 days'],
+    similar_questions: ['How long do I have?'],
+    negative_questions: ['Which store?'],
+    tag_id: undefined,
+  })
+})
+
+test('editing preserves existing answers and refuses to silently drop excess input', async (t) => {
+  const { vm, api } = setup(t)
+  vm.openEditor({ id: 1, standard_question: 'Q', answers: ['a', 'b', 'c', 'd', 'e'] })
+  vm.editorFormRef = { validate: async () => true }
+  vm.answerInput = 'new'
+  await vm.handleSubmitEntry()
+  assert.equal(api.updateFAQEntry.mock.callCount(), 0)
+  assert.equal(vm.answerInput, 'new')
+  vm.editorForm.answers.pop()
+  await vm.handleSubmitEntry()
+  assert.deepEqual([...api.updateFAQEntry.mock.calls[0].arguments[2].answers], ['a', 'b', 'c', 'd', 'new'])
 })

@@ -4,10 +4,48 @@ linters:
     - lll           # 控制行宽
     - govet
     - revive
+    - gosec         # 安全静态扫描（SSRF/注入/弱加密/文件权限等）
+    - forbidigo     # WeKnora 自定义安全架构红线（出网/跨租户/密钥加载）
   settings:
     lll:
       line-length: 120
       tab-width: 4
+    gosec:
+      includes:
+        - G101 # Hardcoded credentials
+        - G102 # Bind to all interfaces
+        - G106 # ssh.InsecureIgnoreHostKey
+        - G107 # Url provided to HTTP request as taint input
+        - G112 # Potential slowloris attack
+        - G114 # Use of net/http serve function that has no support for setting timeouts
+        - G201 # SQL query construction using format string
+        - G202 # SQL query construction using string concatenation
+        - G203 # Use of unescaped data in HTML templates
+        - G204 # Audit use of command execution
+        - G301 # Poor file permissions used when creating a directory
+        - G302 # Poor file permissions used with chmod
+        - G304 # File path provided as taint input
+        - G305 # File traversal when extracting zip/tar archive
+        - G306 # Poor file permissions used when writing to a new file
+        - G401 # Detect the usage of MD5 or SHA1
+        - G402 # Look for bad TLS connection settings
+        - G404 # Insecure random number source (rand)
+        - G501 # Import blocklist: crypto/md5
+        - G505 # Import blocklist: crypto/sha1
+        - G602 # Slice access out of bounds
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: '^http\.(Get|Post|PostForm|Head)$'
+          msg: "use utils.NewSSRFSafeHTTPClient instead of package-level net/http helpers (SSRF guard)"
+        - pattern: '^http\.Default(Client|Transport)$'
+          msg: "use utils.NewSSRFSafeHTTPClient / utils.NewSSRFSafeTransport instead of http.DefaultClient/DefaultTransport (SSRF guard)"
+        - pattern: '^websocket\.DefaultDialer$'
+          msg: "build a websocket.Dialer with NetDialContext: utils.SSRFSafeDialContext instead of websocket.DefaultDialer (SSRF guard)"
+        - pattern: '\.CanAccessAllTenants$'
+          msg: "use access.IsCrossTenantSuperuser(ctx, cfg) instead of reading CanAccessAllTenants directly"
+        - pattern: '^os\.Getenv\("(JWT_SECRET|SYSTEM_AES_KEY)"\)$'
+          msg: "load JWT_SECRET / SYSTEM_AES_KEY through centralized helpers in internal/utils or internal/runtime"
   exclusions:
     rules:
       # swag annotations and struct tags cannot wrap, so a parameter with its
@@ -15,6 +53,16 @@ linters:
       # stay on one line.
       - linters: [lll]
         source: '^\s*// @(Param|Success|Failure|x-)|(swaggertype|extensions):"'
+      # Security static linters apply to production code; tests routinely construct
+      # local httptest clients, fixtures, and placeholder secrets.
+      - linters: [gosec, forbidigo]
+        path: '_test\.go$'
+      # CLI and Go SDK clients intentionally connect to user-specified servers.
+      - linters: [forbidigo]
+        path: '^(cli|client)/'
+      # Centralized security primitives own the underlying primitives.
+      - linters: [forbidigo]
+        path: '^(internal/application/access/|internal/middleware/access\.go|internal/types/|internal/utils/|internal/runtime/)'
 formatters:
   enable:
     - gofmt

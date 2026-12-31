@@ -225,3 +225,12 @@ func TestCompileSeatbeltOpensAWritableFileByLiteral(t *testing.T) {
 		strings.Index(prog.Profile, `(deny file-read* (subpath (param "DENY_READ_0")))`),
 		"credential denies still win")
 }
+
+func TestInternetAccessDoesNotGrantUnixSocketAccess(t *testing.T) {
+	p := seatbeltPolicy()
+	p.Network = core.NetworkUnrestricted
+	program, err := compileSeatbelt(p)
+	require.NoError(t, err)
+	require.Contains(t, program.Profile, `(allow network-outbound (remote ip "*:*"))`)
+	require.NotContains(t, program.Profile, "(allow network-outbound)")
+}

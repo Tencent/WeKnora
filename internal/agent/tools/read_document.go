@@ -341,7 +341,7 @@ func (t *ReadDocumentTool) readPage(
 	}
 	return &types.ToolResult{
 		Success: true,
-		Output:  t.buildOutput(knowledge, total, rows, ""),
+		Output:  t.buildOutput(knowledge, total, rows, data),
 		Data:    data,
 	}, nil
 }
@@ -397,7 +397,7 @@ func (t *ReadDocumentTool) readAroundChunk(
 	}
 	return &types.ToolResult{
 		Success: true,
-		Output:  t.buildOutput(knowledge, total, rows, ""),
+		Output:  t.buildOutput(knowledge, total, rows, data),
 		Data:    data,
 	}, nil
 }
@@ -500,7 +500,7 @@ scan:
 	}
 	return &types.ToolResult{
 		Success: true,
-		Output:  t.buildOutput(knowledge, total, rows, query),
+		Output:  t.buildOutput(knowledge, total, rows, data),
 		Data:    data,
 	}, nil
 }
@@ -674,11 +674,18 @@ func readDocumentResourceReferences(rows []readChunkRow) []map[string]interface{
 }
 
 func (t *ReadDocumentTool) buildOutput(
-	knowledge *types.Knowledge, total int64, rows []readChunkRow, query string,
+	knowledge *types.Knowledge, total int64, rows []readChunkRow, data map[string]interface{},
 ) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "<document knowledge_id=\"%s\" title=\"%s\" total_chunks=\"%d\" fetched=\"%d\"",
 		xmlEscape(knowledge.ID), xmlEscape(strings.TrimSpace(knowledge.Title)), total, len(rows))
+	// A query can skip chunks, so text-only clients cannot infer the cursor from fetched.
+	if data["truncated"] == true {
+		b.WriteString(` truncated="true"`)
+	}
+	if next, ok := data["next_offset"].(int); ok {
+		fmt.Fprintf(&b, ` next_offset="%d"`, next)
+	}
 	if knowledge.Type != "" {
 		fmt.Fprintf(&b, " source=\"%s\"", xmlEscape(formatSource(knowledge.Type, knowledge.Source)))
 	}
@@ -706,7 +713,7 @@ func (t *ReadDocumentTool) buildOutput(
 			b.WriteString("</metadata>\n")
 		}
 	}
-	if query != "" {
+	if query, _ := data["query"].(string); query != "" {
 		fmt.Fprintf(&b, "<query>%s</query>\n", xmlEscape(query))
 	}
 	for _, r := range rows {

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/config"
+	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -76,13 +77,14 @@ func unsignedJWT(claims jwt.MapClaims) string {
 
 func baseClaims(iss, aud string) jwt.MapClaims {
 	return jwt.MapClaims{
-		"iss":   iss,
-		"aud":   aud,
-		"sub":   "user-123",
-		"email": "user@example.com",
-		"name":  "Real User",
-		"exp":   time.Now().Add(time.Hour).Unix(),
-		"iat":   time.Now().Unix(),
+		"iss":            iss,
+		"aud":            aud,
+		"sub":            "user-123",
+		"email":          "user@example.com",
+		"email_verified": true,
+		"name":           "Real User",
+		"exp":            time.Now().Add(time.Hour).Unix(),
+		"iat":            time.Now().Unix(),
 	}
 }
 
@@ -316,10 +318,11 @@ func TestResolveOIDCUserInfo_NoJwksDoesNotTrustUnsignedIDToken(t *testing.T) {
 	withOIDCSSRFWhitelist(t, "127.0.0.1")
 
 	userinfo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]string{
-			"sub":   "real-user",
-			"email": "real@example.com",
-			"name":  "Real User",
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"email_verified": true,
+			"sub":            "real-user",
+			"email":          "real@example.com",
+			"name":           "Real User",
 		})
 	}))
 	defer userinfo.Close()
@@ -401,5 +404,73 @@ func TestResolveOIDCUserInfo_VerifiedIDTokenUsedWhenUserinfoFails(t *testing.T) 
 	}
 	if info.Email != "user@example.com" {
 		t.Fatalf("email = %q, want verified id_token email", info.Email)
+	}
+}
+
+func TestOIDCUserInfoRequiresConsistentVerifiedEmail(t *testing.T) {
+	withOIDCSSRFWhitelist(t, "127.0.0.1")
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := jwksServer(t, key, "key")
+	defer keys.Close()
+	token := signedIDToken(t, key, "key", baseClaims("https://idp.example", "weknora-client"))
+	for _, tc := range []struct {
+		name   string
+		claims map[string]any
+		id     string
+		accept bool
+	}{
+		{"missing", map[string]any{"sub": "user-123", "email": "user@example.com"}, "", false},
+		{"string", map[string]any{"sub": "user-123", "email": "user@example.com", "email_verified": "true"}, "", false},
+		{"not verified", map[string]any{
+			"sub": "user-123", "email": "user@example.com", "email_verified": false,
+		}, token, false},
+		{"different subject", map[string]any{
+			"sub": "other", "email": "user@example.com", "email_verified": true,
+		}, token, false},
+		{"changed email", map[string]any{"sub": "user-123", "email": "other@example.com"}, token, false},
+		{"verified token", map[string]any{"sub": "user-123", "name": "Name"}, token, true},
+		{"verified response", map[string]any{
+			"sub": "user-123", "email": "user@example.com", "email_verified": true,
+		}, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_ = json.NewEncoder(w).Encode(tc.claims)
+			}))
+			defer server.Close()
+			cfg := oidcVerifyCfg(keys.URL)
+			cfg.UserInfoEndpoint = server.URL
+			_, err := (&userService{}).resolveOIDCUserInfo(context.Background(), cfg, &oidcTokenResponse{
+				IDToken: tc.id, AccessToken: "access",
+			})
+			if (err == nil) != tc.accept {
+				t.Fatalf("accept=%v err=%v", tc.accept, err)
+			}
+		})
+	}
+}
+
+func TestOIDCAccountRegistrationAndLinking(t *testing.T) {
+	ctx := context.Background()
+	info := &types.OIDCUserInfo{Email: "registered@example.org", Subject: "alice"}
+	repo := &stubUserRepoForAuth{users: map[string]*types.User{}}
+	svc := userService{userRepo: repo}
+	if _, _, err := svc.resolveOIDCAccount(ctx, info, types.TenantProvisioningTenantless, false); err == nil {
+		t.Fatal("automatic registration was not disabled")
+	}
+	u := &types.User{ID: "one", Email: info.Email}
+	repo.users[u.ID] = u
+	if _, _, err := svc.resolveOIDCAccount(ctx, info, types.TenantProvisioningTenantless, true); err == nil {
+		t.Fatal("implicitly linked a password account")
+	}
+	for _, only := range []bool{true, false} {
+		u.Preferences.OidcOnlyLogin = &only
+		got, created, err := svc.resolveOIDCAccount(ctx, info, types.TenantProvisioningTenantless, false)
+		if err != nil || got != u || created {
+			t.Fatal("existing OIDC login blocked", err)
+		}
 	}
 }

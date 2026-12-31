@@ -12,6 +12,7 @@ import (
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/Tencent/WeKnora/internal/utils"
 	"github.com/alicebob/miniredis/v2"
 	"github.com/hibiken/asynq"
 	"github.com/redis/go-redis/v9"
@@ -58,6 +59,47 @@ func moveTask(t *testing.T, ids []string, mode string) *asynq.Task {
 	)
 	require.NoError(t, err)
 	return asynq.NewTask(types.TypeKnowledgeMove, raw)
+}
+
+type cloneBindingLookup struct {
+	*documentKBLookup
+	copied bool
+}
+
+func (l *cloneBindingLookup) CopyKnowledgeBase(
+	_ context.Context, source, target string,
+) (*types.KnowledgeBase, *types.KnowledgeBase, error) {
+	l.copied = true
+	return l.values[source], &types.KnowledgeBase{ID: target, TenantID: 8}, nil
+}
+
+func TestProcessKBCloneRejectsDifferentTenants(t *testing.T) {
+	for _, mismatch := range []string{"task", "source", "target", "loaded target"} {
+		t.Run(mismatch, func(t *testing.T) {
+			f := transferFixture(t, access.KBTransferClone)
+			lookup := &cloneBindingLookup{documentKBLookup: f.kbs}
+			f.svc.kbService = lookup
+			payload := types.KBClonePayload{
+				TenantID: 7, TaskID: utils.GenerateTaskID("kb_clone", 7, "kb"), SourceID: "kb", TargetID: "other",
+			}
+			switch mismatch {
+			case "task":
+				payload.TaskID = utils.GenerateTaskID("kb_clone", 8, "kb")
+			case "source":
+				lookup.values["kb"].TenantID = 8
+			case "target":
+				lookup.values["other"].TenantID = 8
+			}
+			raw, err := json.Marshal(payload)
+			require.NoError(t, err)
+			err = f.svc.ProcessKBClone(t.Context(), asynq.NewTask(types.TypeKBClone, raw))
+			require.ErrorIs(t, err, asynq.SkipRetry)
+			require.Equal(t, mismatch == "loaded target", lookup.copied)
+			require.Zero(t, f.chunkRepo.writes)
+			require.Zero(t, f.repo.writes)
+			require.Zero(t, f.graph.calls)
+		})
+	}
 }
 
 func TestMoveBatchPreflightHasNoPartialMutations(t *testing.T) {

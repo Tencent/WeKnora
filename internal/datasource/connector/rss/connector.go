@@ -191,6 +191,8 @@ func (c *Connector) walk(
 	feedURLs := resourceIDs
 	if len(feedURLs) == 0 {
 		feedURLs = cfg.feedURLList()
+	} else if cfg.AuthHeaders != "" && !cfg.allowsOrigins(feedURLs) {
+		return nil, nil, fmt.Errorf("%w: unconfigured feed origin", datasource.ErrInvalidConfig)
 	}
 
 	cli := newClient(cfg.parseHeaders())

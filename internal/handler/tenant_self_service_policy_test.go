@@ -106,7 +106,7 @@ func TestCreateTenantAllowsCrossTenantSuperuserWhenSelfServiceDisabled(t *testin
 			TenantID:            1,
 			CanAccessAllTenants: true,
 		}},
-		config:           &config.Config{Tenant: &config.TenantConfig{}},
+		config:           &config.Config{Tenant: &config.TenantConfig{EnableCrossTenantAccess: true}},
 		systemSettingSvc: &tenantPolicySettingService{enabled: false},
 	}
 	r := gin.New()
@@ -122,6 +122,35 @@ func TestCreateTenantAllowsCrossTenantSuperuserWhenSelfServiceDisabled(t *testin
 	}
 	if tenants.createCalls != 1 {
 		t.Fatalf("CreateTenant called %d times, want 1", tenants.createCalls)
+	}
+}
+
+func TestCreateTenantBlocksDormantCanAccessAllTenantsWhenFlagDisabled(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	tenants := &tenantPolicyTenantService{}
+	h := &TenantHandler{
+		service: tenants,
+		userService: &tenantPolicyUserService{user: &types.User{
+			ID:                  "dormant-super-user",
+			TenantID:            1,
+			CanAccessAllTenants: true,
+		}},
+		config:           &config.Config{Tenant: &config.TenantConfig{EnableCrossTenantAccess: false}},
+		systemSettingSvc: &tenantPolicySettingService{enabled: false},
+	}
+	r := gin.New()
+	r.Use(tenantPolicyErrorCapture())
+	r.POST("/tenants", h.CreateTenant)
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/tenants", bytes.NewBufferString(`{"name":"blocked"}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	if tenants.createCalls != 0 {
+		t.Fatalf("CreateTenant called %d times, want 0", tenants.createCalls)
 	}
 }
 

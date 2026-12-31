@@ -349,6 +349,8 @@ export type ReferenceHighlightTarget = {
 export type ReferenceSourceTarget = {
   /** Absent when opening a document card without a cited passage. */
   chunkId?: string
+  /** All chunk IDs loaded together (e.g. a read_document tool result), in order. */
+  chunkIds?: string[]
   knowledgeId: string
   knowledgeBaseId?: string
   title?: string
@@ -359,6 +361,23 @@ export type ReferenceSourceTarget = {
   content?: string
   locators?: SourceLocator[]
   anchorText?: string
+}
+
+/** Build a source view target from a drawer document item, preserving all loaded chunk IDs. */
+export function buildItemSourceTarget(item: ReferenceListItem): ReferenceSourceTarget | null {
+  if (!item.knowledgeId) return null
+  const chunkIds = Array.from(
+    new Set((item.chunkIds || []).map((id) => String(id || '').trim()).filter(Boolean)),
+  )
+  const chunkId = item.sourceChunkId || item.chunkId || chunkIds[0]
+  return {
+    chunkId,
+    ...(chunkIds.length ? { chunkIds } : {}),
+    knowledgeId: item.knowledgeId,
+    knowledgeBaseId: item.knowledgeBaseId,
+    title: item.title,
+    fileName: item.fileName,
+  }
 }
 
 /**

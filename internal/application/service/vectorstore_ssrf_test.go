@@ -2,7 +2,11 @@ package service
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -229,4 +233,60 @@ func TestCreateStore_SSRFRejected(t *testing.T) {
 	require.Error(t, err)
 	// Rejected before persistence and before any connection probe.
 	assert.Empty(t, repo.stores)
+}
+
+func TestWeaviateDefaultEndpointPolicy(t *testing.T) {
+	t.Setenv("SSRF_DNS_WHITELIST_ONLY", "true")
+	withSSRFWhitelist(t, "vector.allowed.test")
+	config := types.ConnectionConfig{Host: "vector.allowed.test:8080"}
+	require.Error(t, validateConnectionAddrSSRF(types.WeaviateRetrieverEngineType, config))
+	config.GrpcAddress = "vector.allowed.test:50051"
+	require.NoError(t, validateConnectionAddrSSRF(types.WeaviateRetrieverEngineType, config))
+	utils.SetSSRFWhitelistFromRaw("weaviate")
+	require.NoError(t, validateConnectionAddrSSRF(types.WeaviateRetrieverEngineType, types.ConnectionConfig{}))
+}
+
+func TestWeaviateProbeAppliesEndpointPolicyToStoredConfig(t *testing.T) {
+	t.Setenv("SSRF_DNS_WHITELIST_ONLY", "true")
+	withSSRFWhitelist(t, "127.0.0.1")
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.Header.Get("Authorization") != "Bearer test-key" {
+			http.Error(w, "missing credentials", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"version":"1.32.0"}`))
+	}))
+	defer server.Close()
+	cfg := types.ConnectionConfig{Host: strings.TrimPrefix(server.URL, "http://")}
+	_, err := testWeaviateConnection(context.Background(), cfg)
+	require.ErrorContains(t, err, "weaviate")
+	require.Zero(t, calls.Load(), "check all destinations before probing HTTP")
+
+	cfg.GrpcAddress = "127.0.0.1:50051"
+	cfg.APIKey = "test-key"
+	version, err := testWeaviateConnection(context.Background(), cfg)
+	require.NoError(t, err)
+	require.Equal(t, "1.32.0", version)
+}
+
+func TestEnvVectorStoreProbesRespectRestrictedMode(t *testing.T) {
+	withSSRFWhitelist(t, "searxng,minio")
+	t.Setenv("SSRF_DNS_WHITELIST_ONLY", "true")
+	t.Setenv("RETRIEVE_DRIVER", "qdrant,milvus,weaviate,doris")
+	t.Setenv("QDRANT_HOST", "qdrant")
+	t.Setenv("QDRANT_PORT", "6334")
+	t.Setenv("MILVUS_ADDRESS", "milvus:19530")
+	for _, name := range []string{"WEAVIATE_HOST", "WEAVIATE_GRPC_ADDRESS", "WEAVIATE_SCHEME", "DORIS_ADDR"} {
+		t.Setenv(name, "")
+	}
+	svc := &vectorStoreService{}
+	for _, engine := range []string{"qdrant", "milvus", "weaviate", "doris"} {
+		_, err := svc.TestEnvConnection(t.Context(), "__env_"+engine+"__")
+		require.ErrorIs(t, err, utils.ErrSSRFHostNotWhitelisted, engine)
+	}
+	_, err := svc.TestEnvConnection(t.Context(), "custom")
+	require.Error(t, err)
 }

@@ -273,11 +273,18 @@ func (t *MCPTool) Execute(ctx context.Context, args json.RawMessage) (*types.Too
 					"Tell the user; do not retry.",
 			}, nil
 		}
-		if meta := execMeta; meta != nil && meta.EventBus != nil {
+		meta := execMeta
+		resumed := meta != nil && meta.Answered != nil && meta.Answered.Kind == types.AgentPromptKindToolApproval
+		if resumed || verdict == policy.Ask {
+			if meta == nil || meta.EventBus == nil {
+				return &types.ToolResult{
+					Success: false,
+					Error:   "this tool requires user approval, which is unavailable in the current execution context.",
+				}, nil
+			}
 			// A resumed call already holds the user's decision. It is honored
 			// even if the tool stopped requiring approval meanwhile, since the
 			// user may have edited the arguments.
-			resumed := meta.Answered != nil && meta.Answered.Kind == types.AgentPromptKindToolApproval
 			if resumed || verdict == policy.Ask {
 				// Use ApprovalCtx (round-level ctx WITHOUT defaultToolExecTimeout) so
 				// human approval can legitimately wait longer than the per-tool 60s.

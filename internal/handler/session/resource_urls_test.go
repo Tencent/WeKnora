@@ -40,9 +40,20 @@ func (s *stubResourceFileService) GetFile(context.Context, string) (io.ReadClose
 	return nil, nil
 }
 
+func resourceURLTestCatalog() interfaces.ResourceCatalog {
+	return &artifactCatalogStub{resource: &types.StoredResource{
+		TenantID: 1, PhysicalPath: "local://1/exports/test.png",
+	}}
+}
+
+func resourceURLTestCaller(c *gin.Context) {
+	c.Request = c.Request.WithContext(types.WithCaller(c.Request.Context(), types.Caller{TenantID: 1}))
+}
+
 func publicStreamRewriter() *storageurl.StreamRewriter {
-	return storageurl.NewStreamRewriter(storageurl.NewRequestRewriter(
-		context.Background(), storageurl.ModePublic, &stubResourceFileService{}, nil))
+	ctx := types.WithCaller(context.Background(), types.Caller{TenantID: 1})
+	return storageurl.NewRequestRewriter(ctx, storageurl.ModePublic, &stubResourceFileService{}, nil,
+		storageurl.RequestAccess{Catalog: resourceURLTestCatalog()}).ForStream(&types.Message{ID: "msg1"})
 }
 
 func newTestGinContext(t *testing.T, query string) (*gin.Context, *httptest.ResponseRecorder) {
@@ -59,16 +70,16 @@ func TestResolveStreamRewriter_DefaultIsDisabled(t *testing.T) {
 	h := &Handler{fileService: &stubResourceFileService{}}
 	c, _ := newTestGinContext(t, "")
 
-	rewriter, err := h.resolveStreamRewriter(c)
+	rewriter, err := h.resolveResourceRewriter(c)
 	require.NoError(t, err)
-	assert.False(t, rewriter.Enabled())
+	assert.False(t, rewriter.ForStream(nil).Enabled())
 }
 
 func TestResolveStreamRewriter_RejectsInvalidValue(t *testing.T) {
 	h := &Handler{fileService: &stubResourceFileService{}}
 	c, _ := newTestGinContext(t, "?resource_urls=signed")
 
-	_, err := h.resolveStreamRewriter(c)
+	_, err := h.resolveResourceRewriter(c)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "resource_urls")
 }

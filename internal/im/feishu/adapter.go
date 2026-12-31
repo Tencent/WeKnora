@@ -18,6 +18,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -247,10 +248,10 @@ func (a *Adapter) SupportsFullOutputProgress() bool {
 	return true
 }
 
-// VerifyCallback verifies the Feishu event callback by checking the verification token.
-// If no verification token is configured (e.g., WebSocket mode), skip verification.
+// VerifyCallback verifies the Feishu event callback signature, timestamp
+// freshness, encryption requirement, and verification token.
 func (a *Adapter) VerifyCallback(c *gin.Context) error {
-	if a.verificationToken == "" {
+	if strings.TrimSpace(a.verificationToken) == "" {
 		return fmt.Errorf("webhook verification secret is required")
 	}
 
@@ -262,9 +263,32 @@ func (a *Adapter) VerifyCallback(c *gin.Context) error {
 	// Always restore body for subsequent reads (ParseCallback)
 	defer func() { c.Request.Body = io.NopCloser(bytes.NewReader(bodyBytes)) }()
 
+	tsHeader := strings.TrimSpace(c.GetHeader("X-Lark-Request-Timestamp"))
+	nonceHeader := strings.TrimSpace(c.GetHeader("X-Lark-Request-Nonce"))
+	sigHeader := strings.TrimSpace(c.GetHeader("X-Lark-Signature"))
+
+	if tsHeader != "" {
+		if err := im.ValidateWebhookTimestampString(tsHeader, time.Now()); err != nil {
+			return fmt.Errorf("stale callback timestamp: %w", err)
+		}
+	}
+
+	encryptKey := strings.TrimSpace(a.encryptKey)
+	if encryptKey != "" {
+		if tsHeader == "" || nonceHeader == "" || sigHeader == "" {
+			return fmt.Errorf("missing X-Lark-Signature headers for encrypted callback")
+		}
+		if !verifyFeishuSignature(tsHeader, nonceHeader, encryptKey, bodyBytes, sigHeader) {
+			return fmt.Errorf("invalid X-Lark-Signature")
+		}
+	} else if sigHeader != "" {
+		return fmt.Errorf("X-Lark-Signature cannot be verified without encrypt_key")
+	}
+
 	var raw []byte
 
-	// Handle encrypted events
+	// Handle encrypted events. When encryptKey is configured, refuse plaintext
+	// JSON to prevent encryption downgrade attacks.
 	var encryptedBody struct {
 		Encrypt string `json:"encrypt"`
 	}
@@ -274,6 +298,8 @@ func (a *Adapter) VerifyCallback(c *gin.Context) error {
 			return fmt.Errorf("decrypt event for verification: %w", err)
 		}
 		raw = decrypted
+	} else if encryptKey != "" {
+		return fmt.Errorf("plaintext callback rejected when encrypt_key is configured")
 	} else {
 		raw = bodyBytes
 	}
@@ -285,11 +311,32 @@ func (a *Adapter) VerifyCallback(c *gin.Context) error {
 		return fmt.Errorf("unmarshal event header: %w", err)
 	}
 
-	if eventBody.Header == nil || eventBody.Header.Token != a.verificationToken {
+	if eventBody.Header == nil || !a.validVerificationToken(eventBody.Header.Token) {
 		return fmt.Errorf("invalid verification token")
+	}
+	if strings.TrimSpace(eventBody.Header.CreateTime) != "" {
+		if err := im.ValidateWebhookTimestampString(eventBody.Header.CreateTime, time.Now()); err != nil {
+			return fmt.Errorf("stale event create_time: %w", err)
+		}
 	}
 
 	return nil
+}
+
+func verifyFeishuSignature(timestamp, nonce, encryptKey string, body []byte, signature string) bool {
+	var buf bytes.Buffer
+	buf.WriteString(timestamp)
+	buf.WriteString(nonce)
+	buf.WriteString(encryptKey)
+	buf.Write(body)
+	sum := sha256.Sum256(buf.Bytes())
+	expected := fmt.Sprintf("%x", sum)
+	return subtle.ConstantTimeCompare([]byte(strings.ToLower(signature)), []byte(expected)) == 1
+}
+
+func (a *Adapter) validVerificationToken(token string) bool {
+	return strings.TrimSpace(a.verificationToken) != "" &&
+		subtle.ConstantTimeCompare([]byte(token), []byte(a.verificationToken)) == 1
 }
 
 // HandleURLVerification handles the Feishu URL verification challenge.
@@ -304,7 +351,8 @@ func (a *Adapter) HandleURLVerification(c *gin.Context) bool {
 	// Try to parse as a challenge request
 	var body map[string]interface{}
 
-	// If encrypted, try to decrypt first
+	// If encrypted, try to decrypt first. When encryptKey is configured, refuse
+	// plaintext challenges so an attacker cannot bypass encryption.
 	var encryptedBody struct {
 		Encrypt string `json:"encrypt"`
 	}
@@ -317,6 +365,8 @@ func (a *Adapter) HandleURLVerification(c *gin.Context) bool {
 		if err := json.Unmarshal(decrypted, &body); err != nil {
 			return false
 		}
+	} else if strings.TrimSpace(a.encryptKey) != "" {
+		return false
 	} else {
 		if err := json.Unmarshal(bodyBytes, &body); err != nil {
 			return false
@@ -325,6 +375,12 @@ func (a *Adapter) HandleURLVerification(c *gin.Context) bool {
 
 	// Check if this is a URL verification challenge
 	if challenge, ok := body["challenge"].(string); ok {
+		// Verification challenges carry a top-level token instead of header.token.
+		token, _ := body["token"].(string)
+		if !a.validVerificationToken(token) {
+			c.String(http.StatusForbidden, "verification failed")
+			return true
+		}
 		c.JSON(http.StatusOK, gin.H{"challenge": challenge})
 		return true
 	}
@@ -341,8 +397,9 @@ type feishuEventBody struct {
 }
 
 type feishuEventHeader struct {
-	EventType string `json:"event_type"`
-	Token     string `json:"token"`
+	EventType  string `json:"event_type"`
+	Token      string `json:"token"`
+	CreateTime string `json:"create_time"`
 }
 
 type feishuEvent struct {
@@ -379,7 +436,7 @@ func (a *Adapter) ParseCallback(c *gin.Context) (*im.IncomingMessage, error) {
 
 	var raw []byte
 
-	// Handle encrypted events
+	// Handle encrypted events. Refuse plaintext when encryptKey is configured.
 	var encryptedBody struct {
 		Encrypt string `json:"encrypt"`
 	}
@@ -389,6 +446,8 @@ func (a *Adapter) ParseCallback(c *gin.Context) (*im.IncomingMessage, error) {
 			return nil, fmt.Errorf("decrypt event: %w", err)
 		}
 		raw = decrypted
+	} else if strings.TrimSpace(a.encryptKey) != "" {
+		return nil, fmt.Errorf("plaintext event rejected when encrypt_key is configured")
 	} else {
 		raw = bodyBytes
 	}

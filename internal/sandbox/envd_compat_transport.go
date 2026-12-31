@@ -42,7 +42,7 @@ const envdUploadFormField = "file"
 // current envd contract. A blank user leaves authentication untouched.
 func NewEnvdCompatTransport(next http.RoundTripper, user string) http.RoundTripper {
 	if next == nil {
-		next = http.DefaultTransport
+		next = NewGuardedTransport()
 	}
 	return &envdCompatTransport{next: next, user: strings.TrimSpace(user)}
 }

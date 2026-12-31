@@ -1012,6 +1012,33 @@ func (r *wikiPageRepository) UpdateFolder(ctx context.Context, folder *types.Wik
 	return nil
 }
 
+func (r *wikiPageRepository) UpdateFolders(ctx context.Context, folders []*types.WikiFolder) error {
+	if len(folders) == 0 {
+		return nil
+	}
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for _, folder := range folders {
+			result := tx.Model(&types.WikiFolder{}).
+				Where("id = ?", folder.ID).
+				Updates(map[string]interface{}{
+					"parent_id":  folder.ParentID,
+					"name":       folder.Name,
+					"path":       folder.Path,
+					"depth":      folder.Depth,
+					"sort_order": folder.SortOrder,
+					"updated_at": folder.UpdatedAt,
+				})
+			if result.Error != nil {
+				return result.Error
+			}
+			if result.RowsAffected == 0 {
+				return ErrWikiFolderNotFound
+			}
+		}
+		return nil
+	})
+}
+
 func (r *wikiPageRepository) DeleteFolder(ctx context.Context, kbID string, id string) error {
 	// Keep the emptiness test in the same SQL statement as the soft delete.
 	// A page move or child-folder create can race the service's earlier checks;

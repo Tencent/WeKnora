@@ -6,6 +6,7 @@ import (
 	"net"
 	"strings"
 	"testing"
+	"time"
 )
 
 // whitelistOnly configures the whitelist and the whitelist-only switch for
@@ -175,5 +176,67 @@ func TestIsSSRFWhitelisted_WhitelistOnlyMatchesByNameOnly(t *testing.T) {
 	}
 	if !IsSSRFWhitelisted("api.internal") || !IsSSRFWhitelisted("127.0.0.1") {
 		t.Fatal("name and IP-literal CIDR entries must still match")
+	}
+}
+
+func TestCIDRWhitelistRequiresAllAddresses(t *testing.T) {
+	wl := parseSSRFWhitelistRaw("192.0.2.0/24,2001:db8::/32")
+	v4, v6 := net.ParseIP("192.0.2.1"), net.ParseIP("2001:db8::1")
+	outside, public := net.ParseIP("198.51.100.2"), net.ParseIP("93.184.216.34")
+	for _, tc := range []struct {
+		name            string
+		ips             []net.IP
+		listed, allowed bool
+	}{
+		{"empty", nil, false, false},
+		{"all listed", []net.IP{v4, v6}, true, true},
+		{"different subnet", []net.IP{v4, outside}, false, false},
+		{"reversed", []net.IP{outside, v6}, false, false},
+		{"public fallback", []net.IP{v6, public}, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			listed, err := wl.checkIPs(tc.ips)
+			if listed != tc.listed || (err == nil) != tc.allowed {
+				t.Fatalf("listed=%v, error=%v", listed, err)
+			}
+			err = wl.validateAnswers("docs.internal", ssrfHostRestriction("docs.internal", "9200"), tc.ips)
+			if (err == nil) != tc.listed {
+				t.Fatalf("only fully listed answers may lift host and port restrictions: %v", err)
+			}
+		})
+	}
+}
+
+func TestCIDRWhitelistAllowsTrustedService(t *testing.T) {
+	whitelistOnly(t, "127.0.0.0/8,::1/128", "false")
+	t.Setenv("HTTP_PROXY", "")
+	t.Setenv("HTTPS_PROXY", "")
+	t.Setenv("http_proxy", "")
+	t.Setenv("https_proxy", "")
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+	_, port, err := net.SplitHostPort(listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := net.JoinHostPort("localhost", port)
+	if IsSSRFWhitelistedByName("localhost") || !IsSSRFWhitelisted("localhost") {
+		t.Fatal("localhost should be trusted by CIDR only")
+	}
+	if err := ValidateURLForSSRF("http://" + addr); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	conn, err := SSRFSafeDialContext(ctx, "tcp4", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	if conn.RemoteAddr().String() != listener.Addr().String() {
+		t.Fatalf("connected to %v, want %v", conn.RemoteAddr(), listener.Addr())
 	}
 }

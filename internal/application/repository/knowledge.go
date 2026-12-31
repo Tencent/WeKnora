@@ -498,11 +498,12 @@ func (r *knowledgeRepository) CheckKnowledgeExists(
 			}
 			return true, &knowledge, nil
 		}
-	case "url":
-		// If file hash exists, prioritize exact match using hash
+	case "url", "file_url":
+		// Keep the hash lookup's conditions and ErrRecordNotFound out of the source fallback.
+		query = query.Where("type IN ?", []string{"url", "file_url"}).Session(&gorm.Session{})
 		if params.FileHash != "" {
 			var knowledge types.Knowledge
-			err := query.Where("type = 'url' AND file_hash = ?", params.FileHash).First(&knowledge).Error
+			err := query.Where("file_hash = ?", params.FileHash).First(&knowledge).Error
 			if err == nil && knowledge.ID != "" {
 				return true, &knowledge, nil
 			}
@@ -513,7 +514,7 @@ func (r *knowledgeRepository) CheckKnowledgeExists(
 
 		if params.URL != "" {
 			var knowledge types.Knowledge
-			err := query.Where("type = 'url' AND source = ?", params.URL).First(&knowledge).Error
+			err := query.Where("source = ?", params.URL).First(&knowledge).Error
 			if err == nil && knowledge.ID != "" {
 				return true, &knowledge, nil
 			}
@@ -994,6 +995,17 @@ func (r *knowledgeRepository) HardDeleteKnowledge(ctx context.Context, tenantID 
 	return r.db.Unscoped().WithContext(ctx).
 		Where("tenant_id = ? AND id = ?", tenantID, id).
 		Delete(&types.Knowledge{}).Error
+}
+
+func (r *knowledgeRepository) HardDeleteSoftDeletedKnowledgeBySource(
+	ctx context.Context, tenantID uint64, kbID, dataSourceID, externalID string,
+) (bool, error) {
+	result := r.db.Unscoped().WithContext(ctx).
+		Where("tenant_id = ? AND knowledge_base_id = ? AND deleted_at IS NOT NULL", tenantID, kbID).
+		Where("parse_status = ?", types.ParseStatusDeleting).
+		Where("metadata->>'datasource_id' = ? AND metadata->>'external_id' = ?", dataSourceID, externalID).
+		Delete(&types.Knowledge{})
+	return result.RowsAffected > 0, result.Error
 }
 
 // HardDeleteKnowledgeList is the batch counterpart of HardDeleteKnowledge.

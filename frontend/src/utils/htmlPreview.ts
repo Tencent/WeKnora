@@ -53,7 +53,15 @@ const storageBootstrap = `<script>
 })();
 </script>`
 
-/** Add compatibility only to the rendered copy, preserving the original source. */
+// Restrict network egress from sandboxed HTML artifact previews so generated
+// pages cannot exfiltrate workspace content or probe LAN/intranet services.
+const previewCspMeta =
+  `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; ` +
+  `script-src 'unsafe-inline'; style-src 'unsafe-inline'; ` +
+  `img-src data: blob:; font-src data:; media-src data: blob:; ` +
+  `connect-src 'none'; form-action 'none'; base-uri 'none';">`
+
+/** Add compatibility and egress isolation to the rendered copy, preserving original source. */
 export function buildHtmlPreview(html: string): string {
   // Keep the doctype first (standards mode), and use an existing head when
   // present. Only inspect the document prefix: text resembling tags inside
@@ -64,5 +72,5 @@ export function buildHtmlPreview(html: string): string {
     `^${trivia}(?:<!doctype\\b${attributes}>${trivia})?(?:<html\\b${attributes}>${trivia})?(?:<head\\b${attributes}>)?`,
     'i',
   ).exec(html)?.[0] ?? ''
-  return prefix + storageBootstrap + html.slice(prefix.length)
+  return prefix + previewCspMeta + storageBootstrap + html.slice(prefix.length)
 }

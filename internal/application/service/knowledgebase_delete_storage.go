@@ -11,6 +11,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/Tencent/WeKnora/internal/utils"
 )
 
 type kbDeleteFileTarget struct {
@@ -486,9 +487,14 @@ func (s *knowledgeBaseService) collectKBDeleteFileTargets(
 		add(knowledge.FilePath, knowledge.ID, types.ResourceRelationSourceFile)
 	}
 
+	// Catalog handles come from the verified binding list below. Untrusted
+	// legacy ImageInfo can identify exports but cannot select source files.
+	tenantID, _ := types.TenantIDFromContext(ctx)
 	for _, ci := range chunkImageInfos {
 		for _, url := range collectImageURLs(ctx, []string{ci.ImageInfo}) {
-			add(url, ci.KnowledgeID, types.ResourceRelationExtractedImage)
+			if utils.ValidateKBScopedStoragePath(url, tenantID) == nil {
+				add(url, ci.KnowledgeID, types.ResourceRelationExtractedImage)
+			}
 		}
 	}
 

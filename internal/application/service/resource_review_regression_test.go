@@ -83,6 +83,8 @@ func TestReparseTaskPinsOriginalKBBeforeAnySubmission(t *testing.T) {
 
 func TestReparseTaskGrantCannotFollowMoveAfterPreflight(t *testing.T) {
 	f := newDocumentWriteFixture(t)
+	require.NoError(t, f.db.Model(&types.Knowledge{}).Where("id = ?", "doc").
+		Update("parse_status", types.ParseStatusCompleted).Error)
 	ctx, ids, err := f.svc.reparseTaskScope(context.Background(), types.KnowledgeListReparsePayload{
 		TenantID: 7, KnowledgeBaseID: "kb", KnowledgeIDs: []string{"doc", "doc"},
 	})
@@ -206,15 +208,7 @@ func TestReparseWorkerSubmitsPinnedAndLegacySingleKBTasks(t *testing.T) {
 	for _, kbID := range []string{"kb", ""} {
 		t.Run("scope="+kbID, func(t *testing.T) {
 			f := newDocumentWriteFixture(t)
-			row, err := f.repo.GetKnowledgeByID(f.ctx, 7, "doc")
-			require.NoError(t, err)
-			require.NoError(
-				t,
-				row.SetManualMetadata(
-					types.NewManualKnowledgeMetadata("# content", types.ManualKnowledgeStatusPublish, 1),
-				),
-			)
-			require.NoError(t, f.repo.UpdateKnowledge(f.ctx, row))
+			publishManualDoc(t, f)
 			f.svc.task = &transferQueue{}
 			raw, err := json.Marshal(types.KnowledgeListReparsePayload{
 				TenantID: 7, KnowledgeBaseID: kbID, KnowledgeIDs: []string{"doc"},
@@ -226,7 +220,7 @@ func TestReparseWorkerSubmitsPinnedAndLegacySingleKBTasks(t *testing.T) {
 					context.Background(), asynq.NewTask(types.TypeKnowledgeListReparse, raw),
 				),
 			)
-			row, err = f.repo.GetKnowledgeByID(f.ctx, 7, "doc")
+			row, err := f.repo.GetKnowledgeByID(f.ctx, 7, "doc")
 			require.NoError(t, err)
 			require.Equal(t, types.ParseStatusPending, row.ParseStatus)
 		})
@@ -281,4 +275,22 @@ func TestMoveStillVisitsVectorBackendWithoutDatabaseChunks(t *testing.T) {
 	row, err := f.repo.GetKnowledgeByID(f.ctx, 7, "doc")
 	require.NoError(t, err)
 	require.Equal(t, "other", row.KnowledgeBaseID)
+}
+
+func TestReparseTaskExcludesDraftAfterSubmission(t *testing.T) {
+	f := newDocumentWriteFixture(t)
+	publishManualDoc(t, f)
+	ctx := context.Background()
+	p := types.KnowledgeListReparsePayload{TenantID: 7, KnowledgeBaseID: "kb", KnowledgeIDs: []string{"doc"}}
+	grant, _, err := f.svc.reparseTaskScope(ctx, p)
+	require.NoError(t, err)
+	require.NoError(t, f.db.Model(&types.Knowledge{}).Where("id = ?", "doc").Updates(map[string]any{
+		"type":         types.KnowledgeTypeManual,
+		"parse_status": types.ManualKnowledgeStatusDraft,
+	}).Error)
+	_, ids, err := f.svc.reparseTaskScope(ctx, p)
+	require.NoError(t, err)
+	require.Empty(t, ids)
+	_, err = f.svc.ReparseKnowledge(grant, "doc", nil)
+	require.Error(t, err)
 }

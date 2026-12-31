@@ -98,7 +98,7 @@ func ResolveKB(ctx context.Context, request KBRequest, kb *types.KnowledgeBase, 
 	if request.Caller.TenantID == 0 {
 		return nil, ErrUnauthorized
 	}
-	if kb == nil || kb.ID == "" {
+	if kb == nil || kb.ID == "" || IsChatHistoryIndex(ctx, kb) {
 		return nil, ErrNotFound
 	}
 	if err := types.AuthorizeTenantAPIKeyKnowledgeBases(ctx, kb.ID); err != nil {

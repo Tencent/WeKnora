@@ -18,16 +18,21 @@ from docreader.utils.ssrf import (
 
 
 async def checked_address(url: str) -> tuple[str, int]:
+    return await asyncio.to_thread(checked_address_sync, url)
+
+
+def checked_address_sync(url: str) -> tuple[str, int]:
+    """Return a numeric socket destination after validating all DNS answers."""
     parsed = urlsplit(url)
     if parsed.scheme not in {"http", "https"} or parsed.username is not None:
         raise ValueError("unsupported proxy target")
-    safe, reason = await asyncio.to_thread(is_ssrf_safe_url, url)
+    safe, reason = is_ssrf_safe_url(url)
     if not safe:
         raise ValueError(reason)
     host = parsed.hostname or ""
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
     # Resolve once for the socket, recheck all answers, then dial a numeric IP.
-    ips, error = await asyncio.to_thread(_resolve_host_ips, host)
+    ips, error = _resolve_host_ips(host)
     if error or not ips:
         raise ValueError("target DNS lookup failed")
     if not _is_whitelisted(host):

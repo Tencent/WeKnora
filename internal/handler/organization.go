@@ -11,6 +11,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/application/service"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
+	"github.com/Tencent/WeKnora/internal/handler/dto"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -1030,6 +1031,12 @@ func (h *OrganizationHandler) ReviewJoinRequest(c *gin.Context) {
 
 	if err := h.orgService.ReviewJoinRequest(ctx, orgID, requestID, req.Approved, userID, tenantID, req.Message, assignRole); err != nil {
 		logger.Errorf(ctx, "Failed to review join request: %v", err)
+		if errors.Is(err, service.ErrInvalidRole) || errors.Is(err, service.ErrCannotUpgradeToSameRole) {
+			_ = c.Error(apperrors.NewValidationError(
+				"Approving an upgrade requires a role higher than the current role",
+			))
+			return
+		}
 		if errors.Is(err, service.ErrOrgMemberLimitReached) {
 			c.Error(apperrors.NewValidationError("空间成员已满，无法通过该加入申请"))
 			return
@@ -1883,12 +1890,9 @@ func (h *OrganizationHandler) toOrgResponse(ctx context.Context, org *types.Orga
 		resp.MyRole = string(role)
 		isAdmin = (role == types.OrgRoleAdmin)
 	}
-	// Invite-code / pending-request visibility is keyed on whether the
-	// caller can administer the org. Post-Plan-3 that's "isAdmin in the
-	// caller's tenant context, OR the caller's tenant is the owner
-	// tenant"; we already computed isOwner with the tenant-first logic
-	// above, so reuse it instead of comparing user IDs again.
-	if isAdmin || isOwner {
+	// The workspace must administer the organization and the caller must
+	// be allowed to manage spaces on its behalf.
+	if (isAdmin || isOwner) && dto.CanViewAdminFields(ctx, types.APIKeyCapabilityManageSpaces) {
 		resp.InviteCode = org.InviteCode
 		resp.InviteCodeExpiresAt = org.InviteCodeExpiresAt
 		if n, err := h.orgService.CountPendingJoinRequests(ctx, org.ID); err == nil {

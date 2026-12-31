@@ -39,6 +39,7 @@ package sandbox
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -51,6 +52,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
@@ -81,11 +83,11 @@ var dockerSandboxEntrypoint = []string{
 }
 
 // DockerRemoteClient implements RemoteSandboxClient on top of one Docker
-// daemon. It is safe for concurrent use: the moby client is, and this type
-// holds no mutable state.
+// daemon. The immutable image binding is shared across concurrent creates.
 type DockerRemoteClient struct {
 	api      dockerEngineAPI
 	settings dockerRuntimeSettings
+	imageIDs sync.Map // validated template reference -> content ID
 }
 
 // dockerRuntimeSettings is the per-config slice of Config the adapter reads.
@@ -248,14 +250,15 @@ func (c *DockerRemoteClient) Create(
 	if image == "" {
 		image = c.settings.Image
 	}
-	if err := c.ensureImage(ctx, image); err != nil {
+	imageID, err := c.resolveImageID(ctx, image)
+	if err != nil {
 		return nil, err
 	}
 
 	labels := dockerContainerLabels(req.Metadata)
 	labels[dockerIdleTTLLabel] = strconv.Itoa(int(c.effectiveIdleTTL(req.Timeout).Seconds()))
 	created, err := c.createWithinCapacity(ctx, client.ContainerCreateOptions{
-		Image: image,
+		Image: imageID,
 		Config: &container.Config{
 			// The entrypoint has to create and chmod the activity marker under
 			// /var/lib, which only root can do. Pinning PID 1 to uid 0 keeps
@@ -1321,35 +1324,70 @@ func dockerEntryType(findType string) RemoteDirEntryType {
 	}
 }
 
-// ensureImage pulls the template image when the daemon does not have it.
-//
-// The pull is bounded by dockerImagePullBudget, not by the caller's deadline:
-// a cold pull of the sandbox image takes minutes, and the settings wizard
-// starts that pull in the background so a later Create usually just inspects.
-func (c *DockerRemoteClient) ensureImage(ctx context.Context, image string) error {
-	if _, err := c.api.ImageInspect(ctx, image); err == nil {
-		return nil
-	}
-	// Skill snapshots are daemon-local commits, not registry tags. Pulling
-	// one would hit Docker Hub for a name we minted and never pushed, and a
-	// miss here means "this daemon does not have the image", not "fetch it".
-	if dockerIsLocalSnapshotRef(image) {
-		kind := "skill"
-		if dockerIsForkSnapshotRef(image) {
-			kind = "fork"
-		}
-		return dockerInvalidRequest("Create", kind+" snapshot image "+image+" is not on this daemon")
-	}
-	pullCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dockerImagePullBudget)
-	defer cancel()
-	body, err := c.api.ImagePull(pullCtx, image, client.ImagePullOptions{})
+// Resolve to an immutable ID before entering the capacity queue. Docker
+// must never resolve a mutable tag again between inspection and create.
+func (c *DockerRemoteClient) resolveImageID(ctx context.Context, ref string) (string, error) {
+	inspected, err := c.api.ImageInspect(ctx, ref)
 	if err != nil {
-		return dockerError("Create", fmt.Errorf("pull image %s: %w", image, err))
+		if !cerrdefs.IsNotFound(err) {
+			return "", dockerError("Create", err)
+		}
+		// Skill snapshots are daemon-local commits, not registry tags. Pulling
+		// one would hit Docker Hub for a name we minted and never pushed, and a
+		// miss here means "this daemon does not have the image", not "fetch it".
+		if dockerIsLocalSnapshotRef(ref) {
+			kind := "skill"
+			if dockerIsForkSnapshotRef(ref) {
+				kind = "fork"
+			}
+			return "", dockerInvalidRequest("Create", kind+" snapshot image "+ref+" is not on this daemon")
+		}
+		pullCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dockerImagePullBudget)
+		defer cancel()
+		body, err := c.api.ImagePull(pullCtx, ref, client.ImagePullOptions{})
+		if err != nil {
+			return "", dockerError("Create", fmt.Errorf("pull image %s: %w", ref, err))
+		}
+		if err := awaitImagePull(pullCtx, body); err != nil {
+			return "", dockerError("Create", fmt.Errorf("pull image %s: %w", ref, err))
+		}
+		inspected, err = c.api.ImageInspect(ctx, ref)
+		if err != nil {
+			return "", dockerError("Create", err)
+		}
 	}
-	if err := awaitImagePull(pullCtx, body); err != nil {
-		return dockerError("Create", fmt.Errorf("pull image %s: %w", image, err))
+	id := inspected.ID
+	if !validImageHash(id) {
+		return "", dockerInvalidRequest("Create", "missing or invalid Docker image ID")
 	}
-	return nil
+	if _, digest, pinned := strings.Cut(ref, "@"); pinned {
+		// The manifest digest is distinct from the local image configuration ID.
+		matched := false
+		for _, repoDigest := range inspected.RepoDigests {
+			if _, actual, ok := strings.Cut(repoDigest, "@"); ok && actual == digest {
+				matched = true
+				break
+			}
+		}
+		if !validImageHash(digest) || !matched {
+			return "", dockerInvalidRequest("Create", "sandbox image digest mismatch")
+		}
+	}
+	if !dockerIsLocalSnapshotRef(ref) {
+		if previous, loaded := c.imageIDs.LoadOrStore(ref, id); loaded && previous != id {
+			return "", dockerInvalidRequest("Create", "sandbox image changed; select the new digest before use")
+		}
+	}
+	return id, nil
+}
+
+func validImageHash(value string) bool {
+	raw, ok := strings.CutPrefix(value, "sha256:")
+	if !ok || len(raw) != 64 {
+		return false
+	}
+	_, err := hex.DecodeString(raw)
+	return err == nil
 }
 
 // dockerHandleID validates a handle belongs to this backend.

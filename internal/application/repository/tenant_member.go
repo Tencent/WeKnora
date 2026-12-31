@@ -149,11 +149,12 @@ func (r *tenantMemberRepository) ListPagedByTenant(
 	return members, nil
 }
 
-// UpdateRole changes the role of an existing active membership.
+// UpdateRole and SoftDelete only mutate non-owners. A concurrent promotion
+// must force the caller through the separate atomic owner operations.
 func (r *tenantMemberRepository) UpdateRole(ctx context.Context, userID string, tenantID uint64, role types.TenantRole) error {
 	res := r.db.WithContext(ctx).
 		Model(&types.TenantMember{}).
-		Where("user_id = ? AND tenant_id = ?", userID, tenantID).
+		Where("user_id = ? AND tenant_id = ? AND role <> ?", userID, tenantID, types.TenantRoleOwner).
 		Updates(map[string]any{
 			"role":       role,
 			"updated_at": time.Now().UTC(),
@@ -170,9 +171,13 @@ func (r *tenantMemberRepository) UpdateRole(ctx context.Context, userID string, 
 // SoftDelete marks the membership row as deleted. GORM's soft-delete
 // support populates DeletedAt automatically.
 func (r *tenantMemberRepository) SoftDelete(ctx context.Context, userID string, tenantID uint64) error {
-	return r.db.WithContext(ctx).
-		Where("user_id = ? AND tenant_id = ?", userID, tenantID).
-		Delete(&types.TenantMember{}).Error
+	res := r.db.WithContext(ctx).
+		Where("user_id = ? AND tenant_id = ? AND role <> ?", userID, tenantID, types.TenantRoleOwner).
+		Delete(&types.TenantMember{})
+	if res.Error == nil && res.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return res.Error
 }
 
 // CountActiveOwners reports the number of active owner rows in the tenant.

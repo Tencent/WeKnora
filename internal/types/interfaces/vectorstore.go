@@ -34,6 +34,8 @@ type VectorStoreService interface {
 	// Rejects deletion when any active knowledge base is bound to the store
 	// (binding guard); the caller must unbind or delete those KBs first.
 	DeleteStore(ctx context.Context, tenantID uint64, id string) error
+	// TestEnvConnection resolves every endpoint from deployment settings.
+	TestEnvConnection(ctx context.Context, id string) (string, error)
 	// TestConnection tests connectivity to a vector database.
 	// Returns the detected server version on success (e.g., "7.10.1"), empty string if unknown.
 	//

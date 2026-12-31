@@ -1,5 +1,5 @@
 import { onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
-import { resolveCitationChunkId, type CitationKnowledgeRef } from '@/utils/citationMarkdown'
+import { parseCitationURL, resolveCitationChunkId, type CitationKnowledgeRef } from '@/utils/citationMarkdown'
 import {
   getCitationChunkCache,
   setCitationChunkCache,
@@ -88,8 +88,9 @@ export function useCitationPopover(rootRef: Ref<HTMLElement | null>, options: Ci
   }
 
   const openWeb = (el: HTMLElement) => {
+    const url = parseCitationURL(el.getAttribute('data-url'))?.href
+    if (!url) return
     requestVersion++
-    const url = el.getAttribute('data-url') || ''
     float.value.type = 'web'
     float.value.url = url
     float.value.title = el.querySelector('.tip-title')?.textContent || ''
@@ -211,7 +212,8 @@ export function useCitationPopover(rootRef: Ref<HTMLElement | null>, options: Ci
     if (webEl) {
       e.preventDefault()
       e.stopPropagation()
-      const url = webEl.getAttribute('data-url') || ''
+      const url = parseCitationURL(webEl.getAttribute('data-url'))?.href
+      if (!url) return
       if (openDrawerForCitation({ url })) return
       openWeb(webEl)
       return

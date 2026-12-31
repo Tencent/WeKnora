@@ -24,12 +24,9 @@ func ValidateProxyURL(proxyURL string) error {
 // redirect validation consistent with utils.NewSSRFSafeHTTPClient.
 func NewSearchHTTPClient(timeout time.Duration, proxyURL string) (*http.Client, error) {
 	proxyURL = strings.TrimSpace(proxyURL)
-	def, ok := http.DefaultTransport.(*http.Transport)
-	if !ok {
-		return nil, fmt.Errorf("default HTTP transport is not *http.Transport")
-	}
-	t := def.Clone()
-	t.DialContext = utils.SSRFSafeDialContext
+	cfg := utils.DefaultSSRFSafeHTTPClientConfig()
+	cfg.Timeout = timeout
+	t := utils.NewSSRFSafeTransport(cfg)
 
 	if proxyURL != "" {
 		if err := ValidateProxyURL(proxyURL); err != nil {
@@ -47,7 +44,5 @@ func NewSearchHTTPClient(timeout time.Duration, proxyURL string) (*http.Client, 
 		t.Proxy = http.ProxyFromEnvironment
 	}
 
-	cfg := utils.DefaultSSRFSafeHTTPClientConfig()
-	cfg.Timeout = timeout
 	return utils.NewSSRFSafeHTTPClientWithTransport(cfg, t), nil
 }
