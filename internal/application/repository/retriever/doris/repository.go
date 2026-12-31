@@ -31,6 +31,26 @@ func NewDorisRetrieveEngineRepository(
 	feHTTPBase, username, password, database string,
 	indexCfg *types.IndexConfig,
 ) interfaces.RetrieveEngineRepository {
+	return newDorisRepository(db, feHTTPBase, username, password, database, indexCfg)
+}
+
+// NewEnvDorisRetrieveEngineRepository is only for operator-supplied deployment
+// settings. Even an identical endpoint from a persisted store uses the normal
+// SSRF policy through NewDorisRetrieveEngineRepository.
+func NewEnvDorisRetrieveEngineRepository(
+	db *sql.DB, feHTTPBase, username, password, database string,
+) interfaces.RetrieveEngineRepository {
+	repo := newDorisRepository(db, feHTTPBase, username, password, database, nil)
+	if feHTTPBase == "http://"+composeFE {
+		repo.composeStreamLoad = true
+		repo.httpClient = newComposeStreamLoadClient()
+	}
+	return repo
+}
+
+func newDorisRepository(
+	db *sql.DB, feHTTPBase, username, password, database string, indexCfg *types.IndexConfig,
+) *dorisRepository {
 	log := logger.GetLogger(context.Background())
 	log.Info("[Doris] Initializing Doris retriever engine repository")
 

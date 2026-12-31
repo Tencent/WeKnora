@@ -268,3 +268,14 @@ func TestRebuildKnowledgeBaseIndexRejectsUnknownMode(t *testing.T) {
 		require.Empty(t, q.tasks, reqBody)
 	}
 }
+
+func TestRebuildKnowledgeBaseIndexSkipsManualDraft(t *testing.T) {
+	rows := rebuildIndexDocs(2)
+	rows[0].Type = types.KnowledgeTypeManual
+	rows[0].ParseStatus = types.ManualKnowledgeStatusDraft
+	q := &rebuildIndexEnqueuer{}
+	code, body := serveRebuildIndex(t, rebuildIndexTestHandler(&rebuildIndexKnowledge{rows: rows}, q))
+	require.Equal(t, http.StatusOK, code, body)
+	require.Len(t, q.tasks, 1)
+	require.Equal(t, []string{"doc-001"}, decodeReparsePayload(t, q.tasks[0]).KnowledgeIDs)
+}

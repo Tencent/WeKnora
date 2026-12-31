@@ -66,7 +66,7 @@ func TestRunInstallHappyPathSwitchesPointerLast(t *testing.T) {
 	require.Empty(t, fx.deletedSnapshots,
 		"a successful install deletes nothing; the previous image stays reachable")
 	require.False(t, fx.loadCheckOpts.AsRoot,
-		"verification runs on the ordinary executor, whose account is already root; "+
+		"verification runs on the ordinary executor, as the sandbox user; "+
 			"taking the install-mode escape would test a shell a session never gets")
 	require.False(t, fx.loadCheckOpts.AllowSkillsRoot,
 		"verification must not be able to write outside the session workspace")
@@ -118,7 +118,7 @@ func TestNextSnapshotGenerationSkipsAbandonedLedgerRows(t *testing.T) {
 
 // TestRunInstallIssuesExactlyTheseCommands pins the order, not just the set.
 // No permission hand-over appears in it: the tree is built and verified by the
-// same account (DefaultSandboxExecUser, root), so there is nobody to hand it
+// same account (DefaultSandboxExecUser, user), so there is nobody to hand it
 // to between the agent's turn and the verification pass.
 func TestRunInstallIssuesExactlyTheseCommands(t *testing.T) {
 	fx := newInstallFixture(t)
@@ -277,7 +277,7 @@ func TestCacheBudgetGuardKeepsSmallWipesBig(t *testing.T) {
 func TestCleanImageScratchCommandShape(t *testing.T) {
 	cmd := cleanImageScratchCommand()
 
-	require.Contains(t, cmd, "rm -rf /workspace/* /tmp/* /workspace/.[!.]* /run/desktop || true",
+	require.Contains(t, cmd, "rm -rf /workspace/* /tmp/* /workspace/.[!.]* /run/desktop/* /run/desktop/.[!.]* || true",
 		"the scratch wipe covers /tmp and /run/desktop: a leftover websockify "+
 			"secret would be reused by every sandbox booted from the snapshot")
 	require.Contains(t, cmd, "mkdir -p")
@@ -288,9 +288,8 @@ func TestCleanImageScratchCommandShape(t *testing.T) {
 	require.Contains(t, cmd, "pnpm store prune")
 	require.Contains(t, cmd, "du -skc")
 	require.Contains(t, cmd, fmt.Sprintf("%d", skillCacheBudgetMB*1024))
-	require.Contains(t, cmd, "/root/.cache/uv")
-	// Only /root caches: DefaultSandboxExecUser is root now, so there is no
-	// second "user" account cache under /home to guard.
+	require.Contains(t, cmd, "/home/user/.cache/uv")
+	require.NotContains(t, cmd, "/root/")
 
 	// And it must parse: the command is one opaque string to the sandbox, so a
 	// quoting mistake would only surface as a runtime failure there.
@@ -1655,11 +1654,8 @@ func TestRunInstallHandsVerificationFindingsBackToTheInstaller(t *testing.T) {
 	require.Empty(t, skill.Error)
 }
 
-// A repair round writes into the tree a verification pass just looked at, and
-// under the default root account it reaches it directly: modes left behind by
-// an earlier pass do not stop root, and the tree is never handed to another
-// account. What a repair round needs is a second agent turn and a second
-// verification — not a permission fix-up.
+// Repair and verification use the same sandbox account. Keep the original
+// permissions intact and verify the repaired skill again before publishing.
 func TestRunInstallRepairsWithoutReopeningTheTree(t *testing.T) {
 	fx := newInstallFixture(t)
 	fx.loadCheckExitCodes = []int{skillVerifyRepairableExit, 0}
@@ -1668,7 +1664,7 @@ func TestRunInstallRepairsWithoutReopeningTheTree(t *testing.T) {
 
 	require.Equal(t, 2, fx.loadCheckPasses, "the repair has to be verified, not trusted")
 	require.Equal(t, -1, indexOfCommandContaining(fx.commands, "chmod -R u+rwX,go+rX "),
-		"root writes through whatever modes a verification pass leaves behind")
+		"repair must preserve file permissions")
 	for _, command := range fx.commands {
 		require.NotContains(t, command, "chown",
 			"the tree is built, repaired and verified by one account; there is nothing to re-own")

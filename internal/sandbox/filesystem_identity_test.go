@@ -17,20 +17,13 @@ func TestCubeFilesystemIdentityIsRequestScoped(t *testing.T) {
 	for _, route := range []string{"/files?path=/workspace/a", "/filesystem.Filesystem/MakeDir"} {
 		recorder := &recordingRoundTripper{}
 		transport := &cubeFilesystemTransport{next: recorder}
-		for _, maintenance := range []bool{false, true, false} {
-			ctx := context.Background()
-			user := DefaultSandboxExecUser
-			if maintenance {
-				ctx = withMaintenanceFilesystem(ctx)
-				user = "root"
-			}
-			req := httptest.NewRequest(http.MethodGet, "https://sandbox.example"+route, nil).WithContext(ctx)
-			req.Header.Set("Authorization", basicAuthorizationFor("root"))
-			_, err := transport.RoundTrip(req)
-			require.NoError(t, err)
-			require.Equal(t, basicAuthorizationFor(user), recorder.request.Header.Get("Authorization"))
-			require.Equal(t, basicAuthorizationFor("root"), req.Header.Get("Authorization"), "input request must not be mutated")
-		}
+		req := httptest.NewRequest(http.MethodGet, "https://sandbox.example"+route, nil)
+		req.Header.Set("Authorization", basicAuthorizationFor("root"))
+		_, err := transport.RoundTrip(req)
+		require.NoError(t, err)
+		require.Equal(t, basicAuthorizationFor("user"), recorder.request.Header.Get("Authorization"))
+		require.Equal(t, basicAuthorizationFor("root"), req.Header.Get("Authorization"),
+			"input request must not be mutated")
 	}
 	for _, route := range []string{"/sandboxes", "/process.Process/Start"} {
 		recorder := &recordingRoundTripper{}
@@ -42,14 +35,13 @@ func TestCubeFilesystemIdentityIsRequestScoped(t *testing.T) {
 	}
 }
 
-func TestEnvdMaintenanceFilesystemIdentity(t *testing.T) {
+func TestEnvdFilesystemIdentity(t *testing.T) {
 	recorder := &recordingRoundTripper{}
 	transport := NewEnvdCompatTransport(recorder, DefaultSandboxExecUser)
-	req := httptest.NewRequest(http.MethodGet, "https://sandbox.example/files", nil).
-		WithContext(withMaintenanceFilesystem(context.Background()))
+	req := httptest.NewRequest(http.MethodGet, "https://sandbox.example/files", nil)
 	_, err := transport.RoundTrip(req)
 	require.NoError(t, err)
-	require.Equal(t, basicAuthorizationFor("root"), recorder.request.Header.Get("Authorization"))
+	require.Equal(t, basicAuthorizationFor("user"), recorder.request.Header.Get("Authorization"))
 }
 
 func TestWorkspaceBootstrapDoesNotRemoveOrMoveFiles(t *testing.T) {

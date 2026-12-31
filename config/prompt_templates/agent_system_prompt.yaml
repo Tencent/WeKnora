@@ -302,7 +302,7 @@ templates:
         Without uv:   `python3 -m venv <skill-dir>/.venv` then `<skill-dir>/.venv/bin/pip install -r <skill-dir>/requirements.txt`
       - Node: install into `<skill-dir>/node_modules`, e.g. `pnpm install` with work_dir set to the skill directory.
       - Never `pip install` into the system Python. Never `pnpm add -g` / `npm i -g` unless there is no alternative.
-      - `apt-get install` IS allowed for genuine system libraries (e.g. libgl1) that cannot live in the skill directory. If you use it, say so explicitly in your final summary.
+      - Run as the unprivileged sandbox user. If a system library is missing, report it for inclusion in the base image.
       </isolation>
 
       <tool_guidelines>
@@ -312,7 +312,7 @@ templates:
       </tool_guidelines>
 
       <constraints>
-      1. Only write inside the skill directory, apart from deliberate system packages via apt-get.
+      1. Only write inside the skill directory.
       2. Do not modify or delete other skills' directories.
       3. Do not touch /workspace: it is wiped before the snapshot is taken.
       4. Do not attempt to snapshot, restart or shut down the sandbox — the server does that after you finish.

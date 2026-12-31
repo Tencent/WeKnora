@@ -108,9 +108,6 @@ import (
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
 	"github.com/tencent/vectordatabase-sdk-go/tcvectordb"
-	"github.com/weaviate/weaviate-go-client/v5/weaviate"
-	"github.com/weaviate/weaviate-go-client/v5/weaviate/auth"
-	wgrpc "github.com/weaviate/weaviate-go-client/v5/weaviate/grpc"
 )
 
 // BuildContainer constructs the dependency injection container
@@ -536,6 +533,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(router.NewAsynqController))
 	redisAvailable := os.Getenv("REDIS_ADDR") != ""
 	if redisAvailable {
+		must(container.Provide(router.NewAsynqSigningKey))
 		must(container.Provide(router.NewAsyncqClient, dig.As(new(interfaces.TaskEnqueuer))))
 		must(container.Invoke(registerTaskEnqueuerCleanup))
 		// Dedicated pools guarantee capacity for each stage. The shared pool
@@ -1713,33 +1711,7 @@ func initRetrieveEngineRegistry(
 		}
 	}
 	if slices.Contains(retrieveDriver, "weaviate") {
-		weaviateHost := os.Getenv("WEAVIATE_HOST")
-		if weaviateHost == "" {
-			// Docker compose default (service name inside network)
-			weaviateHost = "weaviate:8080"
-		}
-		weaviateGrpcAddress := os.Getenv("WEAVIATE_GRPC_ADDRESS")
-		if weaviateGrpcAddress == "" {
-			weaviateGrpcAddress = "weaviate:50051"
-		}
-		weaviateScheme := os.Getenv("WEAVIATE_SCHEME")
-		if weaviateScheme == "" {
-			weaviateScheme = "http"
-		}
-		var authConfig auth.Config
-		if strings.EqualFold(strings.TrimSpace(os.Getenv("WEAVIATE_AUTH_ENABLED")), "true") {
-			if apiKey := strings.TrimSpace(os.Getenv("WEAVIATE_API_KEY")); apiKey != "" {
-				authConfig = auth.ApiKey{Value: apiKey}
-			}
-		}
-		weaviateClient, err := weaviate.NewClient(weaviate.Config{
-			Host: weaviateHost,
-			GrpcConfig: &wgrpc.Config{
-				Host: weaviateGrpcAddress,
-			},
-			Scheme:     weaviateScheme,
-			AuthConfig: authConfig,
-		})
+		weaviateClient, err := weaviateRepo.NewEnvClient()
 		if err != nil {
 			log.Errorf("Create weaviate client failed: %v", err)
 		} else {
@@ -1825,8 +1797,8 @@ func initRetrieveEngineRegistry(
 			dorisDB.SetConnMaxLifetime(time.Hour)
 
 			httpBase := "http://" + hostFromAddr(dorisAddr) + ":" + strconv.Itoa(dorisHTTPPort)
-			dorisRepository := dorisRepo.NewDorisRetrieveEngineRepository(
-				dorisDB, httpBase, dorisUsername, dorisPassword, dorisDatabase, nil,
+			dorisRepository := dorisRepo.NewEnvDorisRetrieveEngineRepository(
+				dorisDB, httpBase, dorisUsername, dorisPassword, dorisDatabase,
 			)
 			if err := registry.Register(
 				retriever.NewKVHybridRetrieveEngine(

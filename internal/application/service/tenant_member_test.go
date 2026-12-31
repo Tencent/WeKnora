@@ -11,6 +11,7 @@ import (
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/golang-jwt/jwt/v5"
 	"gorm.io/gorm"
 )
 
@@ -307,6 +308,7 @@ func (r *cleanupUserRepo) SearchUsers(context.Context, string, int) ([]*types.Us
 }
 
 type cleanupTokenRepo struct {
+	tokens  []*types.AuthToken
 	revoked []string
 }
 
@@ -318,7 +320,7 @@ func (r *cleanupTokenRepo) GetTokenByID(context.Context, string) (*types.AuthTok
 	return nil, errors.New("not found")
 }
 func (r *cleanupTokenRepo) GetTokensByUserID(context.Context, string) ([]*types.AuthToken, error) {
-	return nil, nil
+	return r.tokens, nil
 }
 func (r *cleanupTokenRepo) UpdateToken(context.Context, *types.AuthToken) error { return nil }
 func (r *cleanupTokenRepo) DeleteToken(context.Context, string) error           { return nil }
@@ -328,7 +330,7 @@ func (r *cleanupTokenRepo) RevokeTokensByUserID(_ context.Context, userID string
 	return nil
 }
 
-func TestTenantMemberService_RemoveMember_ClearsStaleHomeAndRevokesTokens(t *testing.T) {
+func TestTenantMemberService_RemoveMember_ClearsStaleHomeAndPreservesOtherSessions(t *testing.T) {
 	memberRepo := newFakeRepo()
 	prefTenant := uint64(7)
 	userRepo := &cleanupUserRepo{users: map[string]*types.User{
@@ -364,15 +366,14 @@ func TestTenantMemberService_RemoveMember_ClearsStaleHomeAndRevokesTokens(t *tes
 	if got.Preferences.LastActiveTenantID != nil {
 		t.Fatalf("LastActiveTenantID = %v, want nil", got.Preferences.LastActiveTenantID)
 	}
-	if len(tokenRepo.revoked) != 1 || tokenRepo.revoked[0] != "contrib" {
-		t.Fatalf("revoked users = %v, want [contrib]", tokenRepo.revoked)
+	if len(tokenRepo.revoked) != 0 {
+		t.Fatalf("unexpected account-wide revocations %v", tokenRepo.revoked)
 	}
 }
 
-func TestTenantMemberService_RemoveMember_RevokesTokensEvenWhenHomeUnchanged(t *testing.T) {
+func TestTenantMemberService_RemoveMember_PreservesSessionsWhenHomeUnchanged(t *testing.T) {
 	// User's home is tenant 1; they are removed from tenant 7. Home
-	// pointer stays, but sessions must still be revoked so a JWT scoped
-	// to tenant 7 cannot keep serving a 403-only UI.
+	// pointer and unrelated sessions stay intact.
 	memberRepo := newFakeRepo()
 	userRepo := &cleanupUserRepo{users: map[string]*types.User{
 		"contrib": {ID: "contrib", TenantID: 1},
@@ -395,8 +396,8 @@ func TestTenantMemberService_RemoveMember_RevokesTokensEvenWhenHomeUnchanged(t *
 	if got.TenantID != 1 {
 		t.Fatalf("TenantID = %d, want home 1 left untouched", got.TenantID)
 	}
-	if len(tokenRepo.revoked) != 1 || tokenRepo.revoked[0] != "contrib" {
-		t.Fatalf("revoked users = %v, want [contrib]", tokenRepo.revoked)
+	if len(tokenRepo.revoked) != 0 {
+		t.Fatalf("unexpected account-wide revocations %v", tokenRepo.revoked)
 	}
 }
 
@@ -649,4 +650,54 @@ func TestTenantRole_HasPermission(t *testing.T) {
 
 func (r *cleanupUserRepo) SetUserActive(context.Context, string, string, bool) (*types.User, error) {
 	panic("unexpected SetUserActive call")
+}
+
+func TestTenantMemberService_APIKeyCannotChangeExistingOwner(t *testing.T) {
+	for _, action := range []string{"demote", "remove"} {
+		t.Run(action, func(t *testing.T) {
+			svc, _ := newServiceWithRepo()
+			ctx := context.Background()
+			for _, id := range []string{"a", "b"} {
+				if _, err := svc.AddMember(ctx, id, 1, types.TenantRoleOwner, nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+			keyCtx := types.WithTenantAPIKeyScope(ctx, types.TenantAPIKeyScope{
+				KeyID:        1,
+				Capabilities: types.StringArray{string(types.APIKeyCapabilityManageMembers)},
+			})
+			var err error
+			if action == "remove" {
+				err = svc.RemoveMember(keyCtx, "a", 1)
+			} else {
+				err = svc.UpdateRole(keyCtx, "a", 1, types.TenantRoleAdmin)
+			}
+			if !errors.Is(err, ErrAPIKeyCannotAssignOwner) {
+				t.Fatalf("owner mutation returned %v", err)
+			}
+		})
+	}
+}
+
+func TestRemovedMemberRevocationScope(t *testing.T) {
+	repo := &cleanupTokenRepo{}
+	for _, tenant := range []uint64{7, 1} {
+		value, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+			"type": "access", "user_id": "u", "tenant_id": tenant,
+		}).SignedString([]byte(getJwtSecret()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		repo.tokens = append(repo.tokens, &types.AuthToken{
+			Token: value, TokenType: "access_token", ExpiresAt: time.Now().Add(time.Hour), UserID: "u",
+		})
+	}
+	repo.tokens = append(repo.tokens, &types.AuthToken{
+		TokenType: "refresh_token", UserID: "u", ExpiresAt: time.Now().Add(time.Hour),
+	})
+	svc := tenantMemberService{tokenRepo: repo}
+	svc.cleanupRemovedMemberState(context.Background(), "u", 7)
+	if !repo.tokens[0].IsRevoked || repo.tokens[1].IsRevoked || repo.tokens[2].IsRevoked {
+		t.Fatal("unexpected token scope")
+	}
 }

@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -21,12 +23,73 @@ import (
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 	"github.com/qdrant/go-client/qdrant"
 	"github.com/tencent/vectordatabase-sdk-go/tcvectordb"
+	"github.com/weaviate/weaviate-go-client/v5/weaviate"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
 const connectionTestTimeout = 10 * time.Second
+
+// TestEnvConnection accepts no host or credentials from the request.
+// Deployment-only clients stay separate from TestConnection, which handles
+// imported and tenant-created stores.
+func (s *vectorStoreService) TestEnvConnection(ctx context.Context, id string) (string, error) {
+	store := types.FindEnvVectorStore(os.Getenv("RETRIEVE_DRIVER"), os.Getenv, id)
+	if store == nil {
+		return "", errors.NewNotFoundError("vector store not found")
+	}
+	cfg := store.ConnectionConfig
+	switch store.EngineType {
+	case types.QdrantRetrieverEngineType:
+		if cfg.Host == "qdrant" && cfg.Port == 6334 {
+			if err := secutils.CheckSSRFWhitelistOnly("qdrant"); err != nil {
+				return "", err
+			}
+			return testQdrantConnection(ctx, cfg, composeProbeDialer("qdrant:6334"))
+		}
+	case types.MilvusRetrieverEngineType:
+		if cfg.Addr == "milvus:19530" {
+			if err := secutils.CheckSSRFWhitelistOnly("milvus"); err != nil {
+				return "", err
+			}
+			return testMilvusConnection(ctx, cfg, composeProbeDialer("milvus:19530"))
+		}
+	case types.DorisRetrieverEngineType:
+		if cfg.Addr == "" {
+			cfg.Addr = "doris-fe:9030"
+		}
+		if cfg.Username == "" {
+			cfg.Username = "root"
+		}
+		if cfg.Addr == "doris-fe:9030" {
+			if err := secutils.CheckSSRFWhitelistOnly("doris-fe"); err != nil {
+				return "", err
+			}
+			return testDorisConnection(ctx, cfg, true)
+		}
+	case types.WeaviateRetrieverEngineType:
+		client, err := weaviateRepo.NewEnvClient()
+		if err != nil {
+			return "", err
+		}
+		testCtx, cancel := context.WithTimeout(ctx, connectionTestTimeout)
+		defer cancel()
+		return probeWeaviate(testCtx, client)
+	}
+	return s.TestConnection(ctx, store.EngineType, cfg)
+}
+
+type probeDialer func(context.Context, string) (net.Conn, error)
+
+// gRPC resolves its targets before dialing. Bind these probes to the single
+// deployment address even if the resolver supplies an alternate target.
+func composeProbeDialer(endpoint string) probeDialer {
+	return func(ctx context.Context, _ string) (net.Conn, error) {
+		d := net.Dialer{Timeout: secutils.OutboundDialTimeout()}
+		return d.DialContext(ctx, "tcp", endpoint)
+	}
+}
 
 // TestConnection tests connectivity to a vector database.
 // Returns the detected server version on success (e.g., "7.10.1"), empty string if unknown.
@@ -41,15 +104,15 @@ func (s *vectorStoreService) TestConnection(
 	case types.PostgresRetrieverEngineType:
 		return testPostgresConnection(ctx, config)
 	case types.QdrantRetrieverEngineType:
-		return testQdrantConnection(ctx, config)
+		return testQdrantConnection(ctx, config, secutils.SSRFSafeGRPCDialer)
 	case types.MilvusRetrieverEngineType:
-		return testMilvusConnection(ctx, config)
+		return testMilvusConnection(ctx, config, secutils.SSRFSafeGRPCDialer)
 	case types.TencentVectorDBRetrieverEngineType:
 		return testTencentVectorDBConnection(ctx, config)
 	case types.WeaviateRetrieverEngineType:
 		return testWeaviateConnection(ctx, config)
 	case types.DorisRetrieverEngineType:
-		return testDorisConnection(ctx, config)
+		return testDorisConnection(ctx, config, false)
 	case types.OpenSearchRetrieverEngineType:
 		return testOpenSearchConnection(ctx, config)
 	case types.SQLiteRetrieverEngineType:
@@ -143,7 +206,7 @@ func testPostgresConnection(ctx context.Context, config types.ConnectionConfig) 
 	return version, nil
 }
 
-func testQdrantConnection(ctx context.Context, config types.ConnectionConfig) (string, error) {
+func testQdrantConnection(ctx context.Context, config types.ConnectionConfig, dial probeDialer) (string, error) {
 	testCtx, cancel := context.WithTimeout(ctx, connectionTestTimeout)
 	defer cancel()
 
@@ -158,7 +221,7 @@ func testQdrantConnection(ctx context.Context, config types.ConnectionConfig) (s
 		APIKey: config.APIKey,
 		UseTLS: config.UseTLS,
 		GrpcOptions: []grpc.DialOption{
-			grpc.WithContextDialer(secutils.SSRFSafeGRPCDialer),
+			grpc.WithContextDialer(dial),
 		},
 	})
 	if err != nil {
@@ -175,7 +238,7 @@ func testQdrantConnection(ctx context.Context, config types.ConnectionConfig) (s
 	return result.GetVersion(), nil
 }
 
-func testMilvusConnection(ctx context.Context, config types.ConnectionConfig) (string, error) {
+func testMilvusConnection(ctx context.Context, config types.ConnectionConfig, dial probeDialer) (string, error) {
 	// The same SDK handshake used by the runtime is needed here: a TCP dial can
 	// succeed even when Milvus rejects the configured credentials or database.
 	testCtx, cancel := context.WithTimeout(ctx, connectionTestTimeout)
@@ -192,7 +255,7 @@ func testMilvusConnection(ctx context.Context, config types.ConnectionConfig) (s
 		Password: config.Password,
 		DBName:   config.Database,
 		DialOptions: []grpc.DialOption{
-			grpc.WithContextDialer(secutils.SSRFSafeGRPCDialer),
+			grpc.WithContextDialer(dial),
 		},
 	})
 	if err != nil {
@@ -246,26 +309,28 @@ func testTencentVectorDBConnection(ctx context.Context, config types.ConnectionC
 }
 
 func testWeaviateConnection(ctx context.Context, config types.ConnectionConfig) (string, error) {
-	testCtx, cancel := context.WithTimeout(ctx, connectionTestTimeout)
-	defer cancel()
-
 	if err := validateConnectionAddrSSRF(types.WeaviateRetrieverEngineType, config); err != nil {
 		return "", err
 	}
+	testCtx, cancel := context.WithTimeout(ctx, connectionTestTimeout)
+	defer cancel()
 	client, err := weaviateRepo.NewClient(testCtx, config)
 	if err != nil {
 		logger.Warnf(ctx, "Weaviate connection test failed: %v", err)
 		return "", errors.NewBadRequestError("failed to create weaviate client: invalid configuration")
 	}
+	return probeWeaviate(testCtx, client)
+}
 
-	isReady, err := client.Misc().ReadyChecker().Do(testCtx)
+func probeWeaviate(ctx context.Context, client *weaviate.Client) (string, error) {
+	isReady, err := client.Misc().ReadyChecker().Do(ctx)
 	if err != nil || !isReady {
 		logger.Warnf(ctx, "Weaviate connection test failed: ready=%v, err=%v", isReady, err)
 		return "", errors.NewBadRequestError("failed to connect to weaviate: server not ready or authentication failed")
 	}
 
 	// Detect version via /v1/meta
-	meta, err := client.Misc().MetaGetter().Do(testCtx)
+	meta, err := client.Misc().MetaGetter().Do(ctx)
 	if err != nil || meta == nil {
 		return "", nil // connected but version unknown
 	}
@@ -279,7 +344,7 @@ func testWeaviateConnection(ctx context.Context, config types.ConnectionConfig) 
 // Doris 的 @@version 形如 "5.7.99 Doris-4.1.0"——前半段是 MySQL 协议
 // 兼容性表达式，"Doris-" 之后才是真实版本号。统一只返回 "4.1.0" 这类
 // 裸版本号，与 Postgres/ES 路径的格式保持一致。
-func testDorisConnection(ctx context.Context, config types.ConnectionConfig) (string, error) {
+func testDorisConnection(ctx context.Context, config types.ConnectionConfig, bundled bool) (string, error) {
 	testCtx, cancel := context.WithTimeout(ctx, connectionTestTimeout)
 	defer cancel()
 
@@ -298,8 +363,12 @@ func testDorisConnection(ctx context.Context, config types.ConnectionConfig) (st
 	cfg := mysql.NewConfig()
 	cfg.User = config.Username
 	cfg.Passwd = config.Password
-	secutils.RegisterMySQLSSRFDialer()
-	cfg.Net = secutils.MySQLSSRFNetwork
+	if bundled && config.Addr == "doris-fe:9030" {
+		cfg.Net = "tcp"
+	} else {
+		secutils.RegisterMySQLSSRFDialer()
+		cfg.Net = secutils.MySQLSSRFNetwork
+	}
 	cfg.Addr = config.Addr
 	cfg.DBName = database
 	cfg.Timeout = 5 * time.Second

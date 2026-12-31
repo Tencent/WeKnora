@@ -17,7 +17,7 @@ func newSessionRepositoryForTest(t *testing.T) (interfaces.SessionRepository, *g
 
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&types.Session{}))
+	require.NoError(t, db.AutoMigrate(&types.Session{}, &testIMChannelSession{}))
 
 	return NewSessionRepository(db), db
 }
@@ -187,12 +187,68 @@ func listItemIDsForTest(items []*types.SessionListItem) []string {
 	return ids
 }
 
+func TestOwnerlessIMSessionsStayOutOfPersonalScope(t *testing.T) {
+	repo, db := newSessionRepositoryForTest(t)
+	require.NoError(t, db.AutoMigrate(&types.Message{}, &types.MessageArtifactRecord{}))
+	msgs := NewMessageRepository(db)
+	ctx := t.Context()
+	legacy := createSessionForTest(t, db, 1, "")
+	active := createSessionForTest(t, db, 1, "")
+	cleared := createSessionForTest(t, db, 1, "")
+	require.NoError(t, db.Model(cleared).UpdateColumn("user_id", nil).Error)
+	for _, row := range []*types.Session{legacy, active, cleared} {
+		require.NoError(t, db.Create(&types.Message{SessionID: row.ID, Role: "user", Content: "sample"}).Error)
+		if row == legacy {
+			continue
+		}
+		mapping := &testIMChannelSession{ID: row.ID, SessionID: row.ID, TenantID: 1, Platform: "feishu"}
+		require.NoError(t, db.Create(mapping).Error)
+		if row == cleared {
+			require.NoError(t, db.Delete(mapping).Error)
+		}
+	}
+	t.Run("list", func(t *testing.T) {
+		items, total, err := repo.QueryPaged(ctx, &types.SessionListQuery{TenantID: 1, UserID: "alice"})
+		require.NoError(t, err)
+		require.EqualValues(t, 1, total)
+		require.Equal(t, []string{legacy.ID}, listItemIDsForTest(items))
+		rows, err := repo.GetByTenantID(ctx, 1, "alice")
+		require.NoError(t, err)
+		require.Equal(t, []string{legacy.ID}, sessionIDsForTest(rows))
+	})
+	t.Run("channel", func(t *testing.T) {
+		items, _, err := repo.QueryPaged(ctx, &types.SessionListQuery{TenantID: 1, Source: "feishu"})
+		require.NoError(t, err)
+		require.ElementsMatch(t, []string{active.ID, cleared.ID}, listItemIDsForTest(items))
+	})
+	t.Run("keyword", func(t *testing.T) {
+		hits, err := msgs.SearchMessagesByKeyword(ctx, 1, types.MessageSearchParams{
+			OwnerID: "alice", Query: "sample", Limit: 10,
+		})
+		require.NoError(t, err)
+		require.Len(t, hits, 1)
+		require.Equal(t, legacy.ID, hits[0].SessionID)
+	})
+	t.Run("vector", func(t *testing.T) {
+		owned, err := msgs.OwnedSessionIDs(ctx, 1, "alice", []string{legacy.ID, active.ID, cleared.ID})
+		require.NoError(t, err)
+		require.Equal(t, map[string]bool{legacy.ID: true}, owned)
+	})
+	t.Run("delete_all", func(t *testing.T) {
+		count, err := repo.DeleteAllByTenantID(ctx, 1, "alice")
+		require.NoError(t, err)
+		require.EqualValues(t, 1, count)
+		for _, row := range []*types.Session{active, cleared} {
+			require.EqualValues(t, 1, countActiveSessionsForTest(t, db, row.ID))
+		}
+	})
+}
+
 // A /clear (or session recycling) soft-deletes the IM mapping and starts a fresh
 // session. The old session must stay under its IM platform, not leak into "web"
 // (which would happen if the source-filter join excluded soft-deleted mappings).
 func TestSessionRepositoryQueryPagedKeepsClearedIMSessionsOutOfWeb(t *testing.T) {
 	repo, db := newSessionRepositoryForTest(t)
-	require.NoError(t, db.AutoMigrate(&testIMChannelSession{}))
 	ctx := context.Background()
 
 	web := createSessionForTest(t, db, 1, "alice")     // never bound to IM -> web
@@ -225,7 +281,6 @@ func TestSessionRepositoryQueryPagedKeepsClearedIMSessionsOutOfWeb(t *testing.T)
 
 func TestSessionRepositoryQueryPagedSplitsWebAndEmbedSessions(t *testing.T) {
 	repo, db := newSessionRepositoryForTest(t)
-	require.NoError(t, db.AutoMigrate(&testIMChannelSession{}))
 	ctx := context.Background()
 
 	web := createSessionForTest(t, db, 1, "alice")
@@ -251,7 +306,6 @@ func TestSessionRepositoryQueryPagedSplitsWebAndEmbedSessions(t *testing.T) {
 // Legacy tenant-level rows (user_id "") must still show up in web.
 func TestSessionRepositoryQueryPagedWebExcludesAPIKeySessions(t *testing.T) {
 	repo, db := newSessionRepositoryForTest(t)
-	require.NoError(t, db.AutoMigrate(&testIMChannelSession{}))
 	ctx := context.Background()
 
 	legacy := createSessionForTest(t, db, 1, "") // legacy tenant web row
@@ -268,7 +322,6 @@ func TestSessionRepositoryQueryPagedWebExcludesAPIKeySessions(t *testing.T) {
 
 func TestSessionRepositoryGetIMPlatform(t *testing.T) {
 	repo, db := newSessionRepositoryForTest(t)
-	require.NoError(t, db.AutoMigrate(&testIMChannelSession{}))
 	ctx := context.Background()
 
 	imSession := createSessionForTest(t, db, 1, "alice")
@@ -293,7 +346,6 @@ func TestSessionRepositoryGetIMPlatform(t *testing.T) {
 
 func TestSessionRepositoryQueryPagedAPISourceReturnsAllTenantAPIKeySessions(t *testing.T) {
 	repo, db := newSessionRepositoryForTest(t)
-	require.NoError(t, db.AutoMigrate(&testIMChannelSession{}))
 	ctx := context.Background()
 
 	// API requests without and with external-user identity, plus a web user and
@@ -326,7 +378,6 @@ func TestSessionRepositoryQueryPagedAPISourceReturnsAllTenantAPIKeySessions(t *t
 // the exclusion lives in applyBase and not in the "web" source branch.
 func TestSessionRepositoryQueryPagedHidesMaintenanceSessions(t *testing.T) {
 	repo, db := newSessionRepositoryForTest(t)
-	require.NoError(t, db.AutoMigrate(&testIMChannelSession{}))
 	ctx := context.Background()
 
 	web := createSessionForTest(t, db, 1, "alice")

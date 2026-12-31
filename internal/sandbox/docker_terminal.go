@@ -117,7 +117,7 @@ func (c *DockerRemoteClient) OpenTerminal(
 	terminalID := dockerTerminalToken()
 	execOpts := client.ExecCreateOptions{
 		Cmd:          dockerTerminalShellCmd(),
-		User:         dockerExecUser(opts.User),
+		User:         dockerSandboxUID,
 		WorkingDir:   terminalCwd(opts),
 		Env:          dockerEnvSlice(dockerTerminalEnvs(opts, terminalID)),
 		TTY:          true,
@@ -352,7 +352,7 @@ func (s *dockerTerminalSession) terminate() {
 		defer cancel()
 		created, err := s.api.ExecCreate(ctx, s.containerID, client.ExecCreateOptions{
 			Cmd:  dockerTerminalKillCmd(s.terminalID),
-			User: dockerExecUser(""),
+			User: dockerSandboxUID,
 		})
 		if err != nil {
 			logger.Warnf(ctx, "[sandbox-terminal] docker terminate exec create failed container=%s exec=%s: %v",

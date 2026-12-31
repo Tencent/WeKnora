@@ -19,12 +19,18 @@ type sessionRepository struct {
 	db *gorm.DB
 }
 
+// A missing owner only grants legacy tenant access if this was never an IM
+// conversation. A cleared mapping still identifies the session's origin.
+const ownedOrLegacySession = `(sessions.user_id = ? OR (
+	(sessions.user_id IS NULL OR sessions.user_id = '') AND
+	NOT EXISTS (SELECT 1 FROM im_channel_sessions AS im WHERE im.session_id = sessions.id)
+))`
+
 func applySessionUserScope(db *gorm.DB, userID string) *gorm.DB {
 	if userID == "" {
 		return db
 	}
-	// Empty user_id rows are legacy/API-created tenant-level sessions.
-	return db.Where("(user_id = ? OR user_id IS NULL OR user_id = '')", userID)
+	return db.Where(ownedOrLegacySession, userID)
 }
 
 // NewSessionRepository creates a new session repository instance
@@ -53,10 +59,15 @@ func (r *sessionRepository) Create(ctx context.Context, session *types.Session) 
 // Get retrieves a session by ID
 func (r *sessionRepository) Get(ctx context.Context, tenantID uint64, userID string, id string) (*types.Session, error) {
 	var session types.Session
-	err := applySessionUserScope(
-		r.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenantID, id),
-		userID,
-	).First(&session).Error
+	q := r.db.WithContext(ctx).Where("tenant_id = ? AND id = ?", tenantID, id)
+	// IM dispatch already resolved this specific session through its mapping.
+	// Do not extend that exception to history searches or bulk operations.
+	if p, ok := types.PrincipalFromContext(ctx); ok && p.Type == types.PrincipalIMUser && userID != "" {
+		q = q.Where("(user_id = ? OR user_id IS NULL OR user_id = '')", userID)
+	} else {
+		q = applySessionUserScope(q, userID)
+	}
+	err := q.First(&session).Error
 	if err != nil {
 		if stderrors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, apperrors.ErrSessionNotFound
@@ -196,7 +207,10 @@ func (r *sessionRepository) QueryPaged(
 		if q.Kind == types.SessionKindAssistant {
 			db = db.Where("s.user_id = ? AND s.user_id <> ''", q.UserID)
 		} else if q.UserID != "" {
-			db = db.Where("(s.user_id = ? OR s.user_id IS NULL OR s.user_id = '')", q.UserID)
+			// Same scope as ownedOrLegacySession, reusing the existing join.
+			db = db.Where(
+				"(s.user_id = ? OR ((s.user_id IS NULL OR s.user_id = '') AND ics.session_id IS NULL))", q.UserID,
+			)
 		}
 		// Skill image maintenance runs in a real session so its transcript can
 		// be read back, but it is not a conversation. Excluding it here rather
@@ -327,10 +341,7 @@ func (r *sessionRepository) SetPinned(
 	q := r.db.WithContext(ctx).
 		Model(&types.Session{}).
 		Where("tenant_id = ? AND id = ?", tenantID, id)
-	if userID != "" {
-		q = q.Where("(user_id = ? OR user_id IS NULL OR user_id = '')", userID)
-	}
-	res := q.Updates(updates)
+	res := applySessionUserScope(q, userID).Updates(updates)
 	return res.RowsAffected, res.Error
 }
 

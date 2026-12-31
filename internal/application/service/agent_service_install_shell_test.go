@@ -29,7 +29,7 @@ func installShellToolContext() context.Context {
 	return tools.WithToolExecContext(context.Background(), &tools.ToolExecContext{SessionID: "sess-1"})
 }
 
-func TestInstallerAgentGetsTheRootShellWithTheSkillsRoot(t *testing.T) {
+func TestInstallerAgentGetsSkillsDirectoryWithoutRoot(t *testing.T) {
 	privileged := &stubInstallShellExecutor{}
 	ordinary := &stubShellExecutor{}
 	mgr := &capableManager{
@@ -52,7 +52,7 @@ func TestInstallerAgentGetsTheRootShellWithTheSkillsRoot(t *testing.T) {
 	require.False(t, ordinary.called,
 		"the installer must not fall through to the ordinary executor")
 	require.Len(t, privileged.calls, 1)
-	require.True(t, privileged.calls[0].AsRoot)
+	require.False(t, privileged.calls[0].AsRoot) //nolint:staticcheck // Verify the legacy root flag stays off.
 	require.True(t, privileged.calls[0].AllowSkillsRoot)
 	require.Equal(t, sandbox.SkillsImageRoot+"/sk-1", privileged.calls[0].WorkDir)
 }
@@ -110,7 +110,7 @@ func TestInstallerAgentConfigTurnsOnInstallMode(t *testing.T) {
 
 	require.True(t, config.SkillInstallMode())
 	require.Equal(t, "none", config.MCPSelectionMode,
-		"empty MCPSelectionMode defaults to all tenant MCP tools on a root shell")
+		"empty MCPSelectionMode defaults to all tenant MCP tools during a skill install")
 	require.NotNil(t, config.MemoryEnabled)
 	require.False(t, *config.MemoryEnabled,
 		"nil MemoryEnabled inherits the workspace and would register search_memory")

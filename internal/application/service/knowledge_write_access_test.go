@@ -440,3 +440,15 @@ func TestDataSourceTagCreationReceivesOnlyItsTaskKBGrant(t *testing.T) {
 	)
 	require.Error(t, access.RequireKBWrite(tags.ctx, &types.KnowledgeBase{ID: "other", TenantID: h.ds.TenantID}))
 }
+
+func TestFAQSingleUpdateRejectsForeignTag(t *testing.T) {
+	f := newFAQWriteFixture(t)
+	_, err := f.svc.UpdateFAQEntry(f.ctx, "kb", 1, &types.FAQEntryPayload{
+		StandardQuestion: "question", Answers: []string{"answer"}, TagID: 22,
+	})
+	require.ErrorContains(t, err, "标签不属于当前知识库")
+	got, err := f.chunks.GetChunkBySeqID(f.ctx, 7, 1)
+	require.NoError(t, err)
+	require.Equal(t, "tag", got.TagID)
+	require.Empty(t, f.index.tags)
+}

@@ -206,7 +206,10 @@ func TestExecShellCommandWithOptionsSelectsMaintenanceBootstrap(t *testing.T) {
 	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(10000))
 	mgr, client := newSessionManagerExecTestHarness(t)
 
-	_, err := mgr.ExecShellCommandWithOptions(ctx, "sess-1", "echo hi", ShellExecOptions{})
+	require.Equal(t, "user", DefaultSandboxExecUser)
+	_, err := mgr.ExecShellCommandWithOptions(ctx, "sess-1", "echo hi", ShellExecOptions{AsRoot: true})
+	require.Error(t, err)
+	_, err = mgr.ExecShellCommandWithOptions(ctx, "sess-1", "echo hi", ShellExecOptions{})
 	require.NoError(t, err)
 	last := lastExecRequest(t, client)
 	require.Equal(t, DefaultSandboxExecUser, last.User,
@@ -215,13 +218,12 @@ func TestExecShellCommandWithOptionsSelectsMaintenanceBootstrap(t *testing.T) {
 
 	skillDir := mustSkillDir(t, "sk-1")
 	_, err = mgr.ExecShellCommandWithOptions(ctx, "sess-1", "echo hi", ShellExecOptions{
-		AsRoot:          true,
 		AllowSkillsRoot: true,
 		WorkDir:         skillDir,
 	})
 	require.NoError(t, err)
 	last = lastExecRequest(t, client)
-	require.Equal(t, "root", last.User)
+	require.Equal(t, "user", last.User)
 	require.Equal(t, skillDir, last.WorkDir)
 	client.mu.Lock()
 	execs := append([]RemoteExecRequest(nil), client.execRequests...)
@@ -1693,7 +1695,7 @@ func TestWorkspaceForkHoldsLeasesAndCopiesWithOneGuardedScript(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, map[string]bool{sha: true, older: true}, reachable)
 	req := lastExecRequest(t, h.client)
-	require.Equal(t, "root", req.User)
+	require.Equal(t, "user", req.User)
 	require.Contains(t, req.Command, "/var/lib/weknora/sessions/c812e1edb644.git")
 	require.Contains(t, req.Command, userSessionRoot(userSessionB))
 	require.Contains(t, req.Command, "core.hooksPath=/dev/null")

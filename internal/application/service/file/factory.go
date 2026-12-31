@@ -10,6 +10,49 @@ import (
 	secutils "github.com/Tencent/WeKnora/internal/utils"
 )
 
+// ResolveMinIOConfig keeps host credentials bound to the deployment's exact
+// destination. A remote backend must bring its own complete credentials.
+func ResolveMinIOConfig(cfg types.MinIOEngineConfig) (types.MinIOEngineConfig, error) {
+	cfg.BucketName = strings.TrimSpace(cfg.BucketName)
+	switch cfg.Mode {
+	case "remote":
+		cfg.Endpoint = strings.TrimSpace(cfg.Endpoint)
+		cfg.AccessKeyID = strings.TrimSpace(cfg.AccessKeyID)
+		cfg.SecretAccessKey = strings.TrimSpace(cfg.SecretAccessKey)
+	case "docker", "": // Empty denotes the legacy deployment-managed mode.
+		bucket := strings.TrimSpace(os.Getenv("MINIO_BUCKET_NAME"))
+		if cfg.BucketName != "" && cfg.BucketName != bucket {
+			return types.MinIOEngineConfig{}, fmt.Errorf("managed MinIO bucket cannot be overridden")
+		}
+		cfg.Mode = "docker"
+		cfg.Endpoint = strings.TrimSpace(os.Getenv("MINIO_ENDPOINT"))
+		cfg.AccessKeyID = strings.TrimSpace(os.Getenv("MINIO_ACCESS_KEY_ID"))
+		cfg.SecretAccessKey = strings.TrimSpace(os.Getenv("MINIO_SECRET_ACCESS_KEY"))
+		cfg.BucketName = bucket
+		cfg.UseSSL = strings.EqualFold(os.Getenv("MINIO_USE_SSL"), "true")
+		cfg.PathPrefix = os.Getenv("MINIO_PATH_PREFIX")
+	default:
+		return types.MinIOEngineConfig{}, fmt.Errorf("invalid MinIO mode")
+	}
+	if cfg.Endpoint == "" || cfg.AccessKeyID == "" || cfg.SecretAccessKey == "" || cfg.BucketName == "" {
+		return types.MinIOEngineConfig{}, fmt.Errorf("incomplete MinIO config")
+	}
+	return cfg, nil
+}
+
+// S3CredentialsAllowed permits the AWS default credential chain only for the
+// deployment-configured S3 destination. Never send it to tenant-defined endpoints.
+func S3CredentialsAllowed(cfg *types.S3EngineConfig) bool {
+	if cfg == nil {
+		return false
+	}
+	if cfg.AccessKey != "" || cfg.SecretKey != "" {
+		return strings.TrimSpace(cfg.AccessKey) != "" && strings.TrimSpace(cfg.SecretKey) != ""
+	}
+	env := types.StorageBackendFromEnvironment(0)
+	return env != nil && env.Provider == "s3" && *cfg == *env.ToStorageEngineConfig().S3
+}
+
 // NewFileServiceFromStorageConfig builds a provider-specific FileService from tenant storage config.
 // provider can be empty; in that case it falls back to sec.DefaultProvider.
 // Returns the resolved provider name together with the service.
@@ -48,24 +91,11 @@ func NewFileServiceFromStorageConfig(
 		if sec == nil || sec.MinIO == nil {
 			return nil, p, fmt.Errorf("missing minio config")
 		}
-		var endpoint, accessKeyID, secretAccessKey string
-		if sec.MinIO.Mode == "remote" {
-			endpoint = strings.TrimSpace(sec.MinIO.Endpoint)
-			accessKeyID = strings.TrimSpace(sec.MinIO.AccessKeyID)
-			secretAccessKey = strings.TrimSpace(sec.MinIO.SecretAccessKey)
-		} else {
-			endpoint = strings.TrimSpace(os.Getenv("MINIO_ENDPOINT"))
-			accessKeyID = strings.TrimSpace(os.Getenv("MINIO_ACCESS_KEY_ID"))
-			secretAccessKey = strings.TrimSpace(os.Getenv("MINIO_SECRET_ACCESS_KEY"))
+		cfg, err := ResolveMinIOConfig(*sec.MinIO)
+		if err != nil {
+			return nil, p, err
 		}
-		bucketName := strings.TrimSpace(sec.MinIO.BucketName)
-		if bucketName == "" {
-			bucketName = strings.TrimSpace(os.Getenv("MINIO_BUCKET_NAME"))
-		}
-		if endpoint == "" || accessKeyID == "" || secretAccessKey == "" || bucketName == "" {
-			return nil, p, fmt.Errorf("incomplete minio config")
-		}
-		svc, err := NewMinioFileService(endpoint, accessKeyID, secretAccessKey, bucketName, sec.MinIO.UseSSL)
+		svc, err := NewMinioFileService(cfg.Endpoint, cfg.AccessKeyID, cfg.SecretAccessKey, cfg.BucketName, cfg.UseSSL)
 		return svc, p, err
 
 	case "cos":
@@ -86,7 +116,8 @@ func NewFileServiceFromStorageConfig(
 		svc, err := NewTosFileServiceWithTempBucket(sec.TOS.Endpoint, sec.TOS.Region, sec.TOS.AccessKey, sec.TOS.SecretKey, sec.TOS.BucketName, sec.TOS.PathPrefix, sec.TOS.TempBucketName, sec.TOS.TempRegion)
 		return svc, p, err
 	case "s3":
-		if sec == nil || sec.S3 == nil || sec.S3.Region == "" || sec.S3.BucketName == "" || (sec.S3.AccessKey == "") != (sec.S3.SecretKey == "") {
+		if sec == nil || sec.S3 == nil || sec.S3.Region == "" ||
+			sec.S3.BucketName == "" || !S3CredentialsAllowed(sec.S3) {
 			return nil, p, fmt.Errorf("incomplete s3 config")
 		}
 		pathPrefix := strings.TrimSpace(sec.S3.PathPrefix)
@@ -106,24 +137,6 @@ func NewFileServiceFromStorageConfig(
 			obsSecretKey = strings.TrimSpace(sec.OBS.SecretKey)
 			obsBucketName = strings.TrimSpace(sec.OBS.BucketName)
 			obsPathPrefix = strings.TrimSpace(sec.OBS.PathPrefix)
-		}
-		if obsEndpoint == "" {
-			obsEndpoint = strings.TrimSpace(os.Getenv("OBS_ENDPOINT"))
-		}
-		if obsRegion == "" {
-			obsRegion = strings.TrimSpace(os.Getenv("OBS_REGION"))
-		}
-		if obsAccessKey == "" {
-			obsAccessKey = strings.TrimSpace(os.Getenv("OBS_ACCESS_KEY"))
-		}
-		if obsSecretKey == "" {
-			obsSecretKey = strings.TrimSpace(os.Getenv("OBS_SECRET_KEY"))
-		}
-		if obsBucketName == "" {
-			obsBucketName = strings.TrimSpace(os.Getenv("OBS_BUCKET_NAME"))
-		}
-		if obsPathPrefix == "" {
-			obsPathPrefix = strings.TrimSpace(os.Getenv("OBS_PATH_PREFIX"))
 		}
 		if obsPathPrefix == "" {
 			obsPathPrefix = "weknora/"

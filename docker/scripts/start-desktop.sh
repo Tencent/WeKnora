@@ -144,9 +144,7 @@ timeout 2 xdpyinfo -display :0 >/dev/null 2>&1 || exit 1
 #    Xvfb is up. The session still starts, but the warning is noisy and the
 #    extra compositor fight is real (xfwm4: another compositing manager).
 proc_alive xfce4-session || {
-  mkdir -p /run/dbus
-  dbus-daemon --system --fork </dev/null >>/run/desktop/dbus.log 2>&1 9>&- || true
-  spawn xfce4-session xfce4-session
+  spawn xfce4-session dbus-run-session -- xfce4-session
 }
 
 # 6. Disable screensaver / DPMS — clock jumps after resume lock or blank the

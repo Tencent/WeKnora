@@ -19,17 +19,6 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-type githubAsset struct {
-	Name               string `json:"name"`
-	BrowserDownloadURL string `json:"browser_download_url"`
-}
-
-type githubRelease struct {
-	TagName string        `json:"tag_name"`
-	HTMLURL string        `json:"html_url"`
-	Assets  []githubAsset `json:"assets"`
-}
-
 func checkUpdate(ctx context.Context, currentVersion string, showUpToDate bool, autoDownload bool) {
 	go func() {
 		if currentVersion == "unknown" || currentVersion == "" {
@@ -49,7 +38,10 @@ func checkUpdate(ctx context.Context, currentVersion string, showUpToDate bool, 
 			currentVersion = "v" + currentVersion
 		}
 
-		client := &http.Client{Timeout: 10 * time.Second}
+		client := &http.Client{
+			Timeout:       10 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}
 		req, err := http.NewRequest("GET", "https://api.github.com/repos/Tencent/WeKnora/releases/latest", nil)
 		if err != nil {
 			logger.Warnf(context.Background(), "Check update failed: %v", err)
@@ -99,7 +91,7 @@ func checkUpdate(ctx context.Context, currentVersion string, showUpToDate bool, 
 		}
 
 		var release githubRelease
-		if err := json.NewDecoder(resp.Body).Decode(&release); err != nil {
+		if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&release); err != nil {
 			logger.Warnf(context.Background(), "Failed to parse release info: %v", err)
 			return
 		}
@@ -111,11 +103,11 @@ func checkUpdate(ctx context.Context, currentVersion string, showUpToDate bool, 
 
 		if semver.IsValid(latestVersion) && semver.IsValid(currentVersion) {
 			if semver.Compare(latestVersion, currentVersion) > 0 {
-				assetURL, assetName := findBestAsset(release.Assets, runtime.GOOS, runtime.GOARCH)
+				update := findDesktopUpdate(release, runtime.GOOS, runtime.GOARCH)
 
-				if autoDownload && assetURL != "" {
+				if autoDownload && update != nil {
 					// Silent download in background
-					downloadAndInstall(ctx, assetURL, assetName, currentVersion, latestVersion, true)
+					downloadAndInstall(ctx, update, latestVersion, true)
 					return
 				}
 
@@ -128,11 +120,11 @@ func checkUpdate(ctx context.Context, currentVersion string, showUpToDate bool, 
 					DefaultButton: "Download",
 				})
 				if choice == "Download" {
-					if assetURL != "" {
-						downloadAndInstall(ctx, assetURL, assetName, currentVersion, latestVersion, false)
+					if update != nil {
+						downloadAndInstall(ctx, update, latestVersion, false)
 					} else {
 						// Fallback to opening the release page if no specific asset is found
-						wailsruntime.BrowserOpenURL(ctx, release.HTMLURL)
+						wailsruntime.BrowserOpenURL(ctx, updateReleasesURL+"/latest")
 					}
 				}
 				return
@@ -151,144 +143,43 @@ func checkUpdate(ctx context.Context, currentVersion string, showUpToDate bool, 
 	}()
 }
 
-func findBestAsset(assets []githubAsset, goos, goarch string) (string, string) {
-	osKeyword := ""
-	switch goos {
-	case "darwin":
-		osKeyword = "mac"
-	case "windows":
-		osKeyword = "win"
-	case "linux":
-		osKeyword = "linux"
+func downloadAndInstall(ctx context.Context, update *desktopUpdate, latestVersion string, silent bool) {
+	client := &http.Client{Timeout: 15 * time.Minute, CheckRedirect: checkUpdateRedirect}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, update.url, nil)
+	if err != nil {
+		return
 	}
-
-	archKeyword := ""
-	switch goarch {
-	case "amd64":
-		archKeyword = "amd64"
-	case "arm64":
-		archKeyword = "arm64"
-	}
-
-	// 1. Try to match both OS and Arch
-	for _, asset := range assets {
-		name := strings.ToLower(asset.Name)
-		if strings.Contains(name, osKeyword) && (strings.Contains(name, archKeyword) || strings.Contains(name, "universal") || strings.Contains(name, "aarch64")) {
-			return asset.BrowserDownloadURL, asset.Name
-		}
-	}
-
-	// 2. Try to match OS only (e.g. universal binaries without arch in name)
-	for _, asset := range assets {
-		name := strings.ToLower(asset.Name)
-		if strings.Contains(name, osKeyword) {
-			return asset.BrowserDownloadURL, asset.Name
-		}
-	}
-
-	// 3. MacOS specific fallback (e.g. .dmg)
-	if goos == "darwin" {
-		for _, asset := range assets {
-			if strings.HasSuffix(strings.ToLower(asset.Name), ".dmg") {
-				return asset.BrowserDownloadURL, asset.Name
-			}
-		}
-	}
-
-	// 4. Windows specific fallback (e.g. .exe)
-	if goos == "windows" {
-		for _, asset := range assets {
-			if strings.HasSuffix(strings.ToLower(asset.Name), ".exe") {
-				return asset.BrowserDownloadURL, asset.Name
-			}
-		}
-	}
-
-	return "", ""
-}
-
-func downloadAndInstall(ctx context.Context, url string, filename string, currentVersion string, latestVersion string, silent bool) {
-	tempDir := os.TempDir()
-	savePath := filepath.Join(tempDir, filename)
-
-	go func() {
-		logger.Infof(context.Background(), "Starting download from %s to %s", url, savePath)
-		resp, err := http.Get(url)
-		if err != nil {
-			logger.Warnf(context.Background(), "Download failed: %v", err)
-			if !silent {
-				wailsruntime.MessageDialog(ctx, wailsruntime.MessageDialogOptions{
-					Type:          wailsruntime.ErrorDialog,
-					Title:         "Download Failed",
-					Message:       fmt.Sprintf("Failed to download the update:\n%v", err),
-					Buttons:       []string{"OK"},
-					DefaultButton: "OK",
-				})
-			}
-			return
-		}
-		defer resp.Body.Close()
-
+	var savePath string
+	resp, err := client.Do(req)
+	if err == nil {
 		if resp.StatusCode != http.StatusOK {
-			logger.Warnf(context.Background(), "Download failed, server returned status: %d", resp.StatusCode)
-			if !silent {
-				wailsruntime.MessageDialog(ctx, wailsruntime.MessageDialogOptions{
-					Type:          wailsruntime.ErrorDialog,
-					Title:         "Download Failed",
-					Message:       fmt.Sprintf("Server returned status: %d", resp.StatusCode),
-					Buttons:       []string{"OK"},
-					DefaultButton: "OK",
-				})
-			}
-			return
+			err = fmt.Errorf("unexpected update status %d", resp.StatusCode)
+		} else {
+			savePath, err = update.save(resp.Body)
 		}
-
-		out, err := os.Create(savePath)
-		if err != nil {
-			logger.Warnf(context.Background(), "Failed to create file for download: %v", err)
-			if !silent {
-				wailsruntime.MessageDialog(ctx, wailsruntime.MessageDialogOptions{
-					Type:          wailsruntime.ErrorDialog,
-					Title:         "Save Failed",
-					Message:       fmt.Sprintf("Failed to save the update file:\n%v", err),
-					Buttons:       []string{"OK"},
-					DefaultButton: "OK",
-				})
-			}
-			return
+		_ = resp.Body.Close()
+	}
+	if err != nil {
+		logger.Warnf(ctx, "Update download or verification failed: %v", err)
+		if !silent {
+			_, _ = wailsruntime.MessageDialog(ctx, wailsruntime.MessageDialogOptions{
+				Type: wailsruntime.ErrorDialog, Title: "Download Failed",
+				Message: "Could not download and verify the update. No changes were made.",
+				Buttons: []string{"OK"}, DefaultButton: "OK",
+			})
 		}
-		defer out.Close()
-
-		_, err = io.Copy(out, resp.Body)
-		if err != nil {
-			logger.Warnf(context.Background(), "Error occurred during download copying: %v", err)
-			if !silent {
-				wailsruntime.MessageDialog(ctx, wailsruntime.MessageDialogOptions{
-					Type:          wailsruntime.ErrorDialog,
-					Title:         "Download Error",
-					Message:       fmt.Sprintf("An error occurred while downloading:\n%v", err),
-					Buttons:       []string{"OK"},
-					DefaultButton: "OK",
-				})
-			}
-			return
-		}
-
-		logger.Infof(context.Background(), "Download completed successfully: %s", savePath)
-
-		// Prompt user to restart
-		choice, _ := wailsruntime.MessageDialog(ctx, wailsruntime.MessageDialogOptions{
-			Type:          wailsruntime.InfoDialog,
-			Title:         "Update Ready",
-			Message:       fmt.Sprintf("WeKnora Lite %s has been downloaded successfully.\n\nWould you like to restart and install the new version now?", latestVersion),
-			Buttons:       []string{"Restart Now", "Later"},
-			DefaultButton: "Restart Now",
-		})
-
-		if choice == "Restart Now" {
-			applyUpdateAndRestart(ctx, savePath)
-		}
-	}()
+		return
+	}
+	choice, _ := wailsruntime.MessageDialog(ctx, wailsruntime.MessageDialogOptions{
+		Type: wailsruntime.InfoDialog, Title: "Update Ready",
+		Message: fmt.Sprintf("WeKnora Lite %s has been verified. Restart and install now?", latestVersion),
+		Buttons: []string{"Restart Now", "Later"}, DefaultButton: "Restart Now",
+	})
+	if choice != "Restart Now" || !update.verified(savePath) {
+		_ = os.RemoveAll(filepath.Dir(savePath))
+		return
+	}
+	applyUpdateAndRestart(ctx, savePath)
 }
 
 // desktopAboutVersion 优先使用构建脚本注入的 handler.Version，否则尝试读取仓库根目录 VERSION（本地 wails dev 等未带 ldflags 时）。
@@ -312,102 +203,71 @@ func desktopAboutVersion() string {
 	return "unknown"
 }
 
-// applyUpdateAndRestart applies the downloaded update and restarts the application
+// Installer paths and arguments stay in a private directory and never
+// incorporate filenames supplied by the release.
 func applyUpdateAndRestart(ctx context.Context, savePath string) {
-	if runtime.GOOS == "windows" {
-		scriptPath := filepath.Join(os.TempDir(), "weknora_update.bat")
-		execPath, err := os.Executable()
+	dir := filepath.Dir(savePath)
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		executable, err := os.Executable()
 		if err != nil {
-			logger.Warnf(context.Background(), "Failed to get executable path: %v", err)
 			return
 		}
-		scriptContent := fmt.Sprintf(`@echo off
+		const script = `@echo off
+setlocal DisableDelayedExpansion
 timeout /t 2 /nobreak
-start /wait "" "%s" /S
-start "" "%s"
-del "%%~f0"
-`, savePath, execPath)
-		os.WriteFile(scriptPath, []byte(scriptContent), 0755)
-
-		cmd := exec.Command("cmd.exe", "/C", "start", "/b", scriptPath)
-		cmd.Start()
-		wailsruntime.Quit(ctx)
-
-	} else if runtime.GOOS == "darwin" {
-		if strings.HasSuffix(strings.ToLower(savePath), ".dmg") {
-			go func() {
-				execPath, err := os.Executable()
-				if err != nil {
-					logger.Warnf(context.Background(), "Failed to get executable path: %v", err)
-					exec.Command("open", savePath).Start()
-					wailsruntime.Quit(ctx)
-					return
-				}
-
-				appBundlePath := filepath.Dir(filepath.Dir(filepath.Dir(execPath)))
-				if !strings.HasSuffix(appBundlePath, ".app") {
-					exec.Command("open", savePath).Start()
-					wailsruntime.Quit(ctx)
-					return
-				}
-
-				mountPoint := filepath.Join(os.TempDir(), "WeKnoraUpdateMount")
-				os.MkdirAll(mountPoint, 0755)
-
-				cmdMount := exec.Command("hdiutil", "attach", savePath, "-mountpoint", mountPoint, "-nobrowse", "-quiet")
-				if err := cmdMount.Run(); err != nil {
-					logger.Warnf(context.Background(), "Failed to mount dmg: %v", err)
-					exec.Command("open", savePath).Start()
-					wailsruntime.Quit(ctx)
-					return
-				}
-
-				entries, err := os.ReadDir(mountPoint)
-				if err != nil {
-					exec.Command("hdiutil", "detach", mountPoint, "-force").Run()
-					exec.Command("open", savePath).Start()
-					wailsruntime.Quit(ctx)
-					return
-				}
-
-				var newAppPath string
-				for _, entry := range entries {
-					if strings.HasSuffix(entry.Name(), ".app") {
-						newAppPath = filepath.Join(mountPoint, entry.Name())
-						break
-					}
-				}
-
-				if newAppPath == "" {
-					exec.Command("hdiutil", "detach", mountPoint, "-force").Run()
-					exec.Command("open", savePath).Start()
-					wailsruntime.Quit(ctx)
-					return
-				}
-
-				appDir := filepath.Dir(appBundlePath)
-				scriptPath := filepath.Join(os.TempDir(), "weknora_update.sh")
-				scriptContent := fmt.Sprintf(`#!/bin/bash
-sleep 2
-if ! (rm -rf "%s" && cp -a "%s" "%s"); then
-    osascript -e "do shell script \"rm -rf \\\"%s\\\" && cp -a \\\"%s\\\" \\\"%s\\\"\" with administrator privileges"
-fi
-hdiutil detach "%s" -force
-open "%s"
-rm "$0"
-`, appBundlePath, newAppPath, appDir, appBundlePath, newAppPath, appDir, mountPoint, appBundlePath)
-
-				os.WriteFile(scriptPath, []byte(scriptContent), 0755)
-
-				exec.Command("bash", scriptPath).Start()
-				wailsruntime.Quit(ctx)
-			}()
-		} else {
-			exec.Command("open", savePath).Start()
-			wailsruntime.Quit(ctx)
+start /wait "" "%~dp0setup.exe" /S
+start "" "%WK_RESTART%"
+del "%~f0"
+`
+		if err := os.WriteFile(filepath.Join(dir, "install.bat"), []byte(script), 0o600); err != nil {
+			logger.Warnf(ctx, "Failed to prepare installer: %v", err)
+			return
 		}
-	} else {
-		exec.Command("xdg-open", savePath).Start()
-		wailsruntime.Quit(ctx)
+		cmd = exec.Command("cmd.exe", "/D", "/C", "install.bat")
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "WK_RESTART="+executable)
+	case "darwin":
+		executable, err := os.Executable()
+		if err != nil {
+			return
+		}
+		bundle := filepath.Dir(filepath.Dir(filepath.Dir(executable)))
+		if filepath.Base(bundle) != "WeKnora Lite.app" {
+			cmd = exec.Command("/usr/bin/open", savePath)
+			break
+		}
+		// Keep paths out of the script. If the installed application is
+		// read-only, let Finder handle installation instead of elevating.
+		const script = `set -eu
+sleep 2
+mount="$1/mount"
+mkdir "$mount"
+/usr/bin/hdiutil attach "$2" -mountpoint "$mount" -nobrowse -readonly -quiet
+trap '/usr/bin/hdiutil detach "$mount" -force' EXIT
+app="$mount/WeKnora Lite.app"
+test -d "$app" && test ! -L "$app" || exit 1
+if ! stage=$(/usr/bin/mktemp -d "${3%/*}/.weknora-update.XXXXXXXX"); then
+    /usr/bin/open "$2"
+    exit 1
+fi
+/usr/bin/ditto "$app" "$stage/new.app"
+/bin/mv "$3" "$stage/previous.app"
+if ! /bin/mv "$stage/new.app" "$3"; then
+    /bin/mv "$stage/previous.app" "$3"
+    exit 1
+fi
+/bin/rm -rf "$stage"
+/usr/bin/open "$3"
+`
+		cmd = exec.Command("/bin/bash", "-c", script, "--", dir, savePath, bundle)
+	default:
+		cmd = exec.Command("xdg-open", savePath)
 	}
+	if err := cmd.Start(); err != nil {
+		logger.Warnf(ctx, "Failed to start update: %v", err)
+		return
+	}
+	wailsruntime.Quit(ctx)
 }

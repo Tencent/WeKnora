@@ -511,6 +511,16 @@ func (c *CustomAgentConfig) ResolveChatParserEngine(fileType string) string {
 	return DefaultParserEngine(fileType)
 }
 
+// ValidateKBSelectionMode allows omission for clients using the legacy KB list.
+func (c *CustomAgentConfig) ValidateKBSelectionMode() error {
+	switch c.KBSelectionMode {
+	case "", "all", "selected", "none":
+		return nil
+	default:
+		return fmt.Errorf("kb_selection_mode must be all, selected, or none")
+	}
+}
+
 // Value implements driver.Valuer interface for CustomAgentConfig
 func (c CustomAgentConfig) Value() (driver.Value, error) {
 	return json.Marshal(c)

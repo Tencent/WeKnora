@@ -96,8 +96,8 @@ func (c *WorkspaceCheckpointer) backgroundActive(ctx context.Context, sessionID 
 //
 // Ordering matters in two places:
 //
-//   - `safe.directory` is passed per-invocation via git_ws. /workspace is
-//     owned by uid 1000 while shell_exec runs as root by default, and git
+//   - `safe.directory` is passed per-invocation via git_ws. Legacy snapshots
+//     can contain repositories owned by a different account, and git
 //     refuses to touch a dubiously-owned repository — including from the
 //     rev-parse probe below. -c avoids writing ~/.gitconfig every turn.
 //

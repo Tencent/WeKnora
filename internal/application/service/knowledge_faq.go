@@ -51,6 +51,9 @@ func (s *knowledgeService) ListFAQEntries(ctx context.Context,
 		if err != nil {
 			return nil, werrors.NewNotFoundError("标签不存在")
 		}
+		if err := validateFAQTagScope(tag, effectiveTenantID, kb.ID); err != nil {
+			return nil, err
+		}
 		tagUUIDs = []string{tag.ID}
 	}
 
@@ -80,6 +83,9 @@ func (s *knowledgeService) ListFAQEntries(ctx context.Context,
 		tags, err := s.tagRepo.GetByIDs(ctx, effectiveTenantID, tagIDs)
 		if err == nil {
 			for _, tag := range tags {
+				if validateFAQTagScope(tag, effectiveTenantID, kb.ID) != nil {
+					continue
+				}
 				tagNameMap[tag.ID] = tag.Name
 				tagSeqIDMap[tag.ID] = tag.SeqID
 			}
@@ -234,7 +240,7 @@ func (s *knowledgeService) CreateFAQEntry(ctx context.Context,
 	tagSeqIDMap := make(map[string]int64)
 	if chunk.TagID != "" {
 		tag, tagErr := s.tagRepo.GetByID(ctx, tenantID, chunk.TagID)
-		if tagErr == nil && tag != nil {
+		if tagErr == nil && validateFAQTagScope(tag, tenantID, kb.ID) == nil {
 			tagSeqIDMap[tag.ID] = tag.SeqID
 		}
 	}
@@ -248,7 +254,7 @@ func (s *knowledgeService) CreateFAQEntry(ctx context.Context,
 	// 查询TagName
 	if chunk.TagID != "" {
 		tag, tagErr := s.tagRepo.GetByID(ctx, tenantID, chunk.TagID)
-		if tagErr == nil && tag != nil {
+		if tagErr == nil && validateFAQTagScope(tag, tenantID, kb.ID) == nil {
 			entry.TagName = tag.Name
 		}
 	}
@@ -311,7 +317,7 @@ func (s *knowledgeService) GetFAQEntry(ctx context.Context,
 	tagSeqIDMap := make(map[string]int64)
 	if chunk.TagID != "" {
 		tag, tagErr := s.tagRepo.GetByID(ctx, tenantID, chunk.TagID)
-		if tagErr == nil && tag != nil {
+		if tagErr == nil && validateFAQTagScope(tag, tenantID, kb.ID) == nil {
 			tagSeqIDMap[tag.ID] = tag.SeqID
 		}
 	}
@@ -325,7 +331,7 @@ func (s *knowledgeService) GetFAQEntry(ctx context.Context,
 	// 查询TagName
 	if chunk.TagID != "" {
 		tag, tagErr := s.tagRepo.GetByID(ctx, tenantID, chunk.TagID)
-		if tagErr == nil && tag != nil {
+		if tagErr == nil && validateFAQTagScope(tag, tenantID, kb.ID) == nil {
 			entry.TagName = tag.Name
 		}
 	}
@@ -361,6 +367,18 @@ func (s *knowledgeService) UpdateFAQEntry(ctx context.Context,
 		return nil, err
 	}
 
+	var tagID string
+	if payload.TagID > 0 {
+		tag, tagErr := s.tagRepo.GetBySeqID(ctx, tenantID, payload.TagID)
+		if tagErr != nil {
+			return nil, werrors.NewNotFoundError("标签不存在")
+		}
+		if err := validateFAQTagScope(tag, tenantID, kb.ID); err != nil {
+			return nil, err
+		}
+		tagID = tag.ID
+	}
+
 	// 检查标准问和相似问是否与其他条目重复
 	if err := s.checkFAQQuestionDuplicate(ctx, tenantID, kb.ID, chunk.ID, meta); err != nil {
 		return nil, err
@@ -393,16 +411,7 @@ func (s *knowledgeService) UpdateFAQEntry(ctx context.Context,
 	}
 	chunk.Content = buildFAQChunkContent(meta, indexMode)
 
-	// Convert tag seq_id to UUID
-	if payload.TagID > 0 {
-		tag, tagErr := s.tagRepo.GetBySeqID(ctx, tenantID, payload.TagID)
-		if tagErr != nil {
-			return nil, werrors.NewNotFoundError("标签不存在")
-		}
-		chunk.TagID = tag.ID
-	} else {
-		chunk.TagID = ""
-	}
+	chunk.TagID = tagID
 
 	if payload.IsEnabled != nil {
 		chunk.IsEnabled = *payload.IsEnabled
@@ -459,7 +468,7 @@ func (s *knowledgeService) UpdateFAQEntry(ctx context.Context,
 	tagSeqIDMap := make(map[string]int64)
 	if chunk.TagID != "" {
 		tag, tagErr := s.tagRepo.GetByID(ctx, tenantID, chunk.TagID)
-		if tagErr == nil && tag != nil {
+		if tagErr == nil && validateFAQTagScope(tag, tenantID, kb.ID) == nil {
 			tagSeqIDMap[tag.ID] = tag.SeqID
 		}
 	}
@@ -473,7 +482,7 @@ func (s *knowledgeService) UpdateFAQEntry(ctx context.Context,
 	// 查询TagName
 	if chunk.TagID != "" {
 		tag, tagErr := s.tagRepo.GetByID(ctx, tenantID, chunk.TagID)
-		if tagErr == nil && tag != nil {
+		if tagErr == nil && validateFAQTagScope(tag, tenantID, kb.ID) == nil {
 			entry.TagName = tag.Name
 		}
 	}
@@ -544,7 +553,7 @@ func (s *knowledgeService) AddSimilarQuestions(ctx context.Context,
 		tagSeqIDMap := make(map[string]int64)
 		if chunk.TagID != "" {
 			tag, tagErr := s.tagRepo.GetByID(ctx, tenantID, chunk.TagID)
-			if tagErr == nil && tag != nil {
+			if tagErr == nil && validateFAQTagScope(tag, tenantID, kb.ID) == nil {
 				tagSeqIDMap[tag.ID] = tag.SeqID
 			}
 		}
@@ -618,7 +627,7 @@ func (s *knowledgeService) AddSimilarQuestions(ctx context.Context,
 	tagSeqIDMap := make(map[string]int64)
 	if chunk.TagID != "" {
 		tag, tagErr := s.tagRepo.GetByID(ctx, tenantID, chunk.TagID)
-		if tagErr == nil && tag != nil {
+		if tagErr == nil && validateFAQTagScope(tag, tenantID, kb.ID) == nil {
 			tagSeqIDMap[tag.ID] = tag.SeqID
 		}
 	}
@@ -630,7 +639,7 @@ func (s *knowledgeService) AddSimilarQuestions(ctx context.Context,
 
 	if chunk.TagID != "" {
 		tag, tagErr := s.tagRepo.GetByID(ctx, tenantID, chunk.TagID)
-		if tagErr == nil && tag != nil {
+		if tagErr == nil && validateFAQTagScope(tag, tenantID, kb.ID) == nil {
 			entry.TagName = tag.Name
 		}
 	}
@@ -887,8 +896,8 @@ func (s *knowledgeService) UpdateFAQEntryTag(ctx context.Context, kbID string, e
 		if err != nil {
 			return err
 		}
-		if tag.KnowledgeBaseID != kb.ID {
-			return werrors.NewBadRequestError("标签不属于当前知识库")
+		if err := validateFAQTagScope(tag, tenantID, kb.ID); err != nil {
+			return err
 		}
 		resolvedTagID = tag.ID
 	}
@@ -960,6 +969,9 @@ func (s *knowledgeService) SearchFAQEntries(ctx context.Context,
 		if err == nil {
 			firstPriorityTagUUIDs = make([]string, 0, len(tags))
 			for _, tag := range tags {
+				if err := validateFAQTagScope(tag, tenantID, kb.ID); err != nil {
+					return nil, err
+				}
 				firstPriorityTagUUIDs = append(firstPriorityTagUUIDs, tag.ID)
 				firstPrioritySeqIDSet[tag.SeqID] = struct{}{}
 			}
@@ -970,6 +982,9 @@ func (s *knowledgeService) SearchFAQEntries(ctx context.Context,
 		if err == nil {
 			secondPriorityTagUUIDs = make([]string, 0, len(tags))
 			for _, tag := range tags {
+				if err := validateFAQTagScope(tag, tenantID, kb.ID); err != nil {
+					return nil, err
+				}
 				secondPriorityTagUUIDs = append(secondPriorityTagUUIDs, tag.ID)
 				secondPrioritySeqIDSet[tag.SeqID] = struct{}{}
 			}
@@ -1115,6 +1130,9 @@ func (s *knowledgeService) SearchFAQEntries(ctx context.Context,
 		tags, err := s.tagRepo.GetByIDs(ctx, tenantID, tagIDs)
 		if err == nil {
 			for _, tag := range tags {
+				if validateFAQTagScope(tag, tenantID, kb.ID) != nil {
+					continue
+				}
 				tagSeqIDMap[tag.ID] = tag.SeqID
 			}
 		}
@@ -1243,6 +1261,9 @@ func (s *knowledgeService) SearchFAQEntries(ctx context.Context,
 				// 构建TagSeqID到TagName的映射
 				tagNameMap := make(map[int64]string)
 				for _, tag := range tags {
+					if validateFAQTagScope(tag, tenantID, kb.ID) != nil {
+						continue
+					}
 					tagNameMap[tag.SeqID] = tag.Name
 				}
 

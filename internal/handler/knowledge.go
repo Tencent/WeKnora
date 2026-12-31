@@ -3577,6 +3577,9 @@ func (h *KnowledgeHandler) RebuildKnowledgeBaseIndex(c *gin.Context) {
 		if k == nil || strings.TrimSpace(k.ID) == "" {
 			continue
 		}
+		if k.IsManualDraft() {
+			continue
+		}
 		// Same admission rule as /knowledge/batch-reparse: fail visibly
 		// instead of silently dropping a document that is mid-move.
 		if err := access.RejectMovingKnowledge(k); err != nil {

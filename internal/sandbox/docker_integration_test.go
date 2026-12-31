@@ -317,13 +317,8 @@ func TestDockerBackendScriptExecutionRefreshesActivityMarkerIntegration(t *testi
 	if err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
-	// The container entrypoint makes the marker world-writable on purpose.
-	// Leaving it to whatever umask the daemon happens to run with would work
-	// on a host with umask 000 and silently stop tracking script executions on
-	// a host with umask 022.
-	if mode := dockerActivityMarkerStat(t, ctx, summaries[0].ID).Mode.Perm(); mode != 0o666 {
-		t.Fatalf("activity marker is %v, want 0666 so both root and %s can refresh it",
-			mode, DefaultSandboxExecUser)
+	if mode := dockerActivityMarkerStat(t, ctx, summaries[0].ID).Mode.Perm(); mode != 0o600 {
+		t.Fatalf("activity marker is %v, want 0600 for %s", mode, DefaultSandboxExecUser)
 	}
 	before := dockerActivityMarkerMTime(t, ctx, summaries[0].ID)
 
@@ -620,13 +615,9 @@ func TestDockerSkillSnapshotIntegration(t *testing.T) {
 	skillDir := SkillsImageRoot + "/itest"
 	skillFile := skillDir + "/SKILL.md"
 	seed, err := client.Exec(ctx, builder, RemoteExecRequest{
-		Command: fmt.Sprintf(
-			"mkdir -p %s && echo skill-ok > %s && chown %s:%s %s %s",
-			skillDir, skillFile, DefaultSandboxExecUser, DefaultSandboxExecUser,
-			SkillsImageRoot, skillDir,
-		),
+		Command: fmt.Sprintf("test $(id -u) = 1000 && mkdir -p %s && echo skill-ok > %s", skillDir, skillFile),
 		Shell:   true,
-		User:    "root",
+		User:    DefaultSandboxExecUser,
 		Timeout: time.Minute,
 	})
 	if err != nil || seed == nil || seed.ExitCode != 0 {

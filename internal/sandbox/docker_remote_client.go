@@ -16,9 +16,9 @@
 //	Exec     → POST /containers/{id}/exec → /exec/{id}/start (hijack)
 //	Snapshot → POST /commit (skill images under weknora-skill/, fork images under weknora-fork/)
 //
-// Every file operation uses exec with an explicit account (root by default),
+// Every file operation uses exec with an explicit unprivileged account,
 // timeout and activity tracking. Archive endpoints bypass those exec settings.
-// Neither root exec nor archive provides containment under a path prefix:
+// Neither exec nor archive provides containment under a path prefix:
 // intermediate symlinks may reach other paths inside the same container.
 // See WriteFile for the limits of the file API's path guards.
 //
@@ -39,6 +39,7 @@ package sandbox
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -51,6 +52,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
@@ -62,30 +64,18 @@ import (
 // and outside /tmp so a tmpfs mount cannot hide it.
 const dockerActivityMarker = "/var/lib/weknora-sandbox-activity"
 
-// dockerSandboxEntrypoint keeps the container alive without running anything —
-// the container is a place to exec into, not a service — and prepares the
-// activity marker on the way.
-//
-// The marker has to be writable by whichever account the execs land on, which
-// is DefaultSandboxExecUser by default but stays selectable per call and can
-// be a non-root account on a custom image. Creating it here, in the
-// container's own entrypoint, avoids an extra API round trip per sandbox, and
-// the chmod that follows is what lets a non-root account touch it. Without
-// this the idle sweeper would see a session that only ever ran scripts as
-// untouched, and reclaim it out from under the user.
+// The image provisions the activity marker for user. Even PID 1 runs under
+// this identity because it inherits environment variables from the sandbox.
 var dockerSandboxEntrypoint = []string{
-	"/bin/sh", "-c",
-	"touch " + dockerActivityMarker + " 2>/dev/null; " +
-		"chmod 666 " + dockerActivityMarker + " 2>/dev/null; " +
-		"exec sleep infinity",
+	"/bin/sh", "-c", "touch " + dockerActivityMarker + " 2>/dev/null; exec sleep infinity",
 }
 
 // DockerRemoteClient implements RemoteSandboxClient on top of one Docker
-// daemon. It is safe for concurrent use: the moby client is, and this type
-// holds no mutable state.
+// daemon. The immutable image binding is shared across concurrent creates.
 type DockerRemoteClient struct {
 	api      dockerEngineAPI
 	settings dockerRuntimeSettings
+	imageIDs sync.Map // validated template reference -> content ID
 }
 
 // dockerRuntimeSettings is the per-config slice of Config the adapter reads.
@@ -248,20 +238,17 @@ func (c *DockerRemoteClient) Create(
 	if image == "" {
 		image = c.settings.Image
 	}
-	if err := c.ensureImage(ctx, image); err != nil {
+	imageID, err := c.resolveImageID(ctx, image)
+	if err != nil {
 		return nil, err
 	}
 
 	labels := dockerContainerLabels(req.Metadata)
 	labels[dockerIdleTTLLabel] = strconv.Itoa(int(c.effectiveIdleTTL(req.Timeout).Seconds()))
 	created, err := c.createWithinCapacity(ctx, client.ContainerCreateOptions{
-		Image: image,
+		Image: imageID,
 		Config: &container.Config{
-			// The entrypoint has to create and chmod the activity marker under
-			// /var/lib, which only root can do. Pinning PID 1 to uid 0 keeps
-			// that working for a custom image that ends with a non-root USER;
-			// exec still names DefaultSandboxExecUser per call.
-			User: dockerSandboxPID1User,
+			User: dockerSandboxUID,
 			// Entrypoint rather than Cmd, with Cmd explicitly emptied: the
 			// daemon prepends the image's own ENTRYPOINT to Cmd, so an image
 			// that declares one (the cube target of docker/Dockerfile.sandbox
@@ -368,7 +355,6 @@ func (c *DockerRemoteClient) hostConfig(policy RemoteNetworkPolicy) *container.H
 			PidsLimit:  &pids,
 		},
 		CapDrop:     []string{"ALL"},
-		CapAdd:      dockerSandboxCapabilities,
 		SecurityOpt: []string{"no-new-privileges"},
 		Runtime:     c.settings.Runtime,
 		NetworkMode: container.NetworkMode(c.networkMode(policy)),
@@ -712,7 +698,7 @@ func (c *DockerRemoteClient) Exec(
 
 	execOpts := client.ExecCreateOptions{
 		Cmd:          dockerExecCommand(req, timeout),
-		User:         dockerExecUser(req.User),
+		User:         dockerSandboxUID,
 		WorkingDir:   req.WorkDir,
 		Env:          dockerEnvSlice(req.Env),
 		AttachStdin:  req.Stdin != "",
@@ -876,24 +862,9 @@ func dockerExecCommand(req RemoteExecRequest, timeout time.Duration) []string {
 	return append(argv, req.Args...)
 }
 
-// dockerExecUser resolves which account a command runs as.
-//
-// A blank user resolves to DefaultSandboxExecUser, which is root: this
-// function is the single choke point for every exec the daemon runs, so the
-// account a caller lands on when it names none is decided here rather than by
-// whatever the image happens to declare. It also makes the backends agree —
-// E2B authenticates its data plane as DefaultSandboxExecUser and Cube hands a
-// blank field to envd, which defaults the same way.
-//
-// Root is safe to default to because a sandbox belongs to exactly one session:
-// there is no second account inside it whose files the kernel would be keeping
-// apart. Host and cross-tenant isolation live at the container boundary.
-func dockerExecUser(user string) string {
-	if trimmed := strings.TrimSpace(user); trimmed != "" {
-		return trimmed
-	}
-	return DefaultSandboxExecUser
-}
+// A name is resolved through the image's own passwd file. Use the numeric
+// identity provisioned by Dockerfile.sandbox for PID 1, PTYs and file I/O.
+const dockerSandboxUID = "1000:1000"
 
 // dockerExecWasKilled reports whether an exit code means the process died to
 // a KILL-class signal: 137 is SIGKILL (which the in-container `timeout -s
@@ -912,13 +883,7 @@ func dockerExecWasKilled(exitCode int) bool {
 // identity, bounded execution and activity tracking. Archive endpoints run in
 // the daemon and do not honor these per-exec settings.
 //
-// The default account is root. Exec still follows intermediate symlinks, and
-// lexical path guards do not confine access to /workspace or protect /root
-// and /etc inside this container. Host and cross-session isolation depend on
-// the container and its mount configuration, not in-container ownership.
-// Root cannot bypass a read-only mount. A future file API requiring path
-// containment must enforce it during resolution and use, not rely on root
-// exec or a separate prefix/Stat check.
+// File operations share the same unprivileged account as script execution.
 func (c *DockerRemoteClient) WriteFile(
 	ctx context.Context,
 	handle RemoteSandboxHandle,
@@ -954,11 +919,6 @@ func (c *DockerRemoteClient) WriteFile(
 	}
 	return nil
 }
-
-// dockerSandboxPID1User overrides the image USER so the entrypoint can create
-// the world-writable activity marker. Numeric 0 does not depend on a root
-// account existing by name in a custom image.
-const dockerSandboxPID1User = "0"
 
 // ReadFile reads one file as the sandbox account. See WriteFile for why this
 // does not use the archive endpoint.
@@ -1321,35 +1281,70 @@ func dockerEntryType(findType string) RemoteDirEntryType {
 	}
 }
 
-// ensureImage pulls the template image when the daemon does not have it.
-//
-// The pull is bounded by dockerImagePullBudget, not by the caller's deadline:
-// a cold pull of the sandbox image takes minutes, and the settings wizard
-// starts that pull in the background so a later Create usually just inspects.
-func (c *DockerRemoteClient) ensureImage(ctx context.Context, image string) error {
-	if _, err := c.api.ImageInspect(ctx, image); err == nil {
-		return nil
-	}
-	// Skill snapshots are daemon-local commits, not registry tags. Pulling
-	// one would hit Docker Hub for a name we minted and never pushed, and a
-	// miss here means "this daemon does not have the image", not "fetch it".
-	if dockerIsLocalSnapshotRef(image) {
-		kind := "skill"
-		if dockerIsForkSnapshotRef(image) {
-			kind = "fork"
-		}
-		return dockerInvalidRequest("Create", kind+" snapshot image "+image+" is not on this daemon")
-	}
-	pullCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dockerImagePullBudget)
-	defer cancel()
-	body, err := c.api.ImagePull(pullCtx, image, client.ImagePullOptions{})
+// Resolve to an immutable ID before entering the capacity queue. Docker
+// must never resolve a mutable tag again between inspection and create.
+func (c *DockerRemoteClient) resolveImageID(ctx context.Context, ref string) (string, error) {
+	inspected, err := c.api.ImageInspect(ctx, ref)
 	if err != nil {
-		return dockerError("Create", fmt.Errorf("pull image %s: %w", image, err))
+		if !cerrdefs.IsNotFound(err) {
+			return "", dockerError("Create", err)
+		}
+		// Skill snapshots are daemon-local commits, not registry tags. Pulling
+		// one would hit Docker Hub for a name we minted and never pushed, and a
+		// miss here means "this daemon does not have the image", not "fetch it".
+		if dockerIsLocalSnapshotRef(ref) {
+			kind := "skill"
+			if dockerIsForkSnapshotRef(ref) {
+				kind = "fork"
+			}
+			return "", dockerInvalidRequest("Create", kind+" snapshot image "+ref+" is not on this daemon")
+		}
+		pullCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dockerImagePullBudget)
+		defer cancel()
+		body, err := c.api.ImagePull(pullCtx, ref, client.ImagePullOptions{})
+		if err != nil {
+			return "", dockerError("Create", fmt.Errorf("pull image %s: %w", ref, err))
+		}
+		if err := awaitImagePull(pullCtx, body); err != nil {
+			return "", dockerError("Create", fmt.Errorf("pull image %s: %w", ref, err))
+		}
+		inspected, err = c.api.ImageInspect(ctx, ref)
+		if err != nil {
+			return "", dockerError("Create", err)
+		}
 	}
-	if err := awaitImagePull(pullCtx, body); err != nil {
-		return dockerError("Create", fmt.Errorf("pull image %s: %w", image, err))
+	id := inspected.ID
+	if !validImageHash(id) {
+		return "", dockerInvalidRequest("Create", "missing or invalid Docker image ID")
 	}
-	return nil
+	if _, digest, pinned := strings.Cut(ref, "@"); pinned {
+		// The manifest digest is distinct from the local image configuration ID.
+		matched := false
+		for _, repoDigest := range inspected.RepoDigests {
+			if _, actual, ok := strings.Cut(repoDigest, "@"); ok && actual == digest {
+				matched = true
+				break
+			}
+		}
+		if !validImageHash(digest) || !matched {
+			return "", dockerInvalidRequest("Create", "sandbox image digest mismatch")
+		}
+	}
+	if !dockerIsLocalSnapshotRef(ref) {
+		if previous, loaded := c.imageIDs.LoadOrStore(ref, id); loaded && previous != id {
+			return "", dockerInvalidRequest("Create", "sandbox image changed; select the new digest before use")
+		}
+	}
+	return id, nil
+}
+
+func validImageHash(value string) bool {
+	raw, ok := strings.CutPrefix(value, "sha256:")
+	if !ok || len(raw) != 64 {
+		return false
+	}
+	_, err := hex.DecodeString(raw)
+	return err == nil
 }
 
 // dockerHandleID validates a handle belongs to this backend.
@@ -1388,7 +1383,7 @@ func dockerCleanPath(op, raw string) (string, error) {
 // dockerReservedPathPrefixes are refused for every file operation.
 //
 // These are lexical API restrictions on runtime paths and the activity marker.
-// Root exec can still reach them through intermediate symlinks or shell_exec;
+// Processes can still reach them through intermediate symlinks or shell_exec;
 // the list is not a filesystem or tenant boundary. Mounts and container
 // isolation remain authoritative.
 var dockerReservedPathPrefixes = []string{

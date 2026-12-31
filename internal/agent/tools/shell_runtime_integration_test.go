@@ -48,7 +48,7 @@ func TestShellRuntimeIntegration(t *testing.T) {
 		"the installer filesystem must use the maintenance identity")
 	setup := `python3 -m venv --without-pip .venv && .venv/bin/python -c 'import sysconfig,pathlib; pathlib.Path(sysconfig.get_path("purelib"),"runtime_probe.py").write_text("VALUE = 41\n")' && chmod -R a-w ` + sandbox.ShellQuote(dir)
 	prepared, err := mgr.ExecShellCommandWithOptions(ctx, sessionID, setup, sandbox.ShellExecOptions{
-		AsRoot: true, AllowSkillsRoot: true, WorkDir: dir, Timeout: time.Minute,
+		AllowSkillsRoot: true, WorkDir: dir, Timeout: time.Minute,
 	})
 	require.NoError(t, err)
 	require.True(t, prepared.IsSuccess(), "%+v", prepared)

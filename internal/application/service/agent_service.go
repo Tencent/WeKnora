@@ -86,16 +86,12 @@ func agentHasKnowledgeScope(config *types.AgentConfig) bool {
 // already resolved (and authorized) per KB: a directly shared KB carries its
 // source tenant there. KnowledgeBases alone cannot tell own from shared KBs —
 // both KBSelectionMode="all" and an @mention put shared KB IDs into it.
-// KBs missing from the map fall back to the caller's tenant.
+// Only the resolved targets can authorize inclusion in the prompt.
 func knowledgeBaseScopesForPrompt(config *types.AgentConfig) ([]string, map[string]uint64) {
 	if config == nil {
 		return nil, nil
 	}
-	kbTenantMap := config.SearchTargets.GetKBTenantMap()
-	if len(config.KnowledgeBases) > 0 {
-		return config.KnowledgeBases, kbTenantMap
-	}
-	return config.SearchTargets.GetAllKnowledgeBaseIDs(), kbTenantMap
+	return config.SearchTargets.GetAllKnowledgeBaseIDs(), config.SearchTargets.GetKBTenantMap()
 }
 
 // agentKBMetadataBatchSize bounds the IN list passed to one metadata lookup.
@@ -146,16 +142,10 @@ func loadAgentKnowledgeBaseSnapshot(
 	return snapshot
 }
 
-// agentKnowledgeBaseIDsForEngine returns the union of the prompt scope and
-// SearchTargets. The latter is what tool capability detection reads, while
-// KnowledgeBases can carry the same IDs in a different order.
+// agentKnowledgeBaseIDsForEngine is shared by prompt and tool capability lookup.
 func agentKnowledgeBaseIDsForEngine(config *types.AgentConfig) []string {
-	if config == nil {
-		return nil
-	}
 	ids, _ := knowledgeBaseScopesForPrompt(config)
-	ids = append(slices.Clone(ids), config.SearchTargets.GetAllKnowledgeBaseIDs()...)
-	return dedupStrings(ids)
+	return ids
 }
 
 // resolve returns the snapshot copy of id. tenantScoped selects the same
@@ -790,7 +780,7 @@ func (s *agentService) registerSandboxFileTools(
 // registerSkillFileTools registers write_skill_file / edit_skill_file for the
 // built-in skill installer, and for nothing else.
 //
-// The installer's shell already runs as root inside the skills image root, so
+// The installer's shell can already write to the skill directory, so
 // these tools grant no reach it does not have. They exist because its only
 // writer was `cat` with a heredoc: every file went through the shell's
 // command-length cap and two levels of quoting, which truncated or mangled
@@ -1295,10 +1285,8 @@ func (s *agentService) readSkillBundle(
 // for backends that cannot run session-scoped shell, so the same check works
 // for every provider.
 //
-// The skill installer agent gets the install-mode variant, which runs as root
-// and may work inside the skills image root — it exists to install
-// dependencies into the image, which the ordinary contract forbids on both
-// counts. Every other agent keeps the session-layout executor: remote
+// The skill installer agent works inside the skills image directory as
+// the ordinary sandbox user. Every other agent keeps the session-layout executor: remote
 // work_dir is the whole sandbox, host work_dir is clamped to writable roots.
 // AgentConfig.SkillInstallMode is settable only through
 // EnableSkillInstallMode, which refuses every agent but the built-in
@@ -1396,8 +1384,7 @@ func (s *agentService) registerTools(
 		allowedTools = withoutWikiWriteTools(allowedTools)
 	}
 
-	// Only resolved search targets contribute capabilities. The snapshot can
-	// also contain KBs used solely for the prompt.
+	// Only resolved search targets contribute capabilities.
 	var scopeCaps types.KBCapabilities
 	var wikiKBIDs []string
 	wikiKBTenantIDs := make(map[string]uint64)
@@ -1618,11 +1605,13 @@ func (s *agentService) registerTools(
 			if toolToRegister.Name() != toolName {
 				logger.Warnf(ctx, "Tool name mismatch: expected %s, got %s", toolName, toolToRegister.Name())
 			}
-			confirms := config.OperationsAgentID != "" || config.AssistantAccess != types.AssistantAccessAutoWrite
-			if risk, writes := assistantWriteToolRisk[toolName]; writes && confirms {
-				gate, _ := s.toolApprovalGate.(approval.BuiltinApproval)
-				toolToRegister = tools.NewConfirmedTool(toolToRegister, risk,
-					operations.Access{Level: config.AssistantAccess}, gate)
+			if risk, writes := assistantWriteToolRisk[toolName]; writes {
+				toolToRegister = s.guardWikiWrite(ctx, config, toolToRegister)
+				if config.OperationsAgentID != "" || config.AssistantAccess != types.AssistantAccessAutoWrite {
+					gate, _ := s.toolApprovalGate.(approval.BuiltinApproval)
+					toolToRegister = tools.NewConfirmedTool(toolToRegister, risk,
+						operations.Access{Level: config.AssistantAccess}, gate)
+				}
 			}
 			registry.RegisterTool(toolToRegister)
 		}
@@ -1719,6 +1708,16 @@ func (s *agentService) getKnowledgeBaseInfos(
 			continue
 		}
 
+		if kb == nil || kb.ID != kbID {
+			continue
+		}
+		tenantID := kbTenantMap[kbID]
+		if tenantID == 0 {
+			tenantID = types.CallerFromContext(ctx).TenantID
+		}
+		if tenantID != 0 && kb.TenantID != tenantID {
+			continue
+		}
 		// Skip hidden/system-managed knowledge bases (e.g., __chat_history__)
 		if kb.IsTemporary {
 			logger.Debugf(ctx, "Skipping temporary knowledge base %s (%s) from prompt", kb.ID, kb.Name)

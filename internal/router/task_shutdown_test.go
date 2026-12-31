@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	"encoding/hex"
 	"sync"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/alicebob/miniredis/v2"
 	"github.com/hibiken/asynq"
+	"github.com/stretchr/testify/require"
 )
 
 type stubTaskKnowledge struct{ interfaces.KnowledgeService }
@@ -66,9 +68,24 @@ func (c *routerTestCleaner) Cleanup(_ context.Context) []error {
 	return errs
 }
 
+func testAsynqClient(t *testing.T, addr string, key AsynqSigningKey) interfaces.TaskEnqueuer {
+	t.Helper()
+	t.Setenv("REDIS_ADDR", addr)
+	t.Setenv("REDIS_PASSWORD", "")
+	t.Setenv("REDIS_USERNAME", "")
+	t.Setenv("REDIS_DB", "0")
+	t.Setenv("REDIS_USE_TLS", "false")
+	client, err := NewAsyncqClient(key)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = client.Close() })
+	return client
+}
+
 func TestRunAsynqServerStartsNonBlockingProcessesTasksAndShutsDownViaCleaner(t *testing.T) {
 	mini := miniredis.RunT(t)
 	opt := asynq.RedisClientOpt{Addr: mini.Addr()}
+	clientKey, workerKey := persistedTaskKeys(t)
+	client := testAsynqClient(t, mini.Addr(), clientKey)
 
 	handled := make(chan string, 1)
 	memHandler := &stubTaskMemory{
@@ -92,6 +109,7 @@ func TestRunAsynqServerStartsNonBlockingProcessesTasksAndShutsDownViaCleaner(t *
 	cleaner := &routerTestCleaner{}
 	ctrl := NewAsynqController()
 	params := AsynqTaskParams{
+		SigningKey:           workerKey,
 		CoreServer:           coreSrv,
 		WikiServer:           wikiSrv,
 		KnowledgeService:     stubTaskKnowledge{},
@@ -119,12 +137,29 @@ func TestRunAsynqServerStartsNonBlockingProcessesTasksAndShutsDownViaCleaner(t *
 		t.Fatal("RunAsynqServer() returned nil mux")
 	}
 
-	client := asynq.NewClient(opt)
-	t.Cleanup(func() { _ = client.Close() })
+	// Both unsigned jobs and jobs with a changed payload must be archived
+	// before they reach any application handler.
+	raw := asynq.NewClient(opt)
+	t.Cleanup(func() { _ = raw.Close() })
+	inspector := asynq.NewInspector(opt)
+	t.Cleanup(func() { _ = inspector.Close() })
+	original := asynq.NewTask(types.TypeMemoryExtract, []byte("{}"))
+	mac := taskMAC(clientKey, original, "changed", types.QueueDefault, 1)
+	changed := asynq.NewTaskWithHeaders(types.TypeMemoryExtract, []byte(`{"different":true}`),
+		map[string]string{taskSignatureHeader: hex.EncodeToString(mac)})
+	for id, task := range map[string]*asynq.Task{"unsigned": original, "changed": changed} {
+		info, err := raw.Enqueue(task, asynq.Queue(types.QueueDefault), asynq.TaskID(id), asynq.MaxRetry(1))
+		require.NoError(t, err)
+		require.Eventually(t, func() bool {
+			got, err := inspector.GetTaskInfo(info.Queue, info.ID)
+			return err == nil && got.State == asynq.TaskStateArchived
+		}, 5*time.Second, 25*time.Millisecond)
+	}
+	require.Empty(t, handled)
 
 	_, err = client.Enqueue(
-		asynq.NewTask(types.TypeMemoryExtract, []byte(`{"ping":"ok"}`)),
-		asynq.Queue(types.QueueDefault),
+		asynq.NewTask(types.TypeMemoryExtract, []byte(`{"ping":"ok"}`), asynq.Queue("other"), asynq.MaxRetry(3)),
+		asynq.Queue(types.QueueDefault), asynq.TaskID("test-memory"),
 	)
 	if err != nil {
 		t.Fatalf("enqueue test task: %v", err)
@@ -179,6 +214,10 @@ func TestRunAsynqServerStartsNonBlockingProcessesTasksAndShutsDownViaCleaner(t *
 func TestShutdownAsynqServersDrainsPoolsInParallel(t *testing.T) {
 	mini := miniredis.RunT(t)
 	opt := asynq.RedisClientOpt{Addr: mini.Addr()}
+	t.Setenv("SYSTEM_SIGNING_KEY", "test-task-signing-key-1234567890")
+	key, err := NewAsynqSigningKey(nil)
+	require.NoError(t, err)
+	client := testAsynqClient(t, mini.Addr(), key)
 
 	const poolShutdown = 250 * time.Millisecond
 	startedCh := make(chan struct{}, 2)
@@ -205,7 +244,8 @@ func TestShutdownAsynqServersDrainsPoolsInParallel(t *testing.T) {
 	})
 
 	cleaner := &routerTestCleaner{}
-	_, err := RunAsynqServer(AsynqTaskParams{
+	_, err = RunAsynqServer(AsynqTaskParams{
+		SigningKey:           key,
 		CoreServer:           coreSrv,
 		WikiServer:           wikiSrv,
 		KnowledgeService:     stubTaskKnowledge{},
@@ -227,8 +267,6 @@ func TestShutdownAsynqServersDrainsPoolsInParallel(t *testing.T) {
 		t.Fatalf("RunAsynqServer() error: %v", err)
 	}
 
-	client := asynq.NewClient(opt)
-	t.Cleanup(func() { _ = client.Close() })
 	for _, q := range []string{types.QueueDefault, types.QueueWiki} {
 		if _, err := client.Enqueue(
 			asynq.NewTask(types.TypeMemoryExtract, []byte(`{}`)),

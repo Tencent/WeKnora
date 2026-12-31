@@ -131,14 +131,13 @@ func TestStartDesktopScriptClosesLockFDInEveryDaemon(t *testing.T) {
 	// websockify then left Xvfb/XFCE holding it, so the next run blocked on
 	// flock forever — Exec timed out at 60s (exit=-1) and 6080 never returned.
 	code := shellCode(startDesktopScript(t))
-	// spawn() carries both `9>&-` and the private stdio; the two daemons that
-	// cannot use it (dbus --fork, x11vnc -bg) spell it out.
+	// spawn() closes the lock descriptor and provides private stdio for the
+	// session bus and its children. x11vnc -bg does the same explicitly.
 	require.Contains(t, code, `"$@" </dev/null >>"/run/desktop/$name.log" 2>&1 9>&- &`)
 	for _, launch := range []string{
 		"spawn xvfb Xvfb :0",
-		"spawn xfce4-session xfce4-session",
+		"spawn xfce4-session dbus-run-session -- xfce4-session",
 		"spawn websockify websockify --auth-plugin",
-		"dbus-daemon --system --fork </dev/null >>/run/desktop/dbus.log 2>&1 9>&-",
 		"</dev/null >>/run/desktop/x11vnc.log 2>&1 9>&-",
 	} {
 		require.Contains(t, code, launch,
