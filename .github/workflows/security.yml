@@ -32,7 +32,8 @@ permissions:
 env:
   GO_VERSION: "1.26"
   NODE_VERSION: "24"
-  PYTHON_VERSION: "3.10.18"
+  PYTHON_VERSION: "3.12"
+  DOCREADER_PYTHON_VERSION: "3.10.18"
   GOPROXY: https://proxy.golang.org,direct
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
@@ -77,14 +78,12 @@ jobs:
         run: npm test -- src/security/securityGuard.test.ts
 
   # Go dependency & stdlib reachability vulnerability scan via govulncheck.
-  # Runs on dependency updates, pushes to main, and weekly schedule.
+  # Advisory until existing upstream dependency CVEs are cleared; remove
+  # step-level continue-on-error to make reachable Go CVEs hard-blocking.
   go-vulncheck:
     name: Go dependency vulnerability scan (govulncheck)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Advisory until existing upstream dependency CVEs are cleared; flip to
-    # false to make reachable Go CVEs hard-blocking.
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v6
 
@@ -97,22 +96,25 @@ jobs:
         run: go install golang.org/x/vuln/cmd/govulncheck@latest
 
       - name: Scan root module
+        continue-on-error: true
         run: govulncheck ./...
 
       - name: Scan cli module
+        continue-on-error: true
         working-directory: cli
         run: govulncheck ./...
 
       - name: Scan client module
+        continue-on-error: true
         working-directory: client
         run: govulncheck ./...
 
   # Frontend production dependency audit.
+  # Advisory until existing upstream npm advisories are cleared.
   frontend-audit:
     name: Frontend dependency audit (npm audit)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v6
 
@@ -121,30 +123,33 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
 
       - name: Audit frontend production dependencies (high+)
+        continue-on-error: true
         working-directory: frontend
         run: npm audit --omit=dev --audit-level=high
 
   # Python dependency audit for docreader and mcp-server.
+  # Advisory until existing upstream Python advisories are cleared.
   python-audit:
     name: Python dependency audit (pip-audit)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v6
 
       - uses: actions/setup-python@v6
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: ${{ env.DOCREADER_PYTHON_VERSION }}
 
       - name: Install uv and pip-audit
         uses: astral-sh/setup-uv@v4
 
       - name: Audit docreader locked dependencies
+        continue-on-error: true
         run: |
           uv export --project docreader --locked --no-dev --no-hashes -o /tmp/docreader-req.txt
           uvx pip-audit -r /tmp/docreader-req.txt --strict --desc
 
       - name: Audit mcp-server requirements
+        continue-on-error: true
         if: hashFiles('mcp-server/requirements.txt') != ''
         run: uvx pip-audit -r mcp-server/requirements.txt --strict --desc

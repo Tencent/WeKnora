@@ -1029,18 +1029,20 @@ func validateCatalogParameters(name string, modelType types.ModelType, params *t
 }
 
 // modelDestinationChanged reports whether an update redirects a model to a
-// different provider or BaseURL origin. Stored APIKey / AppSecret values must
-// not be carried over when the destination changes.
+// different destination origin (or switches provider when no explicit BaseURL
+// is configured). Stored APIKey / AppSecret values must not be carried over
+// when the destination changes, while keeping the same explicit origin allows
+// the CredentialResource + PUT /models/:id save flow to preserve rotated keys.
 func modelDestinationChanged(prev, next types.ModelParameters) bool {
-	prevProvider := strings.ToLower(strings.TrimSpace(prev.Provider))
-	nextProvider := strings.ToLower(strings.TrimSpace(next.Provider))
-	if nextProvider != "" && prevProvider != "" && nextProvider != prevProvider {
-		return true
-	}
 	prevURL := strings.TrimSpace(prev.BaseURL)
 	nextURL := strings.TrimSpace(next.BaseURL)
-	if prevURL == nextURL {
-		return false
+	if prevURL == "" || nextURL == "" {
+		if prevURL != nextURL {
+			return true
+		}
+		prevProvider := strings.ToLower(strings.TrimSpace(prev.Provider))
+		nextProvider := strings.ToLower(strings.TrimSpace(next.Provider))
+		return nextProvider != "" && prevProvider != "" && nextProvider != prevProvider
 	}
 	return normalizeModelOrigin(prevURL) != normalizeModelOrigin(nextURL)
 }

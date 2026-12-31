@@ -44,6 +44,15 @@ func LoadAuthConfigFromEnv() *AuthConfig {
 	}
 }
 
+func isDefaultLocalDocReaderAddr(target string) bool {
+	switch target {
+	case "docreader:50051", "localhost:50051", "127.0.0.1:50051", "[::1]:50051":
+		return true
+	default:
+		return false
+	}
+}
+
 // LoadAuthConfigForAddress is called on every dial, including reconnects.
 // Keep both the Compose-generated secret and GRPC_AUTH_TOKEN scoped to the
 // configured DocReader target so reconnecting to an arbitrary replacement host
@@ -52,11 +61,16 @@ func LoadAuthConfigForAddress(addr string) (*AuthConfig, error) {
 	cfg := LoadAuthConfigFromEnv()
 	target := strings.TrimSpace(addr)
 	configuredAddr := strings.TrimSpace(os.Getenv("DOCREADER_ADDR"))
-	if configuredAddr == "" {
-		configuredAddr = "docreader:50051"
-	}
-	if cfg.AuthToken != "" && target != "" && target != configuredAddr && target != "docreader:50051" {
-		cfg.AuthToken = ""
+	if cfg.AuthToken != "" && target != "" {
+		allowed := false
+		if configuredAddr != "" {
+			allowed = target == configuredAddr || target == "docreader:50051"
+		} else {
+			allowed = isDefaultLocalDocReaderAddr(target)
+		}
+		if !allowed {
+			cfg.AuthToken = ""
+		}
 	}
 	path := os.Getenv("DOCREADER_BUNDLED_TOKEN_FILE")
 	if path == "" || cfg.AuthToken != "" || target != "docreader:50051" {
