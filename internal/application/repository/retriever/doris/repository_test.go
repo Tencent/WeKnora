@@ -805,3 +805,46 @@ func TestScanRetrieveRows_Error(t *testing.T) {
 
 // silence unused import warning when sql isn't directly used
 var _ = sql.ErrNoRows
+
+func TestComposeStreamLoadTrustIsLocal(t *testing.T) {
+	t.Setenv("SSRF_DNS_WHITELIST_ONLY", "false")
+	secutils.SetSSRFWhitelistFromRaw("searxng,minio")
+	t.Cleanup(secutils.ResetSSRFWhitelistForTest)
+	const base = "http://doris-fe:8030"
+	env := NewEnvDorisRetrieveEngineRepository(nil, base, "user", "", "kb").(*dorisRepository)
+	saved := NewDorisRetrieveEngineRepository(nil, base, "user", "", "kb", nil).(*dorisRepository)
+	require.True(t, env.composeStreamLoad)
+	require.False(t, saved.composeStreamLoad)
+	source, err := http.NewRequest(http.MethodPut, env.streamLoadURL("doc"), nil)
+	require.NoError(t, err)
+	source.Header.Set(headerAuthorization, "Basic example")
+	require.NoError(t, env.validateStreamLoadURL(source.URL.String()))
+	require.Error(t, env.validateStreamLoadURL("http://doris-fe:8080/api/kb/doc/_stream_load"))
+	for _, test := range []struct {
+		target  string
+		allowed bool
+	}{
+		{"http://doris-be:8040/api/kb/doc/_stream_load", true},
+		{"http://doris-be:8041/api/kb/doc/_stream_load", false},
+		{"http://doris-be:8040/other", false},
+		{"http://doris-fe:8040/api/kb/doc/_stream_load", false},
+		{"http://minio:8040/api/kb/doc/_stream_load", false},
+	} {
+		req, err := http.NewRequest(http.MethodPut, test.target, nil)
+		require.NoError(t, err)
+		err = env.httpClient.CheckRedirect(req, []*http.Request{source})
+		if test.allowed {
+			require.NoError(t, err)
+			require.Equal(t, source.Header.Get(headerAuthorization), req.Header.Get(headerAuthorization))
+			require.Error(t, env.httpClient.CheckRedirect(req, []*http.Request{source, req}))
+		} else {
+			require.ErrorIs(t, err, secutils.ErrSSRFRedirectBlocked)
+			require.Empty(t, req.Header.Get(headerAuthorization))
+		}
+	}
+	require.False(t, secutils.IsSSRFWhitelistedByName("doris-fe"))
+	require.False(t, secutils.IsSSRFWhitelistedByName("doris-be"))
+	t.Setenv("SSRF_DNS_WHITELIST_ONLY", "true")
+	require.Error(t, saved.validateStreamLoadURL(source.URL.String()))
+	require.ErrorIs(t, env.validateStreamLoadURL(source.URL.String()), secutils.ErrSSRFHostNotWhitelisted)
+}

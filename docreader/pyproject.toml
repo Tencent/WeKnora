@@ -37,4 +37,5 @@ dependencies = [
     "requests>=2.33.0",
     "textract==1.5.0",
     "trafilatura>=2.0.0",
+    "urllib3>=2.7.0",
 ]

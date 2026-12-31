@@ -119,7 +119,8 @@ services:
       # IM 渠道图片/文件外链的外部可达 URL。IM 显示知识库图片需二选一：
       # 存储后端公网可达（如 MINIO_ENDPOINT 设为公网），或设本变量走 <APP_EXTERNAL_URL>/r/<token>（需 nginx 代理 /r/）。
       # 默认 MinIO 内网部署 / local 后端需设本变量。
-      # - APP_EXTERNAL_URL=${APP_EXTERNAL_URL:-}
+      # MCP OAuth 回调需要配置公开地址，含反向代理部署前缀。
+      - APP_EXTERNAL_URL=${APP_EXTERNAL_URL:-}
       # 前端外部 origin，用于邀请链接等绝对 URL（留空走 host-relative）
       - FRONTEND_BASE_URL=${FRONTEND_BASE_URL:-}
       # ========== 对象存储 - 腾讯云 COS ==========
@@ -324,17 +325,9 @@ services:
       - SSRF_WHITELIST=${SSRF_WHITELIST:-}
       # 保留原始 URL 的图片域名白名单（逗号分隔，不替换为 provider://）
       - IMAGE_HOST_KEEP_URL=${IMAGE_HOST_KEEP_URL:-}
-      # Always allow the optional searxng sidecar, bundled vector stores, and
-      # the default MinIO storage host (compose service names). User-controlled
-      # endpoints are SSRF-validated and these private docker-network hosts
-      # would otherwise be rejected; whitelisting them keeps the
-      # out-of-box experience. Merged on top of SSRF_WHITELIST so user
-      # overrides don't clobber it. (postgres is intentionally NOT listed: it
-      # is not a user-registerable vector store, and whitelisting the app's own
-      # DB host would skip the 5432 port block.)
-      # doris-be: Stream Load follows FE→BE redirects that must receive Basic
-      # credentials on whitelisted BE hosts.
-      - SSRF_WHITELIST_EXTRA=${SSRF_WHITELIST_EXTRA:-searxng,qdrant,milvus,weaviate,doris-fe,doris-be,minio}
+      # Only deployment-owned retrieval clients may use bundled vector stores.
+      # Keep those hosts out of the global URL allowlist.
+      - SSRF_WHITELIST_EXTRA=${SSRF_WHITELIST_EXTRA:-searxng,minio}
       # 仅允许白名单出站（默认关闭）。开启前请把所有需要访问的地址加入白名单，
       # 见 website-docs/01-getting-started/04-configuration.md「开启 SSRF_DNS_WHITELIST_ONLY 之前」。
       - SSRF_DNS_WHITELIST_ONLY=${SSRF_DNS_WHITELIST_ONLY:-}

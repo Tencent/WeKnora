@@ -45,7 +45,8 @@ func (s *knowledgeService) retireParseImages(
 	defer cancel()
 	resolver := s.newPathFileServiceResolver(ctx, kb, s.resolveFileService(ctx, kb))
 	remove := func() {
-		deleteExtractedImagesWithResolver(ctx, resolver, knowledgeResourceOwners(s.resourceCatalog, id), urls)
+		retired := knowledgeImageReleaseURLs(ctx, s.resourceCatalog, []string{id}, urls, false)
+		deleteExtractedImagesWithResolver(ctx, resolver, knowledgeResourceOwners(s.resourceCatalog, id), retired)
 	}
 	if store, ok := s.repo.(repository.KnowledgeIndexStore); ok {
 		if err := store.RetireImages(ctx, id, attemptFromCtx(ctx), remove); err != nil {

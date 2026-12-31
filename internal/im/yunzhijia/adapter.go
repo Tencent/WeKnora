@@ -108,9 +108,8 @@ func (a *Adapter) HandleURLVerification(c *gin.Context) bool {
 }
 
 // VerifyCallback verifies the Yunzhijia callback signature (HmacSHA1).
-// If secret is not configured, verification is skipped.
 func (a *Adapter) VerifyCallback(c *gin.Context) error {
-	if a.secret == "" {
+	if strings.TrimSpace(a.secret) == "" {
 		return fmt.Errorf("webhook verification secret is required")
 	}
 

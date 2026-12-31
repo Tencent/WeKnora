@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -81,6 +82,48 @@ type streamLoadResponse struct {
 func (r *dorisRepository) streamLoadURL(table string) string {
 	return fmt.Sprintf("%s/api/%s/%s/_stream_load",
 		r.feHTTPBase, url.PathEscape(r.database), url.PathEscape(table))
+}
+
+const (
+	composeFE = "doris-fe:8030"
+	composeBE = "doris-be:8040"
+)
+
+// Compose Stream Load is a PUT to one fixed FE with one authenticated
+// redirect to its BE. Keep the exception private to this transport.
+func newComposeStreamLoadClient() *http.Client {
+	return &http.Client{
+		Transport: &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if addr != composeFE && addr != composeBE {
+				return nil, secutils.ErrSSRFRedirectBlocked
+			}
+			if err := secutils.CheckSSRFWhitelistOnly(strings.SplitN(addr, ":", 2)[0]); err != nil {
+				return nil, err
+			}
+			dialer := net.Dialer{Timeout: secutils.OutboundDialTimeout()}
+			return dialer.DialContext(ctx, network, addr)
+		}},
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) != 1 || via[0].URL.Scheme != "http" || via[0].URL.Host != composeFE ||
+				req.Method != http.MethodPut || req.URL.Scheme != "http" || req.URL.Host != composeBE ||
+				req.URL.User != nil || req.URL.EscapedPath() != via[0].URL.EscapedPath() {
+				return secutils.ErrSSRFRedirectBlocked
+			}
+			req.Header.Set(headerAuthorization, via[0].Header.Get(headerAuthorization))
+			return nil
+		},
+	}
+}
+
+func (r *dorisRepository) validateStreamLoadURL(raw string) error {
+	if !r.composeStreamLoad {
+		return secutils.ValidateURLForSSRF(raw)
+	}
+	target, err := url.Parse(raw)
+	if err != nil || target.Scheme != "http" || target.Host != composeFE || target.User != nil {
+		return secutils.ErrSSRFRedirectBlocked
+	}
+	return secutils.CheckSSRFWhitelistOnly(target.Hostname())
 }
 
 // newDorisStreamLoadHTTPClient protects both the initial FE request and every
@@ -171,7 +214,7 @@ func (r *dorisRepository) streamLoadOnce(ctx context.Context,
 	// Validate at the final outbound boundary as well as when user-supplied
 	// vector-store configuration is created. This covers stored/env configs and
 	// keeps the tainted value from reaching http.Client.Do unchecked.
-	if err := secutils.ValidateURLForSSRF(url); err != nil {
+	if err := r.validateStreamLoadURL(url); err != nil {
 		return fmt.Errorf("stream load URL blocked by SSRF validation: %w", err)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, bytes.NewReader(body))

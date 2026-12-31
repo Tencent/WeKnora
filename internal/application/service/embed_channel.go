@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
@@ -265,20 +266,19 @@ func (s *embedChannelService) PublicConfig(ctx context.Context, ch *types.EmbedC
 	}
 }
 
-// EmbedFileScope mirrors chunkAllowedForEmbed: an agent that selects explicit
-// KBs scopes the file proxy to those KBs, "none" disables it, and any other
-// mode leaves the whole workspace eligible (still requiring a live KB binding).
+// EmbedFileScope is shared by chunk and file reads. Only an explicit
+// "all" grants access across the channel's workspace.
 func (s *embedChannelService) EmbedFileScope(ctx context.Context, ch *types.EmbedChannel) types.EmbedFileScope {
-	if ch == nil {
+	if ch == nil || ch.TenantID == 0 {
 		return types.EmbedFileScope{}
 	}
 	agent, err := s.agentService.GetAgentByID(ctx, ch.AgentID)
-	if err != nil || agent == nil {
+	if err != nil || agent == nil || agent.TenantID != ch.TenantID {
 		return types.EmbedFileScope{}
 	}
 	switch agent.Config.KBSelectionMode {
-	case "none":
-		return types.EmbedFileScope{}
+	case "all":
+		return types.EmbedFileScope{Allowed: true}
 	case "selected":
 		kbIDs := make([]string, 0, len(agent.Config.KnowledgeBases))
 		for _, kbID := range agent.Config.KnowledgeBases {
@@ -291,7 +291,7 @@ func (s *embedChannelService) EmbedFileScope(ctx context.Context, ch *types.Embe
 		}
 		return types.EmbedFileScope{Allowed: true, KnowledgeBaseIDs: kbIDs}
 	default:
-		return types.EmbedFileScope{Allowed: true}
+		return types.EmbedFileScope{}
 	}
 }
 
@@ -346,35 +346,12 @@ func (s *embedChannelService) EmbedChunk(
 func (s *embedChannelService) chunkAllowedForEmbed(
 	ctx context.Context, ch *types.EmbedChannel, chunk *types.Chunk,
 ) bool {
-	if chunk == nil || chunk.KnowledgeBaseID == "" {
+	if ch == nil || chunk == nil || chunk.KnowledgeBaseID == "" || chunk.TenantID != ch.TenantID {
 		return false
 	}
-	// 显式重校验空间：GetChunkByIDOnly 无空间过滤，且 KBSelectionMode=="all"/默认
-	// 分支会无条件放行，必须在此挡住跨空间 chunk id 撞库读取他人知识库正文。
-	if ch == nil || chunk.TenantID != ch.TenantID {
-		return false
-	}
-	allowedKBs := s.resolveKnowledgeBaseIDs(ctx, ch)
-	if len(allowedKBs) > 0 {
-		for _, kbID := range allowedKBs {
-			if kbID == chunk.KnowledgeBaseID {
-				return true
-			}
-		}
-		return false
-	}
-	agent, err := s.agentService.GetAgentByID(ctx, ch.AgentID)
-	if err != nil || agent == nil {
-		return false
-	}
-	switch agent.Config.KBSelectionMode {
-	case "none":
-		return false
-	case "selected":
-		return false
-	default:
-		return true
-	}
+	scope := s.EmbedFileScope(ctx, ch)
+	return scope.Allowed &&
+		(len(scope.KnowledgeBaseIDs) == 0 || slices.Contains(scope.KnowledgeBaseIDs, chunk.KnowledgeBaseID))
 }
 
 func (s *embedChannelService) SuggestedQuestions(

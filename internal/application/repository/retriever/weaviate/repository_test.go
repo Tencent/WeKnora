@@ -212,16 +212,32 @@ func TestWeaviateClientAuthenticatesHTTPAndGRPC(t *testing.T) {
 	defer server.Stop()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	client, err := NewClient(ctx, types.ConnectionConfig{
+	config := types.ConnectionConfig{
 		Host: strings.TrimPrefix(meta.URL, "http://"), GrpcAddress: listener.Addr().String(), APIKey: "test-key",
-	})
-	require.NoError(t, err)
-	info, err := client.Misc().MetaGetter().Do(ctx)
-	require.NoError(t, err)
-	require.Equal(t, "1.32.0", info.Version)
-	result, err := client.Batch().ObjectsBatcher().WithObjects(&models.Object{
-		Class: "Sample", Properties: map[string]any{"title": "test"},
-	}).Do(ctx)
-	require.NoError(t, err)
-	require.Len(t, result, 1)
+	}
+	for _, env := range []bool{false, true} {
+		build := func() (*sdk.Client, error) { return NewClient(ctx, config) }
+		if env {
+			t.Setenv("SSRF_DNS_WHITELIST_ONLY", "false")
+			utils.SetSSRFWhitelistFromRaw("searxng,minio")
+			t.Setenv("WEAVIATE_HOST", config.Host)
+			t.Setenv("WEAVIATE_GRPC_ADDRESS", config.GrpcAddress)
+			t.Setenv("WEAVIATE_SCHEME", "http")
+			t.Setenv("WEAVIATE_AUTH_ENABLED", "true")
+			t.Setenv("WEAVIATE_API_KEY", config.APIKey)
+			_, err := NewClient(ctx, config)
+			require.Error(t, err, "a private environment endpoint must stay unavailable to custom stores")
+			build = NewEnvClient
+		}
+		client, err := build()
+		require.NoError(t, err)
+		info, err := client.Misc().MetaGetter().Do(ctx)
+		require.NoError(t, err)
+		require.Equal(t, "1.32.0", info.Version)
+		result, err := client.Batch().ObjectsBatcher().WithObjects(&models.Object{
+			Class: "Sample", Properties: map[string]any{"title": "test"},
+		}).Do(ctx)
+		require.NoError(t, err)
+		require.Len(t, result, 1)
+	}
 }

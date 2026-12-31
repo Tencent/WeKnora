@@ -2,7 +2,10 @@ package handler
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
 	stderrors "errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -122,9 +125,7 @@ func (h *MCPOAuthHandler) AuthorizeURL(c *gin.Context) {
 	// every later user of this service, so it may only name this deployment's
 	// own callback. The client picks the value; the server decides whether it
 	// is admissible.
-	redirectURI, err := mcp.ValidateRedirectURI(req.RedirectURI, mcp.RedirectContext{
-		Origin: strings.TrimSpace(c.GetHeader("Origin")),
-	})
+	redirectURI, err := mcp.ValidateRedirectURI(req.RedirectURI)
 	if err != nil {
 		_ = c.Error(errors.NewValidationError(err.Error()))
 		return
@@ -144,8 +145,9 @@ func (h *MCPOAuthHandler) AuthorizeURL(c *gin.Context) {
 		return
 	}
 
+	proof := rand.Text()
 	authURL, attemptID, err := h.oauth.StartAuthorization(
-		ctx, service, tenantID, principal, req.RedirectURI, req.FrontendRedirect,
+		ctx, service, tenantID, principal, req.RedirectURI, req.FrontendRedirect, proof,
 	)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
@@ -155,6 +157,7 @@ func (h *MCPOAuthHandler) AuthorizeURL(c *gin.Context) {
 		return
 	}
 
+	setBrowserProof(c, attemptID, proof)
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{
 		"authorization_url":     authURL,
 		"authorization_attempt": attemptID,
@@ -262,10 +265,62 @@ func (h *MCPOAuthHandler) AssertionGrant(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": status})
 }
 
+// Use an independent cookie per attempt so another tab can authorize in parallel.
+func browserCookieName(state string) string {
+	digest := sha256.Sum256([]byte(state))
+	prefix := "wk_mcp_"
+	if strings.HasPrefix(mcp.PairOrigin(), "https://") {
+		prefix = "__Host-" + prefix
+	}
+	return fmt.Sprintf("%s%x", prefix, digest[:16])
+}
+
+func setBrowserProof(c *gin.Context, state, proof string) {
+	age := 600
+	if proof == "" {
+		age = -1
+	}
+	c.Header("Cache-Control", "no-store")
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name: browserCookieName(state), Value: proof, Path: "/", MaxAge: age,
+		HttpOnly: true, Secure: strings.HasPrefix(mcp.PairOrigin(), "https://"), SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// Pair lets a direct-message recipient initiate authorization in their
+// browser. Link previews and GET requests never claim an attempt.
+func (h *MCPOAuthHandler) Pair(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	c.Header("Referrer-Policy", "no-referrer")
+	c.Header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+	if c.Request.Method == http.MethodGet {
+		const form = `<!doctype html><html lang="zh"><meta charset="utf-8">` +
+			`<meta name="viewport" content="width=device-width"><title>WeKnora MCP</title>` +
+			`<h1>WeKnora MCP 授权</h1>` +
+			`<p>仅输入你在私聊中主动申请的配对码。请勿使用他人转发的链接和配对码。</p>` +
+			`<form method="post"><label>配对码 <input name="code" ` +
+			`inputmode="numeric" pattern="[0-9]{8}" required></label> ` +
+			`<button>继续授权</button></form></html>`
+		c.Data(http.StatusOK, "text/html; charset=utf-8", []byte(form))
+		return
+	}
+	if origin := mcp.PairOrigin(); origin == "" || c.GetHeader("Origin") != origin {
+		c.Status(http.StatusForbidden)
+		return
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1024)
+	target, state, proof, err := h.oauth.PairBrowser(c.Request.Context(), c.Query("ticket"), c.PostForm("code"))
+	if err != nil {
+		c.String(http.StatusBadRequest, "配对码错误或已过期，请重新申请。")
+		return
+	}
+	setBrowserProof(c, state, proof)
+	c.Redirect(http.StatusSeeOther, target)
+}
+
 // Callback receives the authorization-server redirect. It is registered as a
-// public (no-bearer) route; the opaque single-use `state` parameter
-// authenticates the request. On completion it redirects the browser back to
-// the frontend with the result encoded in the URL fragment.
+// public route and requires both a single-use state and its browser cookie.
+// The frontend receives the result in the URL fragment.
 //
 // Callback godoc
 // @Summary      MCP OAuth 回调
@@ -277,6 +332,8 @@ func (h *MCPOAuthHandler) AssertionGrant(c *gin.Context) {
 // @Success      302
 // @Router       /mcp-oauth/callback [get]
 func (h *MCPOAuthHandler) Callback(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	c.Header("Referrer-Policy", "no-referrer")
 	ctx := c.Request.Context()
 	state := strings.TrimSpace(c.Query("state"))
 	code := strings.TrimSpace(c.Query("code"))
@@ -293,13 +350,22 @@ func (h *MCPOAuthHandler) Callback(c *gin.Context) {
 		return
 	}
 
-	result, err := h.oauth.CompleteAuthorization(ctx, state, code)
+	issuers, supplied := c.Request.URL.Query()["iss"]
+	if supplied && (len(issuers) != 1 || issuers[0] == "") {
+		c.Redirect(http.StatusFound, fallbackRedirect+"#mcp_oauth_error=authorization_failed")
+		return
+	}
+	proof, _ := c.Cookie(browserCookieName(state))
+	if proof != "" {
+		setBrowserProof(c, state, "")
+	}
+	result, err := h.oauth.CompleteAuthorization(ctx, state, code, proof, c.Query("iss"))
 	frontendRedirect := result.FrontendRedirect
 	if frontendRedirect == "" {
 		frontendRedirect = fallbackRedirect
 	}
 	if err != nil {
-		logger.Errorf(ctx, "MCP OAuth callback failed: %v", err)
+		logger.Warnf(ctx, "MCP OAuth callback failed")
 		c.Redirect(http.StatusFound, frontendRedirect+"#mcp_oauth_error="+urlQueryEscape("authorization_failed"))
 		return
 	}

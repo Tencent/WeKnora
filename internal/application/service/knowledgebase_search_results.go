@@ -49,6 +49,14 @@ func (s *knowledgeBaseService) processSearchResultsAtRevisions(
 		return nil, err
 	}
 
+	// Unpublished manual revisions can still have live chunks from the
+	// previous publication. Exclude them before selecting or enriching hits.
+	for id, k := range knowledgeMap {
+		if k.IsManualDraft() {
+			delete(knowledgeMap, id)
+		}
+	}
+
 	// Cancellation preserves partial index data for a later retry. Exclude
 	// those hits before they can take a result slot or supply enrichment.
 	candidates := make([]*types.IndexWithScore, 0, len(chunks))

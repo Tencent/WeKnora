@@ -8167,8 +8167,8 @@ definitions:
       role:
         allOf:
         - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.OrgMemberRole'
-        description: 'Optional: role to assign when approving; overrides applicant''s
-          requested role'
+        description: New members default to viewer. An upgrade requires an explicit
+          higher role.
     type: object
   github_com_Tencent_WeKnora_internal_types.RuntimeTaskAction:
     enum:
@@ -19265,7 +19265,6 @@ paths:
             $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
       security:
       - Bearer: []
-      - ApiKeyAuth: []
       summary: 获取下载进度
       tags:
       - 初始化
@@ -19290,7 +19289,6 @@ paths:
               type: object
       security:
       - Bearer: []
-      - ApiKeyAuth: []
       summary: 列出下载任务
       tags:
       - 初始化
@@ -19381,7 +19379,6 @@ paths:
             $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
       security:
       - Bearer: []
-      - ApiKeyAuth: []
       summary: 下载Ollama模型
       tags:
       - 初始化

@@ -52,11 +52,11 @@ func TestSessionManagementScope(t *testing.T) {
 				{"other-web-user", "other-web-user", types.EmbedSessionMarkerPrefix + "channel", ""},
 				{"api", "api_tenant_key:1:7", "", ""},
 				{"im", "im-user", "", "feishu"},
+				{"im_unowned", "", "Auto-created from feishu IM integration", "feishu"},
 				{"maintenance", "other-web-user", types.SkillMaintenanceSessionMarker + "skill", ""},
 			} {
 				t.Run(operation+"/"+caller.name+"/"+target.name, func(t *testing.T) {
 					svc, db := newTestSessionService(t)
-					require.NoError(t, db.AutoMigrate(&testListSessionsIMChannelSession{}))
 					svc.messageRepo = deleteForkMessageRepo{}
 					svc.webSearchStateRepo = deleteForkWebSearchState{}
 					ctx := context.WithValue(
@@ -131,7 +131,6 @@ func TestBatchDeleteSessionsManagementScopeMixedIDs(t *testing.T) {
 	for _, role := range []types.TenantRole{types.TenantRoleOwner, types.TenantRoleAdmin, types.TenantRoleContributor} {
 		t.Run(string(role), func(t *testing.T) {
 			svc, db := newTestSessionService(t)
-			require.NoError(t, db.AutoMigrate(&testListSessionsIMChannelSession{}))
 			svc.messageRepo = deleteForkMessageRepo{}
 			cleanup := &sessionManagementCleanupState{}
 			svc.webSearchStateRepo = cleanup
@@ -166,7 +165,6 @@ func TestSessionManagementRejectsOtherUsersWebSessions(t *testing.T) {
 		for _, operation := range []string{"update", "delete", "batch_delete"} {
 			t.Run(string(role)+"/"+operation, func(t *testing.T) {
 				svc, db := newTestSessionService(t)
-				require.NoError(t, db.AutoMigrate(&testListSessionsIMChannelSession{}))
 				svc.messageRepo = deleteForkMessageRepo{}
 				cleanup := &sessionManagementCleanupState{}
 				svc.webSearchStateRepo = cleanup

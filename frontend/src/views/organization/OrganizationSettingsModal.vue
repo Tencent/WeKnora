@@ -526,14 +526,14 @@
                         </p>
                         <div class="org-upgrade-field org-upgrade-field--last">
                           <label class="org-upgrade-field-label">{{ $t('organization.settings.assignRole') }}</label>
-                          <t-select v-model="approveAssignRole" size="medium" :options="orgRoleOptions" />
+                          <t-select v-model="approveAssignRole" size="medium" :options="approvalRoleOptions(row)" />
                         </div>
                         <div class="invite-popup-footer">
                           <t-button variant="outline" :disabled="reviewingRequestId === row.id"
                             @click="closeApprovePopup">
                             {{ $t('common.cancel') }}
                           </t-button>
-                          <t-button theme="primary" :loading="reviewingRequestId === row.id"
+                          <t-button theme="primary" :loading="reviewingRequestId === row.id" :disabled="!approveAssignRole"
                             @click="confirmApproveRequest(row)">
                             {{ $t('organization.settings.approve') }}
                           </t-button>
@@ -1320,16 +1320,16 @@ const orgRoleOptions = [
   { label: t('organization.role.admin'), value: 'admin' },
 ]
 const approvePopupRequestId = ref<string | null>(null)
-const approveAssignRole = ref<'viewer' | 'editor' | 'admin'>('viewer')
+const approveAssignRole = ref<'viewer' | 'editor' | 'admin'>()
 
-function normalizeJoinRequestRole(role: string): 'viewer' | 'editor' | 'admin' {
-  if (role === 'admin' || role === 'editor' || role === 'viewer') return role
-  return 'viewer'
+function approvalRoleOptions(req: JoinRequestResponse) {
+  if (req.request_type !== 'upgrade') return orgRoleOptions
+  return orgRoleOptions.filter(({ value }) => value === 'admin' || (value === 'editor' && req.prev_role === 'viewer'))
 }
 
 function openApprovePopup(req: JoinRequestResponse) {
   approvePopupRequestId.value = req.id
-  approveAssignRole.value = normalizeJoinRequestRole(req.requested_role)
+  approveAssignRole.value = req.request_type === 'upgrade' ? undefined : 'viewer'
 }
 
 function closeApprovePopup() {
@@ -1382,6 +1382,7 @@ const refreshOrganizationAfterReview = async () => {
 }
 
 const confirmApproveRequest = async (req: JoinRequestResponse) => {
+  if (!approveAssignRole.value) return
   const success = await handleApproveRequest(req, approveAssignRole.value)
   if (success) closeApprovePopup()
 }

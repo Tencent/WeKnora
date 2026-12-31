@@ -148,6 +148,16 @@ func calculateFileHash(file *multipart.FileHeader) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
+// File uploads persist a digest of the original bytes via calculateFileHash.
+// URLs store a digest of the URL instead. Older records may have no digest.
+func uploadedFileMatchesHash(k *types.Knowledge, content []byte) bool {
+	if k.Type != "file" || k.FileHash == "" {
+		return true
+	}
+	sum := md5.Sum(content)
+	return strings.EqualFold(k.FileHash, hex.EncodeToString(sum[:]))
+}
+
 func calculateStr(strList ...string) string {
 	h := md5.New()
 	input := strings.Join(strList, "")
@@ -222,6 +232,18 @@ func (s *knowledgeService) buildStorageConfig(ctx context.Context, kb *types.Kno
 	case "cos":
 		hasKBFull = sc.SecretID != "" && sc.BucketName != ""
 	case "minio":
+		// Managed MinIO initialization stores the bucket, never deployment
+		// credentials. Resolve those only for the deployment's own bucket.
+		if sc.BucketName != "" && sc.SecretID == "" && sc.SecretKey == "" {
+			cfg, err := filesvc.ResolveMinIOConfig(types.MinIOEngineConfig{Mode: "docker", BucketName: sc.BucketName})
+			if err != nil {
+				return nil
+			}
+			return &types.DocParserStorageConfig{
+				Provider: "MINIO", Endpoint: cfg.Endpoint, BucketName: cfg.BucketName, PathPrefix: cfg.PathPrefix,
+				AccessKeyID: cfg.AccessKeyID, SecretAccessKey: cfg.SecretAccessKey,
+			}
+		}
 		hasKBFull = sc.BucketName != ""
 	case "local", "tos", "s3", "oss", "ks3", "obs":
 		hasKBFull = false
@@ -262,17 +284,15 @@ func (s *knowledgeService) buildStorageConfig(ctx context.Context, kb *types.Kno
 			}
 		case "minio":
 			if sec.MinIO != nil {
-				out.BucketName = sec.MinIO.BucketName
-				out.PathPrefix = sec.MinIO.PathPrefix
-				if sec.MinIO.Mode == "remote" {
-					out.Endpoint = sec.MinIO.Endpoint
-					out.AccessKeyID = sec.MinIO.AccessKeyID
-					out.SecretAccessKey = sec.MinIO.SecretAccessKey
-				} else {
-					out.Endpoint = os.Getenv("MINIO_ENDPOINT")
-					out.AccessKeyID = os.Getenv("MINIO_ACCESS_KEY_ID")
-					out.SecretAccessKey = os.Getenv("MINIO_SECRET_ACCESS_KEY")
+				cfg, err := filesvc.ResolveMinIOConfig(*sec.MinIO)
+				if err != nil {
+					return nil
 				}
+				out.BucketName = cfg.BucketName
+				out.PathPrefix = cfg.PathPrefix
+				out.Endpoint = cfg.Endpoint
+				out.AccessKeyID = cfg.AccessKeyID
+				out.SecretAccessKey = cfg.SecretAccessKey
 			}
 		case "cos":
 			if sec.COS != nil {
@@ -294,6 +314,9 @@ func (s *knowledgeService) buildStorageConfig(ctx context.Context, kb *types.Kno
 			}
 		case "s3":
 			if sec.S3 != nil {
+				if !filesvc.S3CredentialsAllowed(sec.S3) {
+					return nil
+				}
 				out.Endpoint = sec.S3.Endpoint
 				out.Region = sec.S3.Region
 				out.AccessKeyID = sec.S3.AccessKey

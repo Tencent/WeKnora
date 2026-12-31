@@ -42,6 +42,12 @@ func _remove_hyphen(s string) string {
 func (n *Neo4jRepository) Labels(namespace types.NameSpace) []string {
 	res := make([]string, 0)
 	for _, label := range namespace.Labels() {
+		// Preserve labels for server UUIDs. Legacy IDs containing
+		// underscores cannot reuse those labels, even after normalization.
+		if strings.Contains(label, "_") {
+			res = append(res, "CUSTOM"+n.nodePrefix+fmt.Sprintf("%x", label))
+			continue
+		}
 		res = append(res, n.nodePrefix+_remove_hyphen(label))
 	}
 	return res
@@ -58,6 +64,9 @@ func (n *Neo4jRepository) AddGraph(ctx context.Context, namespace types.NameSpac
 	if n.driver == nil {
 		logger.Warnf(ctx, "NOT SUPPORT RETRIEVE GRAPH")
 		return nil
+	}
+	if namespace.KnowledgeBase == "" || namespace.Knowledge == "" {
+		return fmt.Errorf("graph writes require a knowledge base and document")
 	}
 	for _, graph := range graphs {
 		if err := n.addGraph(ctx, namespace, graph); err != nil {
@@ -77,7 +86,8 @@ func (n *Neo4jRepository) addGraph(ctx context.Context, namespace types.NameSpac
 		node_import_query := `
 			UNWIND $data AS row
 			WITH row ORDER BY row.name ASC, row.knowledge_id ASC
-			CALL apoc.merge.node(row.labels, {name: row.name, kg: row.knowledge_id}, row.props, {}) YIELD node
+			MERGE (node:$(row.labels) {name: row.name, kg: row.knowledge_id})
+			ON CREATE SET node += row.props
 			SET node.chunks = apoc.coll.union(node.chunks, row.chunks)
 			RETURN distinct 'done' AS result
 		`
@@ -121,16 +131,12 @@ func (n *Neo4jRepository) addGraph(ctx context.Context, namespace types.NameSpac
 			     CASE WHEN row.source <= row.target THEN row.target ELSE row.source END AS second_name,
 			     CASE WHEN row.source <= row.target THEN row.target_labels ELSE row.source_labels END AS second_labels
 			ORDER BY first_name ASC, second_name ASC, row.type ASC
-			CALL apoc.merge.node(
-				first_labels, {name: first_name, kg: row.knowledge_id}, {}, {}
-			) YIELD node AS first_node
-			CALL apoc.merge.node(
-				second_labels, {name: second_name, kg: row.knowledge_id}, {}, {}
-			) YIELD node AS second_node
+			MERGE (first_node:$(first_labels) {name: first_name, kg: row.knowledge_id})
+			MERGE (second_node:$(second_labels) {name: second_name, kg: row.knowledge_id})
 			WITH row, first_name, first_node, second_node,
 			     CASE WHEN row.source = first_name THEN first_node ELSE second_node END AS source,
 			     CASE WHEN row.target = first_name THEN first_node ELSE second_node END AS target
-			CALL apoc.merge.relationship(source, row.type, {}, row.attributes, target) YIELD rel
+			MERGE (source)-[rel:$(row.type)]->(target)
 			RETURN distinct 'done'
 		`
 		relData := []map[string]interface{}{}

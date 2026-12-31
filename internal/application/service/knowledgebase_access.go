@@ -19,26 +19,54 @@ func kbReadPermissions(ctx context.Context, shares access.KBShareLookup) *access
 }
 
 // kbWritableIDs returns the target KBs the caller may modify: those of its own
-// workspace, and those shared to it with at least editor permission (capped by
-// the caller's tenant role). A read grant — a viewer share or a shared agent's
-// scope — never makes a KB writable.
+// workspace that pass the Wiki ownership gate, and those shared with at
+// least editor permission, capped by the caller's tenant role. Read grants
+// never authorize writes.
 //
 // The caller must also be allowed to write KB content at all, as on the HTTP
 // write routes: Contributor+ (a tenant Viewer, and the IM, embed and MCP
 // endpoint principals that run as Viewer, stay read-only), or for a scoped API
 // key the ingest capability, as in access.RequireKBWrite. roleEnforced mirrors
 // the RBAC rollout switch, under which role checks only log.
-func kbWritableIDs(
-	ctx context.Context, shares access.KBShareLookup, targets types.SearchTargets, roleEnforced bool,
-) []string {
+func (s *sessionService) kbWritableIDs(ctx context.Context, targets types.SearchTargets) []string {
 	caller := types.CallerFromContext(ctx)
-	if scope, ok := types.TenantAPIKeyScopeFromContext(ctx); ok {
+	roleEnforced := s.cfg != nil && s.cfg.Tenant.IsRBACEnforced()
+	scope, apiKey := types.TenantAPIKeyScopeFromContext(ctx)
+	superuser := access.IsCrossTenantSuperuser(ctx, s.cfg)
+	if apiKey {
 		if !scope.FullAccess && !scope.HasCapability(types.APIKeyCapabilityIngest) {
 			return nil
 		}
-	} else if roleEnforced && !caller.Role.HasPermission(types.TenantRoleContributor) {
+	} else if roleEnforced && !superuser && !caller.Role.HasPermission(types.TenantRoleContributor) {
 		return nil
 	}
+	ownership := access.OwnershipRequest{
+		UserID: caller.UserID, Role: caller.Role, APIKey: apiKey,
+		CrossTenantSuperuser: superuser, Enforce: roleEnforced,
+	}
+	var creators map[string]string
+	lookup := func(id string) (string, error) {
+		if creators == nil {
+			creators = make(map[string]string)
+			if s.knowledgeBaseService != nil {
+				bases, err := s.knowledgeBaseService.GetKnowledgeBasesByIDsOnly(ctx, targets.GetAllKnowledgeBaseIDs())
+				if err != nil {
+					return "", err
+				}
+				for _, kb := range bases {
+					if kb != nil && kb.TenantID == caller.TenantID && !access.IsChatHistoryIndex(ctx, kb) {
+						creators[kb.ID] = kb.CreatorID
+					}
+				}
+			}
+		}
+		creator, ok := creators[id]
+		if !ok {
+			return "", access.ErrResourceNotFound
+		}
+		return creator, nil
+	}
+	var shares access.KBShareLookup = s.kbShareService
 	if caller.UserID == "" {
 		shares = nil
 	}
@@ -50,8 +78,16 @@ func kbWritableIDs(
 			continue
 		}
 		seen[target.KnowledgeBaseID] = true
+		if apiKey && !scope.AllowsKnowledgeBase(target.KnowledgeBaseID) {
+			continue
+		}
 		writable := caller.TenantID != 0 && target.TenantID == caller.TenantID
-		if !writable {
+		if writable {
+			_, err := access.CheckOwnershipOrRole(ownership, types.TenantRoleAdmin, func() (string, error) {
+				return lookup(target.KnowledgeBaseID)
+			})
+			writable = err == nil
+		} else {
 			writable, _ = permissions.Check(target.KnowledgeBaseID, types.OrgRoleEditor)
 		}
 		if writable {

@@ -470,13 +470,23 @@ func CleanMarkdown(input string) string {
 		return ""
 	}
 
-	// 移除潜在的恶意脚本
-	cleaned := input
-	for _, pattern := range xssPatterns {
-		cleaned = pattern.ReplaceAllString(cleaned, "")
+	// Deleting a match can join two previously harmless substrings.
+	// Bound the passes to keep deeply nested input linear in the input size.
+	for pass := 0; pass < 8; pass++ {
+		before := len(input)
+		for _, pattern := range xssPatterns {
+			input = pattern.ReplaceAllString(input, "")
+		}
+		if len(input) == before {
+			return input
+		}
 	}
-
-	return cleaned
+	for _, pattern := range xssPatterns {
+		if pattern.MatchString(input) {
+			return ""
+		}
+	}
+	return input
 }
 
 // SanitizeForDisplay 为显示清理内容
