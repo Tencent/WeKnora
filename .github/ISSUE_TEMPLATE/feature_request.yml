@@ -8,6 +8,8 @@ body:
       value: |
         Thanks for the feature request! Please describe your idea in detail so we can better understand your needs.
 
+        > **Note on Feature PRs**: Please wait for a maintainer to approve this request with the `accepted` or `help wanted` label before opening a Pull Request. Unsolicited feature PRs from unvouched contributors may be closed automatically (see [CONTRIBUTING.md](https://github.com/Tencent/WeKnora/blob/main/CONTRIBUTING.md#prior-approval)).
+
   - type: dropdown
     id: component
     attributes:

@@ -1,0 +1,179 @@
+name: PR Size & Test Signal
+
+# Labels PRs by non-test diff size (`size:XS` .. `size:XXL`) and posts an
+# idempotent reminder when a PR adds heavy test suite growth or multiple new
+# standalone test files.
+#
+# Security: uses `pull_request_target` only to label/comment on fork PRs.
+# Checks out ONLY `.github/scripts/pr-size.cjs` from the trusted default branch
+# and fetches the PR head commit solely as passive git diff data — never runs
+# PR code, installers, or build scripts.
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-size-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  label:
+    name: Label PR size and check test delta
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Checkout trusted sizing script
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: .github/scripts/pr-size.cjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Sync PR size label and report test suite growth
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const path = require('node:path');
+            const { execFileSync } = require('node:child_process');
+            const {
+              MARKER,
+              SIZE_LABELS,
+              countTestDelta,
+              parseNumstat,
+              renderTestDeltaComment,
+              resolveSizeLabel,
+            } = require(path.resolve(process.env.GITHUB_WORKSPACE, '.github/scripts/pr-size.cjs'));
+
+            const { owner, repo } = context.repo;
+            const pr = context.payload.pull_request;
+            const issueNumber = pr.number;
+            const baseSha = pr.base.sha;
+            const headTrackingRef = `refs/remotes/pr-size/${issueNumber}`;
+
+            const fetchHistory = (depth, head) =>
+              execFileSync(
+                'git',
+                ['fetch', '--no-tags', '--filter=blob:none', depth, 'origin', baseSha, head],
+                { stdio: 'inherit' },
+              );
+            fetchHistory('--depth=512', `+refs/pull/${issueNumber}/head:${headTrackingRef}`);
+
+            const readGit = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+            const resolvedHeadSha = readGit('rev-parse', headTrackingRef);
+            const range = `${baseSha}...${resolvedHeadSha}`;
+
+            if (
+              readGit('rev-parse', '--is-shallow-repository') === 'true' &&
+              (readGit('rev-list', '--max-parents=0', '-1', range) ||
+                readGit('merge-base', '--all', baseSha, resolvedHeadSha).includes('\n'))
+            ) {
+              fetchHistory('--unshallow', resolvedHeadSha);
+            }
+
+            const numstat = execFileSync(
+              'git',
+              ['diff', '--numstat', '--ignore-all-space', '--ignore-blank-lines', range],
+              { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+            );
+            const { nonTestLines, testLines } = parseNumstat(numstat);
+            const effectiveLines = nonTestLines === 0 ? testLines : nonTestLines;
+            const nextLabel = resolveSizeLabel(effectiveLines);
+
+            const managedNames = new Set(SIZE_LABELS.map((l) => l.name));
+            for (const label of SIZE_LABELS) {
+              if (label.name !== nextLabel) continue;
+              try {
+                await github.rest.issues.createLabel({ owner, repo, ...label });
+              } catch (err) {
+                if (err.status !== 422) throw err;
+              }
+            }
+
+            const { data: currentLabels } = await github.rest.issues.listLabelsOnIssue({
+              owner,
+              repo,
+              issue_number: issueNumber,
+              per_page: 100,
+            });
+
+            for (const label of currentLabels) {
+              if (!managedNames.has(label.name) || label.name === nextLabel) continue;
+              try {
+                await github.rest.issues.removeLabel({
+                  owner,
+                  repo,
+                  issue_number: issueNumber,
+                  name: label.name,
+                });
+              } catch (err) {
+                if (err.status !== 404) throw err;
+              }
+            }
+
+            if (!currentLabels.some((l) => l.name === nextLabel)) {
+              await github.rest.issues.addLabels({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                labels: [nextLabel],
+              });
+            }
+
+            core.info(
+              `PR #${issueNumber}: ${nonTestLines} non-test lines, ${testLines} test lines -> ${nextLabel}`,
+            );
+
+            // Report test suite growth when thresholds are exceeded.
+            const diff = execFileSync('git', ['diff', '-U0', range], {
+              encoding: 'utf8',
+              maxBuffer: 128 * 1024 * 1024,
+            });
+            const delta = countTestDelta(diff);
+            const body = renderTestDeltaComment(delta, { owner, repo });
+            core.info(
+              `PR #${issueNumber}: test delta cases=${JSON.stringify(delta.kinds)} netLines=${delta.netLines} newFiles=${delta.newTestFiles.length}`,
+            );
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number: issueNumber,
+              per_page: 100,
+            });
+            const existing = comments.find(
+              (c) => c.user?.type === 'Bot' && c.body?.startsWith(MARKER),
+            );
+
+            if (body && existing) {
+              if (existing.body !== body) {
+                await github.rest.issues.updateComment({
+                  owner,
+                  repo,
+                  comment_id: existing.id,
+                  body,
+                });
+              }
+            } else if (body) {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                body,
+              });
+            } else if (existing) {
+              await github.rest.issues.deleteComment({
+                owner,
+                repo,
+                comment_id: existing.id,
+              });
+            }

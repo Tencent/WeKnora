@@ -1,0 +1,40 @@
+name: Close Stale Needs-More-Info Issues
+
+# Closes issues labeled `needs-more-info` if no reply arrives within 7 days.
+# Never auto-marks regular issues; maintainers apply `needs-more-info` during
+# triage, and any reply automatically removes the label.
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stale:
+    name: Close unanswered needs-more-info issues
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      issues: write
+    steps:
+      - uses: actions/stale@5bef64f19d7facfb25b37b414482c7164d639639 # v9
+        with:
+          only-issue-labels: "needs-more-info"
+          days-before-issue-stale: -1
+          days-before-issue-close: 7
+          days-before-pr-stale: -1
+          days-before-pr-close: -1
+          remove-issue-stale-when-updated: true
+          stale-issue-label: "needs-more-info"
+          close-issue-reason: not_planned
+          close-issue-message: >-
+            Closing: no reply in 7 days after we asked for more information.
+            Please comment with the requested details and we will reopen.
+
+            ---
+
+            自动关闭：补充信息提醒发出后已超过 7 天无回复。如需继续排查，请补充相关信息并在此评论，维护者会重新打开。
+          operations-per-run: 200

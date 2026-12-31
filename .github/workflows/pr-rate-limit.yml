@@ -1,11 +1,13 @@
 name: PR Rate Limit
 
-# Enforces contributor PR submission limits (max 3 PRs per 24h, max 20 open PRs
-# per contributor; maintainers and trusted bots are exempt).
+# Enforces contributor PR submission limits (max 3 PRs per 24h, max 3 open PRs
+# for unvouched external contributors; maintainers, vouched contributors, and
+# trusted bots are exempt; denounced accounts in .github/VOUCHED.td are blocked).
 #
 # Security: this workflow uses `pull_request_target` so GITHUB_TOKEN can close
-# and comment on fork PRs. It checks out ONLY `.github/scripts` from the trusted
-# base branch (never the PR head) and never executes untrusted PR code.
+# and comment on fork PRs. It checks out ONLY `.github/scripts` and the trust
+# lists from the trusted default branch (never the PR head) and never executes
+# untrusted PR code.
 
 on:
   pull_request_target:
@@ -18,27 +20,34 @@ concurrency:
 
 permissions:
   contents: read
-  issues: write
-  pull-requests: write
 
 jobs:
   rate-limit:
     name: Enforce contributor PR limits
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
     env:
       MAX_PRS_PER_WINDOW: "3"
       WINDOW_HOURS: "24"
-      MAX_OPEN_PRS: "20"
+      MAX_OPEN_PRS: "3"
       RATE_LIMIT_LABEL: "rate-limited"
     steps:
-      - name: Checkout rate-limit script from base branch
-        uses: actions/checkout@v6
+      - name: Checkout trusted governance scripts and lists
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          sparse-checkout: .github/scripts
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: |
+            .github/scripts
+            .github/VOUCHED.td
+            .github/TRIAGE_EXEMPTIONS.td
+          sparse-checkout-cone-mode: false
           persist-credentials: false
 
       - name: Check contributor PR quota
-        uses: actions/github-script@v8
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         with:
           script: |
             const path = require('node:path');

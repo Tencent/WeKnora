@@ -1,5 +1,7 @@
 'use strict';
 
+const { loadTrustLists } = require('./vouch-list.cjs');
+
 const EXEMPT_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 const EXEMPT_BOTS = new Set([
   'dependabot[bot]',
@@ -7,11 +9,13 @@ const EXEMPT_BOTS = new Set([
   'renovate[bot]',
   'github-actions[bot]',
 ]);
+const KEEP_OPEN_LABEL = 'triage:keep-open';
+const DENOUNCED_LABEL = 'vouch:denounced';
 
 const DEFAULT_CONFIG = {
   maxPrsPerWindow: 3,
   windowHours: 24,
-  maxOpenPrs: 20,
+  maxOpenPrs: 3,
   rateLimitLabel: 'rate-limited',
   burstSweepWindowMinutes: 15,
   maxPages: 20,
@@ -278,22 +282,44 @@ function buildComment({
   ].join('\n');
 }
 
-async function ensureRateLimitLabel(github, { owner, repo, labelName, core }) {
+function buildDenouncedComment({ owner, repo, defaultBranch, author }) {
+  const bansUrl = `https://github.com/${owner}/${repo}/blob/${defaultBranch}/CONTRIBUTING.md#bans`;
+  return [
+    `Closing: @${author} is currently blocked from contributing to this repository, so this pull request will not be reviewed. See [bans](${bansUrl}).`,
+    '',
+    '---',
+    '',
+    `自动关闭：@${author} 当前已被限制向本仓库提交贡献，本 PR 将不会被审阅。详见 [CONTRIBUTING.md](${bansUrl})。`,
+  ].join('\n');
+}
+
+async function ensureLabel(github, { owner, repo, name, color, description, core }) {
   try {
     await github.rest.issues.createLabel({
       owner,
       repo,
-      name: labelName,
-      color: 'fbca04',
-      description: 'Automatically closed due to contributor PR rate limits',
+      name,
+      color,
+      description,
     });
   } catch (error) {
     // 422 means the label already exists; ignore it.
     if (error && error.status === 422) {
       return;
     }
-    core.warning(`Failed to ensure label "${labelName}": ${error?.message || error}`);
+    core.warning(`Failed to ensure label "${name}": ${error?.message || error}`);
   }
+}
+
+async function ensureRateLimitLabel(github, { owner, repo, labelName, core }) {
+  return ensureLabel(github, {
+    owner,
+    repo,
+    name: labelName,
+    color: 'fbca04',
+    description: 'Automatically closed due to contributor PR rate limits',
+    core,
+  });
 }
 
 async function closeRateLimitedPr(github, { owner, repo, prNumber, commentBody, labelName, core }) {
@@ -324,7 +350,14 @@ async function closeRateLimitedPr(github, { owner, repo, prNumber, commentBody, 
   });
 }
 
-async function enforcePrRateLimit({ github, context, core, env = process.env, now = Date.now() }) {
+async function enforcePrRateLimit({
+  github,
+  context,
+  core,
+  env = process.env,
+  now = Date.now(),
+  trustLists,
+}) {
   const config = loadConfig(env);
   const { owner, repo } = context.repo;
   const eventPr = context.payload?.pull_request;
@@ -348,6 +381,14 @@ async function enforcePrRateLimit({ github, context, core, env = process.env, no
   if (EXEMPT_BOTS.has(authorLower)) {
     core.info(`Trusted bot @${author} is exempt from PR rate limits.`);
     return { status: 'exempt', reason: 'trusted_bot', closed: [] };
+  }
+
+  // Load VOUCHED.td and TRIAGE_EXEMPTIONS.td fail-closed from the trusted base checkout.
+  const lists = trustLists || loadTrustLists();
+
+  if (lists.exemptions.has(authorLower)) {
+    core.info(`Author @${author} is listed in TRIAGE_EXEMPTIONS.td; exempt from PR limits.`);
+    return { status: 'exempt', reason: 'triage_exemption', closed: [] };
   }
 
   // On GitHub, only the PR author or a repository collaborator/maintainer can reopen a PR.
@@ -374,6 +415,38 @@ async function enforcePrRateLimit({ github, context, core, env = process.env, no
   }
 
   const normalizedCurrentPr = normalizePr(freshPr);
+
+  if (hasLabel(normalizedCurrentPr, KEEP_OPEN_LABEL)) {
+    core.info(`PR #${freshPr.number} carries ${KEEP_OPEN_LABEL}; honoring maintainer override.`);
+    return { status: 'exempt', reason: 'keep_open', closed: [] };
+  }
+
+  if (lists.denounced.has(authorLower)) {
+    await ensureLabel(github, {
+      owner,
+      repo,
+      name: DENOUNCED_LABEL,
+      color: 'd1242f',
+      description: 'Author is explicitly blocked by .github/VOUCHED.td',
+      core,
+    });
+    const commentBody = buildDenouncedComment({ owner, repo, defaultBranch, author });
+    await closeRateLimitedPr(github, {
+      owner,
+      repo,
+      prNumber: normalizedCurrentPr.number,
+      commentBody,
+      labelName: DENOUNCED_LABEL,
+      core,
+    });
+    core.info(`Closed PR #${normalizedCurrentPr.number}: @${author} is denounced in VOUCHED.td.`);
+    return { status: 'denounced', closed: [normalizedCurrentPr.number] };
+  }
+
+  if (lists.vouched.has(authorLower)) {
+    core.info(`Author @${author} is vouched in VOUCHED.td; exempt from PR rate limits.`);
+    return { status: 'exempt', reason: 'vouched', closed: [] };
+  }
   const currentCreatedMs = Date.parse(normalizedCurrentPr.created_at);
   const windowMs = config.windowHours * 60 * 60 * 1000;
   const burstWindowMs = config.burstSweepWindowMinutes * 60 * 1000;
