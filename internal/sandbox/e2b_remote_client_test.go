@@ -379,15 +379,13 @@ func mockMetadataMatches(raw any, expected map[string]string) bool {
 func newTestE2BRemoteClient(t *testing.T, mock *e2bMockServer) *E2BRemoteClient {
 	t.Helper()
 	cfg := &Config{
-		E2BAPIKey:     "key-test",
-		E2BAPIURL:     mock.URL(),
-		E2BTemplate:   "template-a",
-		E2BSandboxTTL: 10 * time.Minute,
+		E2BAPIKey:             "key-test",
+		E2BAPIURL:             mock.URL(),
+		E2BTemplate:           "template-a",
+		E2BSandboxTTL:         10 * time.Minute,
+		AllowPrivateEndpoints: true,
 	}
-	client, err := NewE2BRemoteClientWithTransport(
-		cfg,
-		NewGuardedTransportWithPolicy(OutboundURLPolicy{AllowPrivate: true}),
-	)
+	client, err := NewE2BRemoteClient(cfg)
 	require.NoError(t, err)
 	return client
 }
@@ -538,9 +536,10 @@ func TestE2BRemoteClientListTemplatesInProgress(t *testing.T) {
 			}))
 			t.Cleanup(server.Close)
 			client, err := NewE2BRemoteClient(&Config{
-				E2BAPIKey:     "key-test",
-				E2BAPIURL:     server.URL,
-				E2BSandboxTTL: time.Minute,
+				E2BAPIKey:             "key-test",
+				E2BAPIURL:             server.URL,
+				E2BSandboxTTL:         time.Minute,
+				AllowPrivateEndpoints: true,
 			})
 			require.NoError(t, err)
 
@@ -583,10 +582,11 @@ func TestE2BRemoteClientListTemplatesReconcilesStandardTemplateBuildStatus(t *te
 	t.Cleanup(server.Close)
 
 	client, err := NewE2BRemoteClient(&Config{
-		E2BAPIKey:     "key-test",
-		E2BAPIURL:     server.URL,
-		E2BTemplate:   "template-ready",
-		E2BSandboxTTL: time.Minute,
+		E2BAPIKey:             "key-test",
+		E2BAPIURL:             server.URL,
+		E2BTemplate:           "template-ready",
+		E2BSandboxTTL:         time.Minute,
+		AllowPrivateEndpoints: true,
 	})
 	require.NoError(t, err)
 
@@ -634,9 +634,10 @@ func TestE2BRemoteClientListTemplatesIgnoresOlderSuccessfulBuild(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	client, err := NewE2BRemoteClient(&Config{
-		E2BAPIKey:     "key-test",
-		E2BAPIURL:     server.URL,
-		E2BSandboxTTL: time.Minute,
+		E2BAPIKey:             "key-test",
+		E2BAPIURL:             server.URL,
+		E2BSandboxTTL:         time.Minute,
+		AllowPrivateEndpoints: true,
 	})
 	require.NoError(t, err)
 
@@ -671,9 +672,10 @@ func TestE2BRemoteClientListTemplatesKeepsPendingWithoutBuildReference(t *testin
 	t.Cleanup(server.Close)
 
 	client, err := NewE2BRemoteClient(&Config{
-		E2BAPIKey:     "key-test",
-		E2BAPIURL:     server.URL,
-		E2BSandboxTTL: time.Minute,
+		E2BAPIKey:             "key-test",
+		E2BAPIURL:             server.URL,
+		E2BSandboxTTL:         time.Minute,
+		AllowPrivateEndpoints: true,
 	})
 	require.NoError(t, err)
 
@@ -714,9 +716,10 @@ func TestE2BRemoteClientListTemplatesKeepsPendingWithoutSuccessfulBuild(t *testi
 	t.Cleanup(server.Close)
 
 	client, err := NewE2BRemoteClient(&Config{
-		E2BAPIKey:     "key-test",
-		E2BAPIURL:     server.URL,
-		E2BSandboxTTL: time.Minute,
+		E2BAPIKey:             "key-test",
+		E2BAPIURL:             server.URL,
+		E2BSandboxTTL:         time.Minute,
+		AllowPrivateEndpoints: true,
 	})
 	require.NoError(t, err)
 
@@ -755,9 +758,10 @@ func TestE2BRemoteClientListTemplatesReportsUntaggedBuilds(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	client, err := NewE2BRemoteClient(&Config{
-		E2BAPIKey:     "key-test",
-		E2BAPIURL:     server.URL,
-		E2BSandboxTTL: time.Minute,
+		E2BAPIKey:             "key-test",
+		E2BAPIURL:             server.URL,
+		E2BSandboxTTL:         time.Minute,
+		AllowPrivateEndpoints: true,
 	})
 	require.NoError(t, err)
 
@@ -792,9 +796,10 @@ func TestE2BRemoteClientListTemplatesKeepsPendingOnFirstBuild(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	client, err := NewE2BRemoteClient(&Config{
-		E2BAPIKey:     "key-test",
-		E2BAPIURL:     server.URL,
-		E2BSandboxTTL: time.Minute,
+		E2BAPIKey:             "key-test",
+		E2BAPIURL:             server.URL,
+		E2BSandboxTTL:         time.Minute,
+		AllowPrivateEndpoints: true,
 	})
 	require.NoError(t, err)
 
@@ -830,9 +835,10 @@ func TestE2BRemoteClientListTemplatesIgnoresSpawnCount(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	client, err := NewE2BRemoteClient(&Config{
-		E2BAPIKey:     "key-test",
-		E2BAPIURL:     server.URL,
-		E2BSandboxTTL: time.Minute,
+		E2BAPIKey:             "key-test",
+		E2BAPIURL:             server.URL,
+		E2BSandboxTTL:         time.Minute,
+		AllowPrivateEndpoints: true,
 	})
 	require.NoError(t, err)
 
@@ -870,9 +876,10 @@ func TestE2BBuildStandardTemplateOverridesPtyPrompt(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	client, err := NewE2BRemoteClient(&Config{
-		E2BAPIKey:     "key-test",
-		E2BAPIURL:     server.URL,
-		E2BSandboxTTL: time.Minute,
+		E2BAPIKey:             "key-test",
+		E2BAPIURL:             server.URL,
+		E2BSandboxTTL:         time.Minute,
+		AllowPrivateEndpoints: true,
 	})
 	require.NoError(t, err)
 
@@ -905,7 +912,7 @@ func TestE2BRemoteClientListTemplatesMarksDesktopSibling(t *testing.T) {
 
 	client, err := NewE2BRemoteClient(&Config{
 		E2BAPIKey: "key-test", E2BAPIURL: server.URL, E2BSandboxTTL: time.Minute,
-		DesktopEnabled: true,
+		DesktopEnabled: true, AllowPrivateEndpoints: true,
 	})
 	require.NoError(t, err)
 
@@ -964,6 +971,7 @@ func TestE2BRemoteClientListTemplatesFallsBackToV2Paginated(t *testing.T) {
 
 	client, err := NewE2BRemoteClient(&Config{
 		E2BAPIKey: "key-ags", E2BAPIURL: server.URL, E2BSandboxTTL: time.Minute,
+		AllowPrivateEndpoints: true,
 	})
 	require.NoError(t, err)
 
@@ -999,6 +1007,7 @@ func TestE2BRemoteClientListTemplatesDoesNotFallbackOnAuthError(t *testing.T) {
 
 	client, err := NewE2BRemoteClient(&Config{
 		E2BAPIKey: "bad-key", E2BAPIURL: server.URL, E2BSandboxTTL: time.Minute,
+		AllowPrivateEndpoints: true,
 	})
 	require.NoError(t, err)
 
@@ -1020,6 +1029,7 @@ func TestE2BRemoteClientListTemplatesV2ErrorCarriesProviderStatus(t *testing.T) 
 
 	client, err := NewE2BRemoteClient(&Config{
 		E2BAPIKey: "key-test", E2BAPIURL: server.URL, E2BSandboxTTL: time.Minute,
+		AllowPrivateEndpoints: true,
 	})
 	require.NoError(t, err)
 
@@ -1050,6 +1060,7 @@ func TestE2BRemoteClientListTemplatesV2RejectsDuplicateNextToken(t *testing.T) {
 
 	client, err := NewE2BRemoteClient(&Config{
 		E2BAPIKey: "key-test", E2BAPIURL: server.URL, E2BSandboxTTL: time.Minute,
+		AllowPrivateEndpoints: true,
 	})
 	require.NoError(t, err)
 
@@ -1078,6 +1089,7 @@ func TestE2BRemoteClientListTemplatesV2RejectsExceededPageLimit(t *testing.T) {
 
 	client, err := NewE2BRemoteClient(&Config{
 		E2BAPIKey: "key-test", E2BAPIURL: server.URL, E2BSandboxTTL: time.Minute,
+		AllowPrivateEndpoints: true,
 	})
 	require.NoError(t, err)
 
@@ -1101,6 +1113,7 @@ func TestE2BRemoteClientListTemplatesV2RejectsUnexpectedObjectPayload(t *testing
 
 	client, err := NewE2BRemoteClient(&Config{
 		E2BAPIKey: "key-test", E2BAPIURL: server.URL, E2BSandboxTTL: time.Minute,
+		AllowPrivateEndpoints: true,
 	})
 	require.NoError(t, err)
 
@@ -1125,6 +1138,7 @@ func TestE2BRemoteClientListTemplatesV2RejectsMissingTemplateID(t *testing.T) {
 
 	client, err := NewE2BRemoteClient(&Config{
 		E2BAPIKey: "key-test", E2BAPIURL: server.URL, E2BSandboxTTL: time.Minute,
+		AllowPrivateEndpoints: true,
 	})
 	require.NoError(t, err)
 
@@ -1154,6 +1168,7 @@ func TestE2BRemoteClientListTemplatesV2RejectsEmptyBody(t *testing.T) {
 
 			client, err := NewE2BRemoteClient(&Config{
 				E2BAPIKey: "key-test", E2BAPIURL: server.URL, E2BSandboxTTL: time.Minute,
+				AllowPrivateEndpoints: true,
 			})
 			require.NoError(t, err)
 
@@ -1191,6 +1206,7 @@ func TestE2BRemoteClientListTemplatesV2AcceptsEmptyTemplatesObject(t *testing.T)
 
 	client, err := NewE2BRemoteClient(&Config{
 		E2BAPIKey: "key-test", E2BAPIURL: server.URL, E2BSandboxTTL: time.Minute,
+		AllowPrivateEndpoints: true,
 	})
 	require.NoError(t, err)
 
@@ -1231,7 +1247,7 @@ func TestE2BEnsureStandardTemplateIgnoresDesktopEnabled(t *testing.T) {
 
 	client, err := NewE2BRemoteClient(&Config{
 		E2BAPIKey: "key-test", E2BAPIURL: server.URL, E2BSandboxTTL: time.Minute,
-		DesktopEnabled: true,
+		DesktopEnabled: true, AllowPrivateEndpoints: true,
 	})
 	require.NoError(t, err)
 
@@ -1273,6 +1289,7 @@ func TestE2BEnsureDesktopTemplateBuildsDesktopImage(t *testing.T) {
 
 	client, err := NewE2BRemoteClient(&Config{
 		E2BAPIKey: "key-test", E2BAPIURL: server.URL, E2BSandboxTTL: time.Minute,
+		AllowPrivateEndpoints: true,
 	})
 	require.NoError(t, err)
 
