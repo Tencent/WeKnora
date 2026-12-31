@@ -937,9 +937,10 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 
 	var ingestErr error
 	nonBlockingFailures := 0
+	pendingMoves := make(map[string]*movedDuplicateTarget)
 	for _, item := range items {
 		item := item
-		nonBlocking, err := s.applyFetchedItem(withKBActivitySuppressed(ctx), ds, &item, autoTagIDs, result)
+		nonBlocking, err := s.applyFetchedItemWithMoves(withKBActivitySuppressed(ctx), ds, &item, autoTagIDs, result, pendingMoves)
 		if nonBlocking || errors.Is(err, ErrInvalidFileType) {
 			nonBlockingFailures++
 		} else if err != nil && ingestErr == nil {
@@ -1177,6 +1178,140 @@ func recordSyncDeletionFailure(
 	})
 }
 
+// movedDuplicateTarget holds the lightweight target identity of a fetched item
+// that collided with an existing row from the same data source on content hash.
+// Only metadata and path fields (not file bytes) are retained so streaming sync
+// stays memory-bounded; if the matched row is deleted later in the same sync
+// run (file moved to a new path with unchanged content, Tencent/WeKnora#6863),
+// the row is re-keyed in place instead of being hard-deleted.
+type movedDuplicateTarget struct {
+	externalID string
+	title      string
+	fileName   string
+	folderPath string
+	metadata   types.JSON
+}
+
+func buildDataSourceItemMetadata(ds *types.DataSource, item *types.FetchedItem) map[string]string {
+	metadata := map[string]string{
+		"external_id":        item.ExternalID,
+		"source_resource_id": item.SourceResourceID,
+		"datasource_id":      ds.ID,
+	}
+	// The source system's own last-modified time, when the connector supplied
+	// one. The knowledge row's UpdatedAt moves on every re-parse, so this is
+	// the only record of how old the document itself is.
+	if !item.UpdatedAt.IsZero() {
+		metadata["source_updated_at"] = item.UpdatedAt.UTC().Format(time.RFC3339)
+	}
+	if !item.CreatedAt.IsZero() {
+		metadata["source_created_at"] = item.CreatedAt.UTC().Format(time.RFC3339)
+	}
+	for k, v := range item.Metadata {
+		metadata[k] = v
+	}
+	// Keep durable source links when downloaded content is ingested as a file.
+	// Credentials and temporary download grants must not become citation links.
+	for _, key := range []string{"source_url", "sourceUrl"} {
+		if sourceURL := types.ValidSourceURL(metadata[key]); sourceURL != "" {
+			metadata[key] = sourceURL
+		} else {
+			delete(metadata, key)
+		}
+	}
+	if sourceURL := types.ValidSourceURL(item.URL); sourceURL != "" {
+		metadata["source_url"] = sourceURL
+	}
+	return metadata
+}
+
+func buildMovedDuplicateTarget(
+	ds *types.DataSource, item *types.FetchedItem, existing *types.Knowledge,
+) (*movedDuplicateTarget, bool) {
+	if ds == nil || item == nil || existing == nil || item.ExternalID == "" {
+		return nil, false
+	}
+	existingMeta := existing.GetMetadata()
+	if existingMeta["datasource_id"] != ds.ID ||
+		existingMeta["external_id"] == "" ||
+		existingMeta["external_id"] == item.ExternalID {
+		return nil, false
+	}
+
+	folderPath, fileName := types.SplitKnowledgeRelativePath(item.FileName)
+	if fileName == "" {
+		fileName = existing.FileName
+	}
+	safeFilename, isValid := secutils.ValidateInput(fileName)
+	if !isValid {
+		return nil, false
+	}
+	if _, tooLong := types.NameTooLong(safeFilename); tooLong {
+		return nil, false
+	}
+	if folderPath != "" {
+		safeFolderPath, folderValid := secutils.ValidateInput(folderPath)
+		if !folderValid {
+			return nil, false
+		}
+		folderPath = types.NormalizeKnowledgeFolderPath(safeFolderPath)
+	}
+
+	title := safeFilename
+	if existing.Type != "file" && strings.TrimSpace(item.Title) != "" {
+		safeTitle, titleValid := secutils.ValidateInput(strings.TrimSpace(item.Title))
+		if !titleValid {
+			return nil, false
+		}
+		title = safeTitle
+	}
+
+	metadataBytes, err := json.Marshal(buildDataSourceItemMetadata(ds, item))
+	if err != nil {
+		return nil, false
+	}
+	return &movedDuplicateTarget{
+		externalID: item.ExternalID,
+		title:      title,
+		fileName:   safeFilename,
+		folderPath: folderPath,
+		metadata:   types.JSON(metadataBytes),
+	}, true
+}
+
+func (s *DataSourceService) rekeyMovedKnowledge(
+	ctx context.Context, ds *types.DataSource, repo interfaces.KnowledgeRepository,
+	existing *types.Knowledge, item *types.FetchedItem, target *movedDuplicateTarget,
+	result *types.SyncResult,
+) (bool, error) {
+	columns := map[string]interface{}{
+		"title":       target.title,
+		"file_name":   target.fileName,
+		"folder_path": target.folderPath,
+		"metadata":    target.metadata,
+		"updated_at":  time.Now(),
+	}
+	if err := repo.UpdateKnowledgeColumns(ctx, existing.ID, columns); err != nil {
+		result.Failed++
+		logger.Errorf(ctx, "failed to re-key moved knowledge %s from external_id=%s to external_id=%s (ds=%s): %v",
+			existing.ID, item.ExternalID, target.externalID, ds.ID, err)
+		recordSyncError(result, types.SyncItemError{
+			Title:   target.title,
+			Code:    "move_rekey_failed",
+			Message: "Failed to update moved item path; see server logs",
+		})
+		return false, nil
+	}
+	s.sweepStaleSubtree(ctx, ds, item)
+	if result.Skipped > 0 {
+		result.Skipped--
+	}
+	result.Updated++
+	logger.Infof(ctx, "re-keyed moved knowledge %s from external_id=%s to external_id=%s (ds=%s)",
+		existing.ID, item.ExternalID, target.externalID, ds.ID)
+	return false, nil
+}
+
 // applyFetchedItem writes a single fetched item into the knowledge base and
 // updates result counters. It is the shared core of the batch loop and the
 // streaming handler so item classification (deleted / empty / ingest outcome)
@@ -1186,6 +1321,13 @@ func recordSyncDeletionFailure(
 func (s *DataSourceService) applyFetchedItem(
 	ctx context.Context, ds *types.DataSource, item *types.FetchedItem,
 	tagIDs []string, result *types.SyncResult,
+) (nonBlockingFailure bool, ingestErr error) {
+	return s.applyFetchedItemWithMoves(ctx, ds, item, tagIDs, result, nil)
+}
+
+func (s *DataSourceService) applyFetchedItemWithMoves(
+	ctx context.Context, ds *types.DataSource, item *types.FetchedItem,
+	tagIDs []string, result *types.SyncResult, pendingMoves map[string]*movedDuplicateTarget,
 ) (nonBlockingFailure bool, ingestErr error) {
 	if item.IsDeleted {
 		selectedDeleted := item.Metadata[types.MetaKeySelectedResourceDeleted] == "true"
@@ -1251,6 +1393,10 @@ func (s *DataSourceService) applyFetchedItem(
 			}
 			return false, nil
 		}
+		if target, ok := pendingMoves[existing.ID]; ok {
+			delete(pendingMoves, existing.ID)
+			return s.rekeyMovedKnowledge(ctx, ds, repo, existing, item, target, result)
+		}
 		if deleteErr := s.knowledgeService.DeleteKnowledge(ctx, existing.ID); deleteErr != nil {
 			// Track deletion failures separately so the sync log can explain when they retry.
 			result.Failed++
@@ -1302,6 +1448,13 @@ func (s *DataSourceService) applyFetchedItem(
 		switch {
 		case errors.As(err, &dupErr):
 			// Duplicate file/URL is not a failure — count as skipped.
+			if pendingMoves != nil && dupErr.Knowledge != nil {
+				if _, exists := pendingMoves[dupErr.Knowledge.ID]; !exists {
+					if target, ok := buildMovedDuplicateTarget(ds, item, dupErr.Knowledge); ok {
+						pendingMoves[dupErr.Knowledge.ID] = target
+					}
+				}
+			}
 			logger.Infof(ctx, "item %q (external_id=%s) already exists, skipping", item.Title, item.ExternalID)
 			result.Skipped++
 		case errors.Is(err, ErrInvalidFileType):
@@ -1477,6 +1630,10 @@ type streamSyncHandler struct {
 	// unchangedItems counts in-scope items skipped by the connector's cursor
 	// fast-path as already up to date during this run.
 	unchangedItems int
+	// pendingMoves maps existing knowledge IDs skipped as same-source content
+	// duplicates to their new path metadata in case the old path is deleted
+	// later in the same sync run.
+	pendingMoves map[string]*movedDuplicateTarget
 }
 
 var _ datasource.UnchangedItemRecorder = (*streamSyncHandler)(nil)
@@ -1500,7 +1657,7 @@ func (h *streamSyncHandler) Emit(ctx context.Context, item types.FetchedItem) er
 	failedBefore := h.result.Failed
 	createdBefore := h.result.Created
 	updatedBefore := h.result.Updated
-	nonBlocking, err := h.svc.applyFetchedItem(withKBActivitySuppressed(ctx), h.ds, &item, h.tagIDs, h.result)
+	nonBlocking, err := h.svc.applyFetchedItemWithMoves(withKBActivitySuppressed(ctx), h.ds, &item, h.tagIDs, h.result, h.pendingMoves)
 	if item.RetryOnFailure && h.result.Failed > failedBefore {
 		h.ingestErr = fmt.Errorf("streamed item %q was not accepted; retry synchronization", item.ExternalID)
 		return h.ingestErr
@@ -1655,6 +1812,7 @@ func (s *DataSourceService) processSyncStreaming(
 		result:              result,
 		syncLog:             syncLog,
 		isolateItemFailures: isolateItemFailures,
+		pendingMoves:        make(map[string]*movedDuplicateTarget),
 	}
 
 	fullBaseline := startCursor
@@ -1984,35 +2142,7 @@ func (s *DataSourceService) ingestItem(ctx context.Context, ds *types.DataSource
 		}
 	}
 
-	metadata := map[string]string{
-		"external_id":        item.ExternalID,
-		"source_resource_id": item.SourceResourceID,
-		"datasource_id":      ds.ID,
-	}
-	// The source system's own last-modified time, when the connector supplied
-	// one. The knowledge row's UpdatedAt moves on every re-parse, so this is
-	// the only record of how old the document itself is.
-	if !item.UpdatedAt.IsZero() {
-		metadata["source_updated_at"] = item.UpdatedAt.UTC().Format(time.RFC3339)
-	}
-	if !item.CreatedAt.IsZero() {
-		metadata["source_created_at"] = item.CreatedAt.UTC().Format(time.RFC3339)
-	}
-	for k, v := range item.Metadata {
-		metadata[k] = v
-	}
-	// Keep durable source links when downloaded content is ingested as a file.
-	// Credentials and temporary download grants must not become citation links.
-	for _, key := range []string{"source_url", "sourceUrl"} {
-		if sourceURL := types.ValidSourceURL(metadata[key]); sourceURL != "" {
-			metadata[key] = sourceURL
-		} else {
-			delete(metadata, key)
-		}
-	}
-	if sourceURL := types.ValidSourceURL(item.URL); sourceURL != "" {
-		metadata["source_url"] = sourceURL
-	}
+	metadata := buildDataSourceItemMetadata(ds, item)
 
 	// Existing items are replaced through a short DB transaction. Validation and
 	// file storage must succeed before the previous row or resources are retired.
