@@ -102,14 +102,18 @@ func TestBracketRefSplitAcrossChunks(t *testing.T) {
 	}
 }
 
+func TestLiteralBracketSuffixIsPreserved(t *testing.T) {
+	registry := newBracketRefRegistry()
+	for _, tail := range []string{`[`, `[r`, `[re`, `[ref`, `[ref `, `[ref id`} {
+		in := "Literal suffix: " + tail
+		require.Equal(t, in, registry.ExpandText(in))
+		require.Equal(t, in, streamText(t, registry, in))
+	}
+}
+
 func TestTruncatedBracketRefIsDroppedAtFlush(t *testing.T) {
 	registry := newBracketRefRegistry()
 	for _, tail := range []string{
-		`[`,
-		`[re`,
-		`[ref`,
-		`[ref `,
-		`[ref id`,
 		`[ref id=`,
 		`[ref id="`,
 		`[ref id="chunk://1`,
@@ -149,9 +153,7 @@ func TestUnclosedQuoteKeepsFollowingText(t *testing.T) {
 func TestTruncatedBracketRefMatchesExpandText(t *testing.T) {
 	registry := newBracketRefRegistry()
 	for _, tail := range []string{
-		`[`,
-		`[ref`,
-		`[ref id`,
+		`[ref id=`,
 		`[ref id="chunk://1`,
 		`[ref id="chunk://1"`,
 	} {

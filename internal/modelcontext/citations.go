@@ -381,16 +381,21 @@ func (d *citationStreamExpander) Flush() string {
 	pending := d.pending
 	d.pending = ""
 	if strings.HasPrefix(pending, "[") {
-		if state, _ := scanBracketRef(pending); state != bracketRefPlainText {
-			// A bracket citation that never closed by end of stream is an
-			// unterminated citation attempt; do not leak the raw markup.
-			return ""
-		}
+		return flushBracketRef(pending)
 	}
 	if isSourceTagPending(strings.ToLower(pending)) && !keepLiteralRef(pending) {
 		return ""
 	}
 	return rewriteRefTag(d.registry, pending)
+}
+
+// For a pending candidate, only the assignment in "[ref id=" establishes
+// citation intent. Shorter prefixes, including a lone "[", are literal text.
+func flushBracketRef(pending string) string {
+	if strings.Contains(pending, "=") {
+		return ""
+	}
+	return pending
 }
 
 // nextCitationStart finds the earliest position where citation processing
@@ -536,9 +541,7 @@ func scanBracketRef(text string) (bracketRefState, int) {
 
 // normalizeBracketRefTags rewrites complete bracket-style citation tags into
 // the canonical angle form so the ref expansion sees one syntax. It scans
-// with the same state machine as the stream expander and drops a candidate
-// that never closes, so ExpandText and the stream agree on incomplete
-// bracket citations the way they already agree on unterminated <ref tags.
+// with the same state machine and end-of-input rules as the stream expander.
 // Only values with citation intent (a scheme, a bare number, or a legacy
 // cN/dN/bN/wN id) are normalized; any other bracket text stays untouched.
 func normalizeBracketRefTags(text string) string {
@@ -554,10 +557,8 @@ func normalizeBracketRefTags(text string) string {
 		}
 		state, end := scanBracketRef(text[idx:])
 		if state == bracketRefPending {
-			// The candidate never closes within this text; drop the
-			// candidate, the same way an unterminated <ref tag is dropped,
-			// and keep everything before it.
 			out.WriteString(text[:idx])
+			out.WriteString(flushBracketRef(text[idx:]))
 			return out.String()
 		}
 		out.WriteString(text[:idx])
