@@ -317,14 +317,15 @@ func parseRetryAfter(value string, now time.Time) time.Duration {
 	return 0
 }
 
-// LogRequest emits the standard request log line. INFO carries the endpoint,
-// model and size; the request body, with image payloads compacted so data URIs
-// do not flood the log, is logged at DEBUG only. The body holds the whole
-// prompt: system prompt, chat history and every retrieved document chunk, so
-// at INFO it copied document content into the log on every model call.
+// LogRequest emits the standard request log line: endpoint, model and size.
+// The request body holds the whole prompt (system prompt, chat history and
+// every retrieved document chunk) and the default log level is debug, so the
+// level alone does not keep document content out of the application log. The
+// body, with image payloads compacted, is logged at DEBUG only when full
+// request content was asked for with LLM_DEBUG_LOG.
 func LogRequest(ctx context.Context, url, model string, body []byte, stream bool) {
 	logger.Infof(ctx, "[LLM Request] endpoint=%s, model=%s, stream=%v, bytes=%d", url, model, stream, len(body))
-	if !logger.GetLogger(ctx).Logger.IsLevelEnabled(logrus.DebugLevel) {
+	if !logger.LLMDebugEnabled() || !logger.GetLogger(ctx).Logger.IsLevelEnabled(logrus.DebugLevel) {
 		return
 	}
 	pretty := body
