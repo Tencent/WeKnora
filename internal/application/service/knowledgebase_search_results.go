@@ -50,11 +50,12 @@ func (s *knowledgeBaseService) processSearchResultsAtRevisions(
 		return nil, err
 	}
 
-	// Recheck validity after retrieval in case a window changed or ended while
-	// the index was being queried. Cancelled documents can also leave index rows.
-	at := time.Now()
+	// Cancellation preserves partial index data for a later retry. Exclude
+	// those hits before they can take a result slot or supply enrichment.
 	candidates := make([]*types.IndexWithScore, 0, len(chunks))
 	chunkIDs := make([]string, 0, len(chunks))
+	// A validity window can change during retrieval. Recheck all hits at the same instant.
+	at := time.Now()
 	for _, chunk := range chunks {
 		knowledge := knowledgeMap[chunk.KnowledgeID]
 		if knowledge == nil || knowledge.ParseStatus == types.ParseStatusCancelled || !knowledge.IsValidAt(at) {
