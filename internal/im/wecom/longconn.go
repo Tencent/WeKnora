@@ -15,6 +15,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -754,8 +755,12 @@ func (c *LongConnClient) closeConnIf(conn *ws.Conn) {
 	}
 }
 
+// Require the suffix to touch the first @word so parentheses in the
+// message itself (e.g. "@Bot 请比较（A / B）") stay in the user's text.
+var parenthesizedMention = regexp.MustCompile(`^@[^\s（(]+(?:（[^（）\r\n]+）|\([^()\r\n]+\)) `)
+
 // stripAtMentionBasic removes a leading "@Name" prefix from group chat content.
-// Strategies: double-space split → heuristic (space + "/" or CJK) → first @word.
+// Strategies: double-space split → parenthesized name → heuristic (space + "/" or CJK) → first @word.
 // Used directly by the webhook adapter (stateless) and as the base for
 // LongConnClient.stripAtMention (stateful).
 func stripAtMentionBasic(content string) string {
@@ -766,6 +771,10 @@ func stripAtMentionBasic(content string) string {
 	// Some WeCom clients insert two spaces between @mention and user text.
 	if idx := strings.Index(content, "  "); idx > 0 {
 		return strings.TrimSpace(content[idx+2:])
+	}
+	// A slash or Chinese word inside the name is not a message boundary.
+	if prefix := parenthesizedMention.FindString(content); prefix != "" {
+		return strings.TrimSpace(content[len(prefix):])
 	}
 	// Heuristic: bot names are ASCII words; user content starts with "/"
 	// or non-ASCII (CJK). Scan for the transition.

@@ -20,6 +20,11 @@ func TestStripAtMentionBasic(t *testing.T) {
 		{"multi-word bot double-space chinese", "@WeKnora Bot  什么是上下文工程", "什么是上下文工程"},
 		{"multi-word bot single-space command", "@WeKnora Bot /stop", "/stop"},
 		{"multi-word bot single-space chinese", "@WeKnora Bot 什么是老登", "什么是老登"},
+		{"slash in display name", "@助手（文档 / 通知） /stop", "/stop"},
+		{"Chinese text after display name", "@助手（文档 / 通知） 帮助", "帮助"},
+		{"ASCII parentheses", "@Bot(Docs / Alerts) /help", "/help"},
+		{"parentheses in message", "@助手 请比较（版本 A / B）", "请比较（版本 A / B）"},
+		{"unclosed parentheses in message", "@助手 检查（A / B", "检查（A / B"},
 		{"leading whitespace", "  @Bot  hello  ", "hello"},
 		{"double-space in user content", "@Bot  hello  world", "hello  world"},
 	}
@@ -125,6 +130,13 @@ func TestLongConnClient_StripAtMention(t *testing.T) {
 		got := c.stripAtMention("")
 		if got != "" {
 			t.Errorf("got %q, want %q", got, "")
+		}
+	})
+
+	t.Run("cold start with a slash inside the display name", func(t *testing.T) {
+		c := &LongConnClient{}
+		if got := c.stripAtMention("@助手（文档 / 通知） /stop"); got != "/stop" {
+			t.Errorf("got %q, want /stop", got)
 		}
 	})
 
