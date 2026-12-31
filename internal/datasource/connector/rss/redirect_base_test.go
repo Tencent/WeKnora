@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/utils"
 	"github.com/mmcdole/gofeed"
 	"github.com/stretchr/testify/require"
 )
@@ -77,4 +78,25 @@ func TestFeedSyncKeepsRedirectedResourceURLs(t *testing.T) {
 	again, _, err := connector.FetchIncremental(context.Background(), cfg, cursor)
 	require.NoError(t, err)
 	require.Empty(t, again)
+}
+
+func TestRedirectPolicyFollowsFeedAuthentication(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Feed") != "" {
+			t.Error("article received a feed header")
+		}
+		_, _ = fmt.Fprint(w, "article")
+	}))
+	defer target.Close()
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusFound)
+	}))
+	defer source.Close()
+
+	cli := newClient(map[string]string{"X-Feed": "test"})
+	_, err := cli.fetchFeed(context.Background(), source.URL)
+	require.ErrorIs(t, err, utils.ErrSSRFRedirectBlocked)
+	body, err := cli.fetch(context.Background(), source.URL, maxArticleSize, false)
+	require.NoError(t, err)
+	require.Equal(t, "article", string(body))
 }

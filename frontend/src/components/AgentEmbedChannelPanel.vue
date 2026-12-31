@@ -282,7 +282,11 @@
 
       <!-- Step 6: Deploy (edit only) -->
       <div v-else-if="editingId" class="im-step-body">
-        <section class="setting-drawer__section embed-drawer__section">
+        <t-button v-if="!isAdmin" variant="outline" :loading="previewLoading" @click="openPreviewFromDrawer">
+          <template #icon><t-icon name="browse" /></template>
+          {{ $t('embedPublish.preview') }}
+        </t-button>
+        <section v-else class="setting-drawer__section embed-drawer__section">
           <h4 class="setting-drawer__section-title">{{ $t('embedPublish.sectionDeploy') }}</h4>
           <p class="form-desc form-desc--block">{{ $t('embedPublish.deployIntro') }}</p>
 
@@ -609,7 +613,7 @@ const stepTitles = computed(() => {
     t('embedPublish.stepAppearance'),
     t('embedPublish.stepWebhook'),
   ]
-  if (editingId.value) steps.push(t('embedPublish.stepDeploy'))
+  if (editingId.value) steps.push(t(isAdmin.value ? 'embedPublish.stepDeploy' : 'embedPublish.preview'))
   return steps
 })
 
@@ -676,7 +680,7 @@ function agentForChannel(ch: EmbedChannel): CustomAgent | undefined {
 function mergeChannelDetail(detail: EmbedChannel) {
   const idx = allChannels.value.findIndex((ch) => ch.id === detail.id)
   if (idx >= 0) {
-    allChannels.value[idx] = { ...allChannels.value[idx], ...detail }
+    allChannels.value[idx] = detail
   }
 }
 
@@ -732,7 +736,7 @@ watch(createAgentId, (agentId, prev) => {
   previewNonce.value += 1
 })
 
-const tokenFor = (ch: EmbedChannel) => ch.publish_token || ''
+const tokenFor = (ch: EmbedChannel) => isAdmin.value ? ch.publish_token || '' : ''
 
 const displayChannelKey = (channelId: string) => {
   const ch = channels.value.find((c) => c.id === channelId)

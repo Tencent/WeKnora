@@ -28,12 +28,8 @@ type uploadedFile struct {
 // when ≥1 file failed (the typed code mirrors the first failure's
 // classification so callers can still branch).
 func runUploadRecursive(ctx context.Context, opts *UploadOptions, fopts *cmdutil.FormatOptions, svc UploadService, kbID, dir string) error {
-	if opts.Name != "" {
-		return &cmdutil.Error{
-			Code:    cmdutil.CodeInputInvalidArgument,
-			Message: "--name cannot be combined with --recursive (one name can't apply to N files)",
-			Hint:    "drop --name or upload files one at a time",
-		}
+	if err := validateRecursiveUploadFlags(opts); err != nil {
+		return err
 	}
 	// Parse --metadata up front so a malformed value aborts before the
 	// first SDK call - otherwise a typo in `key=value` would only surface
@@ -53,16 +49,6 @@ func runUploadRecursive(ctx context.Context, opts *UploadOptions, fopts *cmdutil
 		return &cmdutil.Error{
 			Code:    cmdutil.CodeInputInvalidArgument,
 			Message: fmt.Sprintf("not a directory: %s (drop --recursive to upload a single file)", dir),
-		}
-	}
-
-	// Sanity-check the pattern up front so a typo doesn't show up as "no
-	// files matched" per-file. Cobra populates --glob; tests pass it
-	// explicitly - no in-function default needed.
-	if _, err := filepath.Match(opts.Glob, ""); err != nil {
-		return &cmdutil.Error{
-			Code:    cmdutil.CodeInputInvalidArgument,
-			Message: fmt.Sprintf("invalid --glob %q: %v", opts.Glob, err),
 		}
 	}
 
@@ -181,8 +167,14 @@ func escapesRoot(rel string) bool {
 // pattern. Order is filepath.WalkDir's lexical order (stdlib guarantee on
 // every supported FS), which is deterministic for test assertions.
 func walkMatches(root, pattern string) ([]string, error) {
+	// Read the directory named by the caller, even when it is a symlink.
+	// WalkDir on its children leaves links discovered inside the tree unfollowed.
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil, err
+	}
 	var out []string
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	visit := func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -206,9 +198,29 @@ func walkMatches(root, pattern string) ([]string, error) {
 			out = append(out, p)
 		}
 		return nil
-	})
-	if err != nil {
-		return nil, err
+	}
+	for _, entry := range entries {
+		if err := filepath.WalkDir(filepath.Join(root, entry.Name()), visit); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
+}
+
+func validateRecursiveUploadFlags(opts *UploadOptions) error {
+	if opts.Name != "" {
+		return &cmdutil.Error{
+			Code:    cmdutil.CodeInputInvalidArgument,
+			Message: "--name cannot be combined with --recursive (one name can't apply to N files)",
+			Hint:    "drop --name or upload files one at a time",
+		}
+	}
+	if _, err := filepath.Match(opts.Glob, ""); err != nil {
+		return &cmdutil.Error{
+			Code:    cmdutil.CodeInputInvalidArgument,
+			Message: fmt.Sprintf("invalid --glob %q: %v", opts.Glob, err),
+		}
+	}
+
+	return nil
 }

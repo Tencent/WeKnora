@@ -71,14 +71,19 @@ func TestDataAnalysisSharedKBUsesOwnerStorageBackend(t *testing.T) {
 		FileType: "csv", FileName: "data.csv", FilePath: filePath,
 	}
 	tenantService := appservice.NewTenantService(repository.NewTenantRepository(gormDB), storageRepo, nil)
-	tool := tools.NewDataAnalysisTool(
+	loader := tools.NewTableLoader(
 		&sharedKBDataAnalysisKBService{kb: kb},
-		&sharedKBDataAnalysisKnowledgeService{knowledge: knowledge}, tenantService,
+		tenantService,
 		filesvc.NewLocalFileService(t.TempDir(), ""), duckDB, "shared-session", resolver,
 	)
 
-	schema, err := tool.LoadFromKnowledgeID(ctx, knowledge.ID)
+	defer loader.Cleanup(ctx)
+	targets := types.SearchTargets{
+		{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: kb.ID, TenantID: kb.TenantID},
+	}
+	tool := tools.NewQueryTableTool(loader, &sharedKBDataAnalysisKnowledgeService{knowledge: knowledge}, targets)
+	result, err := tool.Execute(ctx, []byte(`{"knowledge_id":"shared-document","query":{"fields":["amount"]}}`))
 	require.NoError(t, err)
-	require.NotNil(t, schema)
-	require.EqualValues(t, 1, schema.RowCount)
+	require.True(t, result.Success)
+	require.Contains(t, result.Output, `"amount":"42"`)
 }

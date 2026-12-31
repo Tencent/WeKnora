@@ -193,12 +193,13 @@ func TestContinueStream_ReplayHoldbackSurvivesToThePollLoop(t *testing.T) {
 	}
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	r.Use(middleware.ErrorHandler())
+	r.Use(middleware.ErrorHandler(), resourceURLTestCaller)
 	h := &Handler{
-		sessionService: &stubSessionService{},
-		messageService: &stubMessageServiceForStream{},
-		streamManager:  &growingStreamManager{stubStreamManager: stubStreamManager{events: events}, visible: 2},
-		fileService:    &stubResourceFileService{},
+		resourceCatalog: resourceURLTestCatalog(),
+		sessionService:  &stubSessionService{},
+		messageService:  &stubMessageServiceForStream{},
+		streamManager:   &growingStreamManager{stubStreamManager: stubStreamManager{events: events}, visible: 2},
+		fileService:     &stubResourceFileService{},
 	}
 	r.GET("/sessions/continue-stream/:session_id", h.ContinueStream)
 	recorder := httptest.NewRecorder()

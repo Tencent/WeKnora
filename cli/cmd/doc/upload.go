@@ -3,6 +3,7 @@ package doc
 import (
 	"cmp"
 	"context"
+	"encoding/csv"
 	"errors"
 	"fmt"
 	"os"
@@ -85,6 +86,7 @@ The two input modes (positional file / --recursive directory walk) are
 mutually exclusive - pass exactly one. Use --recursive --glob to upload a
 directory tree (see Examples); subdirectories are preserved as knowledge-base
 folders, so a nested file lands at its path relative to the walked directory.
+The root directory can be a symlink. Symlinks inside the directory are skipped.
 To ingest a remote URL use "weknora doc fetch";
 to create an entry from inline text use "weknora doc create".
 
@@ -187,7 +189,8 @@ Server-side ingestion knobs:
 	// raw string is decoded into opts.EnableMultimodel in RunE.
 	cmd.Flags().String("enable-multimodel", "", "Toggle multimodal extraction (true|false); unset ⇒ server default")
 	cmd.Flags().Lookup("enable-multimodel").NoOptDefVal = "true"
-	cmd.Flags().StringSliceVar(&opts.Metadata, "metadata", nil, "Attach metadata `key=value` (repeatable; empty value allowed, last-wins on duplicate keys)")
+	cmd.Flags().StringArrayVar(&opts.Metadata, "metadata", nil,
+		"Attach metadata `key=value` (repeatable; empty value allowed, last-wins on duplicate keys)")
 	cmd.Flags().StringVar(&opts.Channel, "channel", "", "Ingestion-channel tag recorded server-side (default \"api\")")
 	cmdutil.AddFormatFlag(cmd, docUploadFields...)
 	cmdutil.AddDryRunFlag(cmd, &opts.DryRun)
@@ -229,13 +232,28 @@ func parseMetadataKV(raw []string) (map[string]string, error) {
 		return nil, nil
 	}
 	out := make(map[string]string, len(raw))
-	for _, kv := range raw {
-		eq := strings.IndexByte(kv, '=')
-		if eq <= 0 {
-			return nil, cmdutil.NewError(cmdutil.CodeInputInvalidArgument,
-				fmt.Sprintf("--metadata expects key=value (got %q)", kv))
+	for _, occurrence := range raw {
+		// Preserve the previous CSV shorthand when every field is an assignment.
+		// Otherwise commas are part of this occurrence's value.
+		pairs, err := csv.NewReader(strings.NewReader(occurrence)).Read()
+		if err != nil || len(pairs) == 0 || strings.ContainsAny(occurrence, "\r\n") {
+			pairs = []string{occurrence}
+		} else {
+			for _, p := range pairs {
+				if !strings.Contains(p, "=") {
+					pairs = []string{occurrence}
+					break
+				}
+			}
 		}
-		out[kv[:eq]] = kv[eq+1:]
+		for _, kv := range pairs {
+			eq := strings.IndexByte(kv, '=')
+			if eq <= 0 {
+				return nil, cmdutil.NewError(cmdutil.CodeInputInvalidArgument,
+					fmt.Sprintf("--metadata expects key=value (got %q)", kv))
+			}
+			out[kv[:eq]] = kv[eq+1:]
+		}
 	}
 	return out, nil
 }
@@ -251,6 +269,9 @@ func validateUploadFlags(opts *UploadOptions, args []string) error {
 		// that requires a positional argument.
 		return cmdutil.NewFlagError(errors.New(
 			"a file path is required (or use `weknora doc fetch` for URLs, `weknora doc create` for inline text)"))
+	}
+	if opts.Recursive {
+		return validateRecursiveUploadFlags(opts)
 	}
 	return nil
 }
@@ -307,10 +328,17 @@ func runUpload(ctx context.Context, opts *UploadOptions, fopts *cmdutil.FormatOp
 			// SDK returns sentinel without an "HTTP error <status>:" prefix
 			// (the duplicate is detected by file hash, not by status code),
 			// so WrapHTTP would misclassify it as network.error.
-			return cmdutil.Wrapf(cmdutil.CodeResourceAlreadyExists, err,
-				"file already uploaded to this knowledge base")
+			return existingDocumentError(err, k, "file already uploaded to this knowledge base")
 		}
 		return cmdutil.WrapHTTP(err, "upload %s", path)
 	}
 	return renderUploadSuccess(k, fopts, "Uploaded", opts.Name, path)
+}
+
+func existingDocumentError(cause error, k *sdk.Knowledge, message string) *cmdutil.Error {
+	err := cmdutil.Wrapf(cmdutil.CodeResourceAlreadyExists, cause, "%s", message)
+	if k != nil && k.ID != "" {
+		return err.WithDetail(map[string]string{"knowledge_id": k.ID})
+	}
+	return err
 }

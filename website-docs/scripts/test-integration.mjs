@@ -92,14 +92,42 @@ try {
   assert.equal(context.pages().length, 1);
 
   // Navigation to the current release feature docs, returning through the explicit home link.
-  await page.locator('#release').getByRole('button', { name: 'WeKnora 助手 了解 WeKnora，也帮你处理任务', exact: true }).click();
-  await page.locator('#release a[href="/docs/03-features/26-weknora-assistant.html"]').click();
-  await page.waitForSelector('.VPDoc h1');
-  assert.equal(new URL(page.url()).pathname, '/docs/03-features/26-weknora-assistant.html');
-  assert.match(await page.locator('.VPDoc h1').innerText(), /WeKnora 助手/);
-  await page.locator('.wk-brand').click();
-  await homepage();
-  assert.equal(context.pages().length, 1);
+  for (const feature of [
+    { button: '模型用量 查出哪些任务用掉了预算', anchor: 'models', heading: '模型用量' },
+    { button: 'Wiki 恢复 从未完成的页面继续整理', anchor: 'wiki', heading: 'Wiki 构建中断' },
+    { button: '来源说明 在同一主题下核对不同资料', anchor: 'sources', heading: '各份资料的说明' },
+    { button: '文档重解析 确认这次解析会用哪些设置', anchor: 'reparse', heading: '重新解析' },
+  ]) {
+    await page.locator('#release').getByRole('button', { name: feature.button, exact: true }).click();
+    const destination = '/docs/07-releases/v0.9.3.html#' + feature.anchor;
+    await page.locator('#release a[href="' + destination + '"]').click();
+    const heading = page.locator('.VPDoc #' + feature.anchor);
+    await heading.waitFor();
+    assert.equal(new URL(page.url()).pathname + new URL(page.url()).hash, destination);
+    assert.ok((await heading.innerText()).includes(feature.heading));
+    await page.locator('.wk-brand').click();
+    await homepage();
+    assert.equal(context.pages().length, 1);
+  }
+
+  // The product overview links to enduring features independently of the current release.
+  for (const feature of [
+    { id: 'work-assistant', button: /^多智能体协作 /, image: 'agent-collaboration', guide: '26-weknora-assistant.html#collaboration' },
+    { id: 'automations', button: /^执行权限与审批 /, image: 'assistant-permissions', guide: '28-agent-permissions.html' },
+  ]) {
+    await page.locator(`#capabilities a[href="#${feature.id}"]`).click();
+    const section = page.locator('#' + feature.id);
+    await section.getByRole('button', { name: feature.button }).click();
+    assert.equal(new URL(page.url()).hash, '#' + feature.id);
+    assert.equal(await section.locator('figure [aria-hidden="false"] img').getAttribute('src'), '/docs/_home/product/' + feature.image + '.png');
+    const destination = '/docs/03-features/' + feature.guide;
+    await section.locator(`a[href="${destination}"]`).click();
+    await page.waitForSelector('.VPDoc h1');
+    const url = new URL(page.url());
+    assert.equal(url.pathname + url.hash, destination);
+    await page.locator('.wk-brand').click();
+    await homepage();
+  }
 
   // Release and overview films share a player and load only after a playback gesture.
   const releaseFilm = page.getByRole('button', { name: /^v0\.9\.0 工作助手/ });

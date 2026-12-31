@@ -129,12 +129,13 @@ func newContinueStreamRouter(t *testing.T) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	r.Use(middleware.ErrorHandler())
+	r.Use(middleware.ErrorHandler(), resourceURLTestCaller)
 	h := &Handler{
-		sessionService: &stubSessionService{},
-		messageService: &stubMessageServiceForStream{},
-		streamManager:  &stubStreamManager{events: completedAnswerStream()},
-		fileService:    &stubResourceFileService{},
+		resourceCatalog: resourceURLTestCatalog(),
+		sessionService:  &stubSessionService{},
+		messageService:  &stubMessageServiceForStream{},
+		streamManager:   &stubStreamManager{events: completedAnswerStream()},
+		fileService:     &stubResourceFileService{},
 	}
 	r.GET("/sessions/continue-stream/:session_id", h.ContinueStream)
 	return r

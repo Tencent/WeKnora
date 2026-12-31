@@ -221,6 +221,91 @@ func newFileServeHandler(
 	}
 }
 
+// newEmbedFileServeHandler backs the anonymous embed file proxy
+// (/api/v1/embed/:channel_id/files). EmbedAuth only proves the request carries
+// the channel's publish token, so the object itself is authorized separately:
+// it must be a registered resource of the channel's workspace bound into a
+// live knowledge document the channel's agent can retrieve from. Responses are
+// never publicly cacheable — they are scoped to one publish token and one KB
+// selection, both of which can be revoked.
+func newEmbedFileServeHandler(
+	embedService interfaces.EmbedChannelService,
+	globalFileService interfaces.FileService,
+	storageResolver interfaces.StorageBackendResolver,
+	resourceCatalogs ...interfaces.ResourceCatalog,
+) gin.HandlerFunc {
+	resourceCatalog := firstResourceCatalog(resourceCatalogs)
+	bindings, _ := resourceCatalog.(interfaces.KBResourceLookup)
+	tenantBindings, _ := resourceCatalog.(interfaces.TenantKBResourceLookup)
+	absDir := localStorageAbsDir()
+
+	return func(c *gin.Context) {
+		ctx := c.Request.Context()
+		rawPath := strings.TrimSpace(c.Query("file_path"))
+		if rawPath == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "missing required parameter: file_path"})
+			return
+		}
+		if strings.Contains(rawPath, "..") {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid file path"})
+			return
+		}
+
+		channel, ok := middleware.EmbedChannelFromContext(ctx)
+		if !ok || channel == nil {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized: embed channel context missing"})
+			return
+		}
+		// Re-resolve the scope on every request: the channel's agent, its KB
+		// selection, and the KB bindings can all change while a page is open.
+		scope := embedService.EmbedFileScope(ctx, channel)
+		file, err := access.ResolveEmbedFile(
+			ctx, channel.TenantID, scope, rawPath, resourceCatalog, bindings, tenantBindings)
+		if err != nil {
+			logger.Warnf(ctx, "[Router] embed files denied: channel_id=%s file_path=%q err=%v",
+				channel.ID, rawPath, err)
+			switch {
+			case errors.Is(err, access.ErrForbidden):
+				c.JSON(http.StatusForbidden, gin.H{"error": "forbidden: file not accessible from this channel"})
+			case errors.Is(err, access.ErrNotFound):
+				c.Status(http.StatusNotFound)
+			default:
+				c.Status(http.StatusServiceUnavailable)
+			}
+			return
+		}
+
+		// EmbedAuth installed the channel's workspace; storage always runs as
+		// the resource-owning tenant, which ResolveEmbedFile already pinned to
+		// that same workspace.
+		tenant, _ := ctx.Value(types.TenantInfoContextKey).(*types.Tenant)
+		if tenant == nil {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized: workspace context missing"})
+			return
+		}
+		backendID, provider := parseStorageTarget(file.Path)
+		if file.StorageBackendID != "" {
+			backendID = file.StorageBackendID
+		}
+		fileSvc, resolvedProvider, ok := filesvc.ResolveTenantFileServiceWithFallback(
+			ctx, "embed files", tenant, backendID, provider, absDir, storageResolver, globalFileService)
+		if !ok {
+			c.Status(http.StatusBadRequest)
+			return
+		}
+		reader, err := fileSvc.GetFile(ctx, file.Path)
+		if err != nil {
+			logger.Warnf(ctx,
+				"[Router] embed files get file failed: channel_id=%s tenant_id=%d provider=%s path=%q err=%v",
+				channel.ID, tenant.ID, resolvedProvider, file.Path, err)
+			c.Status(http.StatusNotFound)
+			return
+		}
+		contentType, inline := secutils.SafeContentTypeByFilename(file.Filename)
+		streamStoredFile(c, reader, contentType, inline, "private, no-store", "embed files", file.Filename)
+	}
+}
+
 func serveFiles(r getRouteRegistrar, globalFileService interfaces.FileService, resolvers ...interfaces.StorageBackendResolver) {
 	var storageResolver interfaces.StorageBackendResolver
 	if len(resolvers) > 0 {

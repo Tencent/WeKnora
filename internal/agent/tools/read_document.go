@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -340,7 +341,7 @@ func (t *ReadDocumentTool) readPage(
 	}
 	return &types.ToolResult{
 		Success: true,
-		Output:  t.buildOutput(knowledge, total, rows, ""),
+		Output:  t.buildOutput(knowledge, total, rows, data),
 		Data:    data,
 	}, nil
 }
@@ -396,7 +397,7 @@ func (t *ReadDocumentTool) readAroundChunk(
 	}
 	return &types.ToolResult{
 		Success: true,
-		Output:  t.buildOutput(knowledge, total, rows, ""),
+		Output:  t.buildOutput(knowledge, total, rows, data),
 		Data:    data,
 	}, nil
 }
@@ -456,11 +457,7 @@ scan:
 				continue
 			}
 			content := enrichChunkContent(c)
-			haystack := content
-			if q := faqStandardQuestion(c); q != "" {
-				haystack += "\n" + q
-			}
-			if matchesAll(matchers, haystack) {
+			if matchesDocumentQuery(c, content, matchers) {
 				snippet := extractChunkMatchSnippet(c, matchers)
 				cost := readDocumentRowCost(c, content) + escapedRunes(snippet)
 				// Keep the first match even if it is oversized so the cursor advances.
@@ -503,7 +500,7 @@ scan:
 	}
 	return &types.ToolResult{
 		Success: true,
-		Output:  t.buildOutput(knowledge, total, rows, query),
+		Output:  t.buildOutput(knowledge, total, rows, data),
 		Data:    data,
 	}, nil
 }
@@ -535,6 +532,28 @@ func fitChunksToBudget(chunks []*types.Chunk, budget int) []*types.Chunk {
 		}
 	}
 	return chunks
+}
+
+// In question_only mode FAQ answers are visible on the page but absent from
+// content. Words may match different fields, but a single regex must match
+// within one field so its anchors and any real line breaks retain their meaning.
+func matchesDocumentQuery(c *types.Chunk, content string, matchers []*regexp.Regexp) bool {
+	if c.ChunkType != types.ChunkTypeFAQ {
+		return matchesAll(matchers, content)
+	}
+	meta, err := c.FAQMetadata()
+	if err != nil || meta == nil {
+		return matchesAll(matchers, content)
+	}
+	for _, m := range matchers {
+		if m.MatchString(content) || (meta.StandardQuestion != "" && m.MatchString(meta.StandardQuestion)) {
+			continue
+		}
+		if !slices.ContainsFunc(meta.Answers, m.MatchString) {
+			return false
+		}
+	}
+	return true
 }
 
 func matchesAll(matchers []*regexp.Regexp, s string) bool {
@@ -635,6 +654,15 @@ func readDocumentResourceReferences(rows []readChunkRow) []map[string]interface{
 		for _, ref := range types.ScanResourceReferences(row.chunk.Content) {
 			add(ref)
 		}
+		if row.chunk.ChunkType == types.ChunkTypeFAQ {
+			if meta, err := row.chunk.FAQMetadata(); err == nil && meta != nil {
+				for _, answer := range meta.Answers {
+					for _, ref := range types.ScanResourceReferences(answer) {
+						add(ref)
+					}
+				}
+			}
+		}
 		var images []types.ImageInfo
 		if json.Unmarshal([]byte(row.chunk.ImageInfo), &images) == nil {
 			for _, image := range images {
@@ -646,11 +674,18 @@ func readDocumentResourceReferences(rows []readChunkRow) []map[string]interface{
 }
 
 func (t *ReadDocumentTool) buildOutput(
-	knowledge *types.Knowledge, total int64, rows []readChunkRow, query string,
+	knowledge *types.Knowledge, total int64, rows []readChunkRow, data map[string]interface{},
 ) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "<document knowledge_id=\"%s\" title=\"%s\" total_chunks=\"%d\" fetched=\"%d\"",
 		xmlEscape(knowledge.ID), xmlEscape(strings.TrimSpace(knowledge.Title)), total, len(rows))
+	// A query can skip chunks, so text-only clients cannot infer the cursor from fetched.
+	if data["truncated"] == true {
+		b.WriteString(` truncated="true"`)
+	}
+	if next, ok := data["next_offset"].(int); ok {
+		fmt.Fprintf(&b, ` next_offset="%d"`, next)
+	}
 	if knowledge.Type != "" {
 		fmt.Fprintf(&b, " source=\"%s\"", xmlEscape(formatSource(knowledge.Type, knowledge.Source)))
 	}
@@ -678,7 +713,7 @@ func (t *ReadDocumentTool) buildOutput(
 			b.WriteString("</metadata>\n")
 		}
 	}
-	if query != "" {
+	if query, _ := data["query"].(string); query != "" {
 		fmt.Fprintf(&b, "<query>%s</query>\n", xmlEscape(query))
 	}
 	for _, r := range rows {

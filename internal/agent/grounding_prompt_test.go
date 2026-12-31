@@ -123,7 +123,7 @@ func TestPinnedGenerationSkillKeepsResearchAndKnowledgeScope(t *testing.T) {
 	require.Contains(t, prompt, "unless the user explicitly restricts them")
 }
 
-func TestDataAnalystPromptEnforcesSQLAndFailureReporting(t *testing.T) {
+func TestDataAnalystPromptEnforcesStructuredQueriesAndFailureReporting(t *testing.T) {
 	data, err := os.ReadFile("../../config/prompt_templates/agent_system_prompt.yaml")
 	require.NoError(t, err)
 	var file struct {
@@ -138,7 +138,8 @@ func TestDataAnalystPromptEnforcesSQLAndFailureReporting(t *testing.T) {
 		}
 	}
 	require.NotEmpty(t, content)
-	require.Contains(t, content, "compute the figures through data_analysis SQL instead of doing manual arithmetic")
+	require.Contains(t, content, "compute the figures through query_table instead of doing manual arithmetic")
+	require.NotContains(t, content, "data_analysis")
 	require.Contains(t, content, "report the failure explicitly and stop")
 	require.Contains(t, content, "verify that subtotals, totals, and percentage shares reconcile")
 }

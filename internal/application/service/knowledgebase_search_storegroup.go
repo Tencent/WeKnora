@@ -20,6 +20,10 @@ import (
 // this bounds the total rather than the individual attempt.
 const storeResolveBudget = 12 * time.Second
 
+type publishedChunkReader interface {
+	PublishedChunkIDs(ctx context.Context, tenantID uint64, kbIDs, ids []string) (map[string]bool, error)
+}
+
 // storeGroup is one fan-out unit of HybridSearch: a set of KB IDs that share
 // the same (VectorStore, owning tenant) pair.
 //
@@ -52,7 +56,8 @@ type storeGroup struct {
 
 	// Engine is the resolved CompositeRetrieveEngine for this group.
 	// Reused across iterative FAQ retries — never re-resolved.
-	Engine *retriever.CompositeRetrieveEngine
+	Engine    *retriever.CompositeRetrieveEngine
+	published publishedChunkReader
 
 	// BaseParams is the immutable per-group retrieval parameter list.
 	// TopK is filled in at retrieve time via paramsWithTopK.
@@ -128,6 +133,7 @@ func (s *knowledgeBaseService) resolveStoreGroups(
 	resolveCtx, cancelResolve := context.WithTimeout(ctx, storeResolveBudget)
 	defer cancelResolve()
 
+	published, _ := s.chunkRepo.(publishedChunkReader)
 	groups := make([]*storeGroup, 0, len(buckets))
 	for key, groupKBs := range buckets {
 		var storeIDPtr *string
@@ -154,6 +160,7 @@ func (s *knowledgeBaseService) resolveStoreGroups(
 			OwnerTenantID: key.tenantID,
 			KBIDs:         ids,
 			Engine:        engine,
+			published:     published,
 			BaseParams:    baseParams,
 			TopK:          matchCount,
 		})

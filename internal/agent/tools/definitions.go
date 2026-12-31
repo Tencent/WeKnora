@@ -1,5 +1,7 @@
 package tools
 
+import "slices"
+
 // maxFunctionNameLength is the maximum length for a tool/function name
 // imposed by the OpenAI API.
 const maxFunctionNameLength = 64
@@ -29,8 +31,7 @@ const (
 	ToolQueryKnowledgeGraph = "query_knowledge_graph"
 	ToolSearchConversations = "search_conversations"
 	ToolSearchMemory        = "search_memory"
-	ToolDatabaseQuery       = "database_query"
-	ToolDataAnalysis        = "data_analysis"
+	ToolQueryTable          = "query_table"
 	ToolDataSchema          = "data_schema"
 	ToolWebSearch           = "web_search"
 	ToolWebFetch            = "web_fetch"
@@ -133,7 +134,6 @@ func AvailableToolDefinitions() []AvailableTool {
 		{Name: ToolReadDocument, Label: "阅读文档", Description: "读取文档元数据与分块内容，支持分页和文内查找", Group: ToolGroupRAG},
 		{Name: ToolListDocuments, Label: "浏览文档列表", Description: "分页列出知识库中的文档", Group: ToolGroupRAG},
 		{Name: ToolQueryKnowledgeGraph, Label: "查询知识图谱", Description: "从知识图谱中查询关系", Group: ToolGroupRAG},
-		{Name: ToolDatabaseQuery, Label: "查询数据库", Description: "查询数据库中的信息", Group: ToolGroupRAG},
 		{Name: ToolWikiSearch, Label: "搜索Wiki", Description: "在Wiki中搜索页面", Group: ToolGroupWikiRead},
 		{Name: ToolWikiReadPage, Label: "读取Wiki页面", Description: "读取指定的Wiki页面内容", Group: ToolGroupWikiRead},
 		{
@@ -172,7 +172,7 @@ func AvailableToolDefinitions() []AvailableTool {
 		},
 		{Name: ToolWikiReadIssue, Label: "查看Wiki问题", Description: "查看特定的Wiki页面问题详情", Group: ToolGroupWikiIssue},
 		{Name: ToolWikiUpdateIssue, Label: "更新Wiki问题状态", Description: "更新特定的Wiki页面问题状态", Group: ToolGroupWikiIssue},
-		{Name: ToolDataAnalysis, Label: "数据分析", Description: "理解数据文件并进行数据分析", Group: ToolGroupData},
+		{Name: ToolQueryTable, Label: "数据分析", Description: "筛选、分组和汇总 CSV 或 Excel 表格中的数据", Group: ToolGroupData},
 		{Name: ToolDataSchema, Label: "查看数据元信息", Description: "获取表格文件的元信息", Group: ToolGroupData},
 	}
 }
@@ -223,7 +223,7 @@ func DefaultAllowedTools() []string {
 		// user and the agent all allow memory, and strips it whenever they do
 		// not. Adding it here would let a stale allowlist decide something the
 		// memory switches already decide.
-		// Graph, SQL, data analysis and explicit planning are opt-in. Existing
+		// Graph, data analysis and explicit planning are opt-in. Existing
 		// agents keep their explicit allowlists; domain presets select extras.
 	}
 }
@@ -235,6 +235,8 @@ const (
 	LegacyToolExecuteSkillScript = "execute_skill_script"
 	LegacyToolReadSkill          = "read_skill"
 	LegacyToolReadSandboxFile    = "read_sandbox_file"
+	LegacyToolDataAnalysis       = "data_analysis"
+	LegacyToolDatabaseQuery      = "database_query"
 	// The pre-consolidation knowledge retrieval surface. knowledge_search and
 	// grep_chunks were folded into search_knowledge (mode=semantic|keyword|
 	// hybrid); list_knowledge_chunks, get_document_info and
@@ -251,6 +253,7 @@ const (
 // callers keep working without a data migration: NormalizeAllowedTools maps
 // them at registration time.
 var legacyToolSuccessors = map[string]string{
+	LegacyToolDataAnalysis:        ToolQueryTable,
 	LegacyToolKnowledgeSearch:     ToolSearchKnowledge,
 	LegacyToolGrepChunks:          ToolSearchKnowledge,
 	LegacyToolListKnowledgeChunks: ToolReadDocument,
@@ -270,13 +273,28 @@ func SuccessorToolName(name string) string {
 // IsLegacyRetrievalTool reports whether name is a retired knowledge retrieval
 // tool that NormalizeAllowedTools rewrites to its successor.
 func IsLegacyRetrievalTool(name string) bool {
-	_, ok := legacyToolSuccessors[name]
-	return ok
+	successor := legacyToolSuccessors[name]
+	return successor == ToolSearchKnowledge || successor == ToolReadDocument
 }
 
-// NormalizeAllowedTools rewrites retired tool names in an allowlist to their
-// successors and drops duplicates while preserving first-seen order.
+// A retired name without a successor must never grant another tool.
+func retiredWithoutSuccessor(name string) bool {
+	switch name {
+	case LegacyToolDatabaseQuery, LegacyToolReadSkill, LegacyToolExecuteSkillScript, LegacyToolReadSandboxFile:
+		return true
+	}
+	return false
+}
+
+// NormalizeAllowedTools keeps an explicitly configured list non-nil even if
+// every tool in it has been retired. Only an unset list selects the defaults.
 func NormalizeAllowedTools(allowed []string) []string {
+	return slices.DeleteFunc(canonicalToolNames(allowed), retiredWithoutSuccessor)
+}
+
+// Resolve successors and deduplicate in first-seen order. The save path also
+// needs the names without successors so it can report which ones it dropped.
+func canonicalToolNames(allowed []string) []string {
 	if len(allowed) == 0 {
 		return allowed
 	}
@@ -300,6 +318,10 @@ func NormalizeAllowedTools(allowed []string) []string {
 // Empty when name was never a WeKnora tool.
 func RetiredToolReplacement(name string) string {
 	switch name {
+	case LegacyToolDatabaseQuery:
+		return "database_query is no longer available. Use the document tools enabled for this agent."
+	case LegacyToolDataAnalysis:
+		return "data_analysis is no longer available; use query_table with a document handle and a structured query"
 	case LegacyToolExecuteSkillScript:
 		return "execute_skill_script is no longer available; use shell_exec(skill_name=..., command=...) to run skill scripts"
 	case LegacyToolReadSkill:

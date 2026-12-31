@@ -59,7 +59,7 @@ func (h *Handler) ContinueStream(c *gin.Context) {
 
 	// Resolve before any SSE header is written so an invalid resource_urls value
 	// is still reportable as a normal 400 JSON error.
-	resourceRewriter, err := h.resolveStreamRewriter(c)
+	rewriter, err := h.resolveResourceRewriter(c)
 	if err != nil {
 		logger.Warnf(ctx, "Rejected resource URL mode: %v", err)
 		_ = c.Error(err)
@@ -114,6 +114,7 @@ func (h *Handler) ContinueStream(c *gin.Context) {
 		return
 	}
 
+	resourceRewriter := rewriter.ForStream(message)
 	// Get initial events from stream (offset 0)
 	events, currentOffset, err := h.streamManager.GetEvents(ctx, sessionID, messageID, 0)
 	if err != nil {
@@ -170,7 +171,7 @@ func (h *Handler) ContinueStream(c *gin.Context) {
 	logger.Debugf(ctx, "Replaying %d existing events as %d frames", len(events), len(replay))
 	for _, evt := range replay {
 		emitStreamEvent(ctx, c, evt, message.RequestID, resourceRewriter)
-		if isFinalPersistenceError(evt) {
+		if evt.Type == types.ResponseType(event.EventStop) || isFinalPersistenceError(evt) {
 			return
 		}
 	}
@@ -216,7 +217,7 @@ func (h *Handler) ContinueStream(c *gin.Context) {
 				}
 
 				emitStreamEvent(ctx, c, evt, message.RequestID, resourceRewriter)
-				if isFinalPersistenceError(evt) {
+				if evt.Type == types.ResponseType(event.EventStop) || isFinalPersistenceError(evt) {
 					return
 				}
 			}
@@ -380,6 +381,9 @@ func (h *Handler) handleAgentEventsForSSE(
 	defer heartbeat.Stop()
 
 	lastOffset := 0
+	// Titles can arrive many polls before completion. Remember them for the
+	// lifetime of this connection, not just the current event batch.
+	titleReceived := false
 	log := logger.GetLogger(ctx)
 	// Agent mode releases the sandbox turn lease, and therefore cancels ctx,
 	// before the completion event is published. Polling Redis with that
@@ -413,7 +417,6 @@ func (h *Handler) handleAgentEventsForSSE(
 
 			// Send any new events
 			streamCompleted := false
-			titleReceived := false
 			for _, evt := range events {
 				// Check for stop event
 				if evt.Type == types.ResponseType(event.EventStop) {

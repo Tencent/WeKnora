@@ -7,59 +7,51 @@ import io
 import logging
 import os
 import re
-import subprocess
+import shutil
 import tempfile
 import uuid
 import zipfile
 from collections import deque
 from typing import Dict, List, Tuple
 
+from docreader.parser.office_process import SandboxExecutor
+
 logger = logging.getLogger(__name__)
 
 _MARKDOWN_IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
 _RASTER_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
-_VECTOR_EXT = {".wmf", ".emf", ".svg"}
 
 
-def _find_convert() -> str | None:
-    for path in ("/usr/bin/convert", "/usr/local/bin/convert"):
-        if os.path.isfile(path):
-            return path
-    try:
-        result = subprocess.run(
-            ["which", "convert"], capture_output=True, text=True, check=False
-        )
-        if result.returncode == 0 and result.stdout.strip():
-            return result.stdout.strip()
-    except OSError:
-        pass
-    return None
-
-
-def _rasterize_with_imagemagick(data: bytes, suffix: str) -> bytes | None:
-    convert = _find_convert()
-    if not convert:
+def _rasterize_vector(data: bytes, suffix: str) -> bytes | None:
+    # Never let an uploaded filename or a format sniffer choose an ImageMagick
+    # coder. SVG uses librsvg in a fresh directory with no other input files.
+    if suffix == ".wmf":
+        if not data.startswith((b"\xd7\xcd\xc6\x9a", b"\x01\x00\x09\x00", b"\x02\x00\x09\x00")):
+            return None
+        tool = shutil.which("convert")
+    elif suffix == ".svg":
+        tool = shutil.which("rsvg-convert")
+    else:
+        return None
+    if not tool:
         return None
     with tempfile.TemporaryDirectory() as temp_dir:
-        src = os.path.join(temp_dir, f"input{suffix}")
+        src = os.path.join(temp_dir, "input" + suffix)
         dst = os.path.join(temp_dir, "output.png")
         with open(src, "wb") as handle:
             handle.write(data)
+        cmd = ([tool, "WMF:" + src, "PNG:" + dst] if suffix == ".wmf"
+               else [tool, "--output", dst, src])
         try:
-            result = subprocess.run(
-                [convert, src, dst],
-                capture_output=True,
-                timeout=60,
-            )
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            logger.warning("ImageMagick convert failed: %s", exc)
+            _, _, code = SandboxExecutor().execute_in_sandbox(cmd)
+            if code:
+                return None
+            with open(dst, "rb") as handle:
+                png = handle.read((32 << 20) + 1)
+            return png if len(png) <= 32 << 20 else None
+        except (OSError, RuntimeError) as exc:
+            logger.warning("Slide image conversion failed: %s", exc)
             return None
-        if result.returncode != 0 or not os.path.isfile(dst):
-            stderr = (result.stderr or b"").decode("utf-8", errors="ignore")
-            logger.warning("ImageMagick convert exit %s: %s", result.returncode, stderr)
-            return None
-        with open(dst, "rb") as handle:
-            return handle.read()
 
 
 def _rasterize_with_pillow(data: bytes) -> bytes | None:
@@ -68,7 +60,7 @@ def _rasterize_with_pillow(data: bytes) -> bytes | None:
     except ImportError:
         return None
     try:
-        img = Image.open(io.BytesIO(data))
+        img = Image.open(io.BytesIO(data), formats=("PNG", "JPEG", "GIF", "WEBP", "BMP"))
         # These PNG-compatible modes retain alpha channels or palette transparency.
         if img.mode not in ("RGB", "RGBA", "L", "LA", "P"):
             img = img.convert("RGB")
@@ -83,12 +75,8 @@ def _rasterize_with_pillow(data: bytes) -> bytes | None:
 def rasterize_media_bytes(name: str, data: bytes) -> bytes | None:
     ext = os.path.splitext(name)[1].lower()
     if ext in _RASTER_EXT:
-        png = _rasterize_with_pillow(data)
-        if png:
-            return png
-    if ext in _VECTOR_EXT or ext in _RASTER_EXT:
-        return _rasterize_with_imagemagick(data, ext or ".bin")
-    return _rasterize_with_imagemagick(data, ext or ".bin")
+        return _rasterize_with_pillow(data)
+    return _rasterize_vector(data, ext)
 
 
 def list_pptx_media(pptx_bytes: bytes) -> List[Tuple[str, bytes]]:

@@ -141,6 +141,18 @@ func (c *Connector) Validate(ctx context.Context, dataSourceConfig *types.DataSo
 	return validateTenantCredentials(ctx, api, settings)
 }
 
+// ValidateCredentials checks workspace discovery without reading any document.
+func (c *Connector) ValidateCredentials(ctx context.Context, dataSourceConfig *types.DataSourceConfig) error {
+	cfg, err := parseConfig(dataSourceConfig)
+	if err != nil {
+		return err
+	}
+	if _, err := c.api(cfg).listWorkspaces(ctx); err != nil {
+		return fmt.Errorf("validate DingTalk credentials: %w", err)
+	}
+	return nil
+}
+
 // validateTenantCredentials samples every workspace in the tenant, which is
 // what a data source without a selection is going to sync.
 func validateTenantCredentials(ctx context.Context, api dingTalkAPI, settings documentSettings) error {
@@ -1549,7 +1561,11 @@ func fetchedBinaryDocument(
 // "Employee-Handbook.docx.docx".
 func binaryDocumentFileName(document node) string {
 	extension := strings.ToLower(strings.TrimSpace(document.Extension))
-	name := strings.TrimSpace(document.title())
+	return sanitizeBinaryFilename(document.title(), extension)
+}
+
+func sanitizeBinaryFilename(name, extension string) string {
+	name = strings.TrimSpace(name)
 	if extension == "" {
 		return sanitizeFilename(name)
 	}
@@ -1567,18 +1583,25 @@ func trimSuffixFold(value, suffix string) (string, bool) {
 	return value[:len(value)-len(suffix)], true
 }
 
+func documentFailureReason(err error) (string, string) {
+	switch {
+	case isSSRFBlocked(err):
+		return "dingtalk_ssrf_blocked", "The DingTalk download URL was blocked by the SSRF policy"
+	case errors.Is(err, errDocumentTooLarge):
+		return "dingtalk_document_too_large",
+			"DingTalk file exceeds the 64 MiB download limit; skipped for this sync. Compress or split the file."
+	default:
+		return "dingtalk_document_failed", "DingTalk document could not be read; retry on the next sync"
+	}
+}
+
 func failedDocument(
 	sourceResourceID string,
 	workspaceID string,
 	document node,
 	err error,
 ) types.FetchedItem {
-	reasonCode := "dingtalk_document_failed"
-	reason := "DingTalk document could not be read; retry on the next sync"
-	if errors.Is(err, errDocumentTooLarge) {
-		reasonCode = "dingtalk_document_too_large"
-		reason = "DingTalk file exceeds the 64 MiB download limit; skipped for this sync. Compress or split the file."
-	}
+	reasonCode, reason := documentFailureReason(err)
 	return types.FetchedItem{
 		ExternalID:       document.ID,
 		Title:            document.title(),

@@ -485,26 +485,36 @@ func TestFollowUpReservationHandlerLifecycle(t *testing.T) {
 }
 
 func TestFollowUpRecheckCanRearmItself(t *testing.T) {
-	svc, inspector := newQueuedFollowUpTestService(t)
-	server := asynq.NewServer(asynq.RedisClientOpt{Addr: svc.redisClient.Options().Addr}, asynq.Config{
-		Concurrency: 1, Queues: map[string]int{"wiki": 1},
-		TaskCheckInterval: 10 * time.Millisecond, ShutdownTimeout: time.Second,
-		LogLevel: asynq.ErrorLevel,
-	})
-	require.NoError(t, server.Start(asynq.HandlerFunc(func(ctx context.Context, _ *asynq.Task) error {
-		if !svc.scheduleFollowUpRecheck(ctx, WikiIngestPayload{KnowledgeBaseID: "kb-1"}) {
-			return errors.New("could not re-arm probe")
-		}
-		return nil
-	})))
-	t.Cleanup(server.Shutdown)
-	_, err := svc.task.Enqueue(asynq.NewTask("wiki:ingest", nil,
-		asynq.Queue("wiki"), asynq.TaskID("wiki-followup-recheck-kb-1")))
-	require.NoError(t, err)
-	require.Eventually(t, func() bool {
-		info, err := inspector.GetTaskInfo("wiki", "wiki-followup-recheck-kb-1-next")
-		return err == nil && info.State == asynq.TaskStateScheduled
-	}, 5*time.Second, 10*time.Millisecond)
+	for _, tc := range []struct {
+		first, next string
+		arm         func(*wikiIngestService, context.Context, WikiIngestPayload) bool
+	}{
+		{"wiki-followup-recheck-kb-1", "wiki-followup-recheck-kb-1-next", (*wikiIngestService).scheduleFollowUpRecheck},
+		{"wiki-ingest-recheck-kb-1", "wiki-ingest-next-recheck-kb-1", (*wikiIngestService).scheduleStaleClaimRecheck},
+	} {
+		t.Run(tc.first, func(t *testing.T) {
+			svc, inspector := newQueuedFollowUpTestService(t)
+			server := asynq.NewServer(asynq.RedisClientOpt{Addr: svc.redisClient.Options().Addr}, asynq.Config{
+				Concurrency: 1, Queues: map[string]int{"wiki": 1},
+				TaskCheckInterval: 10 * time.Millisecond, ShutdownTimeout: time.Second,
+				LogLevel: asynq.ErrorLevel,
+			})
+			require.NoError(t, server.Start(asynq.HandlerFunc(func(ctx context.Context, _ *asynq.Task) error {
+				if !tc.arm(svc, ctx, WikiIngestPayload{KnowledgeBaseID: "kb-1"}) {
+					return errors.New("could not re-arm probe")
+				}
+				return nil
+			})))
+			t.Cleanup(server.Shutdown)
+			_, err := svc.task.Enqueue(asynq.NewTask("wiki:ingest", nil,
+				asynq.Queue("wiki"), asynq.TaskID(tc.first)))
+			require.NoError(t, err)
+			require.Eventually(t, func() bool {
+				info, err := inspector.GetTaskInfo("wiki", tc.next)
+				return err == nil && info.State == asynq.TaskStateScheduled
+			}, 5*time.Second, 10*time.Millisecond)
+		})
+	}
 }
 
 func TestFollowUpReservationsKeepCapacitySeparateForEachKB(t *testing.T) {

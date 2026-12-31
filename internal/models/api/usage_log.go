@@ -15,6 +15,7 @@ func LogUsage(ctx context.Context, model string, u *types.TokenUsage) {
 	if u == nil {
 		return
 	}
+	ObserveUsage(ctx, *u)
 	purpose, prefixFingerprint := types.LLMCallMetadataFromContext(ctx)
 	logger.Infof(ctx,
 		"[LLM Usage] model=%s, purpose=%s, prompt_prefix=%s, prompt_tokens=%d, completion_tokens=%d, "+

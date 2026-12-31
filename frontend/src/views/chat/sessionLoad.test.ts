@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import ts from 'typescript'
 import { computed, ref } from 'vue'
+import type { AttachmentFile } from '@/components/AttachmentUpload.vue'
 import { historyHasMoreAfterAttempt } from '../../utils/historyPagination'
+import { restoreRejectedFirstMessage } from './firstMessageDraft'
 
 // Exercise the page's actual load and route handlers with deferred transports.
 const source = readFileSync(new URL('./index.vue', import.meta.url), 'utf8')
@@ -29,6 +32,8 @@ function fixture(
     queue?: (id: string) => Promise<any>
     embedded?: boolean
     stream?: () => Promise<void>
+    upload?: (session: string, file: File) => Promise<any>
+    remove?: (session: string, id: string) => Promise<void>
   } = {},
 ) {
   let change!: (value: { chatid: string }[]) => Promise<void>
@@ -40,6 +45,9 @@ function fixture(
     calls: any[] = [],
     streams: any[] = [],
     errors: any[] = [],
+    restored: any[] = [],
+    deleted: string[][] = [],
+    notices: string[] = [],
     sent: any[] = []
   const context: Record<string, any> = {
     ref,
@@ -81,6 +89,16 @@ function fixture(
     sessionActivity: { detach() {}, update() {} },
     activitySessionId: ref('A'),
     stopStream() {},
+    prepareForNewOutgoingMessage() {},
+    fileToBase64: async () => 'data:image/png;base64,AA==',
+    uploadTemporaryAttachment: options.upload,
+    deleteTemporaryAttachment: async (session: string, id: string) => {
+      deleted.push([session, id])
+      await options.remove?.(session, id)
+    },
+    restoreRejectedFirstMessage,
+    inputFieldRef: ref({ restoreDraft: (...args: unknown[]) => restored.push(args) }),
+    MessagePlugin: { error: (message: string) => notices.push(message) },
     referencesDrawer: { close() {} },
     fullContent: ref(''),
     recoverPollTimer: null,
@@ -99,6 +117,7 @@ function fixture(
     },
     error: ref(null),
     isAttachingImStream: ref(false),
+    isStreaming: ref(false),
     composerLocked: ref(false),
     recordSend: (value: string) => sent.push(value),
   }
@@ -124,17 +143,22 @@ function fixture(
   const after = block('    onAfterMsgList: async () => {', '    onAgentQuery: ')
     .replace('    onAfterMsgList: ', 'const afterHistory = ')
     .replace(/,\s*$/, ';\n')
-  const code =
-    block('const currentSession = ref(null);', 'const isAutomationSession = ') +
-    block('const loadSessionAndHydrate = ', 'const inputFieldRef = ref();') +
+  const body =
+    block('const normalizeRouteParam = ', 'const inheritedChildTabs = ') +
+    block('const currentSession = ref', 'const isAutomationSession = ') +
+    block('const loadSessionAndHydrate = ', 'const inputFieldRef = ref') +
     block('const hydrateSteerQueue = ', 'const {\n    findLastMessage,') +
     block('watch([() => route.params]', 'const scrollFollow = ') +
     block('const getmsgList = ', '// 发送消息') +
     after +
     block('const handleSessionMutation = ', 'onBeforeMount(') +
-    block('const sendMsg = ', '    const reasoningEffort = ') +
+    block('const sendMsg = ', '    // Embedded public routes') +
     'recordSend(value); };\n' +
-    block('const clearData = ', '</script>') +
+    block('const clearData = ', '</script>')
+  const code =
+    ts.transpileModule(body, {
+      compilerOptions: { target: ts.ScriptTarget.ES2022 },
+    }).outputText +
     '\nreturn { currentSession, loadSessionAndHydrate, getmsgList, afterHistory, hydrateSteerQueue, handleSessionMutation, sendMsg, clearData };'
   const page = new Function(...Object.keys(context), code)(...Object.values(context))
   afterHistory = page.afterHistory
@@ -146,6 +170,9 @@ function fixture(
     calls,
     streams,
     errors,
+    restored,
+    deleted,
+    notices,
     sent,
     change: (id: string) => change([{ chatid: id }]),
     dispose: () => dispose(),
@@ -354,6 +381,112 @@ test('a send waiting for old detail hydration cannot continue in the next visit'
   assert.deepEqual(f.sent, [])
   await f.page.sendMsg('B draft')
   assert.deepEqual(f.sent, ['B draft'])
+})
+
+function localFile(name: string): AttachmentFile {
+  const file = new File(['data'], name)
+  return { file, name, id: name, size: file.size, type: file.type, status: 'local' }
+}
+const uploaded = (id: string) => ({ data: { id, status: 'processing' } })
+
+test('a rejected first upload waits for late successes and rolls back only files created by this send', async () => {
+  const late = deferred()
+  const f = fixture({
+    upload: async (_, file) => {
+      if (file.name === 'bad.docx') throw new Error('unsupported file')
+      return file.name === 'slow.pdf' ? late.promise : uploaded('image')
+    },
+  })
+  const image = new File(['image'], 'chart.png')
+  const existing = { ...localFile('ready.pdf'), status: 'ready', documentId: 'existing' }
+  const files = [localFile('bad.docx'), localFile('slow.pdf'), existing]
+  const pending = f.page.sendMsg('explain', '', [], [image], files)
+  await flush()
+  assert.deepEqual(f.restored, [])
+  late.resolve(uploaded('late'))
+  await pending
+  assert.deepEqual(f.deleted.sort(), [['A', 'image'], ['A', 'late']])
+  assert.deepEqual(f.restored, [['explain', [image], files]])
+  assert.deepEqual(files.map(file => file.status), ['failed', 'failed', 'ready'])
+  assert.equal('documentId' in files[1], false)
+  assert.equal(existing.documentId, 'existing')
+  assert.deepEqual(f.notices, ['unsupported file'])
+  assert.deepEqual(f.sent, [])
+  assert.equal(f.context.isReplying.value, false)
+})
+
+test('a rejected first upload cannot replace the draft or flags of another visit to A', async () => {
+  const upload = deferred()
+  const f = fixture({ upload: () => upload.promise })
+  await f.page.loadSessionAndHydrate('A')
+  const pending = f.page.sendMsg('old draft', '', [], [], [localFile('bad.docx')])
+  await f.change('B')
+  await f.change('A')
+  f.context.loading.value = f.context.isReplying.value = true
+  upload.reject(new Error('rejected'))
+  await pending
+  assert.deepEqual(f.restored, [])
+  assert.deepEqual(f.notices, [])
+  assert.equal(f.context.loading.value, true)
+  assert.equal(f.context.isReplying.value, true)
+})
+
+test('successful uploads that outlive a visit are deleted from their original session without sending', async () => {
+  const upload = deferred()
+  const f = fixture({ upload: () => upload.promise })
+  await f.page.loadSessionAndHydrate('A')
+  const pending = f.page.sendMsg('old draft', '', [], [], [localFile('slow.pdf')])
+  await f.change('B')
+  upload.resolve(uploaded('late'))
+  await pending
+  assert.deepEqual(f.deleted, [['A', 'late']])
+  assert.deepEqual(f.sent, [])
+  assert.deepEqual(f.restored, [])
+})
+
+test('clearing the session during upload releases the composer before the upload finishes', async () => {
+  const upload = deferred()
+  const f = fixture({ upload: () => upload.promise })
+  await f.page.loadSessionAndHydrate('A')
+  const pending = f.page.sendMsg('cleared draft', '', [], [], [localFile('slow.pdf')])
+  f.page.handleSessionMutation({ detail: { sessionId: 'A', messagesCleared: true } })
+  assert.equal(f.context.isReplying.value, false)
+  assert.equal(f.context.loading.value, false)
+  upload.resolve(uploaded('late'))
+  await pending
+  assert.deepEqual(f.deleted, [['A', 'late']])
+  assert.deepEqual(f.sent, [])
+  assert.deepEqual(f.restored, [])
+})
+
+test('a successful first upload keeps the temporary file for the message', async () => {
+  const f = fixture({ upload: async () => uploaded('new') })
+  const file = localFile('notes.pdf')
+  await f.page.sendMsg('explain', '', [], [], [file])
+  assert.deepEqual(f.sent, ['explain'])
+  assert.equal(file.documentId, 'new')
+  assert.equal(file.status, 'processing')
+  assert.deepEqual(f.deleted, [])
+  assert.deepEqual(f.restored, [])
+})
+
+test('navigation during rollback does not restore the old draft even if cleanup fails', async () => {
+  const removal = deferred<void>()
+  const f = fixture({
+    upload: async (_, file) => {
+      if (file.name === 'bad.docx') throw new Error('unsupported file')
+      return uploaded('good')
+    },
+    remove: () => removal.promise,
+  })
+  const pending = f.page.sendMsg('old draft', '', [], [], [localFile('good.pdf'), localFile('bad.docx')])
+  await flush()
+  assert.deepEqual(f.deleted, [['A', 'good']])
+  await f.change('B')
+  removal.reject(new Error('cleanup failed'))
+  await pending
+  assert.deepEqual(f.restored, [])
+  assert.deepEqual(f.notices, [])
 })
 
 test('clearing messages invalidates the earlier history response', async () => {

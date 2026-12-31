@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
@@ -27,6 +29,11 @@ func NewTaskPendingOpsRepository(db *gorm.DB) interfaces.TaskPendingOpsRepositor
 // Scope/ScopeID/Op (Payload optional). ID, FailCount default to zero;
 // EnqueuedAt is filled with the DB-side default if left zero.
 func (r *taskPendingOpsRepository) Enqueue(ctx context.Context, op *types.TaskPendingOp) error {
+	if _, guarded := types.WikiProgressClaimsFromContext(ctx); guarded {
+		// 包装仓储可能只暴露基础 Enqueue，仍不能绕过持久交接的授权事务。
+		_, err := r.EnqueueIfKnowledgeBaseActive(ctx, op)
+		return err
+	}
 	if err := preparePendingOp(op); err != nil {
 		return err
 	}
@@ -48,6 +55,13 @@ func preparePendingOp(op *types.TaskPendingOp) error {
 		// default but explicit "{}" keeps the row uniform regardless of
 		// driver-level default handling.
 		op.Payload = []byte("{}")
+	}
+	if !op.EnqueuedAt.IsZero() {
+		op.EnqueuedAt = op.EnqueuedAt.UTC()
+	}
+	if op.ClaimedAt != nil {
+		claimedAt := op.ClaimedAt.UTC()
+		op.ClaimedAt = &claimedAt
 	}
 	return nil
 }
@@ -80,7 +94,7 @@ func (r *taskPendingOpsRepository) EnqueueBatchIfKnowledgeBaseActive(
 			return false, err
 		}
 		if op.EnqueuedAt.IsZero() {
-			op.EnqueuedAt = time.Now()
+			op.EnqueuedAt = time.Now().UTC()
 		}
 		if op.Scope != types.TaskScopeKnowledgeBase {
 			return false, errors.New("task pending ops: guarded enqueue requires knowledge_base scope")
@@ -89,11 +103,14 @@ func (r *taskPendingOpsRepository) EnqueueBatchIfKnowledgeBaseActive(
 			return false, errors.New("task pending ops: batch must belong to one tenant and queue lane")
 		}
 	}
+	if claims, guarded := types.WikiProgressClaimsFromContext(ctx); guarded {
+		return r.enqueueWikiProgressHandoffBatch(ctx, ops, claims)
+	}
 	accepted := false
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		query := tx.Model(&types.KnowledgeBase{}).Select("id").
 			Where("id = ? AND tenant_id = ?", ops[0].ScopeID, ops[0].TenantID)
-		if tx.Name() == "postgres" {
+		if dialect.IsPostgres(tx) {
 			query = query.Clauses(clause.Locking{Strength: "SHARE"})
 		}
 		var kb types.KnowledgeBase
@@ -148,7 +165,7 @@ func (r *taskPendingOpsRepository) HasActiveTenant(ctx context.Context, tenantID
 func (r *taskPendingOpsRepository) SeedKnowledgeFinalizingWithPendingOp(
 	ctx context.Context,
 	knowledgeID string,
-	expectedSubtasks int,
+	expectedSubtasks, attempt int,
 	op *types.TaskPendingOp,
 ) (bool, error) {
 	if knowledgeID == "" {
@@ -164,20 +181,19 @@ func (r *taskPendingOpsRepository) SeedKnowledgeFinalizingWithPendingOp(
 		return false, errors.New("task pending ops: finalizing seed requires knowledge_base scope")
 	}
 
-	promoted := false
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return commitPostProcess(r.db.WithContext(ctx), knowledgeID, attempt, func(tx *gorm.DB) (bool, error) {
 		query := tx.Model(&types.KnowledgeBase{}).
 			Select("id").
 			Where("id = ? AND tenant_id = ?", op.ScopeID, op.TenantID)
-		if tx.Dialector.Name() == "postgres" {
+		if dialect.IsPostgres(tx) {
 			query = query.Clauses(clause.Locking{Strength: "SHARE"})
 		}
 		var kb types.KnowledgeBase
 		if err := query.Take(&kb).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return nil
+				return false, nil
 			}
-			return err
+			return false, err
 		}
 
 		res := tx.Model(&types.Knowledge{}).
@@ -188,21 +204,19 @@ func (r *taskPendingOpsRepository) SeedKnowledgeFinalizingWithPendingOp(
 			Updates(map[string]interface{}{
 				"parse_status":           types.ParseStatusFinalizing,
 				"pending_subtasks_count": expectedSubtasks,
-				"updated_at":             time.Now(),
+				"updated_at":             time.Now().UTC(),
 			})
 		if res.Error != nil {
-			return res.Error
+			return false, res.Error
 		}
 		if res.RowsAffected == 0 {
-			return nil
+			return false, nil
 		}
 		if err := tx.Create(op).Error; err != nil {
-			return err
+			return false, err
 		}
-		promoted = true
-		return nil
+		return true, nil
 	})
-	return promoted, err
 }
 
 // PeekBatch returns up to `limit` rows for the (task_type, scope, scope_id)
@@ -303,7 +317,8 @@ func (r *taskPendingOpsRepository) claimBatch(
 	if limit > 1000 {
 		limit = 1000
 	}
-	now := time.Now()
+	now := time.Now().UTC()
+	staleBefore = staleBefore.UTC()
 	var claimed []*types.TaskPendingOp
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// 1. Pick up to `limit` distinct dedup_keys to claim: least-failed
@@ -315,15 +330,17 @@ func (r *taskPendingOpsRepository) claimBatch(
 		//    Keys with a fresh claim are excluded WHOLESALE so a late sibling
 		//    of an in-flight document never gets claimed on its own.
 		var keys []string
-		if tx.Dialector.Name() == "postgres" {
+		if dialect.IsPostgres(tx) {
 			// Lock the anchor (least-failed, earliest eligible) row of each
 			// key with SKIP LOCKED so concurrent claimers get disjoint KEY
 			// sets, then map the locked anchors back to their dedup_keys. The
 			// NOT IN subquery drops any key that still has a fresh (non-stale)
-			// claim.
+			// claim. Recheck eligibility on the locked row itself. A concurrent
+			// claim can commit between the anchor scan and the lock, in which
+			// case the old ID alone would still match and consume a LIMIT slot.
 			const anchorSQL = `
 SELECT dedup_key FROM task_pending_ops
-WHERE id IN (
+WHERE (claimed_at IS NULL OR claimed_at < ?) AND id IN (
 	SELECT id FROM (
 		SELECT id, ROW_NUMBER() OVER (PARTITION BY dedup_key ORDER BY fail_count ASC, id ASC) AS rn
 		FROM task_pending_ops
@@ -340,7 +357,7 @@ WHERE id IN (
 ORDER BY fail_count ASC, id ASC
 LIMIT ?
 FOR UPDATE SKIP LOCKED`
-			if err := tx.Raw(anchorSQL,
+			if err := tx.Raw(anchorSQL, staleBefore,
 				taskType, scope, scopeID, knowledgeID, knowledgeID, staleBefore,
 				taskType, scope, scopeID, staleBefore,
 				limit).
@@ -386,7 +403,10 @@ FOR UPDATE SKIP LOCKED`
 		}
 		if err := tx.Model(&types.TaskPendingOp{}).
 			Where("id IN ?", ids).
-			Update("claimed_at", now).Error; err != nil {
+			Updates(map[string]interface{}{
+				"claimed_at":  now,
+				"claim_epoch": gorm.Expr("claim_epoch + 1"),
+			}).Error; err != nil {
 			return err
 		}
 		return tx.Where("id IN ?", ids).Order("id ASC").Find(&claimed).Error
@@ -442,28 +462,57 @@ func (r *taskPendingOpsRepository) DeleteByScope(ctx context.Context, scope, sco
 func (r *taskPendingOpsRepository) DrainUnclaimedAndRelease(
 	ctx context.Context, taskType, scope, scopeID, op string, staleBefore time.Time,
 ) ([]string, error) {
+	return r.drainUnclaimed(ctx, taskType, scope, scopeID, op, staleBefore, nil)
+}
+
+func (r *taskPendingOpsRepository) drainUnclaimed(
+	ctx context.Context, taskType, scope, scopeID, op string, staleBefore time.Time,
+	beforeDelete func(*gorm.DB, []int64) error,
+) ([]string, error) {
 	if taskType == "" || scope == "" || scopeID == "" || op == "" {
 		return nil, errors.New("task pending ops: task_type, scope, scope_id and op are required")
 	}
+	staleBefore = staleBefore.UTC()
 	var keys []string
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var removed []string
-		if err := tx.Raw(
-			`DELETE FROM task_pending_ops
-			WHERE task_type = ? AND scope = ? AND scope_id = ? AND op = ?
-				AND (claimed_at IS NULL OR claimed_at < ?)
-				AND dedup_key NOT IN (
-					SELECT dedup_key FROM task_pending_ops
-					WHERE task_type = ? AND scope = ? AND scope_id = ? AND claimed_at >= ?
-				)
-			RETURNING dedup_key`,
-			taskType, scope, scopeID, op, staleBefore,
-			taskType, scope, scopeID, staleBefore,
-		).Scan(&removed).Error; err != nil {
+		// Lock exactly the rows we will remove. A concurrent enqueue or a fresh
+		// claim must never be swept up after the recovery snapshots are saved.
+		lane := func() *gorm.DB {
+			return tx.Model(&types.TaskPendingOp{}).
+				Where("task_type = ? AND scope = ? AND scope_id = ?", taskType, scope, scopeID)
+		}
+		live := lane().Select("dedup_key").Where("claimed_at >= ?", staleBefore)
+		var rows []struct {
+			ID       int64
+			DedupKey string
+		}
+		query := lane().Select("id, dedup_key").
+			Where("op = ? AND (claimed_at IS NULL OR claimed_at < ?)", op, staleBefore).
+			Where("dedup_key NOT IN (?)", live).Order("id ASC")
+		if dialect.IsPostgres(tx) {
+			query = query.Clauses(clause.Locking{Strength: "UPDATE"})
+		}
+		if err := query.Find(&rows).Error; err != nil {
 			return err
 		}
-		seen := make(map[string]struct{}, len(removed))
-		for _, key := range removed {
+		// Bound the number of SQL parameters even when a large KB is disabled.
+		for batch := range slices.Chunk(rows, 500) {
+			ids := make([]int64, len(batch))
+			for i, row := range batch {
+				ids[i] = row.ID
+			}
+			if beforeDelete != nil {
+				if err := beforeDelete(tx, ids); err != nil {
+					return err
+				}
+			}
+			if err := tx.Where("id IN ?", ids).Delete(&types.TaskPendingOp{}).Error; err != nil {
+				return err
+			}
+		}
+		seen := make(map[string]struct{}, len(rows))
+		for _, row := range rows {
+			key := row.DedupKey
 			if _, ok := seen[key]; ok || key == "" {
 				continue
 			}
@@ -489,6 +538,7 @@ func (r *taskPendingOpsRepository) DiscardUnclaimed(
 	if taskType == "" || scope == "" || scopeID == "" || op == "" {
 		return errors.New("task pending ops: task_type, scope, scope_id and op are required")
 	}
+	staleBefore = staleBefore.UTC()
 	freshKeys := r.db.WithContext(ctx).Model(&types.TaskPendingOp{}).
 		Select("dedup_key").
 		Where("task_type = ? AND scope = ? AND scope_id = ?", taskType, scope, scopeID).
@@ -541,6 +591,7 @@ func (r *taskPendingOpsRepository) PendingCount(
 func (r *taskPendingOpsRepository) ClaimableCount(
 	ctx context.Context, taskType, scope, scopeID string, staleBefore time.Time,
 ) (int64, error) {
+	staleBefore = staleBefore.UTC()
 	freshKeys := r.db.WithContext(ctx).Model(&types.TaskPendingOp{}).
 		Select("dedup_key").
 		Where("task_type = ? AND scope = ? AND scope_id = ?", taskType, scope, scopeID).
@@ -606,6 +657,11 @@ func (r *taskDeadLetterRepository) Insert(ctx context.Context, dl *types.TaskDea
 	}
 	if len(dl.Payload) == 0 {
 		dl.Payload = []byte("{}")
+	}
+	if dl.FailedAt.IsZero() {
+		dl.FailedAt = time.Now().UTC()
+	} else {
+		dl.FailedAt = dl.FailedAt.UTC()
 	}
 	return r.db.WithContext(ctx).Create(dl).Error
 }

@@ -234,6 +234,16 @@ for (const mode of ['chat', 'embed'] as const) {
     assert.equal(root.listenerCount, 0)
   })
 
+  test(`${mode}: unsupported web links open neither a drawer nor a popover`, t => {
+    const f = fixture(mode, { drawer: true }); t.after(f.close)
+    const invalid = new Element('citation-web', { 'data-url': 'file:///tmp/guide' })
+    f.fire('click', invalid)
+    f.fire('mouseover', invalid)
+    f.tick(100)
+    assert.equal(f.drawerCalls.length, 0)
+    assert.equal(f.state.float.value.visible, false)
+  })
+
   test(`${mode}: drawer resolves aliases and web highlights while preserving wiki policy`, t => {
     const f = fixture(mode, { drawer: true, refs: [{ id: 'resolved-chunk', knowledge_title: 'Document' }] }); t.after(f.close)
     const event = f.fire('click', kb('DOC-1'))

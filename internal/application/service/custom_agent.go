@@ -18,11 +18,21 @@ import (
 
 // Custom agent related errors
 var (
-	ErrAgentNotFound       = errors.New("agent not found")
-	ErrCannotModifyBuiltin = errors.New("cannot modify built-in agent basic info")
-	ErrCannotDeleteBuiltin = errors.New("cannot delete built-in agent")
-	ErrAgentNameRequired   = errors.New("agent name is required")
+	ErrAgentNotFound             = errors.New("agent not found")
+	ErrCannotModifyBuiltin       = errors.New("cannot modify built-in agent basic info")
+	ErrCannotDeleteBuiltin       = errors.New("cannot delete built-in agent")
+	ErrAgentNameRequired         = errors.New("agent name is required")
+	ErrAgentSandboxRequiresAdmin = errors.New("changing an agent's sandbox requires workspace administrator access")
 )
+
+// CheckAgentSandboxBinding protects workspace-managed execution settings.
+// Authors may edit their agents without changing an existing binding.
+func CheckAgentSandboxBinding(ctx context.Context, stored, requested string) error {
+	if stored != requested && !types.TenantRoleFromContext(ctx).HasPermission(types.TenantRoleAdmin) {
+		return ErrAgentSandboxRequiresAdmin
+	}
+	return nil
+}
 
 const (
 	// suggestionDefaultLimit is the fallback count when neither the caller nor
@@ -71,9 +81,16 @@ func NewCustomAgentService(
 
 // CreateAgent creates a new custom agent
 func (s *customAgentService) CreateAgent(ctx context.Context, agent *types.CustomAgent) (*types.CustomAgent, error) {
+	if err := CheckAgentSandboxBinding(ctx, "", agent.Config.SandboxConfigID); err != nil {
+		return nil, err
+	}
 	// Validate required fields
 	if strings.TrimSpace(agent.Name) == "" {
 		return nil, ErrAgentNameRequired
+	}
+
+	if err := agent.Config.ValidateKBSelectionMode(); err != nil {
+		return nil, err
 	}
 
 	// Generate UUID and set creation timestamps
@@ -259,6 +276,10 @@ func (s *customAgentService) UpdateAgent(
 		return nil, errors.New("agent ID cannot be empty")
 	}
 
+	if err := agent.Config.ValidateKBSelectionMode(); err != nil {
+		return nil, err
+	}
+
 	// Get tenant ID from context
 	tenantID, ok := types.TenantIDFromContext(ctx)
 	if !ok {
@@ -282,6 +303,11 @@ func (s *customAgentService) UpdateAgent(
 	// Cannot modify built-in status
 	if existingAgent.IsBuiltin {
 		return nil, ErrCannotModifyBuiltin
+	}
+	if err := CheckAgentSandboxBinding(
+		ctx, existingAgent.Config.SandboxConfigID, agent.Config.SandboxConfigID,
+	); err != nil {
+		return nil, err
 	}
 
 	// Validate name
@@ -371,6 +397,13 @@ func (s *customAgentService) updateBuiltinAgent(ctx context.Context, agent *type
 		return nil, err
 	}
 
+	stored := defaultAgent.Config.SandboxConfigID
+	if existingAgent != nil {
+		stored = existingAgent.Config.SandboxConfigID
+	}
+	if err := CheckAgentSandboxBinding(ctx, stored, agent.Config.SandboxConfigID); err != nil {
+		return nil, err
+	}
 	if existingAgent != nil {
 		// Update existing record - only update config, keep basic info unchanged
 		existingAgent.Config = agent.Config
@@ -489,6 +522,9 @@ func (s *customAgentService) CopyAgent(ctx context.Context, id string) (*types.C
 	if err != nil {
 		return nil, err
 	}
+	if err := CheckAgentSandboxBinding(ctx, "", sourceAgent.Config.SandboxConfigID); err != nil {
+		return nil, err
+	}
 
 	// Create a new agent with copied data
 	newAgent := &types.CustomAgent{
@@ -502,6 +538,9 @@ func (s *customAgentService) CopyAgent(ctx context.Context, id string) (*types.C
 		CreatedAt:   time.Now(),
 		UpdatedAt:   time.Now(),
 	}
+	// Copy bypasses the create/update handler. Drop retired tools without
+	// expanding an unset list to defaults or changing the source agent.
+	newAgent.Config.AllowedTools = tools.NormalizeAllowedTools(sourceAgent.Config.AllowedTools)
 	// The clone is owned by whoever ran the copy, not the original
 	// creator — same reasoning as CopyKnowledgeBase. Skip synthetic
 	// API-key users.
@@ -1093,6 +1132,51 @@ func (s *customAgentService) truncateQuestions(questions []types.SuggestedQuesti
 	return questions
 }
 
+type wikiSuggestionTemplateEntry struct {
+	locale        string
+	conceptPrefix string
+	conceptSuffix string
+	aboutPrefix   string
+	aboutSuffix   string
+}
+
+// wikiSuggestionTemplates wraps a page title into a question per locale.
+// Korean and Japanese put the particle after the title, so they only use
+// the suffix. Exact locale wins, then the first entry in the same
+// language; anything else gets the bare title. Locales are lower-case.
+var wikiSuggestionTemplates = [...]wikiSuggestionTemplateEntry{
+	{"zh-cn", "什么是", "？", "介绍一下", ""},
+	{"zh-tw", "什麼是", "？", "介紹一下", ""},
+	{"zh-hk", "什麼是", "？", "介紹一下", ""},
+	{"zh-hant", "什麼是", "？", "介紹一下", ""},
+	{"en-us", "What is ", "?", "Tell me about ", ""},
+	{"ru-ru", "Что такое ", "?", "Расскажи о ", ""},
+	{"ko-kr", "", "란 무엇인가요?", "", "에 대해 알려주세요"},
+	{"ja-jp", "", "とは？", "", "について教えて"},
+}
+
+// wikiSuggestionTemplate picks the exact locale, else the first template in
+// the same language (en-GB → en-US), else nothing.
+func wikiSuggestionTemplate(locale string) (wikiSuggestionTemplateEntry, bool) {
+	locale = strings.ToLower(locale)
+	language, _, _ := strings.Cut(locale, "-")
+	family := -1
+	for i, template := range wikiSuggestionTemplates {
+		if template.locale == locale {
+			return template, true
+		}
+		if family < 0 {
+			if templateLanguage, _, _ := strings.Cut(template.locale, "-"); templateLanguage == language {
+				family = i
+			}
+		}
+	}
+	if family < 0 {
+		return wikiSuggestionTemplateEntry{}, false
+	}
+	return wikiSuggestionTemplates[family], true
+}
+
 // wikiSuggestionFromPage converts a wiki page into a human-readable suggested
 // question string. The template is chosen per page type so the chip reads
 // naturally for that kind of content:
@@ -1111,17 +1195,15 @@ func wikiSuggestionFromPage(page *types.WikiPage, locale string) string {
 	if title == "" {
 		return ""
 	}
+	template, ok := wikiSuggestionTemplate(locale)
+	if !ok {
+		return title
+	}
 	switch page.PageType {
 	case types.WikiPageTypeConcept:
-		if isEnglishLocale(locale) {
-			return "What is " + title + "?"
-		}
-		return "什么是" + title + "？"
+		return template.conceptPrefix + title + template.conceptSuffix
 	case types.WikiPageTypeEntity, types.WikiPageTypeSummary:
-		if isEnglishLocale(locale) {
-			return "Tell me about " + title
-		}
-		return "介绍一下" + title
+		return template.aboutPrefix + title + template.aboutSuffix
 	default:
 		return title
 	}
@@ -1237,14 +1319,4 @@ func (s *customAgentService) groupKBIDsByEffectiveTenant(
 		out[kb.TenantID] = append(out[kb.TenantID], kbID)
 	}
 	return out
-}
-
-// isEnglishLocale reports whether the locale string is an English variant.
-// Unknown / empty locales fall back to Chinese, matching the product default.
-func isEnglishLocale(locale string) bool {
-	switch locale {
-	case "en-US", "en", "en-GB":
-		return true
-	}
-	return false
 }

@@ -30,7 +30,7 @@ func (r *wikiEnqueueFailureKnowledgeRepo) GetKnowledgeByIDOnly(
 func (r *wikiEnqueueFailureKnowledgeRepo) SetFinalizing(
 	_ context.Context,
 	_ string,
-	expectedSubtasks int,
+	expectedSubtasks int, _ int,
 ) (bool, error) {
 	if r.setFinalizingErr != nil {
 		return false, r.setFinalizingErr
@@ -116,7 +116,7 @@ type wikiEnqueueFailurePendingRepo struct {
 func (r *wikiEnqueueFailurePendingRepo) SeedKnowledgeFinalizingWithPendingOp(
 	_ context.Context,
 	_ string,
-	expectedSubtasks int,
+	expectedSubtasks int, _ int,
 	op *types.TaskPendingOp,
 ) (bool, error) {
 	r.seedCalls++

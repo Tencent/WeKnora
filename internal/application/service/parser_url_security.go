@@ -17,8 +17,7 @@ var parserOutboundURLKeys = []string{
 
 // validateParserEngineOverrideURLs validates every parser override that can
 // cause this process or the trusted DocReader service to make an outbound
-// request. Per-upload overrides are included because API callers can provide
-// the generic parser_engine_overrides map directly.
+// request. Validate workspace endpoints independently of upload option checks.
 func validateParserEngineOverrideURLs(overrides map[string]string) error {
 	for _, key := range parserOutboundURLKeys {
 		rawURL := strings.TrimSpace(overrides[key])

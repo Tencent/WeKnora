@@ -243,12 +243,13 @@ func resolveFormatDefault() string {
 // (type-assert on the best-effort store). On construction failure, reports the
 // file fallback root so the user knows where to look.
 func resolveSecrets(f *cmdutil.Factory) string {
-	var store secrets.Store
-	var err error
+	factory := secrets.NewBestEffortStore
 	if f.Secrets != nil {
-		store, err = f.Secrets()
-	} else {
-		store, err = secrets.NewBestEffortStore()
+		factory = f.Secrets
+	}
+	store, err := secrets.ProbeStore(factory)
+	if err == secrets.ErrKeyringProbeTimeout {
+		return "keyring (availability probe timed out)"
 	}
 	if err == nil && store != nil {
 		if _, isFile := store.(*secrets.FileStore); !isFile {

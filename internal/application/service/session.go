@@ -75,11 +75,11 @@ func runtimeMayBypassAdminConsoleRead(
 	case types.PrincipalAPITenant, types.PrincipalAPIExternalUser:
 		ownerID := types.SessionOwnerIDFromContext(ctx)
 		return types.IsAPISessionOwnerID(session.UserID) && session.UserID == ownerID
-	case types.PrincipalEmbedSession:
+	case types.PrincipalEmbedSession, types.PrincipalEmbedVisitor, types.PrincipalEmbedUser:
 		// An embed widget runs as a Viewer but is the legitimate owner of its own
 		// channel session (verified upstream by ensureEmbedSession, including the
-		// signed handle). Allow it to read exactly the session it owns; the owner
-		// scope in repo.Get already confines it to that single row.
+		// signed handle). Allow it to read only sessions it owns; the owner
+		// scope in repo.Get confines it to matching rows.
 		ownerID := types.SessionOwnerIDFromContext(ctx)
 		return session.UserID == ownerID
 	default:
@@ -343,6 +343,17 @@ func (s *sessionService) SetSessionOwnerID(ctx context.Context, tenantID uint64,
 		return apperrors.ErrSessionNotFound
 	}
 	return nil
+}
+
+// ListEmbedVisitorSessions returns sessions strictly owned by a host-bound
+// embed visitor within one embed channel, newest first.
+func (s *sessionService) ListEmbedVisitorSessions(
+	ctx context.Context, tenantID uint64, ownerID, channelDescription string, limit int,
+) ([]*types.EmbedVisitorSessionItem, error) {
+	if tenantID == 0 || strings.TrimSpace(ownerID) == "" || strings.TrimSpace(channelDescription) == "" {
+		return []*types.EmbedVisitorSessionItem{}, nil
+	}
+	return s.sessionRepo.ListByExactOwnerAndDescription(ctx, tenantID, ownerID, channelDescription, limit)
 }
 
 // GetSessionsByTenant retrieves all sessions for the current tenant

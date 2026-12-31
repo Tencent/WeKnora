@@ -133,13 +133,14 @@ func TestUpload_HTTPError_409Conflict(t *testing.T) {
 func TestUpload_DuplicateFileMaps_resource_already_exists(t *testing.T) {
 	_, _ = iostreams.SetForTest(t)
 	path := writeTempFile(t, "dup.md")
-	svc := &fakeUploadSvc{err: sdk.ErrDuplicateFile}
+	svc := &fakeUploadSvc{resp: &sdk.Knowledge{ID: "doc_existing"}, err: sdk.ErrDuplicateFile}
 	err := runUpload(context.Background(), &UploadOptions{}, &cmdutil.FormatOptions{Mode: cmdutil.FormatText}, svc, "kb_xxx", path)
 	require.Error(t, err)
 
 	var typed *cmdutil.Error
 	require.ErrorAs(t, err, &typed)
 	assert.Equal(t, cmdutil.CodeResourceAlreadyExists, typed.Code)
+	assert.Equal(t, map[string]string{"knowledge_id": "doc_existing"}, typed.Detail)
 }
 
 func TestValidateUploadPath_NotFound(t *testing.T) {
@@ -318,4 +319,34 @@ func TestUpload_Channel_DefaultStillAPI(t *testing.T) {
 	opts := &UploadOptions{}
 	require.NoError(t, runUpload(context.Background(), opts, &cmdutil.FormatOptions{Mode: cmdutil.FormatText}, svc, "kb_xxx", path))
 	assert.Equal(t, uploadChannel, svc.got.channel)
+}
+
+func TestValidateRecursiveUploadPlan(t *testing.T) {
+	for _, opts := range []UploadOptions{{Recursive: true, Glob: "*", Name: "one.pdf"}, {Recursive: true, Glob: "["}} {
+		require.Error(t, validateUploadFlags(&opts, []string{"docs"}))
+	}
+}
+
+func TestUploadMetadataCommaValues(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want map[string]string
+	}{
+		{
+			[]string{"region=Guangzhou,Shenzhen", "team=QA"},
+			map[string]string{"region": "Guangzhou,Shenzhen", "team": "QA"},
+		},
+		{[]string{"team=QA,stage=prod"}, map[string]string{"team": "QA", "stage": "prod"}},
+		{[]string{`"region=A,B",team=QA`}, map[string]string{"region": "A,B", "team": "QA"}},
+	} {
+		cmd := NewCmdUpload(&cmdutil.Factory{})
+		for _, v := range tc.args {
+			require.NoError(t, cmd.Flags().Set("metadata", v))
+		}
+		flag := cmd.Flags().Lookup("metadata")
+		values := flag.Value.(interface{ GetSlice() []string }).GetSlice()
+		got, err := parseMetadataKV(values)
+		require.NoError(t, err)
+		assert.Equal(t, tc.want, got)
+	}
 }

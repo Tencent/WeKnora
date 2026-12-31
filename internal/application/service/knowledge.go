@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/config"
@@ -28,10 +29,16 @@ import (
 
 // Error definitions for knowledge service operations
 var (
-	// ErrInvalidFileType is returned when an unsupported file type is provided
-	ErrInvalidFileType = errors.New("unsupported file type")
-	// ErrInvalidURL is returned when an invalid URL is provided
-	ErrInvalidURL = errors.New("invalid URL")
+	// ErrInvalidFileType is returned when an unsupported file type is provided.
+	// It is a client error and the upload handlers forward it to the HTTP layer
+	// unchanged, so it has to be an AppError: a plain error would fall into the
+	// handler's catch-all branch and be reported as HTTP 500.
+	ErrInvalidFileType = werrors.NewBadRequestError("unsupported file type")
+	// ErrInvalidURL is returned when an invalid URL is provided. Like
+	// ErrInvalidFileType it reaches the HTTP layer unchanged from the upload
+	// handlers, so it is a client error rather than the 500 a plain error
+	// would produce. errors.Is keeps working through the AppError identity.
+	ErrInvalidURL = werrors.NewBadRequestError("invalid URL")
 	// ErrChunkNotFound is returned when a requested chunk cannot be found.
 	// Aliases the repository sentinel so a chunk-not-found from the repo
 	// errors.Is-matches at the service and middleware layers (a single
@@ -550,6 +557,10 @@ func (s *knowledgeService) isKnowledgeSourceReplaced(ctx context.Context, knowle
 // worker still owns the source file. A no-op skip is preferred over rolling
 // file_path back to a blob ReplaceKnowledgeFile may already have deleted.
 func (s *knowledgeService) updateKnowledgeUnlessSourceReplaced(ctx context.Context, knowledge *types.Knowledge) error {
+	if store, ok := s.repo.(repository.KnowledgeIndexStore); ok {
+		_, err := store.SaveParseProgress(ctx, knowledge, attemptFromCtx(ctx))
+		return err
+	}
 	if s.isKnowledgeSourceReplaced(ctx, knowledge) {
 		logger.Infof(ctx, "Skip knowledge update for %s: source file was replaced", knowledge.ID)
 		return nil
@@ -819,6 +830,16 @@ func (s *knowledgeService) GetKnowledgeFile(ctx context.Context, id string) (io.
 		return nil, "", err
 	}
 
+	// A transfer can change the KB after the handler resolved download or
+	// preview access. Never substitute execution-tenant ownership for the grant.
+	if knowledge == nil || knowledge.ID != id || knowledge.TenantID != tenantID ||
+		!access.HasKBGrant(ctx, knowledge.KnowledgeBaseID, tenantID, types.OrgRoleViewer) {
+		return nil, "", werrors.NewNotFoundError("knowledge not found")
+	}
+	if err := access.RejectMovingKnowledge(knowledge); err != nil {
+		return nil, "", err
+	}
+
 	// Manual knowledge stores content in Metadata — stream it directly as a .md file.
 	if knowledge.IsManual() {
 		meta, err := knowledge.ManualMetadata()
@@ -855,6 +876,9 @@ func (s *knowledgeService) UpdateKnowledge(ctx context.Context, knowledge *types
 	}
 	// if need other fields update, please add here
 	if knowledge.Title != "" {
+		if n, tooLong := types.NameTooLong(knowledge.Title); tooLong {
+			return werrors.NewValidationError(fmt.Sprintf("标题长度为 %d 个字符，最多 %d 个", n, types.MaxNameRunes))
+		}
 		record.Title = knowledge.Title
 	}
 	if knowledge.DescriptionSpecified {

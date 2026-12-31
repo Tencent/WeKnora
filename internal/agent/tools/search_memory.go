@@ -117,6 +117,9 @@ func (t *SearchMemoryTool) Execute(
 	}
 
 	result := t.memoryService.SearchMemory(ctx, query, limit)
+	if result.ReadFailed {
+		return &types.ToolResult{Success: false, Error: "Could not read long-term memory"}, nil
+	}
 
 	// "Switched off" and "nothing stored matches" have to reach the model as
 	// different answers. Reporting an empty store to someone who turned memory

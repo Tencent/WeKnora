@@ -53,6 +53,8 @@ type StorageCheckRequest struct {
 	COS      json.RawMessage `json:"cos,omitempty"`
 	TOS      json.RawMessage `json:"tos,omitempty"`
 	S3       json.RawMessage `json:"s3,omitempty"`
+	OSS      json.RawMessage `json:"oss,omitempty"`
+	KS3      json.RawMessage `json:"ks3,omitempty"`
 	OBS      json.RawMessage `json:"obs,omitempty"`
 }
 
@@ -140,7 +142,8 @@ func (c *Client) CheckParserEngines(ctx context.Context, config any) ([]ParserEn
 	return result.Data, nil
 }
 
-// ReconnectDocReader reconnects the document parser service to a new address
+// ReconnectDocReader reconnects the process-global document parser service to a new address.
+// Requires a SystemAdmin JWT bearer token (WithBearerToken); API keys are rejected with 403.
 func (c *Client) ReconnectDocReader(ctx context.Context, addr string) error {
 	req := map[string]string{"addr": addr}
 	resp, err := c.doRequest(ctx, http.MethodPost, "/api/v1/system/docreader/reconnect", req, nil)

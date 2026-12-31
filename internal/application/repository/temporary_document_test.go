@@ -89,7 +89,7 @@ func testExpiredDocumentReferences(t *testing.T, db *gorm.DB) {
 			if tc.deleteSession {
 				require.NoError(t, db.Delete(session).Error)
 			}
-			now := time.Now()
+			now := time.Now().UTC()
 			for _, doc := range []*types.TemporaryDocument{
 				{ID: "document", TenantID: 7, SessionID: "parent", ExpiresAt: now.Add(-2 * time.Hour)},
 				{ID: "unsent", TenantID: 7, SessionID: "parent", ExpiresAt: now.Add(-time.Hour)},
@@ -118,7 +118,7 @@ func testExpiredDocumentQueryPlan(t *testing.T, db *gorm.DB) {
 	require.NoError(t, db.Session(&gorm.Session{SkipHooks: true}).Create(session).Error)
 	var messages []*types.Message
 	var documents []*types.TemporaryDocument
-	now := time.Now()
+	now := time.Now().UTC()
 	for i := range 2000 {
 		id := fmt.Sprintf("plan-document-%d", i)
 		messages = append(messages, &types.Message{
@@ -180,7 +180,7 @@ func testExpiredDocumentReferenceRemoval(t *testing.T, db *gorm.DB) {
 			ID: id + "-message", SessionID: id, Role: "user", Attachments: types.MessageAttachments{{ID: "document"}},
 		}).Error)
 	}
-	now := time.Now()
+	now := time.Now().UTC()
 	require.NoError(t, db.Create(&types.TemporaryDocument{
 		ID: "document", TenantID: 7, SessionID: "parent", ExpiresAt: now.Add(-time.Hour),
 	}).Error)

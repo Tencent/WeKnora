@@ -11,24 +11,19 @@ func RoleFromContext(ctx context.Context) types.TenantRole {
 	return types.TenantRoleFromContext(ctx)
 }
 
+// CanViewAdminFields checks the caller's tenant role or, for a machine
+// principal, the same management capability required by the write routes.
+func CanViewAdminFields(ctx context.Context, capability types.APIKeyCapability) bool {
+	if scope, ok := types.TenantAPIKeyScopeFromContext(ctx); ok {
+		return scope.FullAccess || scope.HasCapability(capability)
+	}
+	return types.CallerFromContext(ctx).Role.HasPermission(types.TenantRoleAdmin)
+}
+
 // CanViewIntegrationSecrets is true for Admin+ tenant members and for API keys
 // with full tenant access or the manage_tenant_settings capability.
 func CanViewIntegrationSecrets(ctx context.Context) bool {
-	if RoleFromContext(ctx).HasPermission(types.TenantRoleAdmin) {
-		return true
-	}
-	return apiKeyCanManageIntegrationSecrets(ctx)
-}
-
-func apiKeyCanManageIntegrationSecrets(ctx context.Context) bool {
-	scope, ok := types.TenantAPIKeyScopeFromContext(ctx)
-	if !ok {
-		return false
-	}
-	if scope.FullAccess {
-		return true
-	}
-	return scope.HasCapability(types.APIKeyCapabilityManageTenantSettings)
+	return CanViewAdminFields(ctx, types.APIKeyCapabilityManageTenantSettings)
 }
 
 // RoleCanViewTenantAPIKey is true for Owner+ only.

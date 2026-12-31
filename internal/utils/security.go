@@ -57,6 +57,15 @@ func SanitizeHTML(input string) string {
 	// 检查输入长度
 	if len(input) > 10000 {
 		input = input[:10000]
+		// 回退到最后一个完整的 rune 边界，避免在多字节字符中间截断，
+		// 否则会返回非法的 UTF-8 字符串。
+		for len(input) > 0 {
+			if r, size := utf8.DecodeLastRuneInString(input); r == utf8.RuneError && size == 1 {
+				input = input[:len(input)-1]
+				continue
+			}
+			break
+		}
 	}
 
 	// 检查是否包含潜在的 XSS 攻击
@@ -366,22 +375,6 @@ func isSSRFSafeURL(rawURL string) (bool, string) {
 	if hostname == "" {
 		return false, "URL has no hostname"
 	}
-	hostnameLower := strings.ToLower(hostname)
-
-	// Check against restricted hostnames
-	for _, restricted := range restrictedHostnames {
-		if hostnameLower == restricted {
-			return false, fmt.Sprintf("hostname %s is restricted", hostname)
-		}
-	}
-
-	// Check against restricted hostname suffixes
-	for _, suffix := range restrictedHostSuffixes {
-		if strings.HasSuffix(hostnameLower, suffix) {
-			return false, fmt.Sprintf("hostname suffix %s is restricted", suffix)
-		}
-	}
-
 	// STRICT MODE: Block all direct IP addresses in URLs (both IPv4 and IPv6).
 	// This prevents IP-based SSRF attacks including obfuscation, tunneling, and
 	// transition mechanism bypasses. Legitimate IPs should be whitelisted via
@@ -389,6 +382,9 @@ func isSSRFSafeURL(rawURL string) (bool, string) {
 	// before this function is called.
 	ip := net.ParseIP(hostname)
 	if ip != nil {
+		if err := ssrfHostRestriction(hostname, ""); err != nil {
+			return false, err.Error()
+		}
 		return false, "direct IP address access is not allowed, use domain name or add to SSRF_WHITELIST"
 	}
 
@@ -398,27 +394,52 @@ func isSSRFSafeURL(rawURL string) (bool, string) {
 		return false, "IP-like hostname format is not allowed"
 	}
 
-	// Perform DNS resolution to check the resolved IP
-	// This prevents DNS rebinding attacks where a domain resolves to internal IPs
-	ips, err := net.LookupIP(hostname)
-	if err != nil {
-		return false, fmt.Sprintf("DNS resolution failed for hostname %s: cannot verify if it resolves to safe IP", hostname)
+	if _, err := resolveSSRFHost(context.Background(), hostname, parsed.Port()); err != nil {
+		var dnsErr *net.DNSError
+		if errors.As(err, &dnsErr) {
+			// Validation errors reach API clients. Keep resolver details private.
+			return false, fmt.Sprintf("DNS resolution failed for hostname %s: "+
+				"cannot verify if it resolves to safe IP", hostname)
+		}
+		return false, err.Error()
 	}
+	return true, ""
+}
 
-	// Check if any resolved IP is restricted
-	for _, resolvedIP := range ips {
-		if restricted, reason := isRestrictedIP(resolvedIP); restricted {
-			return false, fmt.Sprintf("hostname %s resolves to restricted IP %s: %s", hostname, resolvedIP.String(), reason)
+// A CIDR exception belongs to the addresses selected for this connection.
+// Only an answer set entirely covered by CIDRs can lift a host or port rule.
+func ssrfHostRestriction(host, port string) error {
+	if restrictedPorts[port] {
+		return fmt.Errorf("port %s is blocked for security reasons", port)
+	}
+	lower := strings.ToLower(host)
+	for _, restricted := range restrictedHostnames {
+		if lower == restricted {
+			return fmt.Errorf("hostname %s is restricted", host)
 		}
 	}
-
-	// Check for suspicious port numbers
-	port := parsed.Port()
-	if restrictedPorts[port] {
-		return false, fmt.Sprintf("port %s is blocked for security reasons", port)
+	for _, suffix := range restrictedHostSuffixes {
+		if strings.HasSuffix(lower, suffix) {
+			return fmt.Errorf("hostname suffix %s is restricted", suffix)
+		}
 	}
+	return nil
+}
 
-	return true, ""
+func resolveSSRFHost(ctx context.Context, host, port string) ([]net.IP, error) {
+	wl := loadSSRFWhitelist()
+	restriction := ssrfHostRestriction(host, port)
+	if restriction != nil && len(wl.cidrNets) == 0 {
+		return nil, restriction
+	}
+	ips, err := net.DefaultResolver.LookupIP(ctx, "ip", host)
+	if err != nil {
+		if restriction != nil {
+			return nil, restriction
+		}
+		return nil, fmt.Errorf("DNS resolution failed for hostname %s: %w", host, err)
+	}
+	return ips, wl.validateAnswers(host, restriction, ips)
 }
 
 // IsValidImageURL 验证图片 URL 是否安全
@@ -449,13 +470,23 @@ func CleanMarkdown(input string) string {
 		return ""
 	}
 
-	// 移除潜在的恶意脚本
-	cleaned := input
-	for _, pattern := range xssPatterns {
-		cleaned = pattern.ReplaceAllString(cleaned, "")
+	// Deleting a match can join two previously harmless substrings.
+	// Bound the passes to keep deeply nested input linear in the input size.
+	for pass := 0; pass < 8; pass++ {
+		before := len(input)
+		for _, pattern := range xssPatterns {
+			input = pattern.ReplaceAllString(input, "")
+		}
+		if len(input) == before {
+			return input
+		}
 	}
-
-	return cleaned
+	for _, pattern := range xssPatterns {
+		if pattern.MatchString(input) {
+			return ""
+		}
+	}
+	return input
 }
 
 // SanitizeForDisplay 为显示清理内容
@@ -758,7 +789,7 @@ func newSSRFCheckRedirect(maxRedirects int) func(*http.Request, []*http.Request)
 			return fmt.Errorf("%w: invalid scheme %s", ErrSSRFRedirectBlocked, redirectScheme)
 		}
 		redirectHost := req.URL.Hostname()
-		if redirectHost != "" && IsSSRFWhitelisted(redirectHost) {
+		if redirectHost != "" && IsSSRFWhitelistedByName(redirectHost) {
 			return nil
 		}
 		if err := validateURLForSSRFForOutbound(req.URL.String()); err != nil {
@@ -866,67 +897,23 @@ func SSRFSafeDialContext(ctx context.Context, network, addr string) (net.Conn, e
 		return nil, fmt.Errorf("invalid address %s: %w", addr, err)
 	}
 
-	// Whitelisted hosts bypass all dial-time SSRF checks, consistent with
-	// ValidateURLForSSRF which skips isSSRFSafeURL for whitelisted hosts.
-	// NOTE: This intentionally relaxes DNS-rebinding protection for whitelisted
-	// hosts. Admins must ensure whitelisted domains are under their control.
-	if IsSystemProxy(addr) || IsSSRFWhitelisted(host) {
-		dialer := &net.Dialer{
-			Timeout:   OutboundDialTimeout(),
-			KeepAlive: 30 * time.Second,
-		}
+	dialer := &net.Dialer{Timeout: OutboundDialTimeout(), KeepAlive: 30 * time.Second}
+	// Only an explicit name or literal can be passed through to the dialer.
+	// A DNS-based CIDR match must stay pinned to the checked answers.
+	if IsSystemProxy(addr) || IsSSRFWhitelistedByName(host) {
 		return dialer.DialContext(ctx, network, addr)
 	}
-	// Whitelist-only mode refuses a non-whitelisted NAME before the lookup
-	// below; an address is left to the checks that follow (#3378).
 	if err := CheckDialWhitelistOnly(host); err != nil {
 		return nil, fmt.Errorf("connection blocked: %w", err)
 	}
-	if restrictedPorts[port] {
-		return nil, fmt.Errorf("connection blocked: port %s is restricted", port)
-	}
-
-	// Check if the host is a restricted hostname
-	hostLower := strings.ToLower(host)
-	for _, restricted := range restrictedHostnames {
-		if hostLower == restricted {
-			return nil, fmt.Errorf("connection blocked: hostname %s is restricted", host)
-		}
-	}
-	for _, suffix := range restrictedHostSuffixes {
-		if strings.HasSuffix(hostLower, suffix) {
-			return nil, fmt.Errorf("connection blocked: hostname suffix %s is restricted", suffix)
-		}
-	}
-
-	// Resolve the hostname once, validate every answer, and then dial one of
-	// those exact IPs. Dialing the original hostname here would make the
-	// standard dialer resolve it a second time, leaving a DNS-rebinding window
-	// between validation and connection establishment.
-	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	ips, err := resolveSSRFHost(ctx, host, port)
 	if err != nil {
-		return nil, fmt.Errorf("DNS resolution failed for %s: %w", host, err)
+		return nil, fmt.Errorf("connection blocked: %w", err)
 	}
-	if len(ips) == 0 {
-		return nil, fmt.Errorf("DNS resolution returned no addresses for %s", host)
-	}
-
-	// Validate all resolved IPs
-	for _, ipAddr := range ips {
-		if restricted, reason := isRestrictedIP(ipAddr.IP); restricted {
-			return nil, fmt.Errorf("connection blocked: %s resolves to restricted IP %s (%s)", host, ipAddr.IP.String(), reason)
-		}
-	}
-
-	// If we get here, all IPs are safe. Pin the connection to the validated DNS
-	// answers; TLS still uses the request hostname for SNI/certificate checks.
-	dialer := &net.Dialer{
-		Timeout:   OutboundDialTimeout(),
-		KeepAlive: 30 * time.Second,
-	}
+	// TLS still uses the request hostname for SNI and certificate checks.
 	var lastErr error
-	for _, ipAddr := range ips {
-		pinnedAddr := net.JoinHostPort(ipAddr.IP.String(), port)
+	for _, ip := range ips {
+		pinnedAddr := net.JoinHostPort(ip.String(), port)
 		conn, dialErr := dialer.DialContext(ctx, network, pinnedAddr)
 		if dialErr == nil {
 			return conn, nil
@@ -948,7 +935,8 @@ func SSRFSafeDialContext(ctx context.Context, network, addr string) (net.Conn, e
 //   - An IPv6 address: "2001:db8::1"
 //   - A CIDR range (v4 or v6): "10.0.0.0/8", "2001:db8::/32"
 //
-// Whitelisted entries bypass the normal SSRF checks performed by isSSRFSafeURL.
+// Explicit names and literals are trusted directly. For a hostname, a CIDR
+// entry only exempts the individual DNS answers it covers.
 
 var (
 	// ssrfWhitelistOnce protects the cold-start ENV-only path. Once
@@ -1153,25 +1141,66 @@ func IsSSRFWhitelisted(hostname string) bool {
 	if wl == nil || len(wl.cidrNets) == 0 || net.ParseIP(hostname) != nil || SSRFWhitelistOnlyEnabled() {
 		return false
 	}
-	if ips, err := net.LookupIP(hostname); err == nil {
-		for _, ip := range ips {
-			for _, cidr := range wl.cidrNets {
-				if cidr.Contains(ip) {
-					return true
-				}
-			}
+	ips, err := net.LookupIP(hostname)
+	if err != nil {
+		return false
+	}
+	listed, err := wl.checkIPs(ips)
+	return err == nil && listed
+}
+
+// checkIPs distinguishes a fully whitelisted host from an ordinary safe
+// destination. A public IP needs no exception, but cannot confer one.
+func (wl *ssrfWhitelistConfig) checkIPs(ips []net.IP) (bool, error) {
+	if len(ips) == 0 {
+		return false, errors.New("has no DNS addresses")
+	}
+	listed := true
+	for _, ip := range ips {
+		if wl.containsIP(ip) {
+			continue
+		}
+		listed = false
+		if restricted, reason := isRestrictedIP(ip); restricted {
+			return false, fmt.Errorf("resolves to restricted IP %s (%s)", ip, reason)
+		}
+	}
+	return listed, nil
+}
+
+func (wl *ssrfWhitelistConfig) containsIP(ip net.IP) bool {
+	for _, cidr := range wl.cidrNets {
+		if cidr.Contains(ip) {
+			return true
 		}
 	}
 	return false
 }
 
-// isSSRFWhitelistedByName matches a host against the whitelist without any
+// ValidateSSRFResolvedIPs checks the exact answers a custom transport will
+// use. Callers must pin an address from this set and never re-resolve it.
+func ValidateSSRFResolvedIPs(host, port string, ips []net.IP) error {
+	return loadSSRFWhitelist().validateAnswers(host, ssrfHostRestriction(host, port), ips)
+}
+
+func (wl *ssrfWhitelistConfig) validateAnswers(host string, restriction error, ips []net.IP) error {
+	listed, err := wl.checkIPs(ips)
+	if !listed && restriction != nil {
+		return restriction
+	}
+	if err != nil {
+		return fmt.Errorf("hostname %s %w", host, err)
+	}
+	return nil
+}
+
+// IsSSRFWhitelistedByName matches a host against the whitelist without any
 // DNS query: exact and wildcard names, and CIDR entries for an IP literal.
-func isSSRFWhitelistedByName(hostname string) bool {
+func IsSSRFWhitelistedByName(hostname string) bool {
 	return whitelistedByName(loadSSRFWhitelist(), hostname)
 }
 
-// whitelistedByName is isSSRFWhitelistedByName against an already-loaded
+// whitelistedByName is IsSSRFWhitelistedByName against an already-loaded
 // whitelist.
 func whitelistedByName(wl *ssrfWhitelistConfig, hostname string) bool {
 	if wl == nil {
@@ -1191,15 +1220,8 @@ func whitelistedByName(wl *ssrfWhitelistConfig, hostname string) bool {
 		}
 	}
 
-	// CIDR match (only when hostname looks like an IP)
-	if ip := net.ParseIP(hostname); ip != nil {
-		for _, cidr := range wl.cidrNets {
-			if cidr.Contains(ip) {
-				return true
-			}
-		}
-	}
-	return false
+	ip := net.ParseIP(hostname)
+	return ip != nil && wl.containsIP(ip)
 }
 
 // SSRFWhitelistOnlyEnabled reports whether SSRF_DNS_WHITELIST_ONLY turns the
@@ -1230,7 +1252,7 @@ var ErrSSRFHostNotWhitelisted = errors.New("host is not in the SSRF whitelist")
 // admits everything and the usual checks apply. An IP literal is judged here
 // too: the URL layer is where "no direct IP" belongs.
 func CheckSSRFWhitelistOnly(host string) error {
-	if !SSRFWhitelistOnlyEnabled() || isSSRFWhitelistedByName(host) {
+	if !SSRFWhitelistOnlyEnabled() || IsSSRFWhitelistedByName(host) {
 		return nil
 	}
 	return fmt.Errorf("%w: %s (SSRF_DNS_WHITELIST_ONLY is on; add it to SSRF_WHITELIST to allow it)",
@@ -1358,7 +1380,7 @@ func ValidateURLForSSRF(rawURL string) error {
 	}
 
 	// If the host is whitelisted, skip the heavy checks.
-	if IsSSRFWhitelisted(hostname) {
+	if IsSSRFWhitelistedByName(hostname) {
 		return nil
 	}
 

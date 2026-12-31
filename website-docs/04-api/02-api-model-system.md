@@ -440,3 +440,46 @@ curl "$BASE/api/v1/evaluation?task_id=task-1" -H "Authorization: Bearer $TOKEN"
 ## 实现参考
 
 路由注册：`internal/router/router.go` 调用 `RegisterModelRoutes`、`RegisterInitializationRoutes`、`RegisterEvaluationRoutes`、`RegisterWeKnoraCloudRoutes`（定义在 `internal/router/routes_infra.go`）。Handler：`internal/handler/model.go`、`internal/handler/model_catalog.go`、`internal/handler/model_credentials.go`、`internal/handler/initialization.go`、`internal/handler/evaluation.go`、`internal/handler/weknoracloud.go`。
+
+## 模型用量、预算与故障切换
+
+使用登录用户的 Bearer 令牌。这些管理接口不接受 API 密钥。空间接口仅限当前空间有管理权限的用户，平台汇总需要系统管理员身份。成功响应中的 `data` 包含下表所列内容。
+
+| 方法与路径 | 返回内容 |
+| --- | --- |
+| `GET /api/v1/model-governance/policy` | 当前空间 ID、修订号、预算、单价覆盖和对话路由 |
+| `PUT /api/v1/model-governance/policy` | 按修订号整体替换配置，返回新修订号及配置 |
+| `GET /api/v1/model-governance/usage` | 分组汇总、每日汇总、最近 100 条尝试、当前预算和处于冷却期的模型 |
+| `GET /api/v1/system/admin/model-usage` | 各空间汇总和每日总量，不返回调用明细、预算和路由 |
+
+### 更新配置
+
+先读取完整配置，保留 `tenant_id` 和 `revision`。下例适用于尚无策略的空间 1。请替换模型 ID，保留仍需使用的规则。省略或清空集合将清除该类配置。
+
+```json
+{
+  "tenant_id": 1,
+  "revision": 0,
+  "budgets": [
+    {"scope":"tenant","target":"","period":"month","metric":"USD","limit":20000000,"warn_percent":80,"block":true},
+    {"scope":"source","target":"wiki","period":"day","metric":"tokens","limit":500000,"warn_percent":75,"block":false}
+  ],
+  "prices": {
+    "chat-a":{"currency":"USD","input":2,"output":8,"cache_read":0.5,"cache_write":2,"per_call":0}
+  },
+  "routes": [
+    {"primary":"chat-a","backups":["chat-b"],"threshold":3,"cooldown":60,"timeout":15}
+  ]
+}
+```
+
+- `scope` 支持 `tenant`、`kind`、`source`、`purpose`、`model`、`principal`、`api_key`、`channel`、`agent`、`kb`、`automation`、`data_source`、`task`。空间规则使用空字符串，其他目标填写分组返回的原始 `key`。API 密钥使用编号，不要传入密钥内容。
+- `period` 支持 `day`、`month`。`metric` 支持 `calls`、`tokens`、`USD`、`CNY`。费用额度、余额和 `cost_micros` 使用百万分之一货币单位，示例的 20000000 表示 20 美元。单价使用每百万 Token 或每次调用的货币金额。
+- `threshold` 为熔断故障次数，`cooldown` 为冷却秒数，`timeout` 为每次非流式调用或等待流式首帧的超时秒数。备选顺序由 `backups` 决定。
+- 配置无效返回 400，空间变更或无权访问返回 403。修订冲突返回 409，请重新读取策略并合并变更。
+
+### 查询用量
+
+两个查询都支持 `from` 和 `until`，格式为 `YYYY-MM-DD`，按 UTC 包含开始日、不含结束日。默认最近 30 天，最长 93 天。空间接口可额外传入 `model` 指定实际执行的模型 ID。参数 `group` 默认值为 `model`，支持上述范围中的非空间维度以及 `session`、`document`、`provider`、`reason`。
+
+`daily` 和 `groups` 分币种统计，分组按实际调用次数降序返回最多 500 行。`recent` 中的 `call_id` 关联同一次业务调用的各次尝试。`quality` 取 `reported`、`estimated` 或 `unknown`。空币种表示缺少价格。预算进度 `balances` 始终反映当前周期，包含预留量，不随历史日期和模型筛选改变。计量边界和降级条件见[模型用量与治理](../03-features/06-models.md#模型用量与治理)。

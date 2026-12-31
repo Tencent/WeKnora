@@ -2,11 +2,13 @@ package service
 
 import (
 	"context"
+	stderrors "errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/agent/tools"
+	"github.com/Tencent/WeKnora/internal/application/access"
 	chatpipeline "github.com/Tencent/WeKnora/internal/application/service/chat_pipeline"
 	"github.com/Tencent/WeKnora/internal/common"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
@@ -26,6 +28,8 @@ func (s *sessionService) KnowledgeQA(
 	req *types.QARequest,
 	eventBus *event.EventBus,
 ) error {
+	ctx = types.WithModelAgent(ctx, req.CustomAgent)
+	ctx = types.WithSessionID(ctx, req.Session.ID)
 	webSearchEnabled := resolveWebSearchEnabled(req)
 	logger.Infof(
 		ctx,
@@ -78,14 +82,7 @@ func (s *sessionService) KnowledgeQA(
 	}
 
 	// Initialize ChatManage defaults from config.yaml
-	summaryConfig := types.SummaryConfig{
-		Prompt:              s.cfg.Conversation.Summary.Prompt,
-		ContextTemplate:     s.cfg.Conversation.Summary.ContextTemplate,
-		Temperature:         s.cfg.Conversation.Summary.Temperature,
-		NoMatchPrefix:       s.cfg.Conversation.Summary.NoMatchPrefix,
-		MaxCompletionTokens: s.cfg.Conversation.Summary.MaxCompletionTokens,
-		Thinking:            s.cfg.Conversation.Summary.Thinking,
-	}
+	summaryConfig := summaryConfigFromConfig(s.cfg.Conversation.Summary)
 	fallbackStrategy := types.FallbackStrategy(s.cfg.Conversation.FallbackStrategy)
 	if fallbackStrategy == "" {
 		fallbackStrategy = types.FallbackStrategyFixed
@@ -488,6 +485,9 @@ func (s *sessionService) buildSearchTargets(
 			return kbTenantMap[kbID]
 		}
 		kb := kbByID[kbID]
+		if access.IsChatHistoryIndex(ctx, kb) {
+			return 0
+		}
 		kbTenantMap[kbID] = caller.TenantID
 		if kb != nil {
 			kbTenantMap[kbID] = 0
@@ -541,6 +541,24 @@ func (s *sessionService) buildSearchTargets(
 				continue
 			}
 			kbToKnowledgeIDs[k.KnowledgeBaseID] = append(kbToKnowledgeIDs[k.KnowledgeBaseID], k.ID)
+		}
+
+		// A selected file must not expose internal message indexes.
+		if len(kbToKnowledgeIDs) > 0 {
+			ids := make([]string, 0, len(kbToKnowledgeIDs))
+			for id := range kbToKnowledgeIDs {
+				ids = append(ids, id)
+			}
+			owners, err := s.knowledgeBaseService.GetKnowledgeBasesByIDsOnly(ctx, ids)
+			if err != nil {
+				return nil, fmt.Errorf("resolve selected knowledge bases: %w", err)
+			}
+			for _, kb := range owners {
+				if access.IsChatHistoryIndex(ctx, kb) {
+					delete(kbToKnowledgeIDs, kb.ID)
+					delete(tagIDsByKB, kb.ID)
+				}
+			}
 		}
 
 		// Create SearchTargetTypeKnowledge targets for each KB with specific files
@@ -909,6 +927,15 @@ func (s *sessionService) SearchKnowledge(ctx context.Context,
 
 	results, err := s.runKnowledgeSearchPipeline(ctx, chatManage, len(searchTargets))
 	if err != nil {
+		// A request-level failure wrapped by the pipeline (a KB whose
+		// embedding model has no image side, an unembeddable query image)
+		// keeps its status code: IsAppError is a bare assertion and does not
+		// unwrap, so re-surface the typed error here or it reaches the
+		// client as a 500.
+		var appErr *apperrors.AppError
+		if stderrors.As(err, &appErr) {
+			return nil, appErr
+		}
 		return nil, err
 	}
 
@@ -1346,6 +1373,11 @@ func (s *sessionService) consumeFallbackStream(
 		}
 	}
 	if !streamCompleted {
+		if ctx.Err() != nil {
+			// Stopped by the user: what has streamed so far is the answer.
+			logger.Infof(ctx, "Fallback stream cancelled before completion")
+			return
+		}
 		logger.Warnf(ctx, "Fallback stream closed without completion, emitting final event with fixed response")
 		s.emitFallbackAnswer(ctx, chatManage, chatManage.FallbackResponse)
 	}

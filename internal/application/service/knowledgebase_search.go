@@ -30,20 +30,15 @@ func (s *knowledgeBaseService) GetQueryEmbedding(ctx context.Context, kbID strin
 		return nil, err
 	}
 
-	currentTenantID := types.MustTenantIDFromContext(ctx)
-	var embeddingModel embedding.Embedder
-
-	if kb.TenantID != currentTenantID {
-		embeddingModel, err = s.modelService.GetEmbeddingModelForTenant(ctx, kb.EmbeddingModelID, kb.TenantID)
-	} else {
-		embeddingModel, err = s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
-	}
+	embeddingModel, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, kb.EmbeddingModelID, kb.TenantID,
+	)
 	if err != nil {
 		logger.Errorf(ctx, "GetQueryEmbedding: failed to get embedding model %s: %v", kb.EmbeddingModelID, err)
 		return nil, err
 	}
 
-	vector, err := embeddingModel.Embed(types.WithEmbedQuery(ctx), queryText)
+	vector, err := embeddingModel.Embed(queryEmbeddingContext(ctx, kb), queryText)
 	if err != nil {
 		return nil, err
 	}
@@ -69,12 +64,9 @@ func (s *knowledgeBaseService) GetQueryImageEmbedding(
 	if err != nil {
 		return nil, err
 	}
-	var embeddingModel embedding.Embedder
-	if kb.TenantID != types.MustTenantIDFromContext(ctx) {
-		embeddingModel, err = s.modelService.GetEmbeddingModelForTenant(ctx, kb.EmbeddingModelID, kb.TenantID)
-	} else {
-		embeddingModel, err = s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
-	}
+	embeddingModel, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, kb.EmbeddingModelID, kb.TenantID,
+	)
 	if err != nil {
 		logger.Errorf(ctx, "GetQueryImageEmbedding: failed to get embedding model %s: %v", kb.EmbeddingModelID, err)
 		return nil, err
@@ -82,17 +74,20 @@ func (s *knowledgeBaseService) GetQueryImageEmbedding(
 	imageModel, ok := embedding.AsImageEmbedder(embeddingModel)
 	if !ok {
 		// A KB indexed without images has no image_vector rows to match; a
-		// text query is the only recall it supports.
-		return nil, fmt.Errorf(
+		// text query is the only recall it supports. Request-level: the
+		// caller picked a KB that cannot serve this query, so the typed 400
+		// survives the pipeline's error wrapping to the API client.
+		return nil, apperrors.NewBadRequestError(fmt.Sprintf(
 			"embedding model %s cannot embed images; enable image vectors for this knowledge base or search with text",
 			embeddingModel.GetModelName(),
-		)
+		))
 	}
 	prepared, err := imageprep.Prepare(img, imageModel.ImageLimits())
 	if err != nil {
-		return nil, fmt.Errorf("query image not embeddable: %w", err)
+		// The caller's bytes, not the service: 400 with the reason.
+		return nil, apperrors.NewBadRequestError(fmt.Sprintf("query image not embeddable: %v", err))
 	}
-	vectors, err := imageModel.BatchEmbedImages(types.WithEmbedQuery(ctx), []embedding.Image{prepared})
+	vectors, err := imageModel.BatchEmbedImages(queryEmbeddingContext(ctx, kb), []embedding.Image{prepared})
 	if err != nil {
 		return nil, err
 	}
@@ -104,6 +99,14 @@ func (s *knowledgeBaseService) GetQueryImageEmbedding(
 		return nil, err
 	}
 	return vectors[0], nil
+}
+
+// A query vector may serve several KBs using the same embedding space.
+// Attribute the actual request once to the KB that supplied the model.
+func queryEmbeddingContext(ctx context.Context, kb *types.KnowledgeBase) context.Context {
+	activity := types.ModelActivityFromContext(ctx)
+	activity.KBID, activity.KBOwner = kb.ID, kb.TenantID
+	return types.WithEmbedQuery(types.WithModelActivity(ctx, activity))
 }
 
 // validateQueryEmbeddingDimension catches provider/model configuration drift
@@ -263,6 +266,11 @@ func (s *knowledgeBaseService) hybridSearchCandidates(ctx context.Context,
 		return nil, apperrors.NewNotFoundError("knowledge base not found")
 	}
 
+	if len(kbs) == 1 {
+		activity := types.ModelActivityFromContext(ctx)
+		activity.KBID, activity.KBOwner = kb.ID, kb.TenantID
+		ctx = types.WithModelActivity(ctx, activity)
+	}
 	// Over-retrieval (existing rule, preserved): 5x per-KB matchCount,
 	// floored at DefaultRetrievalTopK, capped at maxRetrievalPoolSize across
 	// the whole search.
@@ -617,14 +625,15 @@ func (s *knowledgeBaseService) resolveQueryEmbedding(
 
 	logger.Infof(ctx, "Getting embedding model, model ID: %s", kb.EmbeddingModelID)
 
-	var embeddingModel embedding.Embedder
-	var err error
 	if kb.TenantID != currentTenantID {
-		logger.Infof(ctx, "Cross-tenant knowledge base detected, using source tenant's embedding model. KB tenant: %d, current tenant: %d", kb.TenantID, currentTenantID)
-		embeddingModel, err = s.modelService.GetEmbeddingModelForTenant(ctx, kb.EmbeddingModelID, kb.TenantID)
-	} else {
-		embeddingModel, err = s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
+		logger.Infof(ctx,
+			"Cross-tenant knowledge base detected, using source tenant's embedding model. "+
+				"KB tenant: %d, current tenant: %d",
+			kb.TenantID, currentTenantID)
 	}
+	embeddingModel, err := getEmbeddingModelForTenant(
+		ctx, s.modelService, kb.EmbeddingModelID, kb.TenantID,
+	)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to get embedding model, model ID: %s, error: %v", kb.EmbeddingModelID, err)
 		return nil, err

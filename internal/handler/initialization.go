@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/application/service"
 	chatpipeline "github.com/Tencent/WeKnora/internal/application/service/chat_pipeline"
 	"github.com/Tencent/WeKnora/internal/assets"
 	"github.com/Tencent/WeKnora/internal/config"
@@ -29,6 +30,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/models/providers"
 	"github.com/Tencent/WeKnora/internal/models/rerank"
 	"github.com/Tencent/WeKnora/internal/models/utils/ollama"
+	"github.com/Tencent/WeKnora/internal/models/vlm"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/Tencent/WeKnora/internal/utils"
@@ -39,6 +41,7 @@ import (
 
 // DownloadTask 下载任务信息
 type DownloadTask struct {
+	TenantID  uint64     `json:"-"`
 	ID        string     `json:"id"`
 	ModelName string     `json:"modelName"`
 	Status    string     `json:"status"` // pending, downloading, completed, failed
@@ -273,6 +276,13 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 	if err != nil {
 		_ = c.Error(err)
 		return
+	}
+
+	if size := req.DocumentSplitting.ChunkSize; size != nil {
+		if err := service.ValidateChunkSize(*size); err != nil {
+			_ = c.Error(err)
+			return
+		}
 	}
 
 	questionModelID, err := h.resolveQuestionGenerationModel(
@@ -804,6 +814,7 @@ func (h *InitializationHandler) validateMultimodalConfig(ctx context.Context, re
 		}
 	case "minio":
 		if req.Multimodal.Minio == nil || req.Multimodal.Minio.BucketName == "" ||
+			req.Multimodal.Minio.BucketName != os.Getenv("MINIO_BUCKET_NAME") ||
 			os.Getenv("MINIO_ACCESS_KEY_ID") == "" || os.Getenv("MINIO_SECRET_ACCESS_KEY") == "" {
 			logger.Error(ctx, "MinIO configuration incomplete")
 			return errors.NewBadRequestError("MinIO配置不完整")
@@ -1068,10 +1079,8 @@ func (h *InitializationHandler) applyKnowledgeBaseInitialization(
 				// Legacy: also write to cos_config for backward compat with old code paths
 				kb.StorageConfig = types.StorageConfig{
 					Provider:   req.Multimodal.StorageType,
-					BucketName: req.Multimodal.Minio.BucketName,
-					PathPrefix: req.Multimodal.Minio.PathPrefix,
-					SecretID:   os.Getenv("MINIO_ACCESS_KEY_ID"),
-					SecretKey:  os.Getenv("MINIO_SECRET_ACCESS_KEY"),
+					BucketName: os.Getenv("MINIO_BUCKET_NAME"),
+					PathPrefix: os.Getenv("MINIO_PATH_PREFIX"),
 				}
 			}
 		}
@@ -1245,10 +1254,14 @@ func (h *InitializationHandler) CheckOllamaModels(c *gin.Context) {
 // @Success      200      {object}  map[string]interface{}    "下载任务信息"
 // @Failure      400      {object}  errors.AppError           "请求参数错误"
 // @Security     Bearer
-// @Security     ApiKeyAuth
 // @Router       /initialization/ollama/models/download [post]
 func (h *InitializationHandler) DownloadOllamaModel(c *gin.Context) {
 	ctx := c.Request.Context()
+	tenantID, _ := types.TenantIDFromContext(ctx)
+	if tenantID == 0 {
+		_ = c.Error(errors.NewBadRequestError("workspace required"))
+		return
+	}
 
 	logger.Info(ctx, "Starting async Ollama model download")
 
@@ -1293,10 +1306,12 @@ func (h *InitializationHandler) DownloadOllamaModel(c *gin.Context) {
 	}
 
 	// 检查是否已有相同模型的下载任务
-	tasksMutex.RLock()
-	for _, task := range downloadTasks {
-		if task.ModelName == req.ModelName && (task.Status == "pending" || task.Status == "downloading") {
-			tasksMutex.RUnlock()
+	tasksMutex.Lock()
+	for _, stored := range downloadTasks {
+		task := *stored
+		if task.TenantID == tenantID && task.ModelName == req.ModelName &&
+			(task.Status == "pending" || task.Status == "downloading") {
+			tasksMutex.Unlock()
 			c.JSON(http.StatusOK, gin.H{
 				"success": true,
 				"message": "模型下载任务已存在",
@@ -1310,11 +1325,11 @@ func (h *InitializationHandler) DownloadOllamaModel(c *gin.Context) {
 			return
 		}
 	}
-	tasksMutex.RUnlock()
 
 	// 创建下载任务
 	taskID := uuid.New().String()
 	task := &DownloadTask{
+		TenantID:  tenantID,
 		ID:        taskID,
 		ModelName: req.ModelName,
 		Status:    "pending",
@@ -1323,7 +1338,6 @@ func (h *InitializationHandler) DownloadOllamaModel(c *gin.Context) {
 		StartTime: time.Now(),
 	}
 
-	tasksMutex.Lock()
 	downloadTasks[taskID] = task
 	tasksMutex.Unlock()
 
@@ -1357,7 +1371,6 @@ func (h *InitializationHandler) DownloadOllamaModel(c *gin.Context) {
 // @Success      200     {object}  handler.DataResponse{data=handler.DownloadTask}  "下载进度"
 // @Failure      404     {object}  errors.AppError         "任务不存在"
 // @Security     Bearer
-// @Security     ApiKeyAuth
 // @Router       /initialization/ollama/download/progress/{taskId} [get]
 func (h *InitializationHandler) GetDownloadProgress(c *gin.Context) {
 	taskID := c.Param("taskId")
@@ -1368,14 +1381,16 @@ func (h *InitializationHandler) GetDownloadProgress(c *gin.Context) {
 	}
 
 	tasksMutex.RLock()
-	task, exists := downloadTasks[taskID]
-	tasksMutex.RUnlock()
-
-	if !exists {
+	stored := downloadTasks[taskID]
+	tenantID, _ := types.TenantIDFromContext(c.Request.Context())
+	if stored == nil || tenantID == 0 || stored.TenantID != tenantID {
+		tasksMutex.RUnlock()
 		c.Error(errors.NewNotFoundError("下载任务不存在"))
 		return
 	}
 
+	task := *stored
+	tasksMutex.RUnlock()
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"data":    task,
@@ -1390,13 +1405,15 @@ func (h *InitializationHandler) GetDownloadProgress(c *gin.Context) {
 // @Produce      json
 // @Success      200  {object}  handler.DataResponse{data=[]handler.DownloadTask}  "任务列表"
 // @Security     Bearer
-// @Security     ApiKeyAuth
 // @Router       /initialization/ollama/download/tasks [get]
 func (h *InitializationHandler) ListDownloadTasks(c *gin.Context) {
 	tasksMutex.RLock()
-	tasks := make([]*DownloadTask, 0, len(downloadTasks))
+	tenantID, _ := types.TenantIDFromContext(c.Request.Context())
+	tasks := make([]DownloadTask, 0, len(downloadTasks))
 	for _, task := range downloadTasks {
-		tasks = append(tasks, task)
+		if tenantID != 0 && task.TenantID == tenantID {
+			tasks = append(tasks, *task)
+		}
 	}
 	tasksMutex.RUnlock()
 
@@ -1831,7 +1848,7 @@ func (h *InitializationHandler) buildConfigResponse(ctx context.Context, models 
 
 // ModelTestRequest 统一的"测试连接"请求体。
 //
-// 四种模型（chat/embedding/rerank/asr）的测试接口共享同一份结构，以便：
+// 聊天、视觉、Embedding、Rerank 和 ASR 的测试接口共享同一份结构，以便：
 //   - 前端只需维护一份表单 → 后端映射。
 //   - 后端可以直接把请求转成 *types.Model，再调用各包的 ConfigFromModel，
 //     与生产路径（service.modelService.GetXxxModel）走完全相同的装配流程，
@@ -1862,6 +1879,27 @@ type ModelTestRequest struct {
 	// stored values, so a user can validate a new endpoint against the
 	// existing credentials in one click.
 	ModelID string `json:"modelId,omitempty"`
+	// ModelType selects the remote connection probe and defaults to KnowledgeQA.
+	ModelType types.ModelType `json:"modelType,omitempty" enums:"KnowledgeQA,VLLM"`
+}
+
+// canTestWorkspaceModels reports whether the caller holds workspace Admin+
+// authority (rather than passing AdminOrSystemAdmin solely as a SystemAdmin
+// editing a platform built-in model from a non-Admin workspace role).
+func (h *InitializationHandler) canTestWorkspaceModels(ctx context.Context) bool {
+	if types.IsSystemAdminBuiltinOnlyFromContext(ctx) {
+		return false
+	}
+	if _, ok := types.TenantAPIKeyScopeFromContext(ctx); ok {
+		return true
+	}
+	if types.CallerFromContext(ctx).Role.HasPermission(types.TenantRoleAdmin) {
+		return true
+	}
+	if middleware.IsCrossTenantSuperuser(ctx, h.config) {
+		return true
+	}
+	return h.config == nil || !h.config.Tenant.IsRBACEnforced()
 }
 
 // fillSecretsFromStoredModel mutates req in place: if req.ModelID is set
@@ -1869,29 +1907,55 @@ type ModelTestRequest struct {
 // the stored (and decrypted) model is copied in. The stored ExtraConfig is
 // filled in as well when the request does not carry one — provider-specific
 // settings (thinking_control, api_version, remote_model_name, ...) must
-// apply to the connection test exactly as they apply to real traffic, and
-// the frontend only sends extraConfig when the user actively edits it.
+// apply to the connection test exactly as they apply to real traffic.
+// Vision probes also inherit an omitted interfaceType from the stored VLM.
 // Non-empty request values are always preferred — they represent the user
-// actively typing a new key they want to verify. Missing or inaccessible
-// model is treated as a no-op (the connection test will fail downstream
-// with a clearer "missing apiKey" error than we could produce here).
-func (h *InitializationHandler) fillSecretsFromStoredModel(ctx context.Context, req *ModelTestRequest) {
-	if req == nil || req.ModelID == "" {
-		return
+// actively typing a new key they want to verify.
+//
+// Platform built-in models belong to system administrators; non-system-admins
+// must never substitute built-in credentials into an arbitrary test request
+// (otherwise a workspace admin could redirect BaseURL and exfiltrate platform
+// APIKey / AppSecret / secret extra_config). Missing or inaccessible tenant
+// models remain a no-op for workspace admins so downstream validation reports
+// the missing key.
+func (h *InitializationHandler) fillSecretsFromStoredModel(
+	ctx context.Context, req *ModelTestRequest,
+) (*types.Model, error) {
+	if req == nil || req.ModelID == "" || h.modelService == nil {
+		if !h.canTestWorkspaceModels(ctx) {
+			return nil, errors.NewForbiddenError("only workspace administrators can test workspace models")
+		}
+		return nil, nil
 	}
 	// A request that already carries every secret needs no lookup — but a
 	// secret stored in extra_config (LKEAP / Volcengine secret_key) is
 	// redacted by GET, so "extraConfig is present" does not mean it is
 	// complete.
-	if req.APIKey != "" && req.AppSecret != "" && req.ExtraConfig != nil && req.Spec != nil &&
+	needsInterfaceType := req.ModelType == types.ModelTypeVLLM && req.InterfaceType == ""
+	if !needsInterfaceType && req.APIKey != "" && req.AppSecret != "" && req.ExtraConfig != nil && req.Spec != nil &&
 		dto.HasAllSecretExtras(req.Provider, req.BaseURL, req.ExtraConfig) {
-		return
+		return nil, nil
 	}
 	stored, err := h.modelService.GetModelByID(ctx, req.ModelID)
 	if err != nil || stored == nil {
+		if !h.canTestWorkspaceModels(ctx) {
+			return nil, errors.NewForbiddenError("only workspace administrators can test workspace models")
+		}
 		logger.Warnf(ctx, "test-connection: stored model %s not found, leaving secrets empty: %v",
 			utils.SanitizeForLog(req.ModelID), err)
-		return
+		return nil, nil
+	}
+	if stored.IsBuiltin {
+		if !types.IsSystemAdminFromContext(ctx) {
+			logger.Warnf(ctx, "test-connection: non-system-admin attempted to test builtin model %s",
+				utils.SanitizeForLog(req.ModelID))
+			return nil, errors.NewForbiddenError("only system administrators can test builtin models")
+		}
+	} else if !h.canTestWorkspaceModels(ctx) {
+		return nil, errors.NewForbiddenError("only workspace administrators can test workspace models")
+	}
+	if needsInterfaceType && stored.Type == types.ModelTypeVLLM {
+		req.InterfaceType = stored.Parameters.InterfaceType
 	}
 	if req.Spec == nil && req.Provider == stored.Parameters.Provider {
 		req.Spec = stored.Parameters.Spec
@@ -1911,6 +1975,7 @@ func (h *InitializationHandler) fillSecretsFromStoredModel(ctx context.Context, 
 		dto.VendorRef{Provider: stored.Parameters.Provider, BaseURL: stored.Parameters.BaseURL},
 		dto.VendorRef{Provider: req.Provider, BaseURL: req.BaseURL},
 	)
+	return stored, nil
 }
 
 // RemoteModelCheckRequest 兼容旧 swagger 定义。
@@ -1979,9 +2044,44 @@ func (h *InitializationHandler) resolveTenantWeKnoraCloudCreds(ctx context.Conte
 	return creds.AppID, creds.AppSecret, true
 }
 
+// resolveTestWeKnoraCloudCreds resolves WeKnoraCloud AppID/AppSecret for a
+// model connection test. The stored row's own credentials take precedence;
+// falling back to the active workspace's WeKnoraCloud credentials is restricted
+// to non-builtin workspace tests by callers with workspace Admin+ authority so
+// a built-in test never sends or exfiltrates the active workspace's AppSecret.
+func (h *InitializationHandler) resolveTestWeKnoraCloudCreds(
+	ctx context.Context, stored *types.Model, model *types.Model,
+) (string, string, bool) {
+	if model.Parameters.Provider != providers.WeKnoraCloudID {
+		return "", "", true
+	}
+	var appID string
+	if stored != nil {
+		appID = stored.Parameters.AppID
+	}
+	appSecret := decryptModelAppSecret(model.Parameters.AppSecret)
+	if appID != "" && appSecret != "" {
+		return appID, appSecret, true
+	}
+	if (stored != nil && stored.IsBuiltin) || !h.canTestWorkspaceModels(ctx) {
+		return appID, appSecret, true
+	}
+	tenantAppID, tenantAppSecret, ok := h.resolveTenantWeKnoraCloudCreds(ctx)
+	if !ok {
+		return "", "", false
+	}
+	if appID == "" {
+		appID = tenantAppID
+	}
+	if appSecret == "" {
+		appSecret = tenantAppSecret
+	}
+	return appID, appSecret, true
+}
+
 // CheckRemoteModel godoc
 // @Summary      检查远程模型
-// @Description  检查远程API模型连接是否正常
+// @Description  检查远程 API 模型连接。modelType=VLLM 时发送合成图片，收到完整的非空回复才标记为可用。省略 modelType 时检查聊天模型。
 // @Tags         初始化
 // @Accept       json
 // @Produce      json
@@ -2002,28 +2102,56 @@ func (h *InitializationHandler) CheckRemoteModel(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	h.fillSecretsFromStoredModel(ctx, &req)
-
-	if req.ModelName == "" || req.BaseURL == "" {
+	// Normalize the probe type before the stored-model lookup: the VLM probe
+	// sends a synthetic image, so a vision request must not silently fall back
+	// to the chat probe when no modelId is supplied.
+	switch req.ModelType {
+	case "":
+		req.ModelType = types.ModelTypeKnowledgeQA
+	case types.ModelTypeKnowledgeQA, types.ModelTypeVLLM:
+	default:
+		_ = c.Error(errors.NewBadRequestError("modelType must be KnowledgeQA or VLLM"))
+		return
+	}
+	stored, err := h.fillSecretsFromStoredModel(ctx, &req)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+	modelType := req.ModelType
+	if stored != nil && stored.Type == types.ModelTypeVLLM {
+		modelType = types.ModelTypeVLLM
+	}
+	model := h.buildTestModel(&req, modelType, types.ModelSourceRemote)
+	// Native Ollama uses the server-configured client. The draft URL is unused.
+	usesOllama := model.Type == types.ModelTypeVLLM && vlm.UsesOllama(model.Source, model.Parameters.InterfaceType)
+	if req.ModelName == "" || (!usesOllama && req.BaseURL == "") {
 		logger.Error(ctx, "Model name and base URL are required")
 		c.Error(errors.NewBadRequestError("模型名称和Base URL不能为空"))
 		return
 	}
 
-	if err := utils.ValidateURLForSSRF(req.BaseURL); err != nil {
-		logger.Warnf(ctx, "SSRF validation failed for remote model BaseURL: %v", err)
-		c.Error(errors.NewBadRequestError(utils.FormatSSRFError("Base URL", req.BaseURL, err)))
-		return
+	if !usesOllama {
+		if err := utils.ValidateURLForSSRF(req.BaseURL); err != nil {
+			logger.Warnf(ctx, "SSRF validation failed for remote model BaseURL: %v", err)
+			_ = c.Error(errors.NewBadRequestError(utils.FormatSSRFError("Base URL", req.BaseURL, err)))
+			return
+		}
 	}
-	appID, appSecret, ok := h.resolveTenantWeKnoraCloudCreds(ctx)
+
+	appID, appSecret, ok := h.resolveTestWeKnoraCloudCreds(ctx, stored, model)
 	if !ok {
 		logger.Error(ctx, "Tenant info not found")
 		c.Error(errors.NewBadRequestError("空间信息未找到"))
 		return
 	}
-
-	model := h.buildTestModel(&req, types.ModelTypeKnowledgeQA, types.ModelSourceRemote)
-	available, message := h.checkChatModelConnection(ctx, model, appID, appSecret)
+	var available bool
+	var message string
+	if model.Type == types.ModelTypeVLLM {
+		available, message = h.checkVisionModelConnection(ctx, model, appID, appSecret)
+	} else {
+		available, message = h.checkChatModelConnection(ctx, model, appID, appSecret)
+	}
 
 	logger.Infof(ctx, "Remote model check completed, available: %v, message: %s", available, message)
 
@@ -2059,7 +2187,11 @@ func (h *InitializationHandler) TestEmbeddingModel(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	h.fillSecretsFromStoredModel(ctx, &req)
+	stored, err := h.fillSecretsFromStoredModel(ctx, &req)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
 	if req.Source == "" {
 		req.Source = string(types.ModelSourceRemote)
 	}
@@ -2089,14 +2221,13 @@ func (h *InitializationHandler) TestEmbeddingModel(c *gin.Context) {
 		}
 	}
 
-	appID, appSecret, ok := h.resolveTenantWeKnoraCloudCreds(ctx)
+	model := h.buildTestModel(&req, types.ModelTypeEmbedding, types.ModelSourceRemote)
+	appID, appSecret, ok := h.resolveTestWeKnoraCloudCreds(ctx, stored, model)
 	if !ok {
 		logger.Error(ctx, "Tenant info not found")
 		c.Error(errors.NewBadRequestError("空间信息未找到"))
 		return
 	}
-
-	model := h.buildTestModel(&req, types.ModelTypeEmbedding, types.ModelSourceRemote)
 	emb, err := embedding.NewEmbedder(embedding.ConfigFromModel(model, appID, appSecret), h.pooler, h.ollamaService)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"model": utils.SanitizeForLog(req.ModelName)})
@@ -2255,7 +2386,11 @@ func (h *InitializationHandler) CheckRerankModel(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	h.fillSecretsFromStoredModel(ctx, &req)
+	stored, err := h.fillSecretsFromStoredModel(ctx, &req)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
 
 	if req.ModelName == "" || req.BaseURL == "" {
 		logger.Error(ctx, "Model name and base URL are required")
@@ -2269,14 +2404,13 @@ func (h *InitializationHandler) CheckRerankModel(c *gin.Context) {
 		return
 	}
 
-	appID, appSecret, ok := h.resolveTenantWeKnoraCloudCreds(ctx)
+	model := h.buildTestModel(&req, types.ModelTypeRerank, types.ModelSourceRemote)
+	appID, appSecret, ok := h.resolveTestWeKnoraCloudCreds(ctx, stored, model)
 	if !ok {
 		logger.Error(ctx, "Tenant info not found")
 		c.Error(errors.NewBadRequestError("空间信息未找到"))
 		return
 	}
-
-	model := h.buildTestModel(&req, types.ModelTypeRerank, types.ModelSourceRemote)
 	// LKEAP and Volcengine rerank sign with a key pair stored on the row
 	// itself, not with the tenant's WeKnora Cloud credentials.
 	if p := model.Parameters.Provider; p == providers.LkeapID || p == providers.VolcengineID {
@@ -2319,7 +2453,10 @@ func (h *InitializationHandler) CheckASRModel(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	h.fillSecretsFromStoredModel(ctx, &req)
+	if _, err := h.fillSecretsFromStoredModel(ctx, &req); err != nil {
+		_ = c.Error(err)
+		return
+	}
 
 	if req.ModelName == "" || req.BaseURL == "" {
 		logger.Error(ctx, "Model name and base URL are required for ASR check")

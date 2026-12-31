@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
@@ -36,28 +37,33 @@ type loggerResponseBodyWriter struct {
 	body *bytes.Buffer
 }
 
-// Write 重写Write方法，同时写入buffer和原始writer
-// 限制buffer大小，避免SSE等流式响应导致内存无限增长
-func (r loggerResponseBodyWriter) Write(b []byte) (int, error) {
-	if r.body.Len() < maxBodySize {
-		remaining := maxBodySize - r.body.Len()
-		if len(b) <= remaining {
+// Write 重写Write方法，同时写入buffer和原始writer。
+// 限制buffer大小，避免SSE等流式响应导致内存无限增长。
+// 这里只做字节上限，字符边界留到写日志时统一处理：按块回退会让被丢弃的字节
+// 无法被后续写入补齐，同一份响应会因 Write 的切分方式不同而记录出不同内容。
+func (r *loggerResponseBodyWriter) Write(b []byte) (int, error) {
+	if room := maxBodySize + 1 - r.body.Len(); room > 0 {
+		if len(b) <= room {
 			r.body.Write(b)
 		} else {
-			r.body.Write(b[:remaining])
+			r.body.Write(b[:room])
 		}
 	}
 	return r.ResponseWriter.Write(b)
 }
 
 // sensitiveFieldRegex 匹配 JSON 中的敏感字段（不区分大小写，兼容 snake_case / camelCase / PascalCase）。
+// 键名按后缀判定：以 secret / token / password / passwd / api_key / secret_key / private_key /
+// secret_access_key 结尾的一律视为凭据，各连接器、解析器与对象存储后端自带的凭据键（bot_secret、
+// api_token、app_password、app_secret、mineru_api_key、secret_access_key …）无需逐个登记；
+// 复数计数字段（max_tokens、total_tokens）与非后缀键（api_key_id、api_key_header）不受影响。
+// 后缀形态之外的键单独列出。
 // $1 捕获原始字段名（包括两侧引号），保持日志中的字段名不变，仅将值替换为 "***"。
 var sensitiveFieldRegex = regexp.MustCompile(
-	`(?i)("(?:new[_-]?password|old[_-]?password|password|passwd|ticket|token|access[_-]?token|` +
-		`refresh[_-]?token|next[_-]?token|device[_-]?token|pending[_-]?token|pairing[_-]?link|` +
-		`id[_-]?token|authorization|auth[_-]?token|api[_-]?key|` +
-		`api[_-]?secret|secret[_-]?key|client[_-]?secret|private[_-]?key|secret|` +
-		`authorization[_-]?url|authorization[_-]?attempt|assertion)")\s*:\s*"[^"]*"`,
+	`(?i)("(?:[^"]*(?:secret|token|password|passwd|` +
+		`api[_-]?key|secret[_-]?key|private[_-]?key|secret[_-]?access[_-]?key)|` +
+		`ticket|invite[_-]?code|pairing[_-]?link|authorization|authorization[_-]?url|authorization[_-]?attempt|` +
+		`assertion|auth[_-]?headers)")\s*:\s*"[^"]*"`,
 )
 
 // dataURIRegex matches an inline data URI whose payload is base64. Request logs
@@ -145,13 +151,9 @@ func readRequestBody(c *gin.Context) string {
 		return "[读取请求体失败]"
 	}
 
-	// 用于日志的body（限制大小）
+	// 用于日志的body（限制大小，且不把多字节字符切一半）
 	truncated := len(bodyBytes) > maxBodySize
-	if truncated {
-		bodyBytes = bodyBytes[:maxBodySize]
-	}
-
-	bodyStr := string(bodyBytes)
+	bodyStr := common.TruncateUTF8Bytes(string(bodyBytes), maxBodySize)
 	if truncated {
 		bodyStr += bodyTruncatedMarker
 	}
@@ -191,15 +193,35 @@ func RequestID() gin.HandlerFunc {
 	}
 }
 
+func metadataOnlyPath(path string) bool {
+	path = strings.TrimRight(path, "/")
+	for _, base := range []string{
+		"/api/v1/embed", "/api/v1/embed-channels", "/api/v1/organizations", "/api/v1/mcp-oauth",
+	} {
+		if path == base || strings.HasPrefix(path, base+"/") {
+			return true
+		}
+	}
+	return strings.HasPrefix(path, "/api/v1/agents/") && strings.HasSuffix(path, "/embed-channels")
+}
+
 // skipsBodyLogging reports routes whose bodies carry credentials, page
 // content or screenshots. Their access metadata is still logged; their
 // bodies are never read or buffered. sanitizeBody is no substitute: it only
 // knows fixed key names, and a value containing \" ends its match early.
 func skipsBodyLogging(path string) bool {
+	if metadataOnlyPath(path) {
+		return true
+	}
 	return strings.HasPrefix(path, "/api/v1/local-browser/") ||
 		path == "/api/v1/me/browser" || strings.HasSuffix(path, "/local-browser") ||
 		strings.HasPrefix(path, "/api/v1/agent/secure-forms/") ||
-		path == "/api/v1/me/credential-vault" || strings.HasPrefix(path, "/api/v1/me/credential-vault/")
+		path == "/api/v1/me/credential-vault" || strings.HasPrefix(path, "/api/v1/me/credential-vault/") ||
+		path == "/api/v1/im-channels" || strings.HasPrefix(path, "/api/v1/im-channels/") ||
+		(strings.HasPrefix(path, "/api/v1/agents/") && strings.HasSuffix(path, "/im-channels")) ||
+		strings.HasPrefix(path, "/api/v1/wechat/") ||
+		(strings.HasPrefix(path, "/api/v1/sessions/") &&
+			(strings.Contains(path, "/secrets/") || strings.HasSuffix(path, "/secrets")))
 }
 
 // Logger middleware logs request details with request ID, input and output
@@ -215,10 +237,11 @@ func Logger() gin.HandlerFunc {
 			return
 		}
 
-		browserTraffic := skipsBodyLogging(path)
+		metadataOnly := metadataOnlyPath(path) || metadataOnlyPath(c.FullPath())
+		skipBody := metadataOnly || skipsBodyLogging(path)
 		// 读取请求体（在Next之前读取，因为Next会消费body）
 		var requestBody string
-		if !browserTraffic && (c.Request.Method == "POST" || c.Request.Method == "PUT" || c.Request.Method == "PATCH") {
+		if !skipBody && (c.Request.Method == "POST" || c.Request.Method == "PUT" || c.Request.Method == "PATCH") {
 			requestBody = readRequestBody(c)
 		}
 
@@ -228,7 +251,7 @@ func Logger() gin.HandlerFunc {
 			ResponseWriter: c.Writer,
 			body:           responseBody,
 		}
-		if !browserTraffic {
+		if !skipBody {
 			c.Writer = responseWriter
 		}
 
@@ -253,7 +276,9 @@ func Logger() gin.HandlerFunc {
 		statusCode := c.Writer.Status()
 		method := c.Request.Method
 
-		if raw != "" {
+		if metadataOnly {
+			path = c.FullPath()
+		} else if raw != "" {
 			path = path + "?" + sanitizeQuery(raw)
 		}
 
@@ -266,8 +291,8 @@ func Logger() gin.HandlerFunc {
 			} else if strings.Contains(contentType, "application/json") ||
 				strings.Contains(contentType, "text/") {
 				bodyBytes := responseBody.Bytes()
-				if len(bodyBytes) >= maxBodySize {
-					responseBodyStr = string(bodyBytes[:maxBodySize]) + "... [内容过长，已截断]"
+				if len(bodyBytes) > maxBodySize {
+					responseBodyStr = common.TruncateUTF8Bytes(string(bodyBytes), maxBodySize) + bodyTruncatedMarker
 				} else {
 					responseBodyStr = string(bodyBytes)
 				}
@@ -298,7 +323,7 @@ func Logger() gin.HandlerFunc {
 		if responseBodyStr != "" {
 			logMsg = logMsg.WithField("response_body", secutils.SanitizeForLog(responseBodyStr))
 		}
-		if last := c.Errors.Last(); last != nil && last.Err != nil {
+		if last := c.Errors.Last(); !metadataOnly && last != nil && last.Err != nil {
 			logMsg = logMsg.WithField("error", secutils.SanitizeForLog(last.Err.Error()))
 		}
 		switch {

@@ -29,11 +29,12 @@ import (
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
 	"github.com/gin-gonic/gin"
+	"github.com/hibiken/asynq"
 	"github.com/neo4j/neo4j-go-driver/v6/neo4j"
 )
 
 type runtimeKnowledgeCanceller interface {
-	CancelKnowledgeParse(ctx context.Context, knowledgeID string) (*types.Knowledge, error)
+	CancelKnowledgeParseAttempt(ctx context.Context, knowledgeID string, attempt int) (*types.Knowledge, error)
 }
 
 // SystemHandler handles system-related requests
@@ -408,12 +409,24 @@ func (h *SystemHandler) GetSystemInfo(c *gin.Context) {
 
 func (h *SystemHandler) getDocReaderConnInfo() (addr, transport string) {
 	addr = strings.TrimSpace(os.Getenv("DOCREADER_ADDR"))
+	if reader, ok := h.documentReader.(interface{ Addr() string }); ok {
+		if active := strings.TrimSpace(reader.Addr()); active != "" {
+			addr = active
+		}
+	}
 	transport = strings.TrimSpace(os.Getenv("DOCREADER_TRANSPORT"))
 	if transport == "" {
 		transport = "grpc"
 	}
 	transport = strings.ToLower(transport)
-	return addr, transport
+	lowerAddr := strings.ToLower(addr)
+	switch {
+	case strings.HasPrefix(lowerAddr, "https://"):
+		transport = "https"
+	case strings.HasPrefix(lowerAddr, "http://"):
+		transport = "http"
+	}
+	return docparser.RedactDocReaderAddr(addr), transport
 }
 
 // ListParserEngines returns available document parser engines.
@@ -449,8 +462,9 @@ func (h *SystemHandler) ListParserEngines(c *gin.Context) {
 	c.JSON(200, gin.H{"code": 0, "msg": "success", "data": engines, "docreader_addr": docreaderAddr, "docreader_transport": docreaderTransport, "connected": connected})
 }
 
-// ReconnectDocReader reconnects the document converter to a new (or same) DocReader address.
+// ReconnectDocReader reconnects the process-wide document converter to a new (or same) DocReader address.
 // @Summary      重连文档解析服务
+// @Description  重连进程全局 DocReader 解析服务（仅 SystemAdmin JWT 会话可调用，API Key 拒绝）
 // @Tags         系统
 // @Accept       json
 // @Produce      json
@@ -458,6 +472,12 @@ func (h *SystemHandler) ListParserEngines(c *gin.Context) {
 // @Success      200
 // @Router       /system/docreader/reconnect [post]
 func (h *SystemHandler) ReconnectDocReader(c *gin.Context) {
+	ctx := c.Request.Context()
+	if !types.IsSystemAdminFromContext(ctx) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Forbidden: system administrator required"})
+		return
+	}
+
 	var req struct {
 		Addr string `json:"addr" binding:"required"`
 	}
@@ -473,7 +493,7 @@ func (h *SystemHandler) ReconnectDocReader(c *gin.Context) {
 
 	// SSRF validation for docreader address
 	if err := secutils.ValidateURLForSSRF(addr); err != nil {
-		logger.Warnf(c.Request.Context(), "SSRF validation failed for docreader addr: %v", err)
+		logger.Warnf(ctx, "SSRF validation failed for docreader addr: %v", err)
 		c.JSON(400, gin.H{"code": 1, "msg": secutils.FormatSSRFError("DocReader 地址", addr, err)})
 		return
 	}
@@ -483,11 +503,19 @@ func (h *SystemHandler) ReconnectDocReader(c *gin.Context) {
 		return
 	}
 
+	prevAddr, _ := h.getDocReaderConnInfo()
 	if err := h.documentReader.Reconnect(addr); err != nil {
-		logger.Errorf(c.Request.Context(), "Failed to reconnect docreader to %s: %v", addr, err)
+		logger.Errorf(ctx, "Failed to reconnect docreader to %s: %v",
+			docparser.RedactDocReaderAddr(addr), err)
 		c.JSON(200, gin.H{"code": 1, "msg": fmt.Sprintf("连接失败: %v", err)})
 		return
 	}
+
+	activeAddr, docreaderTransport := h.getDocReaderConnInfo()
+	if activeAddr == "" {
+		activeAddr = docparser.RedactDocReaderAddr(addr)
+	}
+	h.emitDocReaderReconnectAudit(ctx, c, prevAddr, activeAddr, docreaderTransport)
 
 	var overrides map[string]string
 	if v, exists := c.Get(types.TenantInfoContextKey.String()); exists {
@@ -503,11 +531,51 @@ func (h *SystemHandler) ReconnectDocReader(c *gin.Context) {
 			}
 		}
 	}
-	remoteEngines := h.fetchRemoteEngines(c.Request.Context(), h.documentReader, overrides)
+	remoteEngines := h.fetchRemoteEngines(ctx, h.documentReader, overrides)
 	engines := docparser.ListAllEngines(true, overrides, remoteEngines)
 
-	_, docreaderTransport := h.getDocReaderConnInfo()
-	c.JSON(200, gin.H{"code": 0, "msg": "连接成功", "data": engines, "docreader_addr": addr, "docreader_transport": docreaderTransport, "connected": true})
+	c.JSON(200, gin.H{
+		"code":                0,
+		"msg":                 "连接成功",
+		"data":                engines,
+		"docreader_addr":      activeAddr,
+		"docreader_transport": docreaderTransport,
+		"connected":           true,
+	})
+}
+
+func (h *SystemHandler) emitDocReaderReconnectAudit(
+	ctx context.Context,
+	c *gin.Context,
+	prevAddr, newAddr, transport string,
+) {
+	if h.auditSvc == nil {
+		return
+	}
+	actorID, _ := types.UserIDFromContext(ctx)
+	details, _ := json.Marshal(map[string]any{
+		"key":       "docreader_addr",
+		"old_value": prevAddr,
+		"new_value": newAddr,
+		"transport": transport,
+	})
+	entry := &types.AuditLog{
+		TenantID:    0,
+		ActorUserID: actorID,
+		ActorRole:   systemAuditActorRole(ctx),
+		Action:      types.AuditActionSystemSettingChanged,
+		TargetType:  "docreader",
+		TargetID:    "docreader",
+		Outcome:     types.AuditOutcomeSuccess,
+		Details:     types.JSON(details),
+	}
+	if c != nil && c.Request != nil {
+		if c.Request.URL != nil {
+			entry.RequestPath = c.Request.URL.Path
+		}
+		entry.RequestMethod = c.Request.Method
+	}
+	_ = h.auditSvc.Log(ctx, entry)
 }
 
 // CheckParserEngines runs availability check with the given config overrides (e.g. current form values).
@@ -665,22 +733,6 @@ func (h *SystemHandler) supportsRetrieverType(driver string, retrieverType types
 	return false
 }
 
-// getMinioConfig resolves MinIO connection parameters from tenant config (if mode=remote) or env vars (mode=docker/default).
-func (h *SystemHandler) getMinioConfig(c *gin.Context) (endpoint, accessKeyID, secretAccessKey string) {
-	if v, exists := c.Get(types.TenantInfoContextKey.String()); exists {
-		if tenant, ok := v.(*types.Tenant); ok && tenant != nil && tenant.StorageEngineConfig != nil && tenant.StorageEngineConfig.MinIO != nil {
-			m := tenant.StorageEngineConfig.MinIO
-			if m.Mode == "remote" {
-				return m.Endpoint, m.AccessKeyID, m.SecretAccessKey
-			}
-		}
-	}
-	endpoint = os.Getenv("MINIO_ENDPOINT")
-	accessKeyID = os.Getenv("MINIO_ACCESS_KEY_ID")
-	secretAccessKey = os.Getenv("MINIO_SECRET_ACCESS_KEY")
-	return
-}
-
 // activeBackendProviders returns the set of storage providers that have at
 // least one active multi-instance backend registered for the caller's
 // workspace. Used to keep GetStorageEngineStatus in sync with the new Storage
@@ -717,15 +769,20 @@ func (h *SystemHandler) activeBackendProviders(c *gin.Context) map[string]bool {
 
 // isMinioConfigured checks whether MinIO connection info is available (from tenant config or env).
 func (h *SystemHandler) isMinioConfigured(c *gin.Context) bool {
-	endpoint, accessKeyID, secretAccessKey := h.getMinioConfig(c)
-	return endpoint != "" && accessKeyID != "" && secretAccessKey != ""
+	if v, exists := c.Get(types.TenantInfoContextKey.String()); exists {
+		if t, ok := v.(*types.Tenant); ok && t != nil &&
+			t.StorageEngineConfig != nil && t.StorageEngineConfig.MinIO != nil {
+			_, err := file.ResolveMinIOConfig(*t.StorageEngineConfig.MinIO)
+			return err == nil
+		}
+	}
+	return h.isMinioEnvAvailable()
 }
 
 // isMinioEnvAvailable checks whether MinIO env vars (MINIO_ENDPOINT etc.) are set.
 func (h *SystemHandler) isMinioEnvAvailable() bool {
-	return os.Getenv("MINIO_ENDPOINT") != "" &&
-		os.Getenv("MINIO_ACCESS_KEY_ID") != "" &&
-		os.Getenv("MINIO_SECRET_ACCESS_KEY") != ""
+	_, err := file.ResolveMinIOConfig(types.MinIOEngineConfig{Mode: "docker"})
+	return err == nil
 }
 
 // isCOSConfigured checks whether COS connection info is available from tenant config.
@@ -977,7 +1034,7 @@ func (h *SystemHandler) isS3Configured(c *gin.Context) bool {
 	if v, exists := c.Get(types.TenantInfoContextKey.String()); exists {
 		if tenant, ok := v.(*types.Tenant); ok && tenant != nil && tenant.StorageEngineConfig != nil && tenant.StorageEngineConfig.S3 != nil {
 			s3Conf := tenant.StorageEngineConfig.S3
-			return s3Conf.Region != "" && s3Conf.BucketName != "" && (s3Conf.AccessKey == "") == (s3Conf.SecretKey == "")
+			return s3Conf.Region != "" && s3Conf.BucketName != "" && file.S3CredentialsAllowed(s3Conf)
 		}
 	}
 	return false
@@ -994,16 +1051,13 @@ func (h *SystemHandler) checkMinio(c *gin.Context, ctx context.Context, cfg *typ
 		return
 	}
 
-	endpoint, accessKeyID, secretAccessKey := cfg.Endpoint, cfg.AccessKeyID, cfg.SecretAccessKey
-	if cfg.Mode != "remote" {
-		endpoint = os.Getenv("MINIO_ENDPOINT")
-		accessKeyID = os.Getenv("MINIO_ACCESS_KEY_ID")
-		secretAccessKey = os.Getenv("MINIO_SECRET_ACCESS_KEY")
-	}
-	if endpoint == "" || accessKeyID == "" || secretAccessKey == "" {
-		c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{OK: false, Message: "Endpoint、Access Key、Secret Key 不能为空"}})
+	resolved, resolveErr := file.ResolveMinIOConfig(*cfg)
+	if resolveErr != nil {
+		c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{OK: false, Message: resolveErr.Error()}})
 		return
 	}
+	cfg = &resolved
+	endpoint, accessKeyID, secretAccessKey := cfg.Endpoint, cfg.AccessKeyID, cfg.SecretAccessKey
 
 	if cfg.Mode == "remote" {
 		if blocked, reason := isBlockedStorageEndpoint(endpoint); blocked {
@@ -1119,8 +1173,10 @@ func (h *SystemHandler) checkS3(c *gin.Context, ctx context.Context, cfg *types.
 		c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{OK: false, Message: "Region、Bucket 名称不能为空"}})
 		return
 	}
-	if (cfg.AccessKey == "") != (cfg.SecretKey == "") {
-		c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{OK: false, Message: "Access Key 与 Secret Key 必须同时填写或同时留空（使用 AWS 默认凭证链）"}})
+	if !file.S3CredentialsAllowed(cfg) {
+		c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{
+			OK: false, Message: "自定义 S3 存储必须填写 Access Key 和 Secret Key",
+		}})
 		return
 	}
 
@@ -2180,9 +2236,10 @@ func (h *SystemHandler) mutateRuntimeTask(c *gin.Context, action types.RuntimeTa
 			return
 		}
 		cancelCtx := context.WithValue(c.Request.Context(), types.TenantIDContextKey, task.TenantID)
-		if _, err = h.knowledgeSvc.CancelKnowledgeParse(cancelCtx, task.KnowledgeID); err != nil {
+		_, err = h.knowledgeSvc.CancelKnowledgeParseAttempt(cancelCtx, task.KnowledgeID, task.ParseAttempt)
+		if err != nil {
 			if isKnowledgeGone(err) {
-				if h.purgeOrphanRuntimeTask(c.Request.Context(), inspector, queue, taskID, task.KnowledgeID) {
+				if h.purgeOrphanRuntimeTask(cancelCtx, inspector, queue, taskID, task.KnowledgeID) {
 					logger.Warnf(c.Request.Context(),
 						"cancel runtime queue task queue=%s task=%s: knowledge gone, purged queue record",
 						queue, taskID)
@@ -2237,7 +2294,7 @@ func isKnowledgeGone(err error) bool {
 }
 
 // purgeOrphanRuntimeTask removes queue records for a task whose knowledge row
-// is already gone. CancelTasksForKnowledge sweeps sibling tasks best-effort;
+// is already gone. Sibling cleanup is best-effort and may run asynchronously;
 // success is reported only once the requested task ID is gone.
 func (h *SystemHandler) purgeOrphanRuntimeTask(
 	ctx context.Context,
@@ -2245,7 +2302,9 @@ func (h *SystemHandler) purgeOrphanRuntimeTask(
 	queue, taskID, knowledgeID string,
 ) bool {
 	if h.taskInspector != nil && knowledgeID != "" {
-		if _, _, err := h.taskInspector.CancelTasksForKnowledge(ctx, knowledgeID); err != nil {
+		if cleaner, ok := h.taskInspector.(interfaces.KnowledgeTaskCleaner); ok {
+			cleaner.ScheduleKnowledgeCleanup(ctx, types.MustTenantIDFromContext(ctx), map[string]int{knowledgeID: 0})
+		} else if _, _, err := h.taskInspector.CancelTasksForKnowledge(ctx, knowledgeID); err != nil {
 			logger.Warnf(ctx, "purge orphan tasks for knowledge %s: %v", knowledgeID, err)
 		}
 	}
@@ -2257,7 +2316,8 @@ func (h *SystemHandler) purgeOrphanRuntimeTask(
 		return true
 	}
 	// The knowledge-wide sweep may have already removed this task ID.
-	if _, available, getErr := inspector.GetRuntimeTask(ctx, queue, taskID); available && getErr != nil {
+	_, available, getErr := inspector.GetRuntimeTask(ctx, queue, taskID)
+	if available && (errors.Is(getErr, asynq.ErrTaskNotFound) || errors.Is(getErr, asynq.ErrQueueNotFound)) {
 		return true
 	}
 	logger.Warnf(ctx, "force delete orphan task queue=%s task=%s: %v", queue, taskID, err)

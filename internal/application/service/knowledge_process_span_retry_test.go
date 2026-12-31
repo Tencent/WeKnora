@@ -54,6 +54,7 @@ func TestConvertFailureSpanMatchesTaskOutcome(t *testing.T) {
 		getErr, readErr, rpcErr error
 		retryable               bool
 		code                    string
+		message                 string
 	}{
 		{name: "reader unavailable", missingReader: true, code: werrors.ErrCodeDocReaderUnavailable},
 		{
@@ -72,6 +73,12 @@ func TestConvertFailureSpanMatchesTaskOutcome(t *testing.T) {
 		{
 			name: "CSV expansion budget exceeded", rpcErr: docparser.ErrCSVMarkdownTooLarge,
 			code: werrors.ErrCodeDocReaderParseFailed,
+		},
+		{
+			name:    "anydoc encrypted document",
+			rpcErr:  fmt.Errorf("conversion failed for an uploaded file: %w", anydoc.ErrEncrypted),
+			code:    werrors.ErrCodeDocReaderParseFailed,
+			message: "This document is encrypted. Upload a copy without password protection.",
 		},
 	} {
 		for _, retried := range []int{0, 3} {
@@ -123,6 +130,10 @@ func TestConvertFailureSpanMatchesTaskOutcome(t *testing.T) {
 					require.Equal(t, types.SpanStatusFailed, status)
 					require.Equal(t, tc.code, code)
 					require.NotEmpty(t, message)
+					if tc.message != "" {
+						require.Equal(t, tc.message, message)
+						require.Equal(t, tc.message, knowledge.ErrorMessage)
+					}
 				}
 			})
 		}
@@ -179,4 +190,60 @@ func TestConvertAnydocResourceLimitIsPermanent(t *testing.T) {
 	require.Equal(t, types.SpanStatusFailed, status)
 	require.Equal(t, werrors.ErrCodeDocReaderParseFailed, code)
 	require.Equal(t, knowledge.ErrorMessage, message)
+}
+
+func TestConvertChecksUploadedFileBeforeParsing(t *testing.T) {
+	for _, tc := range []struct {
+		name, kind, hash string
+		valid            bool
+	}{
+		{"matching upload", "file", calculateStr("document"), true},
+		{"changed upload", "file", calculateStr("original"), false},
+		{"legacy upload", "file", "", true},
+		{"file URL", "file_url", calculateStr("url"), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tracker, _ := setupSpanTrackerTest(t)
+			ctx := types.WithTaskRetryMetadata(context.Background(), 0, 3)
+			k := &types.Knowledge{
+				ID: "doc", TenantID: 1, KnowledgeBaseID: "kb", Type: tc.kind,
+				FilePath: "doc.pdf", FileHash: tc.hash, ParseStatus: types.ParseStatusProcessing,
+			}
+			_, attempt, err := tracker.OpenAttempt(ctx, k.ID, "")
+			require.NoError(t, err)
+			ctx = withAttempt(ctx, attempt)
+			s := &knowledgeService{
+				repo: &embedFailureKnowledgeRepo{knowledge: k}, spanTracker: tracker,
+				tenantService: &stubTenantServiceForModelDelete{}, fileSvc: spanRetryFileService{},
+				documentReader: &spanRetryDocReader{result: &types.ReadResult{MarkdownContent: "parsed"}},
+			}
+			result, err := s.convert(
+				ctx, types.DocumentProcessPayload{FilePath: k.FilePath, FileName: k.FilePath, FileType: "pdf"},
+				&types.KnowledgeBase{ID: "kb"}, k, types.EffectiveProcessConfig{}, false,
+			)
+			require.NoError(t, err)
+			if tc.valid {
+				require.NotNil(t, result)
+			} else {
+				require.Nil(t, result)
+				require.Equal(t, types.ParseStatusFailed, k.ParseStatus)
+				require.Contains(t, k.ErrorMessage, "does not match")
+			}
+		})
+	}
+}
+
+func TestImageEditKeepsUploadedFileDigest(t *testing.T) {
+	f := newDocumentWriteFixture(t)
+	digest := calculateStr("document")
+	require.NoError(t, f.db.Model(&types.Knowledge{}).Where("id = ?", "doc").
+		Updates(map[string]any{"type": "file", "file_hash": digest}).Error)
+	img := types.ImageInfo{URL: "local://7/exports/figure.png"}
+	require.NoError(t, f.db.Model(&types.Chunk{}).Where("id = ?", "chunk").
+		Update("image_info", mustImageInfoJSON(t, []types.ImageInfo{img})).Error)
+	img.Caption = "edited"
+	require.NoError(t, f.svc.UpdateImageInfo(f.ctx, "doc", "chunk", mustImageInfoJSON(t, []types.ImageInfo{img})))
+	k, err := f.repo.GetKnowledgeByID(f.ctx, 7, "doc")
+	require.NoError(t, err)
+	require.Equal(t, digest, k.FileHash)
 }

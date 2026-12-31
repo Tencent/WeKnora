@@ -214,6 +214,69 @@ func TestSandboxEditListAcceptsModelShapes(t *testing.T) {
 	assert.Equal(t, "b", asString.Edits[0].NewString)
 }
 
+func TestEditSandboxFileRegistryRequiresExplicitReplacement(t *testing.T) {
+	const path = "/workspace/code.go"
+	for _, tc := range []struct {
+		name  string
+		edits string
+		field string
+	}{
+		{"missing", `[{"old_string":"B"}]`, "edits[0].new_string"},
+		{"typo in object", `{"old_string":"B","new_str":"X"}`, "edits[0].new_string"},
+		{"null", `[{"old_string":"B","new_string":null}]`, "edits[0].new_string"},
+		{"non-string", `[{"old_string":"B","new_string":false}]`, "edits[0].new_string"},
+		{"encoded array", `"[{\"old_string\":\"B\"}]"`, "edits[0].new_string"},
+		{"invalid second edit", `[{"old_string":"A","new_string":"X"},{"old_string":"B"}]`, "edits[1].new_string"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			editor := &fakeSandboxFileEditor{files: map[string][]byte{path: []byte("ABC")}}
+			registry := NewToolRegistry()
+			registry.RegisterTool(NewEditSandboxFileTool(editor))
+			args := json.RawMessage(fmt.Sprintf(`{"path":%q,"edits":%s}`, path, tc.edits))
+			result, err := registry.ExecuteTool(sandboxFileTestContext(), ToolEditSandboxFile, args)
+
+			require.NoError(t, err)
+			assert.False(t, result.Success)
+			assert.Contains(t, result.Error, tc.field)
+			assert.Zero(t, editor.writes)
+			assert.Equal(t, "ABC", string(editor.files[path]))
+		})
+	}
+}
+
+func TestEditSandboxFileReplaceAllRequiresExplicitReplacement(t *testing.T) {
+	const path = "/workspace/code.go"
+	editor := &fakeSandboxFileEditor{files: map[string][]byte{path: []byte("ABBC")}}
+	tool := NewEditSandboxFileTool(editor)
+	result, err := tool.Execute(sandboxFileTestContext(), json.RawMessage(
+		`{"path":"/workspace/code.go","edits":[{"old_string":"B","replace_all":true}]}`))
+	require.NoError(t, err)
+	assert.False(t, result.Success)
+	assert.Contains(t, result.Error, "edits[0].new_string")
+	assert.Zero(t, editor.writes)
+	assert.Equal(t, "ABBC", string(editor.files[path]))
+}
+
+func TestEditSandboxFileRegistryPreservesExplicitReplacement(t *testing.T) {
+	const path = "/workspace/code.go"
+	for _, tc := range []struct{ replacement, want string }{
+		{"", "AC"},
+		{" ", "A C"},
+		{"X", "AXC"},
+	} {
+		editor := &fakeSandboxFileEditor{files: map[string][]byte{path: []byte("ABC")}}
+		registry := NewToolRegistry()
+		registry.RegisterTool(NewEditSandboxFileTool(editor))
+		args := mustEditSandboxArgs(path, "B", tc.replacement, false)
+		result, err := registry.ExecuteTool(sandboxFileTestContext(), ToolEditSandboxFile, args)
+
+		require.NoError(t, err)
+		require.True(t, result.Success, result.Error)
+		assert.Equal(t, 1, editor.writes)
+		assert.Equal(t, tc.want, string(editor.files[path]))
+	}
+}
+
 // End to end: one call, several changes, one write.
 func TestEditSandboxFileAppliesBatchInOneWrite(t *testing.T) {
 	editor := &fakeSandboxFileEditor{

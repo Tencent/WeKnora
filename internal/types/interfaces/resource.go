@@ -42,6 +42,14 @@ type ResourceRepository interface {
 		tenantID uint64,
 		kbID, resourceID string,
 	) (bool, error)
+	// IsReferencedByTenantKnowledgeBase requires a live knowledge binding into
+	// any KB of the tenant (kbID == "" semantics of IsReferencedByKnowledgeBase
+	// without naming one KB).
+	IsReferencedByTenantKnowledgeBase(
+		ctx context.Context,
+		tenantID uint64,
+		resourceID string,
+	) (bool, error)
 	GetMessageFileBindings(
 		ctx context.Context,
 		tenantID uint64,
@@ -119,6 +127,15 @@ type ResourceCatalog interface {
 // Text references and common storage tenancy never establish ownership.
 type KBResourceLookup interface {
 	IsReferencedByKnowledgeBase(ctx context.Context, tenantID uint64, kbID, reference string) (bool, error)
+}
+
+// TenantKBResourceLookup extends KBResourceLookup with a KB-agnostic check for
+// callers that cannot enumerate the eligible KBs (an embed agent whose KB
+// selection is "all"). It is a separate interface so existing KB-scoped
+// callers keep the narrower contract; callers must assert it and fail closed.
+type TenantKBResourceLookup interface {
+	KBResourceLookup
+	IsReferencedByTenantKnowledgeBase(ctx context.Context, tenantID uint64, reference string) (bool, error)
 }
 
 // MessageFileBindingLookup resolves explicit KB and message-artifact bindings.
