@@ -106,6 +106,19 @@ func optionalFolderPathArg(req mcp.CallToolRequest) (folderPath string, supplied
 	return folderPath, true, nil
 }
 
+// refreshedMovedDocument returns the persisted document after a folder move so
+// the response carries the updated_at written by MoveKnowledgeToFolder. The
+// pre-move value is only a fallback when the read-back fails.
+func refreshedMovedDocument(
+	ctx context.Context, s *Server, fallback *types.Knowledge, folderPath string,
+) *types.Knowledge {
+	if refreshed, err := s.knowledgeService.GetKnowledgeByIDOnly(ctx, fallback.ID); err == nil && refreshed != nil {
+		return refreshed
+	}
+	fallback.FolderPath = folderPath
+	return fallback
+}
+
 func (s *Server) handleAddDocument(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	ep, err := endpointFromContext(ctx)
 	if err != nil {
@@ -165,7 +178,7 @@ func (s *Server) handleAddDocument(ctx context.Context, req mcp.CallToolRequest)
 				fmt.Sprintf("document %s was created but filing it into folder %q failed", created.ID, folderPath),
 				err), nil
 		}
-		created.FolderPath = folderPath
+		created = refreshedMovedDocument(ctx, s, created, folderPath)
 	}
 	return jsonResult(map[string]any{
 		"knowledge_base_id": kb.ID,
@@ -221,7 +234,7 @@ func (s *Server) handleUpdateDocument(ctx context.Context, req mcp.CallToolReque
 				fmt.Sprintf("document %s was updated but moving it to folder %q failed", existing.ID, folderPath),
 				err), nil
 		}
-		updated.FolderPath = folderPath
+		updated = refreshedMovedDocument(ctx, s, updated, folderPath)
 	}
 	return jsonResult(map[string]any{
 		"document": summarizeKnowledge(updated),
@@ -261,7 +274,7 @@ func (s *Server) handleMoveDocument(ctx context.Context, req mcp.CallToolRequest
 	if _, err := s.knowledgeService.MoveKnowledgeToFolder(ctx, kb.ID, []string{existing.ID}, folderPath); err != nil {
 		return mcp.NewToolResultErrorFromErr("failed to move document", err), nil
 	}
-	existing.FolderPath = folderPath
+	existing = refreshedMovedDocument(ctx, s, existing, folderPath)
 	return jsonResult(map[string]any{
 		"knowledge_base_id": kb.ID,
 		"moved":             true,

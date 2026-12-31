@@ -60,10 +60,11 @@ func (s *folderKnowledgeStub) UpdateManualKnowledge(
 	_ context.Context, knowledgeID string, payload *types.ManualKnowledgePayload,
 ) (*types.Knowledge, error) {
 	s.updated = append(s.updated, payload)
-	doc := *s.docs[knowledgeID]
+	doc := s.docs[knowledgeID]
 	doc.Title = payload.Title
 	doc.UpdatedAt = doc.UpdatedAt.Add(time.Minute)
-	return &doc, nil
+	copied := *doc
+	return &copied, nil
 }
 
 func (s *folderKnowledgeStub) MoveKnowledgeToFolder(
@@ -76,6 +77,7 @@ func (s *folderKnowledgeStub) MoveKnowledgeToFolder(
 	for _, id := range ids {
 		if doc, ok := s.docs[id]; ok {
 			doc.FolderPath = folderPath
+			doc.UpdatedAt = doc.UpdatedAt.Add(time.Minute)
 		}
 	}
 	return int64(len(ids)), nil
@@ -324,6 +326,10 @@ func TestMoveDocumentToolMovesWithoutTouchingContent(t *testing.T) {
 	doc := resultDocument(t, res, err)
 	if doc.ID != "doc-1" || doc.FolderPath != "Archive/2025" {
 		t.Fatalf("unexpected document summary: %+v", doc)
+	}
+	if doc.UpdatedAt != stub.docs["doc-1"].UpdatedAt.Format("2006-01-02T15:04:05Z07:00") {
+		t.Fatalf("updated_at = %q, want the persisted post-move timestamp %q",
+			doc.UpdatedAt, stub.docs["doc-1"].UpdatedAt.Format("2006-01-02T15:04:05Z07:00"))
 	}
 	if len(stub.moves) != 1 || stub.moves[0].folderPath != "Archive/2025" || stub.moves[0].ids[0] != "doc-1" {
 		t.Fatalf("unexpected move calls: %+v", stub.moves)
