@@ -84,3 +84,9 @@ func sampleSecretTenant() *types.Tenant {
 		},
 	}
 }
+
+func TestTenantResponseChatHistoryVisibility(t *testing.T) {
+	tenant := &types.Tenant{ChatHistoryConfig: &types.ChatHistoryConfig{KnowledgeBaseID: "private-index"}}
+	require.Empty(t, NewTenantResponse(viewerContext(), tenant).ChatHistoryConfig.KnowledgeBaseID)
+	require.Equal(t, "private-index", NewTenantResponse(adminContext(), tenant).ChatHistoryConfig.KnowledgeBaseID)
+}

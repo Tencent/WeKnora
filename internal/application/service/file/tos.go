@@ -155,6 +155,17 @@ func joinTOSObjectKey(parts ...string) string {
 	return strings.Join(filtered, "/")
 }
 
+func (s *tosFileService) parseFilePath(path string) (string, string, error) {
+	bucket, key, err := parseTOSFilePath(path)
+	if err != nil {
+		return "", "", err
+	}
+	if bucket != s.bucketName && bucket != s.tempBucketName {
+		return "", "", fmt.Errorf("bucket mismatch in TOS path")
+	}
+	return bucket, key, nil
+}
+
 // parseTOSFilePath extracts bucket and object key from: tos://{bucket}/{objectKey}
 // Canonical storage://<backend-id>/tos://{bucket}/{objectKey} paths are
 // accepted too (see storageBackendInnerPath, #3151).
@@ -252,7 +263,7 @@ func (s *tosFileService) SaveBytes(ctx context.Context, data []byte, tenantID ui
 func (s *tosFileService) CopyFile(ctx context.Context,
 	srcPath string, tenantID uint64, knowledgeID string,
 ) (string, error) {
-	srcBucket, srcKey, err := parseTOSFilePath(srcPath)
+	srcBucket, srcKey, err := s.parseFilePath(srcPath)
 	if err != nil {
 		return "", fmt.Errorf("tos copy rejected source %q: %w", srcPath, ErrCrossBackendCopy)
 	}
@@ -284,7 +295,7 @@ func (s *tosFileService) CopyFile(ctx context.Context,
 }
 
 func (s *tosFileService) GetFile(ctx context.Context, filePath string) (io.ReadCloser, error) {
-	bucketName, objectName, err := parseTOSFilePath(filePath)
+	bucketName, objectName, err := s.parseFilePath(filePath)
 	if err != nil {
 		return nil, err
 	}
@@ -306,7 +317,7 @@ func (s *tosFileService) GetFile(ctx context.Context, filePath string) (io.ReadC
 }
 
 func (s *tosFileService) DeleteFile(ctx context.Context, filePath string) error {
-	bucketName, objectName, err := parseTOSFilePath(filePath)
+	bucketName, objectName, err := s.parseFilePath(filePath)
 	if err != nil {
 		return err
 	}
@@ -325,7 +336,7 @@ func (s *tosFileService) DeleteFile(ctx context.Context, filePath string) error 
 }
 
 func (s *tosFileService) GetFileURL(ctx context.Context, filePath string) (string, error) {
-	bucketName, objectName, err := parseTOSFilePath(filePath)
+	bucketName, objectName, err := s.parseFilePath(filePath)
 	if err != nil {
 		return "", err
 	}

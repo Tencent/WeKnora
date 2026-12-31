@@ -161,10 +161,17 @@ func TestResolveTenantRole_ActiveMembershipWins(t *testing.T) {
 
 func TestResolveTenantRole_CrossTenantSuperuserGetsAdmin_NoAutoPromote(t *testing.T) {
 	// 回归 H1：跨空间超管 switch 到他人空间时，绝对不能写入 tenant_members。
+	// 同时当 EnableCrossTenantAccess=false 时，沉睡的 CanAccessAllTenants 不能提权。
 	svc := newFakeMemberService()
 	user := &types.User{ID: "super", TenantID: 1, CanAccessAllTenants: true}
 
-	got, ok := resolveTenantRole(context.Background(), svc, user, 99, true, cfgWithRBAC(true))
+	if got, ok := resolveTenantRole(context.Background(), svc, user, 99, true, cfgWithRBAC(true)); ok || got != "" {
+		t.Fatalf("dormant CanAccessAllTenants must be denied when EnableCrossTenantAccess=false, got (%v, %v)", got, ok)
+	}
+
+	cfg := cfgWithRBAC(true)
+	cfg.Tenant.EnableCrossTenantAccess = true
+	got, ok := resolveTenantRole(context.Background(), svc, user, 99, true, cfg)
 	if !ok || got != types.TenantRoleAdmin {
 		t.Fatalf("got (%v, %v), want (admin, true)", got, ok)
 	}
@@ -179,7 +186,9 @@ func TestResolveTenantRole_AutoPromoteRequiresHomeTenant(t *testing.T) {
 	svc := newFakeMemberService() // 空 — 任何空间都是孤儿
 	user := &types.User{ID: "u1", TenantID: 1, CanAccessAllTenants: true}
 
-	got, ok := resolveTenantRole(context.Background(), svc, user, 42, true, cfgWithRBAC(true))
+	cfg := cfgWithRBAC(true)
+	cfg.Tenant.EnableCrossTenantAccess = true
+	got, ok := resolveTenantRole(context.Background(), svc, user, 42, true, cfg)
 	if !ok || got != types.TenantRoleAdmin {
 		t.Fatalf("cross-tenant superuser should still get visitor Admin, got (%v, %v)", got, ok)
 	}

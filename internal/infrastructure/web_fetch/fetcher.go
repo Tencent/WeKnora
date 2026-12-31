@@ -322,7 +322,7 @@ func (f *Fetcher) pinnedDialContext() func(context.Context, string, string) (net
 		if err != nil {
 			return nil, fmt.Errorf("invalid address %s: %w", address, err)
 		}
-		if utils.IsSystemProxy(address) || utils.IsSSRFWhitelisted(host) {
+		if utils.IsSystemProxy(address) || utils.IsSSRFWhitelistedByName(host) {
 			return (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext(ctx, network, address)
 		}
 		// Whitelist-only mode refuses a non-whitelisted name before the
@@ -337,10 +337,8 @@ func (f *Fetcher) pinnedDialContext() func(context.Context, string, string) (net
 		if len(ips) == 0 {
 			return nil, fmt.Errorf("DNS resolution failed: no addresses for %s", host)
 		}
-		for _, ip := range ips {
-			if !utils.IsPublicIP(ip) {
-				return nil, fmt.Errorf("connection blocked: %s resolves to restricted IP %s", host, ip)
-			}
+		if err := utils.ValidateSSRFResolvedIPs(host, port, ips); err != nil {
+			return nil, fmt.Errorf("connection blocked: %w", err)
 		}
 		// Try validated addresses without a second DNS lookup. A broken IPv6 route
 		// must not prevent reaching the same public host over IPv4.
@@ -397,11 +395,9 @@ func (f *Fetcher) resolvePinnedTarget(ctx context.Context, rawURL string) (pinne
 	if len(ips) == 0 {
 		return pinnedTarget{}, newFetchError(ErrorDNS, true, "DNS lookup returned no addresses for %s", parsedURL.Hostname())
 	}
-	if !utils.IsSSRFWhitelisted(parsedURL.Hostname()) {
-		for _, ip := range ips {
-			if !utils.IsPublicIP(ip) {
-				return pinnedTarget{}, newFetchError(ErrorSSRFRejected, false, "host resolves to restricted IP %s", ip)
-			}
+	if !utils.IsSSRFWhitelistedByName(parsedURL.Hostname()) {
+		if err := utils.ValidateSSRFResolvedIPs(parsedURL.Hostname(), port, ips); err != nil {
+			return pinnedTarget{}, newFetchError(ErrorSSRFRejected, false, "%w", err)
 		}
 	}
 	return pinnedTarget{URL: parsedURL, Host: parsedURL.Hostname(), Port: port, IP: ips[0]}, nil
@@ -412,8 +408,20 @@ func lookupPublicDNS(ctx context.Context, host string) ([]net.IP, error) {
 }
 
 func renderWithChromium(ctx context.Context, target pinnedTarget) (string, error) {
-	hostRule := fmt.Sprintf("MAP %s %s, MAP * ~NOTFOUND", target.Host, target.IP.String())
+	proxyAddr, closeProxy, err := startChromiumSSRFProxy(ctx)
+	if err != nil {
+		return "", fmt.Errorf("chromium ssrf proxy failed: %w", err)
+	}
+	defer closeProxy()
+
+	mappedIP := target.IP.String()
+	if target.IP.To4() == nil {
+		mappedIP = "[" + mappedIP + "]"
+	}
+	hostRule := fmt.Sprintf("MAP %s %s, MAP * ~NOTFOUND", target.Host, mappedIP)
 	opts := append(chromedp.DefaultExecAllocatorOptions[:],
+		chromedp.Flag("proxy-server", "http://"+proxyAddr),
+		chromedp.Flag("proxy-bypass-list", "<-loopback>"),
 		chromedp.Flag("host-resolver-rules", hostRule),
 		chromedp.Flag("headless", true),
 		chromedp.Flag("disable-setuid-sandbox", true),

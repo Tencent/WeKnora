@@ -303,3 +303,18 @@ func TestPatchAgentRerankModel(t *testing.T) {
 		})
 	}
 }
+
+func TestCreateAndUpdateAgentRejectUnknownKBMode(t *testing.T) {
+	for _, method := range []string{http.MethodPost, http.MethodPut} {
+		path := "/agents"
+		if method == http.MethodPut {
+			path += "/custom-1"
+		}
+		svc := &asrAgentService{existing: patchTestAgent()}
+		h := &CustomAgentHandler{service: svc}
+		rec := serveASRAgent(t, method, path, `{"name":"A","config":{"kb_selection_mode":"unknown"}}`, h)
+		require.Equal(t, http.StatusBadRequest, rec.Code)
+		require.Contains(t, rec.Body.String(), "kb_selection_mode")
+		require.Nil(t, svc.created)
+	}
+}

@@ -99,7 +99,7 @@ func (a *Adapter) Platform() im.Platform {
 }
 
 func (a *Adapter) VerifyCallback(c *gin.Context) error {
-	if a.signingSecret == "" {
+	if strings.TrimSpace(a.signingSecret) == "" {
 		return fmt.Errorf("webhook verification secret is required")
 	}
 
@@ -190,6 +190,10 @@ func (a *Adapter) HandleURLVerification(c *gin.Context) bool {
 	}
 
 	if body.Type == "url_verification" {
+		if err := a.VerifyCallback(c); err != nil {
+			c.String(http.StatusForbidden, "verification failed")
+			return true
+		}
 		c.JSON(http.StatusOK, gin.H{"challenge": body.Challenge})
 		return true
 	}

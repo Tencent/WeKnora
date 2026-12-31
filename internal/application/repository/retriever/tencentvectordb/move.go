@@ -14,6 +14,9 @@ func (r *repository) MoveKnowledgeIndices(
 	dimension int,
 	_ string,
 ) error {
+	if err := validateFilterIDs([]string{sourceKB, targetKB, knowledgeID}); err != nil {
+		return err
+	}
 	filter := tcvectordb.NewFilter(
 		tcvectordb.In(
 			fieldKnowledgeBaseID,

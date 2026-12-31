@@ -31,7 +31,7 @@ const EncPrefix = "enc:v1:"
 // internal/runtime, which aborts startup for a set-but-invalid value.
 func GetAESKey() []byte {
 	raw := os.Getenv("SYSTEM_AES_KEY")
-	if raw == "" {
+	if raw == "" || IsPlaceholderSecret(raw) {
 		return nil
 	}
 	if len(raw) == 32 {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readDocumentReferences } from './readDocumentReferences'
-import { buildReferenceList, resolveReferenceSource } from './referenceSources'
+import { buildItemSourceTarget, buildReferenceList, resolveReferenceSource } from './referenceSources'
 import type { KnowledgeChunksListData } from '../types/tool-results'
 
 const legacy: KnowledgeChunksListData = {
@@ -67,4 +67,33 @@ test('FAQ references retain their chunk identity and do not open an original fil
   const refs = readDocumentReferences({ ...legacy, faq_id: 'faq-1', faq_question: 'Question' }, summary, '')
   assert.equal(buildReferenceList(refs)[0]!.chunkId, 'faq-1')
   assert.equal(resolveReferenceSource(refs, { chunkId: 'faq-1' }), null)
+})
+
+test('buildItemSourceTarget preserves deduped chunkIds and resolveReferenceSource stays single-chunk', () => {
+  const refs = readDocumentReferences({
+    ...legacy,
+    knowledge_base_id: 'kb-1',
+    chunk_ids: ['c1', ' ', 'c2', 'c1', 'c3'],
+    source_chunk_id: 'c2',
+  }, '', 'Read document')
+  const [item] = buildReferenceList(refs)
+  assert.deepEqual(buildItemSourceTarget(item!), {
+    chunkId: 'c2',
+    chunkIds: ['c1', 'c2', 'c3'],
+    knowledgeId: 'doc-1',
+    knowledgeBaseId: 'kb-1',
+    title: 'Proposal.pptx',
+    fileName: 'Proposal.pptx',
+  })
+
+  // Empty/absent/whitespace chunkIds fall back to a single-chunk target without chunkIds.
+  const singleTarget = buildItemSourceTarget({ ...item!, chunkIds: ['', '  '], sourceChunkId: undefined, chunkId: 'c1' })
+  assert.equal(singleTarget!.chunkId, 'c1')
+  assert.equal('chunkIds' in singleTarget!, false)
+  assert.equal(buildItemSourceTarget({ ...item!, knowledgeId: undefined }), null)
+
+  // Citation badge resolution must remain single-chunk.
+  const citationTarget = resolveReferenceSource(refs, citation)!
+  assert.equal(citationTarget.chunkId, 'cited-chunk')
+  assert.equal('chunkIds' in citationTarget, false)
 })

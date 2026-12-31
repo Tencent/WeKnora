@@ -31,7 +31,7 @@ func SystemHMACKey() []byte {
 	if key == "" {
 		key = os.Getenv("SYSTEM_AES_KEY")
 	}
-	if len(key) < 16 || key == "weknora-system-aes-key-32bytes!!" || key == "your-32-byte-long-encryption-key!" {
+	if len(key) < 16 || IsPlaceholderSecret(key) {
 		return nil
 	}
 	return []byte(key)
@@ -63,7 +63,7 @@ func SignFileURL(baseURL, filePath string, tenantID uint64, ttl time.Duration) (
 	if key == nil {
 		return "", fmt.Errorf("presign: SYSTEM_AES_KEY not configured")
 	}
-	if !validSignedStoragePath(filePath, tenantID) {
+	if !ValidSignedStoragePath(filePath, tenantID) {
 		return "", fmt.Errorf("presign: invalid storage path or owner")
 	}
 	if ttl <= 0 {
@@ -90,7 +90,7 @@ func SignFileURL(baseURL, filePath string, tenantID uint64, ttl time.Duration) (
 // Returns true only if the signature is valid and the URL has not expired.
 func VerifyFileURLSig(filePath string, tenantID uint64, expiresStr, sig string) bool {
 	key := getPresignKey()
-	if key == nil || !validSignedStoragePath(filePath, tenantID) {
+	if key == nil || !ValidSignedStoragePath(filePath, tenantID) {
 		return false
 	}
 
@@ -217,9 +217,10 @@ func ParseTenantIDFromStoragePath(filePath string) uint64 {
 	return id
 }
 
+// ValidSignedStoragePath checks a catalog-owned object before signing.
 // Signed cloud objects may use catalog ownership independent of the key
 // layout. Local objects must always agree with their physical tenant directory.
-func validSignedStoragePath(path string, tenantID uint64) bool {
+func ValidSignedStoragePath(path string, tenantID uint64) bool {
 	provider, _ := storagePathParts(path)
 	return tenantID != 0 && provider != "" && (provider != "local" || ParseTenantIDFromStoragePath(path) == tenantID)
 }

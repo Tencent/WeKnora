@@ -876,9 +876,11 @@ func (s *knowledgeBaseService) TogglePinKnowledgeBase(
 	if id == "" {
 		return nil, errors.New("knowledge base ID cannot be empty")
 	}
-	tenantID := types.MustTenantIDFromContext(ctx)
-	userID, ok := types.UserIDFromContext(ctx)
-	if !ok || userID == "" {
+	// Pin state belongs to the calling user's active workspace, not the shared
+	// KB owner's workspace (which KBAccessRead binds onto TenantIDContextKey).
+	tenantID := access.CallerTenantID(ctx)
+	userID := access.CallerUserID(ctx)
+	if userID == "" {
 		// API-key callers without a user identity can't have a personal
 		// pin set. We surface this rather than silently flipping a
 		// shared-tenant flag like the old behaviour.

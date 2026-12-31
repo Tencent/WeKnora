@@ -276,10 +276,15 @@ function getHighlightLang(ft: string): string {
 }
 
 async function renderDocx(blob: Blob) {
-  const { renderAsync } = await import('docx-preview');
-  if (docxContainer.value) {
-    docxContainer.value.innerHTML = '';
-    await renderAsync(blob, docxContainer.value, undefined, {
+  const [{ renderAsync }, { sanitizeDocxBlob, sanitizeRenderedDocxContainer }] = await Promise.all([
+    import('docx-preview'),
+    import('@/utils/docxSanitize'),
+  ]);
+  const cleanBlob = await sanitizeDocxBlob(blob);
+  const container = docxContainer.value;
+  if (container) {
+    container.innerHTML = '';
+    await renderAsync(cleanBlob, container, undefined, {
       className: 'docx-preview-wrapper',
       inWrapper: true,
       ignoreWidth: false,
@@ -293,7 +298,8 @@ async function renderDocx(blob: Blob) {
       renderAltChunks: false,
       useBase64URL: true,
     });
-    if (docxContainer.value) await indexEmbeddedSourceImages(docxContainer.value);
+    sanitizeRenderedDocxContainer(container);
+    if (docxContainer.value === container) await indexEmbeddedSourceImages(container);
   }
 }
 
@@ -1044,15 +1050,61 @@ function locateText(request: SourceLocateRequest): SourceLocateResult {
   return locateQuote(code, box, evidenceQuotes(request));
 }
 
+function mergeOverlappingRanges(ranges: Range[]): Range[] {
+  if (ranges.length <= 1) return ranges;
+  const sorted = [...ranges].sort((a, b) => {
+    const startCmp = a.compareBoundaryPoints(Range.START_TO_START, b);
+    return startCmp !== 0 ? startCmp : a.compareBoundaryPoints(Range.END_TO_END, b);
+  });
+  const merged: Range[] = [];
+  for (const range of sorted) {
+    const prev = merged[merged.length - 1];
+    // END_TO_START compares range.start against prev.end (<= 0 means overlapping or touching).
+    if (prev && range.compareBoundaryPoints(Range.END_TO_START, prev) <= 0) {
+      if (range.compareBoundaryPoints(Range.END_TO_END, prev) > 0) {
+        prev.setEnd(range.endContainer, range.endOffset);
+      }
+      continue;
+    }
+    merged.push(range.cloneRange());
+  }
+  return merged;
+}
+
 function locateMarkdown(request: SourceLocateRequest): SourceLocateResult {
   const box = previewContent.value;
   if (!box) return NOT_FOUND;
-  const markdown = request.sourceMarkdown ?? request.scope ?? request.quotes[0] ?? '';
-  const match = findMarkdownSourceRange(box, markdown, request.sentence);
-  if (!match) return NOT_FOUND;
-  commitMarks(match.ranges || [match.range], []);
-  reveal(box, match.range);
-  return { found: true, precise: match.exact, ...(!match.exact ? { granularity: 'block' } : {}) };
+  const markdowns = request.sourceMarkdowns?.length
+    ? request.sourceMarkdowns.filter((text) => typeof text === 'string' && text.trim().length > 0)
+    : [request.sourceMarkdown ?? request.scope ?? request.quotes[0] ?? ''];
+  if (!markdowns.length) return NOT_FOUND;
+
+  const isMulti = markdowns.length > 1;
+  const ranges: Range[] = [];
+  let firstRange: Range | null = null;
+  let allExact = true;
+  let missed = false;
+
+  for (const markdown of markdowns) {
+    const match = findMarkdownSourceRange(box, markdown, request.sentence);
+    if (!match) {
+      missed = true;
+      continue;
+    }
+    if (!firstRange) firstRange = match.range;
+    allExact = allExact && match.exact;
+    ranges.push(...(match.ranges || [match.range]));
+  }
+
+  if (!firstRange || !ranges.length) return NOT_FOUND;
+  commitMarks(mergeOverlappingRanges(ranges), []);
+  reveal(box, firstRange);
+  return {
+    found: true,
+    precise: allExact && (!isMulti || !missed),
+    ...(isMulti && missed ? { reason: 'partial' } : {}),
+    ...(!allExact ? { granularity: 'block' } : {}),
+  };
 }
 
 function locateImage(request: SourceLocateRequest): SourceLocateResult {

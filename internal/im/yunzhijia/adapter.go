@@ -23,6 +23,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/im"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/utils"
 )
 
 // textMessageType is the Yunzhijia message type value for plain text messages.
@@ -80,7 +81,7 @@ func NewAdapter(sendMsgURL, secret, appID, appSecret string, timeoutSeconds int,
 	if timeoutSeconds <= 0 {
 		timeoutSeconds = 10
 	}
-	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport := utils.NewSSRFSafeTransport(utils.DefaultSSRFSafeHTTPClientConfig())
 	transport.Proxy = nil
 	transport.DialContext = safeDialContext
 	return &Adapter{
@@ -108,9 +109,8 @@ func (a *Adapter) HandleURLVerification(c *gin.Context) bool {
 }
 
 // VerifyCallback verifies the Yunzhijia callback signature (HmacSHA1).
-// If secret is not configured, verification is skipped.
 func (a *Adapter) VerifyCallback(c *gin.Context) error {
-	if a.secret == "" {
+	if strings.TrimSpace(a.secret) == "" {
 		return fmt.Errorf("webhook verification secret is required")
 	}
 
@@ -136,6 +136,10 @@ func (a *Adapter) VerifyCallback(c *gin.Context) error {
 	}
 	if sign == "" {
 		return fmt.Errorf("missing sign header")
+	}
+
+	if err := im.ValidateWebhookTimestamp(msg.Time, time.Now()); err != nil {
+		return fmt.Errorf("stale callback timestamp: %w", err)
 	}
 
 	expected := computeSignature(a.secret, &msg)

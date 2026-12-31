@@ -198,10 +198,28 @@ class WeKnoraClient:
         return self._session_local.session
 
     @staticmethod
-    def _resource_id(value: str) -> str:
+    def _require_id_or_name(value: str) -> None:
         if not value.strip():
             raise ToolError("resource id must not be empty")
-        return value
+
+    @staticmethod
+    def _path_segment(value: str) -> str:
+        # quote() leaves dot segments intact. Reject them before an HTTP
+        # client or proxy can normalize the path.
+        if (
+            not value.strip()
+            or value in (".", "..")
+            or re.search(r"[/\\\x00-\x1f\x7f]", value)
+        ):
+            raise ToolError("invalid path segment")
+        return quote(value, safe="")
+
+    @classmethod
+    def _resource_id(cls, value: str) -> str:
+        cls._require_id_or_name(value)
+        if any(char in value for char in "?#%"):
+            raise ToolError("invalid resource id")
+        return cls._path_segment(value)
 
     def _request(self, method: str, endpoint: str, **kwargs) -> Dict[str, Any]:
         """Make a request to the WeKnora API
@@ -294,7 +312,7 @@ class WeKnoraClient:
         case-insensitive ``name`` match.
         Raises ValueError when no match is found.
         """
-        self._resource_id(agent_id_or_name)
+        self._require_id_or_name(agent_id_or_name)
         if self._UUID_RE.match(agent_id_or_name):
             return agent_id_or_name
         resp = self._request("GET", "/agents")
@@ -325,7 +343,7 @@ class WeKnoraClient:
         ``name`` matches (case-insensitive) is returned.
         Raises ValueError when no match is found.
         """
-        self._resource_id(kb_id_or_name)
+        self._require_id_or_name(kb_id_or_name)
         if self._UUID_RE.match(kb_id_or_name):
             return kb_id_or_name
         # Search own + shared knowledge bases for a name match
@@ -728,7 +746,7 @@ class WeKnoraClient:
 
     def wiki_read_page(self, kb_id: str, slug: str) -> Dict:
         """Read a wiki page by slug, returns full markdown + metadata + links"""
-        encoded_slug = quote(slug, safe="/")
+        encoded_slug = "/".join(self._path_segment(part) for part in slug.split("/"))
         return self._request("GET", f"/knowledgebase/{self._resource_id(kb_id)}/wiki/pages/{encoded_slug}")
 
     def wiki_index_view(

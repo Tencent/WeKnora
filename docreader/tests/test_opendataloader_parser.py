@@ -41,15 +41,34 @@ def _noisy_png_bytes(width: int, height: int, seed: int) -> bytes:
 
 class OpenDataLoaderHelpersTest(unittest.TestCase):
     def test_hybrid_health_probe_blocks_private_url_before_request(self):
-        with mock.patch(
-            "docreader.parser.opendataloader_parser.is_ssrf_safe_url",
-            return_value=(False, "restricted test address"),
-        ), mock.patch("urllib.request.build_opener") as build_opener:
+        with mock.patch.object(
+            odl_mod, "checked_address_sync", side_effect=ValueError("restricted test address"),
+        ), mock.patch.object(odl_mod.urllib3, "HTTPConnectionPool") as pool:
             ok, msg = _ping_hybrid("http://127.0.0.1:8080", retries=1)
-
         self.assertFalse(ok)
         self.assertIn("SSRF", msg)
-        build_opener.assert_not_called()
+        pool.assert_not_called()
+
+    def test_hybrid_health_probe_pins_https_address(self):
+        with mock.patch.object(
+            odl_mod, "checked_address_sync", return_value=("192.0.2.5", 8443),
+        ) as resolve, mock.patch.object(odl_mod.urllib3, "HTTPSConnectionPool") as pool:
+            request = pool.return_value.urlopen
+            request.return_value.__enter__.return_value.status = 200
+            self.assertEqual(_ping_hybrid("https://example.org:8443/odl/"), (True, ""))
+            resolve.assert_called_once_with("https://example.org:8443/odl/health")
+            pool.assert_called_once_with(
+                "192.0.2.5", 8443, server_hostname="example.org", assert_hostname="example.org",
+            )
+            self.assertEqual(request.call_args.args, ("GET", "/odl/health"))
+            self.assertEqual(request.call_args.kwargs["headers"]["Host"], "example.org:8443")
+            self.assertFalse(request.call_args.kwargs["redirect"])
+
+    def test_hybrid_health_probe_rejects_ambiguous_base_urls(self):
+        with mock.patch.object(odl_mod, "checked_address_sync") as resolve:
+            for value in ("https://example.org/?key=x", "http://user@example.org", "https://example.org/#x"):
+                self.assertFalse(_ping_hybrid(value, retries=1)[0])
+            resolve.assert_not_called()
 
     def test_convert_blocks_private_hybrid_url_at_final_sink(self):
         fake_module = mock.Mock()

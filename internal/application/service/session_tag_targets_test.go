@@ -328,3 +328,21 @@ func TestBuildSearchTargets_DocumentTagScopeResolutionError(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "database unavailable")
 }
+
+func TestBuildSearchTargets_ExcludesHistoryIndex(t *testing.T) {
+	svc := newTagTargetSessionService()
+	kb := svc.knowledgeBaseService.(*tagTargetKnowledgeBaseService).kbs["doc-kb"]
+	kb.IsTemporary, kb.Name = true, "__chat_history__"
+	for _, args := range []struct {
+		kb, documents []string
+		tags          []types.TagScope
+	}{
+		{kb: []string{"doc-kb"}},
+		{documents: []string{"doc-1"}},
+		{tags: []types.TagScope{{KnowledgeBaseID: "doc-kb", TagIDs: []string{"tag-a"}}}},
+	} {
+		targets, err := svc.buildSearchTargets(tagTargetContext(), 100, args.kb, args.documents, args.tags)
+		require.NoError(t, err)
+		assert.Empty(t, targets)
+	}
+}

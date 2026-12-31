@@ -202,6 +202,26 @@ func (r *organizationRepository) UpdateTenantMemberRole(ctx context.Context, org
 	return nil
 }
 
+// PromoteTenantMember checks the live role in the update itself. A request's
+// previous role may already be stale when the reviewer approves it.
+func (r *organizationRepository) PromoteTenantMember(
+	ctx context.Context, orgID string, tenantID uint64, role types.OrgMemberRole,
+) (bool, error) {
+	var lower []types.OrgMemberRole
+	switch role {
+	case types.OrgRoleEditor:
+		lower = []types.OrgMemberRole{types.OrgRoleViewer}
+	case types.OrgRoleAdmin:
+		lower = []types.OrgMemberRole{types.OrgRoleViewer, types.OrgRoleEditor}
+	default:
+		return false, nil
+	}
+	result := r.db.WithContext(ctx).Model(&types.OrganizationTenantMember{}).
+		Where("organization_id = ? AND tenant_id = ? AND role IN ?", orgID, tenantID, lower).
+		Update("role", role)
+	return result.RowsAffected > 0, result.Error
+}
+
 // ListTenantMembers lists all tenant memberships for an organization.
 func (r *organizationRepository) ListTenantMembers(ctx context.Context, orgID string) ([]*types.OrganizationTenantMember, error) {
 	var members []*types.OrganizationTenantMember

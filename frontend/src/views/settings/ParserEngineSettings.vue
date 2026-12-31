@@ -417,7 +417,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useUIStore } from '@/stores/ui'
 import { useAuthStore } from '@/stores/auth'
@@ -486,7 +486,8 @@ const connected = ref(false)
 const loading = ref(true)
 const error = ref('')
 
-const config = ref<ParserEngineConfig>({ ...DEFAULT_PARSER_CONFIG })
+let savedConfig: ParserEngineConfig = { ...DEFAULT_PARSER_CONFIG }
+const config = ref<ParserEngineConfig>({ ...savedConfig })
 const saving = ref(false)
 const saveMessage = ref('')
 const saveSuccess = ref(false)
@@ -496,6 +497,21 @@ const checkMessage = ref('')
 const hasBuiltinEngine = computed(() => engines.value.some(e => e.Name === 'builtin'))
 
 const drawerVisible = ref(false)
+// The drawer is shared by all engines. Drop unsaved secrets on close and
+// restore only the server's redacted snapshot when switching destinations.
+watch(drawerVisible, visible => {
+  if (!visible) config.value = { ...savedConfig }
+}, { flush: 'sync' })
+
+function mineruEndpoint(value?: string) {
+  return (value || '').trim().replace(/\/+$/, '')
+}
+
+watch(() => mineruEndpoint(config.value.mineru_endpoint), endpoint => {
+  config.value.mineru_server_api_key = endpoint === mineruEndpoint(savedConfig.mineru_endpoint)
+    ? savedConfig.mineru_server_api_key : ''
+}, { flush: 'sync' })
+
 const currentEngine = ref<ParserEngineInfo | null>(null)
 const drawerTitle = computed(() => {
   return currentEngine.value ? getEngineDisplayName(currentEngine.value.Name) : ''
@@ -592,7 +608,7 @@ async function loadConfig() {
   try {
     const res = await getParserEngineConfig()
     const data = res?.data
-    config.value = {
+    savedConfig = {
       docreader_addr: data?.docreader_addr ?? DEFAULT_PARSER_CONFIG.docreader_addr ?? '',
       docreader_transport: data?.docreader_transport ?? DEFAULT_PARSER_CONFIG.docreader_transport ?? 'grpc',
       mineru_endpoint: data?.mineru_endpoint ?? DEFAULT_PARSER_CONFIG.mineru_endpoint ?? '',
@@ -621,8 +637,9 @@ async function loadConfig() {
       paddleocr_vl_cloud_use_chart_recognition: data?.paddleocr_vl_cloud_use_chart_recognition ?? DEFAULT_PARSER_CONFIG.paddleocr_vl_cloud_use_chart_recognition ?? false,
     }
   } catch {
-    config.value = { ...DEFAULT_PARSER_CONFIG }
+    savedConfig = { ...DEFAULT_PARSER_CONFIG }
   }
+  config.value = { ...savedConfig }
 }
 
 async function loadAll() {
@@ -721,7 +738,8 @@ async function onSave() {
   saving.value = true
   saveMessage.value = ''
   try {
-    await updateParserEngineConfig(buildConfigPayload())
+    const { data } = await updateParserEngineConfig(buildConfigPayload())
+    savedConfig = { ...DEFAULT_PARSER_CONFIG, ...data }
     saveSuccess.value = true
     saveMessage.value = t('settings.parser.saveSuccess')
     drawerVisible.value = false
