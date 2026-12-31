@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"strings"
 	"unicode"
@@ -81,11 +82,16 @@ func grepChunksTool() mcp.Tool {
 func listDocumentsTool() mcp.Tool {
 	return mcp.NewTool(types.MCPEndpointToolListDocuments,
 		mcp.WithDescription("List the documents inside one knowledge base with pagination and an optional title "+
-			"keyword filter. Returns document ids that read_document accepts."),
+			"keyword filter. Optionally restrict the listing to one folder (or its subtree). Returns document "+
+			"ids that read_document accepts."),
 		mcp.WithString("knowledge_base_id", mcp.Required(), mcp.Description("Knowledge base id or exact name")),
 		mcp.WithString("keyword", mcp.Description("Optional substring to filter document titles")),
 		mcp.WithNumber("page", mcp.Description("1-based page number, default 1")),
 		mcp.WithNumber("page_size", mcp.Description("Documents per page, default 20, max 100")),
+		mcp.WithString("folder_path", mcp.Description("Optional folder path relative to the knowledge base "+
+			"root, e.g. \"reports/2026\"; an empty string lists only the root. Omit to list every folder.")),
+		mcp.WithBoolean("folder_recursive", mcp.Description("When folder_path is given, also include documents "+
+			"in its sub-folders (default false)")),
 		readOnlyEndpointAnnotations(),
 	)
 }
@@ -287,8 +293,12 @@ type documentSummary struct {
 	Source      string `json:"source,omitempty"`
 	ParseStatus string `json:"parse_status"`
 	Description string `json:"description,omitempty"`
-	CreatedAt   string `json:"created_at"`
-	UpdatedAt   string `json:"updated_at"`
+	// FolderPath is the document's folder relative to the knowledge base root.
+	// Empty means the root, and is omitted so root-level responses stay
+	// unchanged for callers that never use folders.
+	FolderPath string `json:"folder_path,omitempty"`
+	CreatedAt  string `json:"created_at"`
+	UpdatedAt  string `json:"updated_at"`
 }
 
 func summarizeKnowledge(k *types.Knowledge) documentSummary {
@@ -300,9 +310,34 @@ func summarizeKnowledge(k *types.Knowledge) documentSummary {
 		Source:      k.Source,
 		ParseStatus: k.ParseStatus,
 		Description: k.Description,
+		FolderPath:  k.FolderPath,
 		CreatedAt:   k.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
 		UpdatedAt:   k.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
 	}
+}
+
+// listDocumentsFilter builds the listing filter. The folder dimension is
+// opt-in by argument presence: an empty folder_path means the knowledge base
+// root, so it cannot be distinguished from "no folder filter" by value alone.
+func listDocumentsFilter(req mcp.CallToolRequest) (types.KnowledgeListFilter, error) {
+	filter := types.KnowledgeListFilter{
+		Keyword:     strings.TrimSpace(req.GetString("keyword", "")),
+		FolderScope: types.FolderScopeAny,
+	}
+	raw, supplied := req.GetArguments()["folder_path"]
+	if !supplied {
+		return filter, nil
+	}
+	value, ok := raw.(string)
+	if !ok {
+		return filter, fmt.Errorf("folder_path must be a string")
+	}
+	filter.FolderPath = types.NormalizeKnowledgeFolderPath(value)
+	filter.FolderScope = types.FolderScopeExact
+	if req.GetBool("folder_recursive", false) {
+		filter.FolderScope = types.FolderScopeSubtree
+	}
+	return filter, nil
 }
 
 func (s *Server) handleListDocuments(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -313,6 +348,10 @@ func (s *Server) handleListDocuments(ctx context.Context, req mcp.CallToolReques
 	selector, err := req.RequireString("knowledge_base_id")
 	if err != nil {
 		return mcp.NewToolResultError("knowledge_base_id is required"), nil
+	}
+	filter, err := listDocumentsFilter(req)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
 	}
 	kbs, err := s.selectKnowledgeBases(ctx, ep, []string{selector})
 	if err != nil {
@@ -338,7 +377,7 @@ func (s *Server) handleListDocuments(ctx context.Context, req mcp.CallToolReques
 	result, err := s.knowledgeService.ListPagedKnowledgeByKnowledgeBaseID(
 		ctx, kb.ID,
 		&types.Pagination{Page: page, PageSize: pageSize},
-		types.KnowledgeListFilter{Keyword: strings.TrimSpace(req.GetString("keyword", ""))},
+		filter,
 	)
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("failed to list documents", err), nil

@@ -818,6 +818,8 @@ export default {
         add_documentDesc: 'Add a document from Markdown text or a URL',
         update_document: 'Update document',
         update_documentDesc: 'Replace the content or title of a Markdown document',
+        move_document: 'Move document',
+        move_documentDesc: 'Move a document to another folder without re-parsing it',
         delete_document: 'Delete document',
         delete_documentDesc: 'Permanently delete a document and its index data'
       },

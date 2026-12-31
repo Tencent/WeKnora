@@ -560,6 +560,8 @@ export default {
         add_documentDesc: '用 Markdown 文本或 URL 向知识库添加文档',
         update_document: '更新文档',
         update_documentDesc: '替换 Markdown 文档的内容或标题',
+        move_document: '移动文档',
+        move_documentDesc: '将文档移动到其他文件夹，不重新解析',
         delete_document: '删除文档',
         delete_documentDesc: '永久删除文档及其索引数据'
       },

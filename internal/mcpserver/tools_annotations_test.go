@@ -44,6 +44,7 @@ func TestMutatingEndpointToolsStayDestructive(t *testing.T) {
 	for _, tool := range []mcp.Tool{
 		addDocumentTool(),
 		updateDocumentTool(),
+		moveDocumentTool(),
 		deleteDocumentTool(),
 	} {
 		if tool.Annotations.DestructiveHint == nil || !*tool.Annotations.DestructiveHint {

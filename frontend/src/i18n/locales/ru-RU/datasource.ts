@@ -560,6 +560,8 @@ export default {
         add_documentDesc: 'Добавляет документ из Markdown-текста или по URL',
         update_document: 'Обновить документ',
         update_documentDesc: 'Заменяет содержимое или заголовок Markdown-документа',
+        move_document: 'Переместить документ',
+        move_documentDesc: 'Перемещает документ в другую папку без повторного разбора',
         delete_document: 'Удалить документ',
         delete_documentDesc: 'Безвозвратно удаляет документ и его индекс'
       },

@@ -131,7 +131,7 @@ func (s *Server) Handler() http.Handler {
 const serverInstructions = "WeKnora knowledge workspace. Start with list_knowledge_bases to see what is in scope, " +
 	"then use search_knowledge for semantic questions, grep_chunks for exact keywords, read_document to read " +
 	"a whole document, and ask to get a synthesized answer with citations. Wiki tools browse the generated " +
-	"wiki when a knowledge base has one. Write tools (add/update/delete_document) exist only on endpoints " +
+	"wiki when a knowledge base has one. Write tools (add/update/move/delete_document) exist only on endpoints " +
 	"that enabled them."
 
 // endpointFromContext returns the endpoint authenticated for this call.
@@ -217,6 +217,7 @@ func (s *Server) toolCatalog() []server.ServerTool {
 		{Tool: wikiIndexTool(), Handler: s.handleWikiIndex},
 		{Tool: addDocumentTool(), Handler: s.handleAddDocument},
 		{Tool: updateDocumentTool(), Handler: s.handleUpdateDocument},
+		{Tool: moveDocumentTool(), Handler: s.handleMoveDocument},
 		{Tool: deleteDocumentTool(), Handler: s.handleDeleteDocument},
 	}
 }

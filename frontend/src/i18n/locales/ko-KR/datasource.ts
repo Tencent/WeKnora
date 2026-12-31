@@ -560,6 +560,8 @@ export default {
         add_documentDesc: 'Markdown 텍스트 또는 URL로 문서를 추가합니다',
         update_document: '문서 업데이트',
         update_documentDesc: 'Markdown 문서의 내용 또는 제목을 교체합니다',
+        move_document: '문서 이동',
+        move_documentDesc: '다시 파싱하지 않고 문서를 다른 폴더로 이동합니다',
         delete_document: '문서 삭제',
         delete_documentDesc: '문서와 인덱스 데이터를 영구 삭제합니다'
       },
