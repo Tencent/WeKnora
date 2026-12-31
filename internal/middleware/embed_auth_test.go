@@ -126,7 +126,7 @@ func (f *fakeEmbedChannelService) EmbedChunk(
 }
 
 func (f *fakeEmbedChannelService) EmbedWikiPage(
-	ctx context.Context, ch *types.EmbedChannel, kbID, slug string,
+	context.Context, *types.EmbedChannel, string, string,
 ) (*types.WikiPage, error) {
 	return nil, nil
 }
