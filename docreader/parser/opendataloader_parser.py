@@ -675,6 +675,40 @@ def _load_kept_images_base64(kept_entries: List[Tuple[str, str]]) -> Dict[str, s
     return images
 
 
+_ALLOWED_ODL_HYBRID_BACKENDS = {"docling-fast", "hancom-ai"}
+_ALLOWED_ODL_HYBRID_MODES = {"auto", "full"}
+
+
+def _validate_and_pin_hybrid_url(raw_url: str) -> str:
+    """Validate an OpenDataLoader hybrid URL against SSRF rules.
+
+    Rejects embedded credentials, query/fragment smuggling, non-http(s) schemes,
+    and private/metadata addresses using the same strict parser as _ping_hybrid.
+    """
+    parsed = urlsplit(raw_url)
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.query
+        or parsed.fragment
+        or "\\" in raw_url
+        or parsed.port == 0
+    ):
+        raise RuntimeError("OpenDataLoader hybrid URL 格式非法")
+    safe, reason = is_ssrf_safe_url(raw_url)
+    if not safe:
+        raise RuntimeError(f"OpenDataLoader hybrid URL 被 SSRF 防护拦截: {reason}")
+    try:
+        ip, port = checked_address_sync(raw_url)
+    except ValueError as exc:
+        raise RuntimeError(f"OpenDataLoader hybrid URL 被 SSRF 防护拦截: {exc}") from exc
+    if parsed.scheme == "http":
+        host = f"[{ip}]" if ":" in ip else ip
+        return parsed._replace(netloc=f"{host}:{port}").geturl()
+    return raw_url
+
+
 def _run_convert(
     pdf_path: str,
     output_dir: str,
@@ -696,18 +730,19 @@ def _run_convert(
     }
     hybrid = _resolve_hybrid(overrides)
     if hybrid and hybrid.lower() not in ("off", ""):
-        kwargs["hybrid"] = hybrid
+        normalized_hybrid = hybrid.strip().lower()
+        if normalized_hybrid not in _ALLOWED_ODL_HYBRID_BACKENDS:
+            raise RuntimeError(f"不支持的 OpenDataLoader hybrid 后端: {hybrid}")
+        kwargs["hybrid"] = normalized_hybrid
         hybrid_url = _resolve_hybrid_url(overrides)
         if hybrid_url:
-            safe, reason = is_ssrf_safe_url(hybrid_url)
-            if not safe:
-                raise RuntimeError(
-                    f"OpenDataLoader hybrid URL 被 SSRF 防护拦截: {reason}"
-                )
-            kwargs["hybrid_url"] = hybrid_url
+            kwargs["hybrid_url"] = _validate_and_pin_hybrid_url(hybrid_url)
         hybrid_mode = _override_str(overrides, "odl_hybrid_mode", CONFIG.odl_hybrid_mode)
         if hybrid_mode:
-            kwargs["hybrid_mode"] = hybrid_mode
+            normalized_mode = hybrid_mode.strip().lower()
+            if normalized_mode not in _ALLOWED_ODL_HYBRID_MODES:
+                raise RuntimeError(f"不支持的 OpenDataLoader hybrid 模式: {hybrid_mode}")
+            kwargs["hybrid_mode"] = normalized_mode
         if _override_bool(overrides, "odl_hybrid_fallback", CONFIG.odl_hybrid_fallback):
             kwargs["hybrid_fallback"] = True
 

@@ -224,9 +224,17 @@ func TestGRPCDocumentReaderReconnectLiveServersAndRollback(t *testing.T) {
 			stub1.calls.Load(), stub2.calls.Load())
 	}
 
-	// Valid reconnect probes server 2, swaps atomically, and closes old ClientConn.
+	// Without SSRF_WHITELIST, Reconnect to a non-initial loopback address is blocked.
 	t.Setenv("GRPC_TLS_ENABLED", "false")
 	t.Setenv("GRPC_TLS_CA", "")
+	if err := reader.Reconnect(addr2); err == nil {
+		t.Fatal("Reconnect(addr2) to non-whitelisted loopback succeeded, want SSRF dial block")
+	}
+
+	// Valid reconnect (with loopback explicitly whitelisted for local test servers)
+	// probes server 2, swaps atomically, and closes old ClientConn.
+	secutils.SetSSRFWhitelistFromRaw("127.0.0.1/32")
+	t.Cleanup(func() { secutils.SetSSRFWhitelistFromRaw("") })
 	if err := reader.Reconnect(addr2); err != nil {
 		t.Fatalf("Reconnect(addr2) = %v", err)
 	}

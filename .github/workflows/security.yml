@@ -1,0 +1,150 @@
+name: Security Guardrails
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "**/*.go"
+      - "**/go.mod"
+      - "**/go.sum"
+      - "frontend/**"
+      - "docreader/**"
+      - "mcp-server/**"
+      - "docker/**"
+      - "docker-compose*.yml"
+      - "helm/**"
+      - "scripts/security_guard.py"
+      - ".golangci.yml"
+      - ".github/workflows/security.yml"
+  schedule:
+    # Weekly dependency vulnerability scan (Mondays 02:00 UTC)
+    - cron: "0 2 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GO_VERSION: "1.26"
+  NODE_VERSION: "24"
+  PYTHON_VERSION: "3.10.18"
+  GOPROXY: https://proxy.golang.org,direct
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  # Blocking architectural security guardrails: zero external services required,
+  # runs in ~1-2 minutes, enforces ratcheted security invariants across Go,
+  # Frontend, Python/DocReader, Dockerfiles, Compose, and Helm.
+  guardrails:
+    name: Security invariant guardrails
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Go security invariant tests (SSRF, Auth, Credentials, Routes)
+        run: go test -v -count=1 ./internal/securitycheck/...
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Python, DocReader, Dockerfile, Compose, and Helm guardrails
+        run: python3 scripts/security_guard.py
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+
+      - name: Frontend XSS, iframe sandbox, and Nginx security guardrails
+        working-directory: frontend
+        run: npm test -- src/security/securityGuard.test.ts
+
+  # Go dependency & stdlib reachability vulnerability scan via govulncheck.
+  # Runs on dependency updates, pushes to main, and weekly schedule.
+  go-vulncheck:
+    name: Go dependency vulnerability scan (govulncheck)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Advisory until existing upstream dependency CVEs are cleared; flip to
+    # false to make reachable Go CVEs hard-blocking.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@latest
+
+      - name: Scan root module
+        run: govulncheck ./...
+
+      - name: Scan cli module
+        working-directory: cli
+        run: govulncheck ./...
+
+      - name: Scan client module
+        working-directory: client
+        run: govulncheck ./...
+
+  # Frontend production dependency audit.
+  frontend-audit:
+    name: Frontend dependency audit (npm audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Audit frontend production dependencies (high+)
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+
+  # Python dependency audit for docreader and mcp-server.
+  python-audit:
+    name: Python dependency audit (pip-audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install uv and pip-audit
+        uses: astral-sh/setup-uv@v4
+
+      - name: Audit docreader locked dependencies
+        run: |
+          uv export --project docreader --locked --no-dev --no-hashes -o /tmp/docreader-req.txt
+          uvx pip-audit -r /tmp/docreader-req.txt --strict --desc
+
+      - name: Audit mcp-server requirements
+        if: hashFiles('mcp-server/requirements.txt') != ''
+        run: uvx pip-audit -r mcp-server/requirements.txt --strict --desc

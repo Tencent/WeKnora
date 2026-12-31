@@ -276,11 +276,15 @@ function getHighlightLang(ft: string): string {
 }
 
 async function renderDocx(blob: Blob) {
-  const { renderAsync } = await import('docx-preview');
+  const [{ renderAsync }, { sanitizeDocxBlob, sanitizeRenderedDocxContainer }] = await Promise.all([
+    import('docx-preview'),
+    import('@/utils/docxSanitize'),
+  ]);
+  const cleanBlob = await sanitizeDocxBlob(blob);
   const container = docxContainer.value;
   if (container) {
     container.innerHTML = '';
-    await renderAsync(blob, container, undefined, {
+    await renderAsync(cleanBlob, container, undefined, {
       className: 'docx-preview-wrapper',
       inWrapper: true,
       ignoreWidth: false,
@@ -294,11 +298,7 @@ async function renderDocx(blob: Blob) {
       renderAltChunks: false,
       useBase64URL: true,
     });
-    // DOCX relationships supply link destinations outside the Markdown sanitizer.
-    for (const link of container.querySelectorAll<HTMLAnchorElement>('a[href]')) {
-      if (link.getAttribute('href')?.startsWith('#')) continue;
-      if (!['https:', 'http:', 'mailto:'].includes(link.protocol)) link.removeAttribute('href');
-    }
+    sanitizeRenderedDocxContainer(container);
     if (docxContainer.value === container) await indexEmbeddedSourceImages(container);
   }
 }

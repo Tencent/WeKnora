@@ -16,6 +16,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/access"
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/datasource"
+	"github.com/Tencent/WeKnora/internal/datasource/connector/notion"
 	"github.com/Tencent/WeKnora/internal/datasource/connector/rss"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -236,7 +237,11 @@ func (s *DataSourceService) updateDataSource(
 				if existing.Type == ds.Type && rss.CanReuseHeaders(existingCfg, &merged) {
 					merged.Credentials = existingCfg.Credentials
 				}
-			case existingCfg != nil:
+			case ds.Type == types.ConnectorTypeNotion || existing.Type == types.ConnectorTypeNotion:
+				if existing.Type == ds.Type && notion.CanReuseCredentials(existingCfg, &merged) {
+					merged.Credentials = existingCfg.Credentials
+				}
+			case existingCfg != nil && existing.Type == ds.Type:
 				merged.Credentials = existingCfg.Credentials
 			}
 			merged.StripNonSecretCredentials(ds.Type)

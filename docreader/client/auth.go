@@ -45,12 +45,21 @@ func LoadAuthConfigFromEnv() *AuthConfig {
 }
 
 // LoadAuthConfigForAddress is called on every dial, including reconnects.
-// Keep the Compose-generated secret scoped to the bundled service. Never
-// export it into the process environment or send it to a replacement host.
+// Keep both the Compose-generated secret and GRPC_AUTH_TOKEN scoped to the
+// configured DocReader target so reconnecting to an arbitrary replacement host
+// cannot exfiltrate local service credentials.
 func LoadAuthConfigForAddress(addr string) (*AuthConfig, error) {
 	cfg := LoadAuthConfigFromEnv()
+	target := strings.TrimSpace(addr)
+	configuredAddr := strings.TrimSpace(os.Getenv("DOCREADER_ADDR"))
+	if configuredAddr == "" {
+		configuredAddr = "docreader:50051"
+	}
+	if cfg.AuthToken != "" && target != "" && target != configuredAddr && target != "docreader:50051" {
+		cfg.AuthToken = ""
+	}
 	path := os.Getenv("DOCREADER_BUNDLED_TOKEN_FILE")
-	if path == "" || cfg.AuthToken != "" || addr != "docreader:50051" {
+	if path == "" || cfg.AuthToken != "" || target != "docreader:50051" {
 		return cfg, nil
 	}
 	raw, err := os.ReadFile(path)

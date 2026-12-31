@@ -14,6 +14,7 @@ import (
 	"github.com/Tencent/WeKnora/docreader/proto"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/utils"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -38,18 +39,20 @@ func getMaxFileSize() int {
 
 // GRPCDocumentReader implements DocumentReader over gRPC.
 type GRPCDocumentReader struct {
-	mu     sync.RWMutex
-	conn   *grpc.ClientConn
-	client proto.DocReaderClient
-	addr   string
-	closed bool
+	mu          sync.RWMutex
+	conn        *grpc.ClientConn
+	client      proto.DocReaderClient
+	addr        string
+	initialAddr string
+	closed      bool
 }
 
 func NewGRPCDocumentReader(addr string) (*GRPCDocumentReader, error) {
 	p := &GRPCDocumentReader{}
 	addr = strings.TrimSpace(addr)
+	p.initialAddr = addr
 	if addr != "" {
-		conn, err := p.dial(addr)
+		conn, err := p.dial(addr, false)
 		if err != nil {
 			return nil, err
 		}
@@ -60,7 +63,7 @@ func NewGRPCDocumentReader(addr string) (*GRPCDocumentReader, error) {
 	return p, nil
 }
 
-func (p *GRPCDocumentReader) dial(addr string) (*grpc.ClientConn, error) {
+func (p *GRPCDocumentReader) dial(addr string, pinOutbound bool) (*grpc.ClientConn, error) {
 	authConfig, err := docclient.LoadAuthConfigForAddress(addr)
 	if err != nil {
 		return nil, err
@@ -68,6 +71,9 @@ func (p *GRPCDocumentReader) dial(addr string) (*grpc.ClientConn, error) {
 	opts, err := authConfig.BuildDialOptions(getMaxMessageSize())
 	if err != nil {
 		return nil, fmt.Errorf("failed to build docreader dial options: %w", err)
+	}
+	if pinOutbound {
+		opts = append(opts, grpc.WithContextDialer(utils.SSRFSafeGRPCDialer))
 	}
 	if authConfig.TLSEnabled {
 		logger.Infof(context.Background(), "TLS enabled for docreader gRPC client")
@@ -95,7 +101,10 @@ func (p *GRPCDocumentReader) Reconnect(addr string) error {
 	if addr == "" {
 		return fmt.Errorf("docreader address cannot be empty")
 	}
-	conn, err := p.dial(addr)
+	p.mu.RLock()
+	isInitial := p.initialAddr != "" && addr == p.initialAddr
+	p.mu.RUnlock()
+	conn, err := p.dial(addr, !isInitial)
 	if err != nil {
 		return err
 	}
