@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	filesvc "github.com/Tencent/WeKnora/internal/application/service/file"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/errors"
@@ -249,7 +250,8 @@ func (h *TenantHandler) CreateTenant(c *gin.Context) {
 	}
 	apiKeyScope, hasAPIKeyScope := types.TenantAPIKeyScopeFromContext(ctx)
 	platformCaller := hasAPIKeyScope && apiKeyScope.IsPlatform()
-	catalogManager := caller.CanAccessAllTenants || platformCaller
+	isCrossTenantSuperuser := access.IsCrossTenantSuperuserUser(caller, h.config)
+	catalogManager := isCrossTenantSuperuser || platformCaller
 
 	// Deployment-level policy: ordinary users may be restricted to joining
 	// existing workspaces by invitation. This check is authoritative; the
@@ -374,7 +376,7 @@ func (h *TenantHandler) CreateTenant(c *gin.Context) {
 		// tenant + its membership so the bound holds in steady state.
 		// We only do this for non-superusers (the only path that has
 		// a cap) — superusers are exempt above.
-		if !caller.CanAccessAllTenants {
+		if !isCrossTenantSuperuser {
 			memberships, listErr := h.memberService.ListByUser(ctx, caller.ID)
 			if listErr != nil {
 				logger.Errorf(ctx, "Post-create quota recount failed for user %s tenant %d: %v",

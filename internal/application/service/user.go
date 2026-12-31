@@ -23,6 +23,7 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -1052,7 +1053,7 @@ func (s *userService) resolveLoginTenantID(ctx context.Context, user *types.User
 
 	// Membership (or cross-tenant superuser) must still be valid. Mirrors
 	// the gate in SwitchTenant so the two entry points stay consistent.
-	if !user.CanAccessAllTenants {
+	if !access.IsCrossTenantSuperuserUser(user, s.config) {
 		if s.memberService == nil {
 			logger.Warnf(ctx,
 				"resolveLoginTenantID: member service unavailable; falling back to home for user %s",
@@ -1095,7 +1096,7 @@ func (s *userService) homeOrFirstMembershipTenant(ctx context.Context, user *typ
 	if user.TenantID == 0 {
 		return s.resolveFirstMembershipTenant(ctx, user)
 	}
-	if user.CanAccessAllTenants || s.memberService == nil {
+	if access.IsCrossTenantSuperuserUser(user, s.config) || s.memberService == nil {
 		return user.TenantID
 	}
 	member, err := s.memberService.GetMembership(ctx, user.ID, user.TenantID)
@@ -1293,9 +1294,9 @@ func (s *userService) SwitchTenant(
 		return nil, errors.New("target workspace ID is required")
 	}
 
-	// Verify membership unless the caller is a cross-tenant superuser
+	// Verify membership unless the caller is an active cross-tenant superuser
 	// switching outside their home tenant.
-	if !user.CanAccessAllTenants || targetTenantID == user.TenantID {
+	if !access.IsCrossTenantSuperuserUser(user, s.config) || targetTenantID == user.TenantID {
 		if s.memberService == nil {
 			return nil, errors.New("workspace membership service unavailable")
 		}
@@ -1580,15 +1581,20 @@ func (s *userService) RefreshToken(
 		return "", "", errors.New("not a refresh token")
 	}
 
-	// Get user
+	// Get user and verify account is still active before issuing fresh tokens.
 	user, err := s.userRepo.GetUserByID(ctx, userID)
 	if err != nil {
 		return "", "", err
 	}
+	if user == nil || !user.IsActive {
+		return "", "", errors.New("user account is inactive")
+	}
 
-	// Revoke old refresh token
+	// Revoke old refresh token; fail closed if revocation cannot be persisted.
 	tokenRecord.IsRevoked = true
-	_ = s.tokenRepo.UpdateToken(ctx, tokenRecord)
+	if err := s.tokenRepo.UpdateToken(ctx, tokenRecord); err != nil {
+		return "", "", fmt.Errorf("revoke refresh token: %w", err)
+	}
 
 	// Generate new tokens
 	return s.GenerateTokens(ctx, user)

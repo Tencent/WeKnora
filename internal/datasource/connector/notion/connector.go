@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -1098,12 +1099,36 @@ func (c *Connector) excludedSetFromListResources(ctx context.Context, config *ty
 // --- Helpers ---
 
 func extractBaseURL(config *types.DataSourceConfig) string {
-	if config.Settings != nil {
-		if url, ok := config.Settings["base_url"].(string); ok && url != "" {
-			return url
+	if config != nil && config.Settings != nil {
+		if url, ok := config.Settings["base_url"].(string); ok && strings.TrimSpace(url) != "" {
+			return strings.TrimSpace(url)
 		}
 	}
 	return DefaultBaseURL
+}
+
+// CanReuseCredentials reports whether edited points at the same Notion API
+// origin as stored, preventing credential redirection via config.settings.base_url.
+func CanReuseCredentials(stored, edited *types.DataSourceConfig) bool {
+	return normalizeNotionOrigin(extractBaseURL(stored)) == normalizeNotionOrigin(extractBaseURL(edited)) &&
+		normalizeNotionOrigin(extractBaseURL(edited)) != ""
+}
+
+func normalizeNotionOrigin(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return ""
+	}
+	scheme := strings.ToLower(u.Scheme)
+	host := strings.ToLower(u.Hostname())
+	port := u.Port()
+	if (scheme == "http" && port == "80") || (scheme == "https" && port == "443") {
+		port = ""
+	}
+	if port != "" {
+		return scheme + "://" + host + ":" + port
+	}
+	return scheme + "://" + host
 }
 
 func mimeTypeForAttachment(attType string) string {

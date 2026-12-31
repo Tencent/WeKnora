@@ -190,8 +190,30 @@ func MergeParserEngineConfigForUpdate(incoming, existing *ParserEngineConfig) *P
 	return &out
 }
 
+func storageEndpointUnchanged(prev, next string) bool {
+	norm := func(raw string) string {
+		trimmed := strings.TrimRight(strings.ToLower(strings.TrimSpace(raw)), "/")
+		if trimmed == "" {
+			return ""
+		}
+		if idx := strings.Index(trimmed, "://"); idx > 0 {
+			rest := trimmed[idx+3:]
+			if slash := strings.IndexByte(rest, '/'); slash >= 0 {
+				rest = rest[:slash]
+			}
+			return trimmed[:idx+3] + rest
+		}
+		if slash := strings.IndexByte(trimmed, '/'); slash >= 0 {
+			return trimmed[:slash]
+		}
+		return trimmed
+	}
+	return norm(prev) == norm(next)
+}
+
 // MergeStorageEngineConfigForUpdate applies preserve semantics to provider
-// secret fields on tenant KV PUT.
+// secret fields on tenant KV PUT. Stored credentials are never preserved across
+// endpoint/origin changes to prevent credential redirection.
 func MergeStorageEngineConfigForUpdate(incoming, existing *StorageEngineConfig) *StorageEngineConfig {
 	if incoming == nil {
 		return nil
@@ -203,8 +225,18 @@ func MergeStorageEngineConfigForUpdate(incoming, existing *StorageEngineConfig) 
 		if existing != nil && existing.MinIO != nil {
 			prev = *existing.MinIO
 		}
-		minio.AccessKeyID = PreserveIfRedacted(minio.AccessKeyID, prev.AccessKeyID)
-		minio.SecretAccessKey = PreserveIfRedacted(minio.SecretAccessKey, prev.SecretAccessKey)
+		if storageEndpointUnchanged(prev.Endpoint, minio.Endpoint) &&
+			strings.EqualFold(strings.TrimSpace(prev.Mode), strings.TrimSpace(minio.Mode)) {
+			minio.AccessKeyID = PreserveIfRedacted(minio.AccessKeyID, prev.AccessKeyID)
+			minio.SecretAccessKey = PreserveIfRedacted(minio.SecretAccessKey, prev.SecretAccessKey)
+		} else {
+			if IsRedactedOrEmpty(minio.AccessKeyID) {
+				minio.AccessKeyID = ""
+			}
+			if IsRedactedOrEmpty(minio.SecretAccessKey) {
+				minio.SecretAccessKey = ""
+			}
+		}
 		out.MinIO = &minio
 	}
 	if out.COS != nil {
@@ -213,8 +245,18 @@ func MergeStorageEngineConfigForUpdate(incoming, existing *StorageEngineConfig) 
 		if existing != nil && existing.COS != nil {
 			prev = *existing.COS
 		}
-		cos.SecretID = PreserveIfRedacted(cos.SecretID, prev.SecretID)
-		cos.SecretKey = PreserveIfRedacted(cos.SecretKey, prev.SecretKey)
+		if strings.EqualFold(strings.TrimSpace(prev.Region), strings.TrimSpace(cos.Region)) &&
+			strings.TrimSpace(prev.AppID) == strings.TrimSpace(cos.AppID) {
+			cos.SecretID = PreserveIfRedacted(cos.SecretID, prev.SecretID)
+			cos.SecretKey = PreserveIfRedacted(cos.SecretKey, prev.SecretKey)
+		} else {
+			if IsRedactedOrEmpty(cos.SecretID) {
+				cos.SecretID = ""
+			}
+			if IsRedactedOrEmpty(cos.SecretKey) {
+				cos.SecretKey = ""
+			}
+		}
 		out.COS = &cos
 	}
 	if out.TOS != nil {
@@ -223,8 +265,17 @@ func MergeStorageEngineConfigForUpdate(incoming, existing *StorageEngineConfig) 
 		if existing != nil && existing.TOS != nil {
 			prev = *existing.TOS
 		}
-		tos.AccessKey = PreserveIfRedacted(tos.AccessKey, prev.AccessKey)
-		tos.SecretKey = PreserveIfRedacted(tos.SecretKey, prev.SecretKey)
+		if storageEndpointUnchanged(prev.Endpoint, tos.Endpoint) {
+			tos.AccessKey = PreserveIfRedacted(tos.AccessKey, prev.AccessKey)
+			tos.SecretKey = PreserveIfRedacted(tos.SecretKey, prev.SecretKey)
+		} else {
+			if IsRedactedOrEmpty(tos.AccessKey) {
+				tos.AccessKey = ""
+			}
+			if IsRedactedOrEmpty(tos.SecretKey) {
+				tos.SecretKey = ""
+			}
+		}
 		out.TOS = &tos
 	}
 	if out.S3 != nil {
@@ -237,11 +288,20 @@ func MergeStorageEngineConfigForUpdate(incoming, existing *StorageEngineConfig) 
 		// default credential chain. Only the response placeholder means "keep
 		// the stored value"; treating empty as preserve makes it impossible to
 		// migrate an existing static AK/SK configuration to IAM roles.
-		if s3.AccessKey == RedactedSecretPlaceholder {
-			s3.AccessKey = prev.AccessKey
-		}
-		if s3.SecretKey == RedactedSecretPlaceholder {
-			s3.SecretKey = prev.SecretKey
+		if storageEndpointUnchanged(prev.Endpoint, s3.Endpoint) {
+			if s3.AccessKey == RedactedSecretPlaceholder {
+				s3.AccessKey = prev.AccessKey
+			}
+			if s3.SecretKey == RedactedSecretPlaceholder {
+				s3.SecretKey = prev.SecretKey
+			}
+		} else {
+			if s3.AccessKey == RedactedSecretPlaceholder {
+				s3.AccessKey = ""
+			}
+			if s3.SecretKey == RedactedSecretPlaceholder {
+				s3.SecretKey = ""
+			}
 		}
 		out.S3 = &s3
 	}
@@ -251,8 +311,17 @@ func MergeStorageEngineConfigForUpdate(incoming, existing *StorageEngineConfig) 
 		if existing != nil && existing.OSS != nil {
 			prev = *existing.OSS
 		}
-		oss.AccessKey = PreserveIfRedacted(oss.AccessKey, prev.AccessKey)
-		oss.SecretKey = PreserveIfRedacted(oss.SecretKey, prev.SecretKey)
+		if storageEndpointUnchanged(prev.Endpoint, oss.Endpoint) {
+			oss.AccessKey = PreserveIfRedacted(oss.AccessKey, prev.AccessKey)
+			oss.SecretKey = PreserveIfRedacted(oss.SecretKey, prev.SecretKey)
+		} else {
+			if IsRedactedOrEmpty(oss.AccessKey) {
+				oss.AccessKey = ""
+			}
+			if IsRedactedOrEmpty(oss.SecretKey) {
+				oss.SecretKey = ""
+			}
+		}
 		out.OSS = &oss
 	}
 	if out.KS3 != nil {
@@ -261,8 +330,17 @@ func MergeStorageEngineConfigForUpdate(incoming, existing *StorageEngineConfig) 
 		if existing != nil && existing.KS3 != nil {
 			prev = *existing.KS3
 		}
-		ks3.AccessKey = PreserveIfRedacted(ks3.AccessKey, prev.AccessKey)
-		ks3.SecretKey = PreserveIfRedacted(ks3.SecretKey, prev.SecretKey)
+		if storageEndpointUnchanged(prev.Endpoint, ks3.Endpoint) {
+			ks3.AccessKey = PreserveIfRedacted(ks3.AccessKey, prev.AccessKey)
+			ks3.SecretKey = PreserveIfRedacted(ks3.SecretKey, prev.SecretKey)
+		} else {
+			if IsRedactedOrEmpty(ks3.AccessKey) {
+				ks3.AccessKey = ""
+			}
+			if IsRedactedOrEmpty(ks3.SecretKey) {
+				ks3.SecretKey = ""
+			}
+		}
 		out.KS3 = &ks3
 	}
 	if out.OBS != nil {
@@ -271,8 +349,17 @@ func MergeStorageEngineConfigForUpdate(incoming, existing *StorageEngineConfig) 
 		if existing != nil && existing.OBS != nil {
 			prev = *existing.OBS
 		}
-		obs.AccessKey = PreserveIfRedacted(obs.AccessKey, prev.AccessKey)
-		obs.SecretKey = PreserveIfRedacted(obs.SecretKey, prev.SecretKey)
+		if storageEndpointUnchanged(prev.Endpoint, obs.Endpoint) {
+			obs.AccessKey = PreserveIfRedacted(obs.AccessKey, prev.AccessKey)
+			obs.SecretKey = PreserveIfRedacted(obs.SecretKey, prev.SecretKey)
+		} else {
+			if IsRedactedOrEmpty(obs.AccessKey) {
+				obs.AccessKey = ""
+			}
+			if IsRedactedOrEmpty(obs.SecretKey) {
+				obs.SecretKey = ""
+			}
+		}
 		out.OBS = &obs
 	}
 	return &out

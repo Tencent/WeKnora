@@ -45,6 +45,11 @@ def _allowed_upload_roots() -> List[str]:
             raise ValueError("allowed upload directories must not be empty")
         return roots
 
+    if _current_transport() in ("sse", "http"):
+        raise ValueError(
+            "MCP_ALLOWED_UPLOAD_DIRS must be explicitly configured when running over network transports (sse/http)"
+        )
+
     root = os.path.realpath(os.getcwd())
     if os.path.dirname(root) == root:
         raise ValueError("configure upload directories when working directory is the filesystem root")

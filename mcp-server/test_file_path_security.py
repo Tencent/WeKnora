@@ -46,33 +46,47 @@ class ResolveUploadFilePathTest(unittest.TestCase):
                 resolve_upload_file_path(outside)
             isfile.assert_not_called()
 
-    def test_network_transport_blocks_path_outside_cwd(self):
+    def test_network_transport_requires_explicit_allowed_dirs(self):
         os.environ["MCP_TRANSPORT"] = "http"
+        os.environ.pop("MCP_ALLOWED_UPLOAD_DIRS", None)
         tmp = self._temp_dir()
         os.chdir(tmp)
         allowed = os.path.join(tmp, "note.txt")
         with open(allowed, "w", encoding="utf-8") as handle:
             handle.write("ok")
 
-        resolved = resolve_upload_file_path("note.txt")
-        self.assertEqual(resolved, os.path.realpath(allowed))
+        with self.assertRaisesRegex(ValueError, "MCP_ALLOWED_UPLOAD_DIRS"):
+            resolve_upload_file_path("note.txt")
 
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "MCP_ALLOWED_UPLOAD_DIRS"):
             resolve_upload_file_path("/etc/passwd")
 
-    def test_active_transport_without_env_blocks_path_outside_cwd(self):
+        os.environ["MCP_ALLOWED_UPLOAD_DIRS"] = tmp
+        resolved = resolve_upload_file_path("note.txt")
+        self.assertEqual(resolved, os.path.realpath(allowed))
+        with self.assertRaisesRegex(ValueError, "outside allowed"):
+            resolve_upload_file_path("/etc/passwd")
+
+    def test_active_transport_without_env_requires_explicit_allowed_dirs(self):
         """CLI --transport http sets active transport without MCP_TRANSPORT env."""
         set_active_transport("http")
+        os.environ.pop("MCP_ALLOWED_UPLOAD_DIRS", None)
         tmp = self._temp_dir()
         os.chdir(tmp)
         allowed = os.path.join(tmp, "note.txt")
         with open(allowed, "w", encoding="utf-8") as handle:
             handle.write("ok")
 
+        with self.assertRaisesRegex(ValueError, "MCP_ALLOWED_UPLOAD_DIRS"):
+            resolve_upload_file_path("note.txt")
+
+        with self.assertRaisesRegex(ValueError, "MCP_ALLOWED_UPLOAD_DIRS"):
+            resolve_upload_file_path("/etc/passwd")
+
+        os.environ["MCP_ALLOWED_UPLOAD_DIRS"] = tmp
         resolved = resolve_upload_file_path("note.txt")
         self.assertEqual(resolved, os.path.realpath(allowed))
-
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "outside allowed"):
             resolve_upload_file_path("/etc/passwd")
 
     def test_stdio_rejects_outside_files_and_symlinks(self):

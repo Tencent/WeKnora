@@ -32,7 +32,9 @@ var (
 
 func oidcStateSigningKey() string {
 	oidcStateSecretOnce.Do(func() {
-		if envSecret := strings.TrimSpace(os.Getenv("JWT_SECRET")); envSecret != "" {
+		envSecret := strings.TrimSpace(os.Getenv("JWT_SECRET"))
+		//nolint:gosec // explicitly rejects known public placeholder values
+		if envSecret != "" && envSecret != "weknora-jwt-secret" && envSecret != "CHANGE-ME-jwt-secret" {
 			oidcStateSecret = envSecret
 			return
 		}

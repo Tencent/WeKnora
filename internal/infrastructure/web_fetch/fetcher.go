@@ -408,8 +408,20 @@ func lookupPublicDNS(ctx context.Context, host string) ([]net.IP, error) {
 }
 
 func renderWithChromium(ctx context.Context, target pinnedTarget) (string, error) {
-	hostRule := fmt.Sprintf("MAP %s %s, MAP * ~NOTFOUND", target.Host, target.IP.String())
+	proxyAddr, closeProxy, err := startChromiumSSRFProxy(ctx)
+	if err != nil {
+		return "", fmt.Errorf("chromium ssrf proxy failed: %w", err)
+	}
+	defer closeProxy()
+
+	mappedIP := target.IP.String()
+	if target.IP.To4() == nil {
+		mappedIP = "[" + mappedIP + "]"
+	}
+	hostRule := fmt.Sprintf("MAP %s %s, MAP * ~NOTFOUND", target.Host, mappedIP)
 	opts := append(chromedp.DefaultExecAllocatorOptions[:],
+		chromedp.Flag("proxy-server", "http://"+proxyAddr),
+		chromedp.Flag("proxy-bypass-list", "<-loopback>"),
 		chromedp.Flag("host-resolver-rules", hostRule),
 		chromedp.Flag("headless", true),
 		chromedp.Flag("disable-setuid-sandbox", true),

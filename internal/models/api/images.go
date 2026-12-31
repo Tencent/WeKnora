@@ -75,19 +75,32 @@ var LocalImageResolver func(storageURL string) ([]byte, bool)
 // readLocalStorageBytes resolves a local:// storage path to disk bytes.
 func readLocalStorageBytes(storagePath string) []byte {
 	if LocalImageResolver != nil {
-		if data, ok := LocalImageResolver(storagePath); ok {
-			return data
+		data, ok := LocalImageResolver(storagePath)
+		if !ok {
+			return nil
 		}
+		return data
 	}
-	relPath := strings.TrimPrefix(storagePath, "local://")
+	if !strings.HasPrefix(storagePath, "local://") {
+		return nil
+	}
+	relPath := filepath.Clean(filepath.FromSlash(strings.TrimPrefix(storagePath, "local://")))
+	if relPath == "" || relPath == "." || filepath.IsAbs(relPath) || strings.HasPrefix(relPath, "..") {
+		return nil
+	}
 	baseDir := os.Getenv("LOCAL_STORAGE_BASE_DIR")
 	if baseDir == "" {
 		baseDir = "/data/files"
 	}
-	localPath := filepath.Join(baseDir, filepath.FromSlash(relPath))
-	data, err := os.ReadFile(localPath)
+	root, err := os.OpenRoot(baseDir)
 	if err != nil {
-		log.Printf("[image-resolve] failed to read local file %s: %v", localPath, err)
+		log.Printf("[image-resolve] failed to open local storage root %s: %v", baseDir, err)
+		return nil
+	}
+	defer func() { _ = root.Close() }()
+	data, err := root.ReadFile(relPath)
+	if err != nil {
+		log.Printf("[image-resolve] failed to read local file %s: %v", relPath, err)
 		return nil
 	}
 	return data
