@@ -35,7 +35,9 @@ func TestOAuthManagerKeepsTheRegisteredClientSecret(t *testing.T) {
 		t.Run("resource="+resource, func(t *testing.T) { testRegisteredClient(t, resource) })
 	}
 }
+
 func testRegisteredClient(t *testing.T, resource string) {
+	t.Setenv("APP_EXTERNAL_URL", "https://app.example.com")
 	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
 	secutils.ResetSSRFWhitelistForTest()
 	t.Cleanup(secutils.ResetSSRFWhitelistForTest)
@@ -48,7 +50,7 @@ func testRegisteredClient(t *testing.T, resource string) {
 		switch r.URL.Path {
 		case "/.well-known/oauth-authorization-server":
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"issuer":                 server.URL,
+				"issuer": server.URL, "authorization_response_iss_parameter_supported": true,
 				"authorization_endpoint": server.URL + "/authorize",
 				"token_endpoint":         server.URL + "/token",
 				"registration_endpoint":  server.URL + "/register",
@@ -97,7 +99,7 @@ func testRegisteredClient(t *testing.T, resource string) {
 	ctx := context.Background()
 
 	authURL, state, err := manager.StartAuthorization(
-		ctx, service, 7, principal, "https://app.example.com/api/v1/mcp-oauth/callback", "/",
+		ctx, service, 7, principal, "https://app.example.com/api/v1/mcp-oauth/callback", "/", "proof",
 	)
 	require.NoError(t, err)
 	parsed, err := url.Parse(authURL)
@@ -109,7 +111,15 @@ func testRegisteredClient(t *testing.T, resource string) {
 	require.Equal(t, "registered-client", stored.ClientID)
 	require.Equal(t, "registered-secret", stored.ClientSecret)
 
-	_, err = manager.CompleteAuthorization(ctx, state, "code")
+	_, err = manager.CompleteAuthorization(ctx, state, "code", "proof", "")
+	require.ErrorContains(t, err, "issuer")
+	require.Empty(t, tokenRequestSecret)
+	_, state, err = manager.StartAuthorization(
+		ctx, service, 7, principal,
+		"https://app.example.com/api/v1/mcp-oauth/callback", "/", "proof",
+	)
+	require.NoError(t, err)
+	_, err = manager.CompleteAuthorization(ctx, state, "code", "proof", server.URL)
 	require.NoError(t, err)
 	require.Equal(t, "registered-secret", tokenRequestSecret)
 	require.Equal(t, resource, tokenResource)

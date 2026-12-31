@@ -145,3 +145,28 @@ func TestGetStorageEngineStatus_AvailableFromActiveBackend(t *testing.T) {
 	assert.True(t, status["cos"], "active COS backend should be available")
 	assert.False(t, status["s3"], "disabled S3 backend should not be available")
 }
+
+func TestStorageChecksRejectUnscopedDeploymentCredentials(t *testing.T) {
+	t.Setenv("MINIO_BUCKET_NAME", "managed")
+	t.Setenv("STORAGE_TYPE", "local")
+	h := &SystemHandler{}
+	for _, provider := range []string{"minio", "s3"} {
+		t.Run(provider, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			switch provider {
+			case "minio":
+				h.checkMinio(c, t.Context(), &types.MinIOEngineConfig{Mode: "docker", BucketName: "other"})
+			case "s3":
+				h.checkS3(c, t.Context(), &types.S3EngineConfig{Region: "region", BucketName: "other"})
+			}
+			var response struct {
+				Data StorageCheckResponse `json:"data"`
+			}
+			require.Equal(t, http.StatusOK, w.Code)
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
+			require.False(t, response.Data.OK)
+			require.NotEmpty(t, response.Data.Message)
+		})
+	}
+}

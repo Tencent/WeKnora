@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 
+	filesvc "github.com/Tencent/WeKnora/internal/application/service/file"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/handler/dto"
@@ -1563,6 +1564,26 @@ func (h *TenantHandler) updateTenantStorageEngineConfigInternal(c *gin.Context) 
 		return
 	}
 	merged := types.MergeStorageEngineConfigForUpdate(&cfg, tenant.StorageEngineConfig)
+	switch provider {
+	case "minio":
+		if merged.MinIO != nil {
+			if _, err := filesvc.ResolveMinIOConfig(*merged.MinIO); err != nil {
+				_ = c.Error(errors.NewBadRequestError(err.Error()))
+				return
+			}
+		}
+	case "s3":
+		if merged.S3 != nil && !filesvc.S3CredentialsAllowed(merged.S3) {
+			_ = c.Error(errors.NewBadRequestError("custom S3 storage requires explicit credentials"))
+			return
+		}
+	case "obs":
+		if cfg := merged.OBS; cfg != nil &&
+			(strings.TrimSpace(cfg.AccessKey) == "" || strings.TrimSpace(cfg.SecretKey) == "") {
+			_ = c.Error(errors.NewBadRequestError("custom OBS storage requires explicit credentials"))
+			return
+		}
+	}
 	tenant.StorageEngineConfig = merged
 	updatedTenant, err := h.service.UpdateTenant(ctx, tenant)
 	if err != nil {
@@ -1631,7 +1652,7 @@ func (h *TenantHandler) GetTenantChatHistoryConfig(c *gin.Context) {
 		c.Error(errors.NewBadRequestError("Workspace is empty"))
 		return
 	}
-	data := tenant.ChatHistoryConfig
+	data := dto.ChatHistoryConfigForResponse(tenant.ChatHistoryConfig, dto.RoleFromContext(ctx))
 	if data == nil {
 		data = &types.ChatHistoryConfig{}
 	}

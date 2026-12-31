@@ -4047,7 +4047,7 @@
                 "summary": "Test connection with raw credentials (no persistence)",
                 "parameters": [
                     {
-                        "description": "type and credentials",
+                        "description": "type and credentials, optional rss_source_id for edits using saved headers",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -4220,7 +4220,7 @@
         },
         "/datasource/{id}/credentials": {
             "put": {
-                "description": "整体写入 credentials 映射，必须非空",
+                "description": "整体写入非空 credentials 映射。RSS 可改用 rss_update 一次校验并保存订阅设置和新请求头。",
                 "consumes": [
                     "application/json"
                 ],
@@ -4240,7 +4240,7 @@
                         "required": true
                     },
                     {
-                        "description": "{credentials: {字段: 值}}（必须非空）",
+                        "description": "credentials 或 rss_update（source、auth_headers）",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -5815,9 +5815,6 @@
                 "security": [
                     {
                         "Bearer": []
-                    },
-                    {
-                        "ApiKeyAuth": []
                     }
                 ]
             }
@@ -5861,9 +5858,6 @@
                 "security": [
                     {
                         "Bearer": []
-                    },
-                    {
-                        "ApiKeyAuth": []
                     }
                 ]
             }
@@ -6010,9 +6004,6 @@
                 "security": [
                     {
                         "Bearer": []
-                    },
-                    {
-                        "ApiKeyAuth": []
                     }
                 ]
             }
@@ -30526,7 +30517,7 @@
                     "type": "string"
                 },
                 "data_analysis_enabled": {
-                    "description": "===== Data Analysis Settings =====\nWhether to run the legacy in-pipeline DuckDB SQL data-analysis stage when\nthe retrieved chunks include CSV/Excel files. This issues an extra LLM\ncall to generate a SQL query and is disabled by default because most\nquick-answer / RAG-style agents do not want the added latency.",
+                    "description": "===== Data Analysis Settings =====\nWhether to run the in-pipeline structured data-analysis stage when\nthe retrieved chunks include CSV/Excel files. This issues an extra LLM\ncall to plan a table query and is disabled by default because most\nquick-answer / RAG-style agents do not want the added latency.",
                     "type": "boolean"
                 },
                 "embedding_top_k": {
@@ -30611,6 +30602,10 @@
                 },
                 "max_iterations": {
                     "description": "===== Agent Mode Settings =====\nMaximum iterations for the ReAct loop. Zero is unset (filled with a\ndefault). A negative value is unlimited: the loop runs until the model\nstops, the user cancels, or another guard fires.",
+                    "type": "integer"
+                },
+                "max_tool_output_chars": {
+                    "description": "MaxToolOutputChars caps one tool result of the agent, in characters.\nZero derives it from the model's context window\n(tools.MaxToolOutputForRun): 24000 up to a 200,000-token window, more above.",
                     "type": "integer"
                 },
                 "mcp_auth_wait_timeout": {
@@ -36607,7 +36602,7 @@
                     "maxLength": 500
                 },
                 "role": {
-                    "description": "Optional: role to assign when approving; overrides applicant's requested role",
+                    "description": "New members default to viewer. An upgrade requires an explicit higher role.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.OrgMemberRole"

@@ -843,11 +843,8 @@ func (s *chunkService) syncChunkIndex(ctx context.Context, chunk *types.Chunk) e
 		// would replace it with the caption's. Only the enabled flag follows.
 		return engine.BatchUpdateChunkEnabledStatus(ctx, map[string]bool{chunk.ID: chunk.IsEnabled})
 	}
-	if err := engine.DeleteByChunkIDList(ctx, []string{chunk.ID}, embedder.GetDimensions(), kb.Type); err != nil {
-		return err
-	}
 	if !chunk.IsEnabled {
-		return nil
+		return engine.DeleteByChunkIDList(ctx, []string{chunk.ID}, embedder.GetDimensions(), kb.Type)
 	}
 	knowledge, err := s.knowledgeRepo.GetKnowledgeByID(ctx, chunk.TenantID, chunk.KnowledgeID)
 	if err != nil {
@@ -876,7 +873,7 @@ func (s *chunkService) syncChunkIndex(ctx context.Context, chunk *types.Chunk) e
 			})
 		}
 	}
-	return engine.BatchIndex(ctx, embedder, items)
+	return engine.ReplaceByChunkIDList(ctx, embedder, []string{chunk.ID}, embedder.GetDimensions(), kb.Type, items)
 }
 
 func (s *chunkService) UpsertGeneratedQuestion(

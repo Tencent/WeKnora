@@ -634,6 +634,7 @@ import {
 } from '@/api/model'
 import { useI18n } from 'vue-i18n'
 import { useUIStore } from '@/stores/ui'
+import { useAuthStore } from '@/stores/auth'
 import { useModelProvidersStore } from '@/stores/modelProviders'
 import {
   credentialLabelForModelType,
@@ -736,6 +737,7 @@ interface Props {
 
 const { t, locale } = useI18n()
 const uiStore = useUIStore()
+const authStore = useAuthStore()
 const providersStore = useModelProvidersStore()
 
 const props = withDefaults(defineProps<Props>(), {
@@ -1746,7 +1748,7 @@ const filteredOllamaModels = computed(() => {
 
 // 是否显示"下载模型"选项
 const showDownloadOption = computed(() => {
-  if (!searchKeyword.value.trim()) return false
+  if (!authStore.isSystemAdmin || !searchKeyword.value.trim()) return false
   // 检查搜索词是否已存在于模型列表中
   const exists = ollamaModelList.value.some(model =>
     model.name.toLowerCase() === searchKeyword.value.toLowerCase()
@@ -2109,7 +2111,7 @@ watch(() => formData.value.modelName, async (newValue, oldValue) => {
   if (!newValue) return
 
   // 处理下载逻辑
-  if (newValue.startsWith('__download__')) {
+  if (authStore.isSystemAdmin && newValue.startsWith('__download__')) {
     // 提取模型名称
     const modelName = newValue.replace('__download__', '')
 

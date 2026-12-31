@@ -3,6 +3,7 @@ package mattermost
 import (
 	"bytes"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -112,7 +113,8 @@ func (a *Adapter) VerifyCallback(c *gin.Context) error {
 		return fmt.Errorf("parse outgoing payload: %w", err)
 	}
 
-	if a.outgoingToken == "" || payload.Token != a.outgoingToken {
+	if strings.TrimSpace(a.outgoingToken) == "" ||
+		subtle.ConstantTimeCompare([]byte(payload.Token), []byte(a.outgoingToken)) != 1 {
 		return fmt.Errorf("invalid outgoing webhook token")
 	}
 
@@ -316,6 +318,15 @@ func (a *Adapter) StartStream(ctx context.Context, incoming *im.IncomingMessage)
 }
 
 func (a *Adapter) UpdateStreamContent(ctx context.Context, incoming *im.IncomingMessage, streamID string, fullContent string) error {
+	err := a.updateStreamContent(ctx, streamID, fullContent)
+	if err != nil {
+		logger.Warnf(ctx, "[Mattermost] Patch post failed: %v", err)
+	}
+	// Intermediate edits are best-effort; the final edit reports its error.
+	return nil
+}
+
+func (a *Adapter) updateStreamContent(ctx context.Context, streamID string, fullContent string) error {
 	if fullContent == "" {
 		return nil
 	}
@@ -333,14 +344,22 @@ func (a *Adapter) UpdateStreamContent(ctx context.Context, incoming *im.Incoming
 	postID := state.postID
 	state.mu.Unlock()
 
-	if err := a.client.PatchPostMessage(ctx, postID, fullContent); err != nil {
-		logger.Warnf(ctx, "[Mattermost] Patch post failed: %v", err)
-	}
-	return nil
+	return a.client.PatchPostMessage(ctx, postID, fullContent)
 }
 
 func (a *Adapter) FinalizeStream(ctx context.Context, incoming *im.IncomingMessage, streamID string, finalContent string) error {
-	return a.UpdateStreamContent(ctx, incoming, streamID, finalContent)
+	err := a.updateStreamContent(ctx, streamID, finalContent)
+	if err != nil {
+		err = a.updateStreamContent(ctx, streamID, finalContent) // retry once
+	}
+	if err != nil {
+		// The IM service falls back to a plain reply, so drop the stream:
+		// EndStream must not send the answer a second time.
+		mmStreamsMu.Lock()
+		delete(mmStreams, streamID)
+		mmStreamsMu.Unlock()
+	}
+	return err
 }
 
 func (a *Adapter) SendStreamChunk(ctx context.Context, incoming *im.IncomingMessage, streamID string, content string) error {

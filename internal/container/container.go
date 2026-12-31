@@ -101,15 +101,13 @@ import (
 	"github.com/Tencent/WeKnora/internal/sandbox"
 	"github.com/Tencent/WeKnora/internal/sandbox/admission"
 	"github.com/Tencent/WeKnora/internal/storageallowlist"
+	"github.com/Tencent/WeKnora/internal/storageurl"
 	"github.com/Tencent/WeKnora/internal/stream"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
 	"github.com/tencent/vectordatabase-sdk-go/tcvectordb"
-	"github.com/weaviate/weaviate-go-client/v5/weaviate"
-	"github.com/weaviate/weaviate-go-client/v5/weaviate/auth"
-	wgrpc "github.com/weaviate/weaviate-go-client/v5/weaviate/grpc"
 )
 
 // BuildContainer constructs the dependency injection container
@@ -535,6 +533,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(router.NewAsynqController))
 	redisAvailable := os.Getenv("REDIS_ADDR") != ""
 	if redisAvailable {
+		must(container.Provide(router.NewAsynqSigningKey))
 		must(container.Provide(router.NewAsyncqClient, dig.As(new(interfaces.TaskEnqueuer))))
 		must(container.Invoke(registerTaskEnqueuerCleanup))
 		// Dedicated pools guarantee capacity for each stage. The shared pool
@@ -708,6 +707,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(handler.NewTenantMemberHandler))
 	must(container.Provide(handler.NewTenantInvitationHandler))
 	must(container.Provide(handler.NewAuditLogHandler))
+	must(container.Provide(storageurl.NewRequestAccess))
 	must(container.Provide(handler.NewKnowledgeBaseHandler))
 	must(container.Provide(handler.NewGraphSearchHandler))
 	must(container.Provide(handler.NewKnowledgeHandler))
@@ -1711,33 +1711,7 @@ func initRetrieveEngineRegistry(
 		}
 	}
 	if slices.Contains(retrieveDriver, "weaviate") {
-		weaviateHost := os.Getenv("WEAVIATE_HOST")
-		if weaviateHost == "" {
-			// Docker compose default (service name inside network)
-			weaviateHost = "weaviate:8080"
-		}
-		weaviateGrpcAddress := os.Getenv("WEAVIATE_GRPC_ADDRESS")
-		if weaviateGrpcAddress == "" {
-			weaviateGrpcAddress = "weaviate:50051"
-		}
-		weaviateScheme := os.Getenv("WEAVIATE_SCHEME")
-		if weaviateScheme == "" {
-			weaviateScheme = "http"
-		}
-		var authConfig auth.Config
-		if strings.EqualFold(strings.TrimSpace(os.Getenv("WEAVIATE_AUTH_ENABLED")), "true") {
-			if apiKey := strings.TrimSpace(os.Getenv("WEAVIATE_API_KEY")); apiKey != "" {
-				authConfig = auth.ApiKey{Value: apiKey}
-			}
-		}
-		weaviateClient, err := weaviate.NewClient(weaviate.Config{
-			Host: weaviateHost,
-			GrpcConfig: &wgrpc.Config{
-				Host: weaviateGrpcAddress,
-			},
-			Scheme:     weaviateScheme,
-			AuthConfig: authConfig,
-		})
+		weaviateClient, err := weaviateRepo.NewEnvClient()
 		if err != nil {
 			log.Errorf("Create weaviate client failed: %v", err)
 		} else {
@@ -1823,8 +1797,8 @@ func initRetrieveEngineRegistry(
 			dorisDB.SetConnMaxLifetime(time.Hour)
 
 			httpBase := "http://" + hostFromAddr(dorisAddr) + ":" + strconv.Itoa(dorisHTTPPort)
-			dorisRepository := dorisRepo.NewDorisRetrieveEngineRepository(
-				dorisDB, httpBase, dorisUsername, dorisPassword, dorisDatabase, nil,
+			dorisRepository := dorisRepo.NewEnvDorisRetrieveEngineRepository(
+				dorisDB, httpBase, dorisUsername, dorisPassword, dorisDatabase,
 			)
 			if err := registry.Register(
 				retriever.NewKVHybridRetrieveEngine(
@@ -2121,8 +2095,15 @@ func initNeo4jClient() (neo4j.Driver, error) {
 	return nil, fmt.Errorf("failed to connect to Neo4j after %d attempts: %w", maxRetries, err)
 }
 
+// INSTALL cannot be interrupted by a Go deadline, so only startup's wait is bounded.
+const duckDBExtensionSetupWait = 30 * time.Second
+
 func NewDuckDB() (*sql.DB, error) {
-	sqlDB, err := sql.Open("duckdb", ":memory:")
+	return openDuckDB(":memory:", duckDBExtensionSetupWait)
+}
+
+func openDuckDB(dsn string, setupWait time.Duration) (*sql.DB, error) {
+	sqlDB, err := sql.Open("duckdb", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open duckdb: %w", err)
 	}
@@ -2132,8 +2113,8 @@ func NewDuckDB() (*sql.DB, error) {
 	//   - excel:   used for read_xlsx() which gives proper type inference per sheet
 	//
 	// INSTALL hits extensions.duckdb.org (public internet). In locked-down
-	// runtimes with no egress, set DUCKDB_SKIP_EXTENSION_LOAD=1 to avoid a
-	// startup hang; xlsx/xls ingest may fail later without these extensions.
+	// runtimes with no egress, set DUCKDB_SKIP_EXTENSION_LOAD=1 to skip the
+	// attempt; xlsx/xls ingest may fail later without these extensions.
 	if strings.EqualFold(os.Getenv("DUCKDB_SKIP_EXTENSION_LOAD"), "true") ||
 		os.Getenv("DUCKDB_SKIP_EXTENSION_LOAD") == "1" {
 		logger.Infof(context.Background(),
@@ -2141,13 +2122,24 @@ func NewDuckDB() (*sql.DB, error) {
 				"(DUCKDB_SKIP_EXTENSION_LOAD is set; xlsx ingest may fail without them)")
 	} else {
 		bgCtx := context.Background()
-		for _, ext := range []string{"spatial", "excel"} {
-			if _, err := sqlDB.ExecContext(bgCtx, fmt.Sprintf("INSTALL %s;", ext)); err != nil {
-				logger.Warnf(bgCtx, "[DuckDB] Failed to install %s extension: %v", ext, err)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			for _, ext := range []string{"excel", "spatial"} {
+				if _, err := sqlDB.ExecContext(bgCtx, fmt.Sprintf("INSTALL %s;", ext)); err != nil {
+					logger.Warnf(bgCtx, "[DuckDB] Failed to install %s extension: %v", ext, err)
+				}
+				if _, err := sqlDB.ExecContext(bgCtx, fmt.Sprintf("LOAD %s;", ext)); err != nil {
+					logger.Warnf(bgCtx, "[DuckDB] Failed to load %s extension: %v", ext, err)
+				}
 			}
-			if _, err := sqlDB.ExecContext(bgCtx, fmt.Sprintf("LOAD %s;", ext)); err != nil {
-				logger.Warnf(bgCtx, "[DuckDB] Failed to load %s extension: %v", ext, err)
-			}
+		}()
+		select {
+		case <-done:
+		case <-time.After(setupWait):
+			logger.Warnf(bgCtx,
+				"[DuckDB] spatial/excel setup still running after %s; continuing startup, "+
+					"xlsx/xls analysis may fail until it finishes", setupWait)
 		}
 	}
 
@@ -2243,6 +2235,9 @@ func initConnectorRegistry() (*datasource.ConnectorRegistry, error) {
 	}
 	if err := registry.Register(dingtalkConnector.NewConnector()); err != nil {
 		errs = errors.Join(errs, fmt.Errorf("register dingtalk connector: %w", err))
+	}
+	if err := registry.Register(dingtalkConnector.NewDriveConnector()); err != nil {
+		errs = errors.Join(errs, fmt.Errorf("register dingtalk_drive connector: %w", err))
 	}
 	if err := registry.Register(wecomdriveConnector.NewConnector()); err != nil {
 		errs = errors.Join(errs, fmt.Errorf("register wecom drive connector: %w", err))

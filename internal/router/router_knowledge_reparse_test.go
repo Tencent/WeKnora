@@ -11,6 +11,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/handler"
 	"github.com/Tencent/WeKnora/internal/middleware"
+	"github.com/Tencent/WeKnora/internal/storageurl"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/gin-gonic/gin"
@@ -143,7 +144,8 @@ func TestKnowledgeReparseRoutes(t *testing.T) {
 			cfg := &config.Config{Tenant: &config.TenantConfig{EnableRBAC: &enabled}}
 			kg, kb, queue := &reparseRouteKnowledge{}, &reparseRouteKB{}, &reparseRouteQueue{}
 			h := handler.NewKnowledgeHandler(cfg, kg, kb, nil, nil, nil, nil, nil, queue, nil, nil)
-			kbHandler := handler.NewKnowledgeBaseHandler(cfg, kb, kg, nil, nil, queue, nil, nil, nil, nil, nil)
+			kbHandler := handler.NewKnowledgeBaseHandler(cfg, kb, kg, nil, nil, queue, nil, nil, nil, nil, nil,
+				storageurl.RequestAccess{})
 			guards := newRBACGuards(cfg, kbHandler, nil, h, nil, nil, kb, kg, nil, nil, nil)
 			role := tc.role
 			if role == "" {

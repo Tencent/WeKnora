@@ -86,16 +86,12 @@ func agentHasKnowledgeScope(config *types.AgentConfig) bool {
 // already resolved (and authorized) per KB: a directly shared KB carries its
 // source tenant there. KnowledgeBases alone cannot tell own from shared KBs —
 // both KBSelectionMode="all" and an @mention put shared KB IDs into it.
-// KBs missing from the map fall back to the caller's tenant.
+// Only the resolved targets can authorize inclusion in the prompt.
 func knowledgeBaseScopesForPrompt(config *types.AgentConfig) ([]string, map[string]uint64) {
 	if config == nil {
 		return nil, nil
 	}
-	kbTenantMap := config.SearchTargets.GetKBTenantMap()
-	if len(config.KnowledgeBases) > 0 {
-		return config.KnowledgeBases, kbTenantMap
-	}
-	return config.SearchTargets.GetAllKnowledgeBaseIDs(), kbTenantMap
+	return config.SearchTargets.GetAllKnowledgeBaseIDs(), config.SearchTargets.GetKBTenantMap()
 }
 
 // agentKBMetadataBatchSize bounds the IN list passed to one metadata lookup.
@@ -146,16 +142,10 @@ func loadAgentKnowledgeBaseSnapshot(
 	return snapshot
 }
 
-// agentKnowledgeBaseIDsForEngine returns the union of the prompt scope and
-// SearchTargets. The latter is what tool capability detection reads, while
-// KnowledgeBases can carry the same IDs in a different order.
+// agentKnowledgeBaseIDsForEngine is shared by prompt and tool capability lookup.
 func agentKnowledgeBaseIDsForEngine(config *types.AgentConfig) []string {
-	if config == nil {
-		return nil
-	}
 	ids, _ := knowledgeBaseScopesForPrompt(config)
-	ids = append(slices.Clone(ids), config.SearchTargets.GetAllKnowledgeBaseIDs()...)
-	return dedupStrings(ids)
+	return ids
 }
 
 // resolve returns the snapshot copy of id. tenantScoped selects the same
@@ -365,9 +355,9 @@ func (s *agentService) CreateAgentEngine(
 
 	// 2. Build tool registry
 	toolRegistry := tools.NewToolRegistry()
-	if config.MaxToolOutputChars > 0 {
-		toolRegistry.SetMaxToolOutputSize(config.MaxToolOutputChars)
-	}
+	// One result's ceiling grows with a window above the default; an agent
+	// setting wins.
+	toolRegistry.SetMaxToolOutputSize(tools.MaxToolOutputForRun(config.MaxToolOutputChars, config.MaxContextTokens))
 	if err := s.registerTools(ctx, toolRegistry, config, rerankModel, chatModel, sessionID, kbSnapshot); err != nil {
 		return nil, fmt.Errorf("failed to register tools: %w", err)
 	}
@@ -1396,8 +1386,7 @@ func (s *agentService) registerTools(
 		allowedTools = withoutWikiWriteTools(allowedTools)
 	}
 
-	// Only resolved search targets contribute capabilities. The snapshot can
-	// also contain KBs used solely for the prompt.
+	// Only resolved search targets contribute capabilities.
 	var scopeCaps types.KBCapabilities
 	var wikiKBIDs []string
 	wikiKBTenantIDs := make(map[string]uint64)
@@ -1498,7 +1487,13 @@ func (s *agentService) registerTools(
 	allowedTools = dedupStrings(allowedTools)
 
 	// logger.Infof(ctx, "Registering tools: %v, webSearchEnabled: %v", allowedTools, config.WebSearchEnabled)
-	// Register each allowed tool
+	// The schema reader and the query tool use the same per-turn snapshot.
+	var tableLoader *tools.TableLoader
+	if slices.Contains(allowedTools, tools.ToolQueryTable) {
+		tableLoader = tools.NewTableLoader(
+			s.knowledgeBaseService, s.tenantService, s.fileService, s.duckdb, sessionID, s.storageResolver,
+		)
+	}
 	for _, toolName := range allowedTools {
 		if !tools.ToolCapabilityRequirements[toolName].SatisfiedBy(scopeCaps) {
 			logger.Infof(ctx, "Skipping %s because its knowledge base requirements are not met", toolName)
@@ -1525,7 +1520,8 @@ func (s *agentService) registerTools(
 				config.SearchTargets,
 				rerankModel,
 				s.cfg,
-			).WithContextImages(config.ChatModelSupportsVision)
+			).WithContextImages(config.ChatModelSupportsVision).
+				WithContextWindow(config.MaxContextTokens)
 		case tools.ToolReadDocument:
 			toolToRegister = tools.NewReadDocumentTool(s.knowledgeService, s.chunkService, config.SearchTargets)
 		case tools.ToolListDocuments:
@@ -1550,8 +1546,6 @@ func (s *agentService) registerTools(
 			// read is resolved from the request context inside the service, so
 			// this tool needs no owner argument and none can be supplied.
 			toolToRegister = tools.NewSearchMemoryTool(s.memoryService)
-		case tools.ToolDatabaseQuery:
-			toolToRegister = tools.NewDatabaseQueryTool(s.db, config.SearchTargets)
 		case tools.ToolWebSearch:
 			toolToRegister = tools.NewWebSearchTool(webClient, config.WebSearchMaxResults)
 			logger.Infof(ctx, "Registered web_search tool for session: %s, maxResults: %d, providerID: %s", sessionID, config.WebSearchMaxResults, config.WebSearchProviderID)
@@ -1561,14 +1555,13 @@ func (s *agentService) registerTools(
 			logger.Infof(ctx, "Registered web_fetch tool for session: %s, providerID: %s",
 				sessionID, config.WebSearchProviderID)
 
-		case tools.ToolDataAnalysis:
-			toolToRegister = tools.NewDataAnalysisTool(s.knowledgeBaseService, s.knowledgeService, s.tenantService, s.fileService, s.duckdb, sessionID, s.storageResolver).
-				WithSearchTargets(config.SearchTargets)
-			logger.Infof(ctx, "Registered data_analysis tool for session: %s", sessionID)
+		case tools.ToolQueryTable:
+			toolToRegister = tools.NewQueryTableTool(tableLoader, s.knowledgeService, config.SearchTargets)
+			logger.Infof(ctx, "Registered query_table tool for session: %s", sessionID)
 
 		case tools.ToolDataSchema:
 			toolToRegister = tools.NewDataSchemaTool(s.knowledgeService, s.chunkService.GetRepository()).
-				WithSearchTargets(config.SearchTargets)
+				WithSearchTargets(config.SearchTargets).WithTableLoader(tableLoader)
 			logger.Infof(ctx, "Registered data_schema tool")
 
 		// Wiki tools — only registered when wiki KBs are detected
@@ -1614,11 +1607,13 @@ func (s *agentService) registerTools(
 			if toolToRegister.Name() != toolName {
 				logger.Warnf(ctx, "Tool name mismatch: expected %s, got %s", toolName, toolToRegister.Name())
 			}
-			confirms := config.OperationsAgentID != "" || config.AssistantAccess != types.AssistantAccessAutoWrite
-			if risk, writes := assistantWriteToolRisk[toolName]; writes && confirms {
-				gate, _ := s.toolApprovalGate.(approval.BuiltinApproval)
-				toolToRegister = tools.NewConfirmedTool(toolToRegister, risk,
-					operations.Access{Level: config.AssistantAccess}, gate)
+			if risk, writes := assistantWriteToolRisk[toolName]; writes {
+				toolToRegister = s.guardWikiWrite(ctx, config, toolToRegister)
+				if config.OperationsAgentID != "" || config.AssistantAccess != types.AssistantAccessAutoWrite {
+					gate, _ := s.toolApprovalGate.(approval.BuiltinApproval)
+					toolToRegister = tools.NewConfirmedTool(toolToRegister, risk,
+						operations.Access{Level: config.AssistantAccess}, gate)
+				}
 			}
 			registry.RegisterTool(toolToRegister)
 		}
@@ -1715,6 +1710,16 @@ func (s *agentService) getKnowledgeBaseInfos(
 			continue
 		}
 
+		if kb == nil || kb.ID != kbID {
+			continue
+		}
+		tenantID := kbTenantMap[kbID]
+		if tenantID == 0 {
+			tenantID = types.CallerFromContext(ctx).TenantID
+		}
+		if tenantID != 0 && kb.TenantID != tenantID {
+			continue
+		}
 		// Skip hidden/system-managed knowledge bases (e.g., __chat_history__)
 		if kb.IsTemporary {
 			logger.Debugf(ctx, "Skipping temporary knowledge base %s (%s) from prompt", kb.ID, kb.Name)

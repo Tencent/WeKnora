@@ -241,8 +241,9 @@ func (h *CustomAgentHandler) CreateAgent(c *gin.Context) {
 
 	logger.Info(ctx, "Start creating custom agent")
 
-	// Parse request body
-	var req CreateAgentRequest
+	// Parse request body. The temperature is preset so that only an omitted
+	// value gets the default; an explicit 0 is kept.
+	req := CreateAgentRequest{Config: types.CustomAgentConfig{Temperature: 0.7}}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		logger.Error(ctx, "Failed to parse request parameters", err)
 		c.Error(errors.NewBadRequestError("Invalid request parameters").WithDetails(err.Error()))
@@ -250,6 +251,10 @@ func (h *CustomAgentHandler) CreateAgent(c *gin.Context) {
 	}
 	if err := authorizeAgentKnowledgeScope(ctx, req.Config); err != nil {
 		_ = c.Error(err)
+		return
+	}
+	if err := service.CheckAgentSandboxBinding(ctx, "", req.Config.SandboxConfigID); err != nil {
+		_ = c.Error(errors.NewForbiddenError(err.Error()))
 		return
 	}
 	if err := h.validateAgentSandboxConfig(ctx, req.Config); err != nil {
@@ -673,10 +678,6 @@ func (h *CustomAgentHandler) saveAgentUpdate(c *gin.Context, id string, req Upda
 		_ = c.Error(err)
 		return
 	}
-	if err := h.validateAgentSandboxConfig(ctx, req.Config); err != nil {
-		_ = c.Error(err)
-		return
-	}
 	if err := normalizeAgentReasoningEffort(&req.Config); err != nil {
 		_ = c.Error(err)
 		return
@@ -690,6 +691,16 @@ func (h *CustomAgentHandler) saveAgentUpdate(c *gin.Context, id string, req Upda
 			return
 		}
 		_ = c.Error(errors.NewInternalServerError("Failed to update agent"))
+		return
+	}
+	if err := service.CheckAgentSandboxBinding(
+		ctx, existing.Config.SandboxConfigID, req.Config.SandboxConfigID,
+	); err != nil {
+		_ = c.Error(errors.NewForbiddenError(err.Error()))
+		return
+	}
+	if err := h.validateAgentSandboxConfig(ctx, req.Config); err != nil {
+		_ = c.Error(err)
 		return
 	}
 	if err := h.validateAgentASRModel(ctx, req.Config, existing.Config.ASRModelID); err != nil {
@@ -744,7 +755,7 @@ func (h *CustomAgentHandler) saveAgentUpdate(c *gin.Context, id string, req Upda
 			c.Error(errors.NewForbiddenError("Cannot modify built-in agent"))
 		case service.ErrAgentNameRequired:
 			c.Error(errors.NewBadRequestError(err.Error()))
-		case service.ErrAgentKBScopeNotShareable:
+		case service.ErrAgentKBScopeNotShareable, service.ErrAgentSandboxRequiresAdmin:
 			_ = c.Error(errors.NewForbiddenError(err.Error()))
 		default:
 			// Reached only after the typed sentinels and *errors.AppError above, so
@@ -898,6 +909,8 @@ func (h *CustomAgentHandler) CopyAgent(c *gin.Context) {
 			"agent_id": id,
 		})
 		switch err {
+		case service.ErrAgentSandboxRequiresAdmin:
+			_ = c.Error(errors.NewForbiddenError(err.Error()))
 		case service.ErrAgentNotFound:
 			c.Error(errors.NewNotFoundError("Agent not found"))
 		default:
@@ -1172,11 +1185,14 @@ func normalizeAgentReasoningEffort(cfg *types.CustomAgentConfig) error {
 }
 
 func authorizeAgentKnowledgeScope(ctx context.Context, cfg types.CustomAgentConfig) error {
+	if err := cfg.ValidateKBSelectionMode(); err != nil {
+		return errors.NewBadRequestError(err.Error())
+	}
 	scope, ok := types.TenantAPIKeyScopeFromContext(ctx)
 	if !ok || !scope.IsKnowledgeBaseRestricted() {
 		return nil
 	}
-	switch strings.ToLower(strings.TrimSpace(cfg.KBSelectionMode)) {
+	switch cfg.KBSelectionMode {
 	case "none":
 		return nil
 	case "all":

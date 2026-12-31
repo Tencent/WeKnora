@@ -13,6 +13,7 @@ import {
   protectProviderImageSrcInHTML,
 } from '../utils/security.ts'
 import { resolveProtectedFileAccess, setDefaultProtectedFileAccess } from '../utils/protectedFileAccess.ts'
+import { planArtifactDownload } from '../utils/artifactDownloadRequest.ts'
 
 const require = createRequire(import.meta.url)
 
@@ -151,6 +152,15 @@ async function mountDocumentPreview(opts: {
   previewKnowledgeFile?: (id: string) => Promise<Blob>
   getKnowledgeDetails?: (id: string) => Promise<any>
   downloadArtifact?: (sid: string, mid: string, idx: number) => Promise<Blob>
+  downloadEmbedArtifact?: (
+    channelId: string,
+    token: string,
+    sid: string,
+    mid: string,
+    idx: number,
+    sig: string,
+    visitorId?: string,
+  ) => Promise<Blob>
 }) {
   const props: Record<string, any> = reactive({
     active: true,
@@ -226,6 +236,14 @@ async function mountDocumentPreview(opts: {
       }
       if (name === '@/api/chat') {
         return { downloadArtifact: opts.downloadArtifact ?? (async () => new Blob([''])) }
+      }
+      if (name === '@/api/embed') {
+        return {
+          downloadEmbedArtifact: opts.downloadEmbedArtifact ?? (async () => new Blob([''])),
+        }
+      }
+      if (name === '@/utils/artifactDownloadRequest') {
+        return { planArtifactDownload }
       }
       if (name.endsWith('.vue')) return { default: { render: () => null } }
       return new Proxy({}, { get: () => () => ({}) })
@@ -414,6 +432,54 @@ test('DocumentPreview routes markdown artifact previews through message proxy, f
     `/api/v1/embed/ch-1/files?file_path=${encodeURIComponent(IMAGE_B)}`,
     `/api/v1/embed/ch-1/files?file_path=${encodeURIComponent(IMAGE_D)}`,
   ])
+})
+
+test('DocumentPreview fetches embed artifacts through the channel-scoped endpoint and keeps markdown images on the embed plane', async t => {
+  const requests: Array<{ url: string; auth: string | null }> = []
+  t.after(installBrowserEnv(async (url, init) => {
+    const headers = new Headers(init?.headers)
+    requests.push({ url, auth: headers.get('Authorization') })
+    return new Response(new Blob(['embed-png'], { type: 'image/png' }), { status: 200 })
+  }))
+  t.after(() => clearProtectedFileCache())
+  clearProtectedFileCache()
+
+  const embedCalls: any[][] = []
+  let adminCalls = 0
+  const mounted = await mountDocumentPreview({
+    initialProps: {
+      sessionId: 'sess-embed',
+      messageId: 'msg-embed',
+      artifactIndex: 2,
+      fileName: '报告.md',
+      fileType: 'md',
+      embed: {
+        channelId: 'ch-1',
+        token: 'ems_tok',
+        sessionSig: 'sig-embed',
+        visitorId: 'visitor-1',
+      },
+    },
+    downloadArtifact: async () => {
+      adminCalls++
+      return new Blob(['admin'], { type: 'text/markdown' })
+    },
+    downloadEmbedArtifact: async (...args: any[]) => {
+      embedCalls.push(args)
+      return new Blob([`![fig](${IMAGE_A})`], { type: 'text/markdown' })
+    },
+  })
+  t.after(mounted.dispose)
+
+  assert.deepEqual(embedCalls, [[
+    'ch-1', 'ems_tok', 'sess-embed', 'msg-embed', 2, 'sig-embed', 'visitor-1',
+  ]])
+  assert.equal(adminCalls, 0, 'embed previews must never call the Bearer endpoint')
+  assert.deepEqual(requests.map((r) => r.url), [
+    `/api/v1/embed/ch-1/files?file_path=${encodeURIComponent(IMAGE_A)}`,
+  ])
+  assert.equal(requests[0].auth, 'Embed ems_tok')
+  assert.match(mounted.container.images[0].src, /^blob:/)
 })
 
 test('ContentPopup hydrates HTML protected images with KB-scoped proxy when knowledgeBaseId is provided', async t => {

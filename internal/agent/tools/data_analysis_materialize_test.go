@@ -60,7 +60,7 @@ func TestMaterializeKnowledgeFile_HandlesLocalScheme(t *testing.T) {
 		},
 	}
 
-	tool := &DataAnalysisTool{
+	tool := &TableLoader{
 		fileService: fs,
 		sessionID:   "test-materialize",
 	}
@@ -113,7 +113,7 @@ func TestMaterializeKnowledgeFile_PropagatesGetFileError(t *testing.T) {
 		},
 	}
 
-	tool := &DataAnalysisTool{fileService: fs, sessionID: "test-error"}
+	tool := &TableLoader{fileService: fs, sessionID: "test-error"}
 
 	_, cleanup, err := tool.materializeKnowledgeFile(
 		context.Background(),
@@ -147,7 +147,7 @@ func TestMaterializeKnowledgeFile_PreservesExtension(t *testing.T) {
 					},
 				},
 			}
-			tool := &DataAnalysisTool{fileService: fs, sessionID: "ext"}
+			tool := &TableLoader{fileService: fs, sessionID: "ext"}
 			path, cleanup, err := tool.materializeKnowledgeFile(
 				context.Background(),
 				&types.Knowledge{ID: "k", FileType: c.fileType, FilePath: "p"},

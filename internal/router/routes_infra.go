@@ -119,9 +119,10 @@ func RegisterInitializationRoutes(r *gin.RouterGroup, handler *handler.Initializ
 	g.apiKeyRoute(r, http.MethodGet, "/initialization/ollama/status", apiKeyManageModels(apiKeyFullAccess()), g.Viewer(), handler.CheckOllamaStatus)
 	g.apiKeyRoute(r, http.MethodGet, "/initialization/ollama/models", apiKeyManageModels(apiKeyFullAccess()), g.Viewer(), handler.ListOllamaModels)
 	g.apiKeyRoute(r, http.MethodPost, "/initialization/ollama/models/check", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.CheckOllamaModels)
-	g.apiKeyRoute(r, http.MethodPost, "/initialization/ollama/models/download", apiKeyManageModels(apiKeyFullAccess()), g.Admin(), handler.DownloadOllamaModel)
-	g.apiKeyRoute(r, http.MethodGet, "/initialization/ollama/download/progress/:taskId", apiKeyManageModels(apiKeyFullAccess()), g.Viewer(), handler.GetDownloadProgress)
-	g.apiKeyRoute(r, http.MethodGet, "/initialization/ollama/download/tasks", apiKeyManageModels(apiKeyFullAccess()), g.Viewer(), handler.ListDownloadTasks)
+	// Pulling a model changes the shared Ollama installation.
+	r.POST("/initialization/ollama/models/download", g.SystemAdmin(), handler.DownloadOllamaModel)
+	r.GET("/initialization/ollama/download/progress/:taskId", g.SystemAdmin(), handler.GetDownloadProgress)
+	r.GET("/initialization/ollama/download/tasks", g.SystemAdmin(), handler.ListDownloadTasks)
 
 	// 远程API相关接口；内置模型可由 SystemAdmin 在非空间管理员身份下测试，
 	// handler 内对非内置模型/裸 URL 仍要求空间管理员权限。
@@ -160,6 +161,8 @@ func RegisterMCPServiceRoutes(
 	// (allow-listed in middleware/auth.go) because the third-party browser
 	// redirect carries no WeKnora bearer — the single-use state authenticates.
 	r.GET("/mcp-oauth/callback", oauthHandler.Callback)
+	r.GET("/mcp-oauth/pair", oauthHandler.Pair)
+	r.POST("/mcp-oauth/pair", oauthHandler.Pair)
 
 	mcpServices := g.apiKeyGroup(r.Group("/mcp-services"), apiKeyManageMCPServices(apiKeyFullAccess()))
 	{

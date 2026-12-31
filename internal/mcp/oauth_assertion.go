@@ -88,7 +88,7 @@ func (m *OAuthManager) AuthorizeWithAssertion(
 			return ErrOAuthClientNotRegistered
 		}
 	}
-	h, err := m.newHandler(ctx, service, tenantID, principal, "")
+	h, err := m.newHandler(ctx, service, tenantID, principal, "", nil)
 	if err != nil {
 		return err
 	}

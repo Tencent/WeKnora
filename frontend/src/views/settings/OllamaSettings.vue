@@ -88,7 +88,7 @@
     </div>
 
     <!-- 下载新模型 -->
-    <div v-if="connectionStatus === true" class="model-category-section">
+    <div v-if="connectionStatus === true && authStore.isSystemAdmin" class="model-category-section">
       <div class="category-header">
         <div class="header-info">
           <h3>{{ $t('ollamaSettings.download.title') }}</h3>
@@ -177,11 +177,13 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
+import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import { checkOllamaStatus, listOllamaModels, downloadOllamaModel, getDownloadProgress, type OllamaModelInfo } from '@/api/initialization'
 
+const authStore = useAuthStore()
 const settingsStore = useSettingsStore()
 const { t } = useI18n()
 
@@ -307,7 +309,7 @@ const completeModelDownload = (modelName: string) => {
 // 下载模型
 const downloadModel = async () => {
   const modelName = downloadModelName.value.trim()
-  if (!modelName || downloading.value || isUnmounted) return
+  if (!authStore.isSystemAdmin || !modelName || downloading.value || isUnmounted) return
 
   const seq = ++downloadSeq
   const isCurrentDownload = () => !isUnmounted && seq === downloadSeq

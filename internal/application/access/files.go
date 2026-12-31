@@ -169,32 +169,23 @@ func ResolveEmbedFile(
 	return file, nil
 }
 
-// artifactRefState says whether a reference names one of this message's
-// artifacts, and if so whether the user has deleted it.
-type artifactRefState int
-
-const (
-	artifactRefNone artifactRefState = iota
-	artifactRefLive
-	artifactRefDeleted
-)
-
-// artifactReferenceState resolves a reference against the message's artifacts.
+// MessageArtifactIndex returns the matching artifact slot, including a
+// tombstone when all matching slots were deleted, or -1 for a non-artifact.
 // A live row anywhere in the list wins over a tombstone: the same file can be
 // attached twice at different positions, and one of them still being there
 // means the message really does still offer it.
-func artifactReferenceState(message *types.Message, reference string) artifactRefState {
-	state := artifactRefNone
-	for _, artifact := range message.Artifacts {
+func MessageArtifactIndex(message *types.Message, reference string) int {
+	index := -1
+	for i, artifact := range message.Artifacts {
 		if artifact.URL != reference {
 			continue
 		}
 		if !artifact.Deleted() {
-			return artifactRefLive
+			return i
 		}
-		state = artifactRefDeleted
+		index = i
 	}
-	return state
+	return index
 }
 
 // MessageReferencesFile examines only persisted rendering/output fields. Tool
@@ -210,11 +201,8 @@ func MessageReferencesFile(message *types.Message, reference string) bool {
 	// serving a file the user deleted — including to a shared-agent visitor,
 	// and including the case where the bytes survived because a knowledge entry
 	// still holds them. Those other owners have their own access paths.
-	switch artifactReferenceState(message, reference) {
-	case artifactRefDeleted:
-		return false
-	case artifactRefLive:
-		return true
+	if i := MessageArtifactIndex(message, reference); i >= 0 {
+		return !message.Artifacts[i].Deleted()
 	}
 	if types.ContainsStorageReference(message.Content, reference) {
 		return true
@@ -259,6 +247,58 @@ func ResolveMessageFile(ctx context.Context, sessionID, messageID, reference str
 	return AuthorizeMessageFile(ctx, message, reference, agents, catalog, kbShares)
 }
 
+// A persisted reference proves what the message displayed. For a scoped
+// caller, the live binding also has to grant access to those bytes.
+func messageBindingAllowed(
+	ctx context.Context, catalog FileCatalog, owner uint64, reference, messageID string,
+	agent *types.SharedAgentKBScope,
+) bool {
+	key, ok := types.TenantAPIKeyScopeFromContext(ctx)
+	if agent == nil && (!ok || !key.IsKnowledgeBaseRestricted()) {
+		return true
+	}
+	bindings, ok := catalog.(interfaces.MessageFileBindingLookup)
+	if !ok {
+		return false
+	}
+	origins, err := bindings.GetMessageFileBindings(ctx, owner, reference, messageID)
+	if err != nil || origins == nil {
+		return false
+	}
+	if origins.MessageArtifact && messageID != "" {
+		return true
+	}
+	for _, kbID := range origins.KnowledgeBaseIDs {
+		if kbID != "" && (agent == nil || agent.Allows(kbID, owner)) && key.AllowsKnowledgeBase(kbID) {
+			return true
+		}
+	}
+	return false
+}
+
+// AuthorizeSharedAgentFile checks a live agent share and an object binding
+// for both streaming and persisted output. The message must come from the
+// authorized session, never a client-supplied agent or artifact identifier.
+func AuthorizeSharedAgentFile(ctx context.Context, message *types.Message, owner uint64, reference string,
+	agents SharedAgentFileLookup, catalog FileCatalog,
+) error {
+	caller := types.CallerFromContext(ctx)
+	if caller.TenantID == 0 || owner == 0 || agents == nil || message == nil ||
+		message.Role == "user" || message.AgentID == "" ||
+		(message.AgentTenantID != 0 && message.AgentTenantID != owner) {
+		return ErrForbidden
+	}
+	agent, err := agents.GetSharedAgentForTenant(ctx, caller.TenantID, caller.Role, message.AgentID, owner)
+	if err != nil || agent == nil || agent.TenantID != owner {
+		return ErrForbidden
+	}
+	scope := types.NewSharedAgentKBScope(agent)
+	if !messageBindingAllowed(ctx, catalog, owner, reference, message.ID, &scope) {
+		return ErrForbidden
+	}
+	return nil
+}
+
 // AuthorizeMessageFile also serves index-based artifact downloads after their
 // session/message lookup. It never accepts an unchecked client message.
 func AuthorizeMessageFile(ctx context.Context, message *types.Message, reference string, agents SharedAgentFileLookup,
@@ -285,6 +325,9 @@ func AuthorizeMessageFile(ctx context.Context, message *types.Message, reference
 	if message.Role == "user" && owner != caller.TenantID {
 		return FileAccess{}, ErrForbidden
 	}
+	if owner == caller.TenantID && !messageBindingAllowed(ctx, catalog, owner, reference, message.ID, nil) {
+		return FileAccess{}, ErrForbidden
+	}
 	if kbShares.Bindings == nil {
 		kbShares.Bindings, _ = catalog.(interfaces.KBResourceLookup)
 	}
@@ -300,30 +343,8 @@ func AuthorizeMessageFile(ctx context.Context, message *types.Message, reference
 			kbAuthorized = kbShares.resourceAccessibleViaSharedKB(ctx, message, resource, caller.TenantID, caller.Role)
 		}
 		if !kbAuthorized {
-			if message.AgentID == "" || agents == nil {
-				return FileAccess{}, ErrForbidden
-			}
-			agent, err := agents.GetSharedAgentForTenant(ctx, caller.TenantID, caller.Role, message.AgentID, owner)
-			if err != nil || agent == nil || agent.TenantID != owner {
-				return FileAccess{}, ErrForbidden
-			}
-			bindings, ok := catalog.(interfaces.MessageFileBindingLookup)
-			if !ok {
-				return FileAccess{}, ErrForbidden
-			}
-			origins, err := bindings.GetMessageFileBindings(ctx, owner, reference, message.ID)
-			if err != nil || origins == nil {
-				return FileAccess{}, ErrForbidden
-			}
-			allowed := origins.MessageArtifact
-			scope := types.NewSharedAgentKBScope(agent)
-			for _, kbID := range origins.KnowledgeBaseIDs {
-				if scope.Allows(kbID, owner) && types.AuthorizeTenantAPIKeyKnowledgeBases(ctx, kbID) == nil {
-					allowed = true
-				}
-			}
-			if !allowed {
-				return FileAccess{}, ErrForbidden
+			if err := AuthorizeSharedAgentFile(ctx, message, owner, reference, agents, catalog); err != nil {
+				return FileAccess{}, err
 			}
 		}
 	}
@@ -361,6 +382,9 @@ func ResolveMessageArtifact(ctx context.Context, message *types.Message, index i
 	}
 	if (resource != nil && resource.TenantID == caller.TenantID) ||
 		(resource == nil && secutils.ValidateStoragePathTenant(file.Path, caller.TenantID) == nil) {
+		if !messageBindingAllowed(ctx, catalog, caller.TenantID, artifact.URL, message.ID, nil) {
+			return FileAccess{}, ErrForbidden
+		}
 		file.OwnerTenantID = caller.TenantID
 		file.Filename = artifact.FileName
 		return file, nil

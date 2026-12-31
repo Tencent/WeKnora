@@ -140,7 +140,8 @@ func (s *sessionService) restoreInheritedConfig(
 		if err != nil {
 			return nil, err
 		}
-		if len(kbs) != 1 || kbs[0] == nil || kbs[0].TenantID != target.TenantID {
+		if len(kbs) != 1 || kbs[0] == nil || kbs[0].TenantID != target.TenantID ||
+			types.IsChatHistoryKnowledgeBase(kbs[0]) {
 			return nil, fmt.Errorf("inherited knowledge base %s is no longer available", target.KnowledgeBaseID)
 		}
 		allowed, err := permissions.Check(target.KnowledgeBaseID, target.TenantID, types.OrgRoleViewer)
@@ -151,8 +152,7 @@ func (s *sessionService) restoreInheritedConfig(
 			return nil, errors.New("inherited knowledge scope is no longer authorized")
 		}
 	}
-	roleEnforced := s.cfg != nil && s.cfg.Tenant.IsRBACEnforced()
-	writable := kbWritableIDs(ctx, s.kbShareService, cfg.SearchTargets, roleEnforced)
+	writable := s.kbWritableIDs(ctx, cfg.SearchTargets)
 	for _, id := range snapshot.WritableKBIDs {
 		if slices.Contains(writable, id) {
 			cfg.WritableKBIDs = append(cfg.WritableKBIDs, id)

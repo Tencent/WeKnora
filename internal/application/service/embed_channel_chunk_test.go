@@ -32,6 +32,7 @@ func newEmbedChunkService(agent *types.CustomAgent, chunks map[string]*types.Chu
 func TestChunkAllowedForEmbedAllowedKB(t *testing.T) {
 	svc := newEmbedChunkService(
 		&types.CustomAgent{
+			TenantID: 5,
 			Config: types.CustomAgentConfig{
 				KBSelectionMode: "selected",
 				KnowledgeBases:  []string{"kb-allowed"},
@@ -59,6 +60,7 @@ func TestChunkAllowedForEmbedAllowedKB(t *testing.T) {
 func TestChunkAllowedForEmbedCrossTenantDenied(t *testing.T) {
 	svc := newEmbedChunkService(
 		&types.CustomAgent{
+			TenantID: 5,
 			Config: types.CustomAgentConfig{
 				KBSelectionMode: "selected",
 				KnowledgeBases:  []string{"kb-allowed"},
@@ -84,6 +86,7 @@ func TestChunkAllowedForEmbedCrossTenantDenied(t *testing.T) {
 func TestChunkAllowedForEmbedWrongKBDenied(t *testing.T) {
 	svc := newEmbedChunkService(
 		&types.CustomAgent{
+			TenantID: 5,
 			Config: types.CustomAgentConfig{
 				KBSelectionMode: "selected",
 				KnowledgeBases:  []string{"kb-allowed"},
@@ -109,7 +112,8 @@ func TestChunkAllowedForEmbedWrongKBDenied(t *testing.T) {
 func TestChunkAllowedForEmbedAllModePermitsInTenant(t *testing.T) {
 	svc := newEmbedChunkService(
 		&types.CustomAgent{
-			Config: types.CustomAgentConfig{KBSelectionMode: "all"},
+			TenantID: 5,
+			Config:   types.CustomAgentConfig{KBSelectionMode: "all"},
 		},
 		map[string]*types.Chunk{
 			"chunk-all": {ID: "chunk-all", TenantID: 5, KnowledgeBaseID: "kb-any"},
@@ -119,5 +123,31 @@ func TestChunkAllowedForEmbedAllModePermitsInTenant(t *testing.T) {
 
 	if !svc.chunkAllowedForEmbed(context.Background(), ch, &types.Chunk{TenantID: 5, KnowledgeBaseID: "kb-any"}) {
 		t.Fatal("all-mode agent should permit in-tenant chunks")
+	}
+}
+
+func TestEmbedChunkAndFileScopeDenyUnknownModes(t *testing.T) {
+	ctx := t.Context()
+	ch := &types.EmbedChannel{ID: "channel", AgentID: "agent", TenantID: 5}
+	for _, tc := range []struct {
+		mode   string
+		tenant uint64
+		ids    []string
+	}{
+		{"unknown", 5, []string{"kb"}},
+		{"", 5, nil},
+		{"none", 5, []string{"kb"}},
+		{"selected", 5, []string{"  "}},
+		{"all", 6, nil},
+	} {
+		agent := &types.CustomAgent{
+			TenantID: tc.tenant,
+			Config:   types.CustomAgentConfig{KBSelectionMode: tc.mode, KnowledgeBases: tc.ids},
+		}
+		s := newEmbedChunkService(agent, nil)
+		if s.chunkAllowedForEmbed(ctx, ch, &types.Chunk{TenantID: 5, KnowledgeBaseID: "kb"}) ||
+			s.EmbedFileScope(ctx, ch).Allowed {
+			t.Errorf("unexpected access with mode %q and tenant %d", tc.mode, tc.tenant)
+		}
 	}
 }

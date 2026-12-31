@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/Tencent/WeKnora/internal/datasource"
+	"github.com/Tencent/WeKnora/internal/datasource/connector/rss"
 	"github.com/Tencent/WeKnora/internal/handler/dto"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -327,7 +328,7 @@ func (h *DataSourceHandler) ValidateConnection(c *gin.Context) {
 // @Tags DataSource
 // @Accept json
 // @Produce json
-// @Param request body object true "type and credentials"
+// @Param request body object true "type and credentials, optional rss_source_id for edits using saved headers"
 // @Success 200 {object} map[string]string
 // @Failure 400 {object} map[string]string
 // @Failure 429 {object} map[string]string
@@ -343,12 +344,32 @@ func (h *DataSourceHandler) ValidateCredentials(c *gin.Context) {
 	var req struct {
 		Type        string                 `json:"type" binding:"required"`
 		Credentials map[string]interface{} `json:"credentials" binding:"required"`
+		RSSSourceID string                 `json:"rss_source_id"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request: type and credentials are required"})
 		return
 	}
 
+	if req.RSSSourceID != "" {
+		saved, status, msg := h.getOwnedDataSource(ctx, tenantID, req.RSSSourceID)
+		if status != http.StatusOK {
+			c.JSON(status, gin.H{"error": msg})
+			return
+		}
+		cfg, err := saved.ParseConfig()
+		if req.Type != types.ConnectorTypeRSS || saved.Type != req.Type || err != nil || cfg == nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid RSS source"})
+			return
+		}
+		// Use exactly the destinations checked by the save path. The preview
+		// must not persist the edit or fall back to a different saved URL.
+		feeds, _ := req.Credentials["feed_urls"].(string)
+		req.Credentials = map[string]any{"feed_urls": feeds}
+		if rss.CanReuseHeaders(cfg, &types.DataSourceConfig{Settings: req.Credentials}) {
+			req.Credentials["auth_headers"] = cfg.Credentials["auth_headers"]
+		}
+	}
 	if err := h.service.ValidateCredentials(ctx, req.Type, req.Credentials); err != nil {
 		dataSourceRequestError(c, err, err.Error())
 		return

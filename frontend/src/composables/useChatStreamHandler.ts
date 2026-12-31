@@ -9,6 +9,7 @@ import { applyMessageCreatedAt, bindServerTurnTimestamps, ensureMessageCreatedAt
 import { expandSteerForksInHistory, forkAfterInjectedUser, persistedAssistantId, steerStepEvents, resetSteerTurnForReplay } from '@/utils/steerStreamFork'
 import type {
   AgentQueryStreamEvent,
+  AgentStepRecord,
   ChatMessage,
   ChatStreamChunk,
   ChatTimelineEvent,
@@ -530,9 +531,12 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
     return out
   }
 
-  const agentStepsAreTruncated = (agentSteps: unknown[] | undefined) =>
-    Array.isArray(agentSteps) &&
-    agentSteps.some((step) => (step as ChatMessage | undefined)?.truncated === true)
+  // A draft can hit the limit and then be revised or followed by a steer.
+  // Only the terminal step describes the answer stored in message.content.
+  const agentStepsAreTruncated = (agentSteps: AgentStepRecord[]) => {
+    const last = agentSteps.at(-1)
+    return last?.truncated === true && !last.intermediate_answer
+  }
 
   // Steering splits presentation, not the collaboration group. Its current
   // snapshot appears only on the last assistant segment of the parent turn.
@@ -555,7 +559,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
   }
 
   const reconstructEventStreamFromSteps = (
-    agentSteps: unknown[],
+    agentSteps: AgentStepRecord[],
     messageContent: string,
     isCompleted = false,
     isFallback = false,
@@ -565,8 +569,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
     const events: ChatTimelineEvent[] = []
 
     if (agentSteps && Array.isArray(agentSteps) && agentSteps.length > 0) {
-      agentSteps.forEach((rawStep) => {
-        const step = rawStep as Record<string, unknown>
+      agentSteps.forEach((step) => {
         events.push(...(steerStepEvents(step) as ChatTimelineEvent[]))
         const stepTimestamp = step.timestamp ? new Date(String(step.timestamp)).getTime() : 0
         const toolCalls = step.tool_calls
@@ -738,7 +741,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
       if (item.agent_steps && Array.isArray(item.agent_steps) && item.agent_steps.length > 0) {
         item.isAgentMode = true
         const restoredEvents = reconstructEventStreamFromSteps(
-          item.agent_steps as unknown[],
+          item.agent_steps,
           String(item.content || ''),
           Boolean(item.is_completed),
           Boolean(item.is_fallback),
@@ -747,7 +750,7 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         )
         item.agentEventStream = willContinueStream ? restoredEvents : markRaw(restoredEvents)
         item.hideContent = true
-        if (agentStepsAreTruncated(item.agent_steps as unknown[])) item.truncated = true
+        if (agentStepsAreTruncated(item.agent_steps)) item.truncated = true
       }
 
       if (awaiting) {
@@ -1473,7 +1476,10 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
           stream.push(answerEvent)
           if (eventId) eventMap.set(eventId, answerEvent)
         }
-        if (replaceAnswer) answerEvent.protocol_replaced = true
+        if (replaceAnswer) {
+          answerEvent.protocol_replaced = true
+          delete answerEvent.truncated
+        }
         if (!replaceAnswer && !answerEvent.protocol_replaced && !answerEvent.content && message.content && String(message.content).trim()) {
           // Seeding exists for resume paths where message.content holds text no
           // stream event carries. When a live prior answer event exists, its
@@ -1503,10 +1509,8 @@ export function useChatStreamHandler(options: UseChatStreamHandlerOptions) {
         // The completion cap cut this answer off. The backend sends it on the
         // content chunks and again on the Done marker, because an answer that
         // streamed live only learns of the cap at the close.
-        if (dataPayload?.truncated) {
-          answerEvent.truncated = true
-          message.truncated = true
-        }
+        if (dataPayload?.truncated === true) answerEvent.truncated = true
+        message.truncated = answerEvent.truncated
         if (data.done && !answerEvent.done) {
           answerEvent.done = true
           onAgentAnswerDone?.(message)

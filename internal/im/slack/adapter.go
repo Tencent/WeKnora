@@ -99,7 +99,7 @@ func (a *Adapter) Platform() im.Platform {
 }
 
 func (a *Adapter) VerifyCallback(c *gin.Context) error {
-	if a.signingSecret == "" {
+	if strings.TrimSpace(a.signingSecret) == "" {
 		return fmt.Errorf("webhook verification secret is required")
 	}
 
@@ -190,6 +190,10 @@ func (a *Adapter) HandleURLVerification(c *gin.Context) bool {
 	}
 
 	if body.Type == "url_verification" {
+		if err := a.VerifyCallback(c); err != nil {
+			c.String(http.StatusForbidden, "verification failed")
+			return true
+		}
 		c.JSON(http.StatusOK, gin.H{"challenge": body.Challenge})
 		return true
 	}
@@ -259,6 +263,15 @@ func (a *Adapter) StartStream(ctx context.Context, incoming *im.IncomingMessage)
 }
 
 func (a *Adapter) UpdateStreamContent(ctx context.Context, incoming *im.IncomingMessage, streamID string, fullContent string) error {
+	err := a.updateStreamContent(ctx, streamID, fullContent)
+	if err != nil {
+		logger.Warnf(ctx, "[Slack] Failed to update stream content: %v", err)
+	}
+	// Intermediate edits are best-effort; the final edit reports its error.
+	return nil
+}
+
+func (a *Adapter) updateStreamContent(ctx context.Context, streamID string, fullContent string) error {
 	if fullContent == "" {
 		return nil
 	}
@@ -278,14 +291,22 @@ func (a *Adapter) UpdateStreamContent(ctx context.Context, incoming *im.Incoming
 	state.mu.Unlock()
 
 	_, _, _, err := a.api.UpdateMessageContext(ctx, channel, ts, slack.MsgOptionText(fullContent, false))
-	if err != nil {
-		logger.Warnf(ctx, "[Slack] Failed to update stream content: %v", err)
-	}
-	return nil
+	return err
 }
 
 func (a *Adapter) FinalizeStream(ctx context.Context, incoming *im.IncomingMessage, streamID string, finalContent string) error {
-	return a.UpdateStreamContent(ctx, incoming, streamID, finalContent)
+	err := a.updateStreamContent(ctx, streamID, finalContent)
+	if err != nil {
+		err = a.updateStreamContent(ctx, streamID, finalContent) // retry once
+	}
+	if err != nil {
+		// The IM service falls back to a plain reply, so drop the stream:
+		// EndStream must not send the answer a second time.
+		slackStreamsMu.Lock()
+		delete(slackStreams, streamID)
+		slackStreamsMu.Unlock()
+	}
+	return err
 }
 
 func (a *Adapter) SendStreamChunk(ctx context.Context, incoming *im.IncomingMessage, streamID string, content string) error {

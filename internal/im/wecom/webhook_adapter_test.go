@@ -5,17 +5,24 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/sha1"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"sort"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/im"
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/require"
 )
 
 type wecomSend struct {
@@ -191,6 +198,56 @@ func TestWebhookSendReplyReportsRejectedMessage(t *testing.T) {
 	if err == nil {
 		t.Fatal("SendReply() succeeded although WeCom refused the message")
 	}
+}
+
+func TestWeComCallbackAuthentication(t *testing.T) {
+	adapter := &WebhookAdapter{
+		token: "test-token", aesKey: []byte("0123456789abcdef0123456789abcdef"), corpID: "ww_test",
+	}
+	const challenge = "verification challenge"
+	encrypted, _ := encryptWeComTestPayload(t, adapter.aesKey, adapter.corpID, []byte(challenge))
+	parts := []string{adapter.token, "1700000000", "nonce", encrypted}
+	sort.Strings(parts)
+	signature := fmt.Sprintf("%x", sha1.Sum([]byte(strings.Join(parts, ""))))
+	newCallback := func(method, sig, echo, body string) (*gin.Context, *httptest.ResponseRecorder) {
+		values := url.Values{"timestamp": {"1700000000"}, "nonce": {"nonce"}, "msg_signature": {sig}}
+		if echo != "" {
+			values.Set("echostr", echo)
+		}
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(method, "/?"+values.Encode(), strings.NewReader(body))
+		return c, w
+	}
+	t.Run("valid verification", func(t *testing.T) {
+		c, w := newCallback(http.MethodGet, signature, encrypted, "")
+		require.True(t, adapter.HandleURLVerification(c))
+		require.Equal(t, http.StatusOK, w.Code)
+		require.Equal(t, challenge, w.Body.String())
+	})
+	for _, tt := range []struct{ name, sig, echo string }{
+		{"no signature", "", encrypted},
+		{"wrong signature", "wrong", encrypted},
+		{"invalid ciphertext", signature, "invalid"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			c, w := newCallback(http.MethodGet, tt.sig, tt.echo, "")
+			require.True(t, adapter.HandleURLVerification(c))
+			require.Equal(t, http.StatusForbidden, w.Code)
+			require.NotContains(t, w.Body.String(), challenge)
+		})
+	}
+	t.Run("message body remains readable", func(t *testing.T) {
+		body := "<xml><Encrypt>" + encrypted + "</Encrypt></xml>"
+		c, _ := newCallback(http.MethodPost, signature, "", body)
+		require.False(t, adapter.HandleURLVerification(c))
+		require.NoError(t, adapter.VerifyCallback(c))
+		got, err := io.ReadAll(c.Request.Body)
+		require.NoError(t, err)
+		require.Equal(t, body, string(got))
+		c, _ = newCallback(http.MethodPost, "", "", body)
+		require.Error(t, adapter.VerifyCallback(c))
+	})
 }
 
 func TestWebhookAdapterDecryptPadding(t *testing.T) {

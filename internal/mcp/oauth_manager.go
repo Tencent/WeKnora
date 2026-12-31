@@ -2,10 +2,10 @@ package mcp
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 
@@ -52,7 +52,8 @@ func NewOAuthManager(
 
 // newHandler builds an OAuth handler bound to a service + per-principal token store.
 func (m *OAuthManager) newHandler(
-	ctx context.Context, service *types.MCPService, tenantID uint64, principal types.Principal, redirectURI string,
+	ctx context.Context, service *types.MCPService, tenantID uint64, principal types.Principal,
+	redirectURI string, policy *issuerMetadata,
 ) (*transport.OAuthHandler, error) {
 	if service.URL == nil || *service.URL == "" {
 		return nil, fmt.Errorf("MCP service URL is required for OAuth")
@@ -68,9 +69,14 @@ func (m *OAuthManager) newHandler(
 		AuthServerMetadataURL: service.AuthConfig.AuthServerMetadataURL,
 		HTTPClient:            oauthResourceClient(newOAuthHTTPClient(), service.AuthConfig.Resource),
 	}
+	if policy != nil {
+		policy.RoundTripper = cfg.HTTPClient.Transport
+		cfg.HTTPClient.Transport = policy
+	}
 	if clientID, clientSecret, ok := preRegisteredClient(service); ok {
 		cfg.ClientID, cfg.ClientSecret = clientID, clientSecret
-	} else if existing, err := m.repo.GetClient(ctx, tenantID, service.ID); err == nil && existing != nil {
+	} else if existing, err := m.repo.GetClient(ctx, tenantID, service.ID); err == nil && existing != nil &&
+		(redirectURI == "" || existing.RedirectURI == redirectURI) {
 		cfg.ClientID = existing.ClientID
 		cfg.ClientSecret = existing.ClientSecret
 	}
@@ -108,7 +114,7 @@ func (m *OAuthManager) StartAuthorization(
 	service *types.MCPService,
 	tenantID uint64,
 	principal types.Principal,
-	redirectURI, frontendRedirect string,
+	redirectURI, frontendRedirect, browserProof string,
 ) (authorizationURL, attemptID string, err error) {
 	if !service.AuthConfig.IsOAuth() {
 		return "", "", fmt.Errorf("MCP service %s does not use OAuth", service.ID)
@@ -118,6 +124,9 @@ func (m *OAuthManager) StartAuthorization(
 		return "", "", fmt.Errorf("principal context is required to authorize OAuth MCP service %s", service.ID)
 	}
 
+	if browserProof == "" {
+		return "", "", fmt.Errorf("missing OAuth browser binding")
+	}
 	frontendRedirect, err = validateFrontendRedirect(frontendRedirect)
 	if err != nil {
 		return "", "", err
@@ -125,36 +134,20 @@ func (m *OAuthManager) StartAuthorization(
 	// Defense in depth: every caller reaches the registration through here, so
 	// the redirect is re-checked against this deployment before it can be
 	// persisted. Callers still validate first so they can answer with a 400.
-	redirectURI, err = ValidateRedirectURI(redirectURI, RedirectContext{Validated: true})
+	redirectURI, err = ValidateRedirectURI(redirectURI)
 	if err != nil {
 		return "", "", err
 	}
 
-	h, err := m.newHandler(ctx, service, tenantID, principal, redirectURI)
+	policy := &issuerMetadata{}
+	h, err := m.newHandler(ctx, service, tenantID, principal, redirectURI, policy)
 	if err != nil {
 		return "", "", err
 	}
 
-	// Register a client dynamically if the service has no pre-registered client
-	// and we don't have one yet. A stored registration is shared by every user
-	// of the service, so its redirect_uri must describe a callback this server
-	// still owns. When it does not — a registration made before redirect_uri
-	// validation existed, or one poisoned by another caller — it is replaced
-	// instead of reused, or the next authorization would send other users'
-	// codes to that address.
-	existing, _ := m.repo.GetClient(ctx, tenantID, service.ID)
-	if existing != nil && !registrationRedirectOwned(existing.RedirectURI) {
-		logger.GetLogger(ctx).Warnf(
-			"MCP OAuth client registration replaced: service=%s stored_redirect_uri=%q request_redirect_uri=%q",
-			service.ID, secutils.SanitizeForLog(existing.RedirectURI),
-			secutils.SanitizeForLog(redirectURI),
-		)
-		if err := m.repo.DeleteClient(ctx, tenantID, service.ID); err != nil {
-			return "", "", fmt.Errorf("failed to replace stale OAuth client registration: %w", err)
-		}
-		existing = nil
-	}
-	if _, _, preRegistered := preRegisteredClient(service); !preRegistered && existing == nil {
+	// A changed callback invalidates a shared dynamic registration. Replace it
+	// only after registration succeeds so a failed request keeps the old row.
+	if _, _, preRegistered := preRegisteredClient(service); !preRegistered && h.GetClientID() == "" {
 		if err := h.RegisterClient(ctx, clientRegistrationName); err != nil {
 			return "", "", fmt.Errorf("dynamic client registration failed: %w", err)
 		}
@@ -171,7 +164,7 @@ func (m *OAuthManager) StartAuthorization(
 			ClientSecret: h.GetClientSecret(),
 			RedirectURI:  redirectURI,
 		}); err != nil {
-			logger.GetLogger(ctx).Warnf("failed to persist MCP oauth client: %v", err)
+			return "", "", fmt.Errorf("failed to save OAuth client: %w", err)
 		}
 	}
 
@@ -204,7 +197,19 @@ func (m *OAuthManager) StartAuthorization(
 		}
 	}
 
+	metadata, err := h.GetServerMetadata(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	if policy.required && metadata.Issuer == "" {
+		return "", "", fmt.Errorf("OAuth server metadata has no issuer")
+	}
+	binding := sha256.Sum256([]byte(browserProof))
 	if err := m.states.Put(ctx, state, OAuthState{
+		BrowserHash:      binding[:],
+		Issuer:           metadata.Issuer,
+		TokenEndpoint:    metadata.TokenEndpoint,
+		RequireIssuer:    policy.required,
 		TenantID:         tenantID,
 		UserID:           principal.StorageID(),
 		Principal:        principal,
@@ -229,16 +234,15 @@ func (m *OAuthManager) StartAuthorizationForService(
 	tenantID uint64,
 	principal types.Principal,
 	serviceID, redirectURI, frontendRedirect string,
-) (string, error) {
+) (BrowserLogin, error) {
 	service, err := m.serviceRepo.GetByID(ctx, tenantID, serviceID)
 	if err != nil {
-		return "", fmt.Errorf("failed to load MCP service: %w", err)
+		return BrowserLogin{}, fmt.Errorf("failed to load MCP service: %w", err)
 	}
 	if service == nil {
-		return "", fmt.Errorf("MCP service not found")
+		return BrowserLogin{}, fmt.Errorf("MCP service not found")
 	}
-	authURL, _, err := m.StartAuthorization(ctx, service, tenantID, principal, redirectURI, frontendRedirect)
-	return authURL, err
+	return m.startIMLogin(ctx, service, tenantID, principal, redirectURI, frontendRedirect)
 }
 
 // OAuthAuthorizationResult describes the authorization attempt a provider
@@ -259,13 +263,22 @@ type OAuthAuthorizationResult struct {
 // The result identifies the authorized service and principal so the caller can
 // recycle the cached connections the new authorization leaves outdated.
 func (m *OAuthManager) CompleteAuthorization(
-	ctx context.Context, state, code string,
+	ctx context.Context, state, code, proof, issuer string,
 ) (OAuthAuthorizationResult, error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), oauthCallbackTimeout)
 	defer cancel()
 
+	if proof == "" || strings.Contains(state, ":") {
+		return OAuthAuthorizationResult{}, fmt.Errorf("invalid OAuth attempt")
+	}
 	st, err := m.states.Take(ctx, state)
 	if err != nil {
+		return OAuthAuthorizationResult{}, err
+	}
+	if err := verifyCallback(st, proof, issuer); err != nil {
+		return OAuthAuthorizationResult{}, err
+	}
+	if _, err := ValidateRedirectURI(st.RedirectURI); err != nil {
 		return OAuthAuthorizationResult{}, err
 	}
 	frontendRedirect, err := validateFrontendRedirect(st.FrontendRedirect)
@@ -294,12 +307,19 @@ func (m *OAuthManager) CompleteAuthorization(
 		return result, fmt.Errorf("MCP service not found")
 	}
 
-	h, err := m.newHandler(ctx, service, st.TenantID, principal, st.RedirectURI)
+	h, err := m.newHandler(ctx, service, st.TenantID, principal, st.RedirectURI, nil)
 	if err != nil {
 		return result, err
 	}
 	// Re-prime the expected state so the library's CSRF check passes after
 	// reconstructing the handler in this separate request.
+	if h.GetClientID() != st.ClientID {
+		return result, fmt.Errorf("OAuth client changed")
+	}
+	metadata, err := h.GetServerMetadata(ctx)
+	if err != nil || metadata.Issuer != st.Issuer || metadata.TokenEndpoint != st.TokenEndpoint {
+		return result, fmt.Errorf("OAuth issuer changed")
+	}
 	h.SetExpectedState(state)
 
 	if err := h.ProcessAuthorizationResponse(ctx, code, state, st.CodeVerifier); err != nil {
@@ -381,7 +401,7 @@ func validateFrontendRedirect(raw string) (string, error) {
 		return "", fmt.Errorf("invalid frontend_redirect")
 	}
 	if u.IsAbs() || u.Host != "" {
-		trusted, err := url.Parse(strings.TrimSpace(os.Getenv("APP_EXTERNAL_URL")))
+		trusted, err := url.Parse(externalBaseURL())
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || trusted.Host == "" ||
 			!strings.EqualFold(u.Scheme, trusted.Scheme) || !strings.EqualFold(u.Host, trusted.Host) {
 			return "", fmt.Errorf("frontend_redirect origin is not configured")

@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/stretchr/testify/require"
 )
 
 // deleteRecorder captures which files a cleanup actually removed.
@@ -115,7 +116,9 @@ func TestMergeKnowledgeReleaseURLsIncludesOwnerBindings(t *testing.T) {
 	}
 	files := &deleteRecorder{}
 
-	urls := mergeKnowledgeReleaseURLs(context.Background(), catalog, []string{"kn-1"}, []string{legacy})
+	urls := mergeKnowledgeReleaseURLs(
+		types.WithExecutionTenant(context.Background(), 7), catalog, []string{"kn-1"}, []string{legacy},
+	)
 	deleteExtractedImages(context.Background(), files, knowledgeResourceOwners(catalog, "kn-1"), urls)
 
 	want := []string{legacy, bound}
@@ -258,4 +261,32 @@ func TestMergeKnowledgeReleaseURLsOmitsSourceFileBinding(t *testing.T) {
 	if len(urls) != 1 || urls[0] != image {
 		t.Fatalf("release URLs = %v, want only extracted image %q", urls, image)
 	}
+}
+
+func TestKnowledgeImageCleanupRestrictsLegacyPathsAndHandles(t *testing.T) {
+	ctx := types.WithExecutionTenant(context.Background(), 7)
+	bound, other := handleRef("x"), handleRef("y")
+	catalog := &fakeCatalog{ownerRefs: map[string][]string{"doc": {bound}}}
+	legacy := "minio://bucket/7/exports/figure.png"
+	links := []string{
+		legacy, "minio://bucket/7/other/source.pdf",
+		"storage://backend/minio://bucket/9/exports/foreign.png", bound, other,
+	}
+	require.Equal(t, []string{legacy, bound}, mergeKnowledgeReleaseURLs(ctx, catalog, []string{"doc"}, links))
+	require.Equal(t, []string{legacy, bound}, knowledgeImageReleaseURLs(ctx, catalog, []string{"doc"}, links, false))
+	require.Equal(t, []string{legacy}, knowledgeImageReleaseURLs(ctx, catalog, []string{"doc"}, links[:3], false))
+	require.Empty(t, knowledgeImageReleaseURLs(context.Background(), nil, []string{"doc"}, links, false))
+	var images []types.ImageInfo
+	for _, link := range links {
+		images = append(images, types.ImageInfo{URL: link})
+	}
+	s := &knowledgeBaseService{resourceCatalog: catalog}
+	targets, err := s.collectKBDeleteFileTargets(
+		ctx, []*types.Knowledge{{ID: "doc", TenantID: 7}},
+		[]interfaces.ChunkImageInfo{{KnowledgeID: "doc", ImageInfo: mustImageInfoJSON(t, images)}},
+	)
+	require.NoError(t, err)
+	require.Len(t, targets, 2)
+	require.Equal(t, legacy, targets[0].path)
+	require.Equal(t, bound, targets[1].path)
 }

@@ -27,6 +27,8 @@
  * defaults to "always available" so new tools don't silently start disabled.
  */
 
+import { normalizeLegacyToolNames } from './legacy-tool-names';
+
 export type KBCapability = 'vector' | 'keyword' | 'wiki' | 'graph' | 'faq';
 
 export interface ToolRequirement {
@@ -63,10 +65,10 @@ export const TOOL_CAPABILITY_REQUIREMENTS: Record<string, ToolRequirement> = {
   // Document readers work on stored chunks, which wiki-only KBs have too.
   read_document:         { anyOf: ['vector', 'keyword', 'wiki'], consumesFiles: true, auxiliary: true },
   list_documents:        { anyOf: ['vector', 'keyword', 'wiki'], consumesFiles: true, auxiliary: true },
-  database_query:        { anyOf: ['vector', 'keyword'], consumesFiles: true },
-  // Retired names kept so stale agent configs / stored history still resolve.
+  // Retired names with successors still contribute their successors' requirements.
   // The editor normalizes them to the new names on load (see
   // `@/utils/legacy-tool-names`).
+  data_analysis:         { anyOf: ['vector', 'keyword'], consumesFiles: true },
   knowledge_search:      { anyOf: ['vector', 'keyword'], consumesFiles: true },
   grep_chunks:           { anyOf: ['vector', 'keyword'], consumesFiles: true },
   list_knowledge_chunks: { anyOf: ['vector', 'keyword'], consumesFiles: true },
@@ -89,8 +91,8 @@ export const TOOL_CAPABILITY_REQUIREMENTS: Record<string, ToolRequirement> = {
   wiki_update_issue:    { allOf: ['wiki'] },
 
   // ---- Data analysis (reads table summary/column chunks produced by RAG ingest) ----
-  data_analysis: { anyOf: ['vector', 'keyword'], consumesFiles: true },
-  data_schema:   { anyOf: ['vector', 'keyword'], consumesFiles: true },
+  query_table: { anyOf: ['vector', 'keyword'], consumesFiles: true },
+  data_schema: { anyOf: ['vector', 'keyword'], consumesFiles: true },
 };
 
 /**
@@ -281,8 +283,9 @@ export function kbSatisfiesToolRequirements(
 export function toolsConsumeFiles(
   allowedTools: string[] | undefined | null,
 ): boolean {
-  if (!allowedTools || allowedTools.length === 0) return true;
-  for (const t of allowedTools) {
+  const tools = normalizeLegacyToolNames(allowedTools);
+  if (tools.length === 0) return true;
+  for (const t of tools) {
     const req = TOOL_CAPABILITY_REQUIREMENTS[t];
     // Unknown tools (e.g. MCP tools) are treated as potentially file-consuming.
     if (!req) return true;
