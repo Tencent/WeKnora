@@ -229,3 +229,25 @@ func TestReparseSurvivesDuplicateURLTouch(t *testing.T) {
 		})
 	}
 }
+
+func TestLegacyImageSkipsFailedKnowledge(t *testing.T) {
+	h, worker, task := imagePublicationFixture(t)
+	var p types.ImageMultimodalPayload
+	require.NoError(t, json.Unmarshal(task.Payload(), &p))
+
+	// Before durable image slots, queued images only had a batch counter.
+	p.PendingOpID, p.ClaimEpoch, p.CounterBatch = 0, 0, "legacy"
+	ctx := context.Background()
+	key := useLiteCounter(t, p.KnowledgeID)
+	require.NoError(t, seedMultimodalCounter(ctx, nil, key, p.CounterBatch, 2))
+	require.NoError(t, h.db.Where("scope_id = ?", p.KnowledgeID).Delete(&types.TaskPendingOp{}).Error)
+	require.NoError(t, h.db.Model(&types.Knowledge{}).Where("id = ?", p.KnowledgeID).
+		Update("parse_status", types.ParseStatusFailed).Error)
+
+	err := worker.Handle(ctx, imageMultimodalTask(t, p))
+	require.Empty(t, worker.modelService.(*imagePublicationModels).vision.calls,
+		"failed document must not call the VLM")
+	require.NoError(t, err)
+	count, _ := liteCounter(p.KnowledgeID)
+	require.EqualValues(t, 1, count, "the skipped image should still release its slot")
+}

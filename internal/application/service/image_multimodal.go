@@ -677,7 +677,7 @@ func applyImageObservation(
 }
 
 // shouldDropOrphanedMultimodal reports whether the task should exit without
-// retrying. True for user-cancelled/deleting knowledge, or when the parent
+// retrying. True for failed, cancelled or deleting knowledge, or when the parent
 // knowledge / knowledge-base row no longer exists (deleted while queue entries
 // survived).
 func (s *ImageMultimodalService) shouldDropOrphanedMultimodal(
@@ -692,7 +692,7 @@ func (s *ImageMultimodalService) shouldDropOrphanedMultimodal(
 			return false, err
 		}
 		switch k.ParseStatus {
-		case types.ParseStatusCancelled, types.ParseStatusDeleting:
+		case types.ParseStatusFailed, types.ParseStatusCancelled, types.ParseStatusDeleting:
 			return true, nil
 		}
 	}
