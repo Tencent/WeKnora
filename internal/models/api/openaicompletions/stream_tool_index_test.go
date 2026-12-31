@@ -109,3 +109,19 @@ func TestChatStream_FragmentsWithoutIndexContinueTheCall(t *testing.T) {
 	assert.Equal(t, `{"city":"Paris"}`, calls[0].Function.Arguments)
 	assert.True(t, strings.HasPrefix(calls[0].ID, "a"))
 }
+
+func TestChatStream_InterleavedFragmentsWithoutIndexFollowID(t *testing.T) {
+	calls := streamCalls(t,
+		toolChunk(`{"id":"a","type":"function","function":{"name":"get_weather","arguments":"{\"city\":"}}`, ""),
+		toolChunk(`{"id":"b","type":"function","function":{"name":"get_time","arguments":"{\"tz\":"}}`, ""),
+		toolChunk(`{"id":"a","function":{"arguments":"\"Paris\"}"}}`, ""),
+		toolChunk(`{"id":"b","function":{"arguments":"\"UTC\"}"}}`, "tool_calls"),
+	)
+	require.Len(t, calls, 2)
+	assert.Equal(t, "a", calls[0].ID)
+	assert.Equal(t, "get_weather", calls[0].Function.Name)
+	assert.JSONEq(t, `{"city":"Paris"}`, calls[0].Function.Arguments)
+	assert.Equal(t, "b", calls[1].ID)
+	assert.Equal(t, "get_time", calls[1].Function.Name)
+	assert.JSONEq(t, `{"tz":"UTC"}`, calls[1].Function.Arguments)
+}
