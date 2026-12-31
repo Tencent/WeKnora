@@ -755,6 +755,8 @@ export default {
     "rawOutputLabel": "Raw output",
     "rawTextLabel": "Raw text",
     "referenceChunkCount": "{count} chunk(s)",
+    "referenceConflicts": "Sources may disagree. Check the original passages.",
+    "referenceUntitled": "Untitled document",
     "referenceSourceAmbiguous": "Multiple matching passages; the location is ambiguous",
     "referenceSourceBack": "All sources",
     "referenceSourceBlock": "Located the source region; exact text not confirmed",

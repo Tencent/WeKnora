@@ -755,6 +755,8 @@ export default {
     "rawOutputLabel": "原始輸出",
     "rawTextLabel": "原始文字",
     "referenceChunkCount": "{count}個片段",
+    "referenceConflicts": "參考文件可能有衝突，請核對原文",
+    "referenceUntitled": "未命名文件",
     "referenceSourceAmbiguous": "原文有多處相同內容，無法唯一定位",
     "referenceSourceBack": "全部引用",
     "referenceSourceBlock": "已定位到來源區域，尚未精確比對文字",

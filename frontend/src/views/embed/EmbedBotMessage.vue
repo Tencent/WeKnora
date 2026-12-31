@@ -12,6 +12,8 @@
         :embedded-mode="embeddedMode" :embed-channel-id="embedChannelId" :embed-token="embedToken"
         :embed-session-sig="embedSessionSig" :embed-visitor-id="embedVisitorId" />
     </template>
+    <ReferenceConflicts v-if="session?.knowledge_references && session.knowledge_references.length > 1"
+      :references="session.knowledge_references" embedded-mode />
     <DeepThink v-if="session?.showThink && !session?.isAgentMode" :deep-session="session" />
     <div v-if="!session?.hideContent && !session?.isAgentMode" ref="parentMd">
       <div v-if="hasActualContent" class="content-wrapper">
@@ -69,6 +71,9 @@ const AgentStreamDisplay = defineAsyncComponent(
 )
 const DocInfo = defineAsyncComponent(
   () => import('@/views/chat/components/docInfo.vue'),
+)
+const ReferenceConflicts = defineAsyncComponent(
+  () => import('@/views/chat/components/ReferenceConflicts.vue'),
 )
 const DeepThink = defineAsyncComponent(
   () => import('@/views/chat/components/deepThink.vue'),
