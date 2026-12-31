@@ -68,15 +68,16 @@ func NewLongConnClient(
 	channelID, webSocketURL string,
 	handler func(context.Context, *im.IncomingMessage) error,
 ) *LongConnClient {
-	dialer := *ws.DefaultDialer
-	dialer.HandshakeTimeout = webSocketHandshakeTimeout
-	dialer.Proxy = nil
-	dialer.NetDialContext = safeDialContext
+	dialer := &ws.Dialer{
+		HandshakeTimeout: webSocketHandshakeTimeout,
+		Proxy:            nil,
+		NetDialContext:   safeDialContext,
+	}
 	return &LongConnClient{
 		channelID:        channelID,
 		url:              webSocketURL,
 		handler:          handler,
-		dialer:           &dialer,
+		dialer:           dialer,
 		messages:         make(chan *im.IncomingMessage, webSocketMessageQueueSize),
 		maxConnectionAge: webSocketMaxConnectionAge,
 	}

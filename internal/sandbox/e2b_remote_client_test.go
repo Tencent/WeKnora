@@ -384,7 +384,10 @@ func newTestE2BRemoteClient(t *testing.T, mock *e2bMockServer) *E2BRemoteClient 
 		E2BTemplate:   "template-a",
 		E2BSandboxTTL: 10 * time.Minute,
 	}
-	client, err := NewE2BRemoteClient(cfg)
+	client, err := NewE2BRemoteClientWithTransport(
+		cfg,
+		NewGuardedTransportWithPolicy(OutboundURLPolicy{AllowPrivate: true}),
+	)
 	require.NoError(t, err)
 	return client
 }

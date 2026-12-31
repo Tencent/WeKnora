@@ -466,7 +466,10 @@ func decodeE2BTemplatesV2Page(body []byte, headerNextToken string) ([]e2b.Templa
 func (c *E2BRemoteClient) listTemplatesV2(ctx context.Context) ([]e2b.TemplateDetail, error) {
 	httpClient := c.httpClient
 	if httpClient == nil {
-		httpClient = http.DefaultClient
+		httpClient = &http.Client{
+			Transport: NewGuardedTransport(),
+			Timeout:   DefaultE2BHTTPTimeout,
+		}
 	}
 	baseURL := strings.TrimRight(c.apiBaseURL, "/")
 	if baseURL == "" {

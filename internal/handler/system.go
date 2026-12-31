@@ -602,6 +602,10 @@ func (h *SystemHandler) CheckParserEngines(c *gin.Context) {
 		}
 	}
 	merged := types.MergeParserEngineConfigForUpdate(&body, existing)
+	if err := validateParserEngineCheckEndpoints(merged); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 1, "msg": err.Error()})
+		return
+	}
 	overrides := merged.ToOverridesMap()
 	if tenant != nil {
 		if creds := tenant.Credentials.GetWeKnoraCloud(); creds != nil {
@@ -613,9 +617,58 @@ func (h *SystemHandler) CheckParserEngines(c *gin.Context) {
 	}
 	reader, docreaderAddr, docreaderTransport := h.resolveDocReader(c.Request.Context(), overrides)
 	connected := reader != nil && reader.IsConnected()
-	remoteEngines := h.fetchRemoteEngines(c.Request.Context(), reader, overrides)
+	remoteOverrides := filterParserOverridesForRemoteDocReader(overrides)
+	remoteEngines := h.fetchRemoteEngines(c.Request.Context(), reader, remoteOverrides)
 	engines := docparser.ListAllEngines(connected, overrides, remoteEngines)
 	c.JSON(200, gin.H{"code": 0, "msg": "success", "data": engines, "docreader_addr": docreaderAddr, "docreader_transport": docreaderTransport, "connected": connected})
+}
+
+func validateParserEngineCheckEndpoints(cfg *types.ParserEngineConfig) error {
+	if cfg == nil {
+		return nil
+	}
+	endpoints := []struct {
+		name  string
+		value string
+	}{
+		{"mineru_endpoint", cfg.MinerUEndpoint},
+		{"mineru_vlm_server_url", cfg.MinerUVLMServerURL},
+		{"odl_hybrid_url", cfg.ODLHybridURL},
+		{"paddleocr_vl_endpoint", cfg.PaddleOCRVLEndpoint},
+	}
+	for _, ep := range endpoints {
+		raw := strings.TrimSpace(ep.value)
+		if raw == "" {
+			continue
+		}
+		if err := secutils.ValidateURLForSSRF(raw); err != nil {
+			return fmt.Errorf("invalid %s: %w", ep.name, err)
+		}
+	}
+	return nil
+}
+
+// filterParserOverridesForRemoteDocReader strips unrelated third-party parser
+// cloud tokens when routing a check to a remote WeKnoraCloud docreader so
+// MinerU / PaddleOCR secrets are never forwarded to an unrelated service.
+func filterParserOverridesForRemoteDocReader(overrides map[string]string) map[string]string {
+	if len(overrides) == 0 {
+		return overrides
+	}
+	addr := strings.TrimSpace(overrides["docreader_addr"])
+	if addr == "" || !service.IsWeKnoraCloudDocReaderAddr(addr) {
+		return overrides
+	}
+	filtered := make(map[string]string, len(overrides))
+	for k, v := range overrides {
+		switch k {
+		case "mineru_api_key", "mineru_server_api_key", "paddleocr_vl_cloud_token":
+			continue
+		default:
+			filtered[k] = v
+		}
+	}
+	return filtered
 }
 
 func (h *SystemHandler) resolveDocReader(ctx context.Context, overrides map[string]string) (interfaces.DocumentReader, string, string) {

@@ -157,6 +157,9 @@ func (a *WebhookAdapter) VerifyCallback(c *gin.Context) error {
 	if strings.TrimSpace(a.token) == "" || timestamp == "" || nonce == "" || msgSignature == "" {
 		return fmt.Errorf("missing callback signature parameters")
 	}
+	if err := im.ValidateWebhookTimestampString(timestamp, time.Now()); err != nil {
+		return fmt.Errorf("invalid callback timestamp: %w", err)
+	}
 
 	// For GET requests (URL verification), use echostr
 	// For POST requests (message callback), use request body's Encrypt field

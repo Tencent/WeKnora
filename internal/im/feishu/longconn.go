@@ -10,7 +10,6 @@ import (
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/larksuite/oapi-sdk-go/v3/event/dispatcher"
 	larkim "github.com/larksuite/oapi-sdk-go/v3/service/im/v1"
-	larkws "github.com/larksuite/oapi-sdk-go/v3/ws"
 )
 
 // MessageHandler is called when an IM message is received via long connection.
@@ -27,7 +26,7 @@ type botOpenIDProvider interface {
 type LongConnClient struct {
 	region            Region
 	appID             string
-	wsClient          *larkws.Client
+	wsClient          *safeLarkWSClient
 	botOpenIDProvider botOpenIDProvider
 }
 
@@ -59,15 +58,7 @@ func NewLongConnClient(
 		apiBaseURL = region.OpenBaseURL
 	}
 
-	// WithDomain points the SDK at the region's cloud (open.feishu.cn by
-	// default). apiBaseURL overrides it for deployments that reach Feishu
-	// through a reverse proxy.
-	wsClient := larkws.NewClient(appID, appSecret,
-		larkws.WithEventHandler(eventHandler),
-		larkws.WithAutoReconnect(true),
-		larkws.WithLogger(sdkLogger),
-		larkws.WithDomain(apiBaseURL),
-	)
+	wsClient := newSafeLarkWSClient(appID, appSecret, apiBaseURL, eventHandler, sdkLogger)
 
 	client = &LongConnClient{
 		region:            region,

@@ -236,17 +236,16 @@ func RegisterAuthRoutes(
 	redisClient *redis.Client,
 	cleaner interfaces.ResourceCleaner,
 ) {
-	r.POST("/auth/register", handler.Register)
-	// Share-link surfaces are unauthenticated and accept a plaintext
-	// token from the caller; rate-limit by IP to bound brute-force /
-	// enumeration / abuse traffic. Limiter is shared across both
-	// endpoints (and across replicas via Redis) so total budget per IP
-	// is consistent.
+	// Rate-limit unauthenticated auth entrypoints by client IP (backed by Redis
+	// in multi-replica deployments). Core auth endpoints use a separate bucket
+	// from share-link invitation lookups so normal logins cannot starve invites.
 	publicAuthRL := middleware.PublicAuthRateLimitWithRedis(redisClient, cleaner)
+	coreAuthRL := middleware.AuthRateLimitWithRedis(redisClient, cleaner, "core", 60)
+	r.POST("/auth/register", coreAuthRL, handler.Register)
 	r.POST("/auth/register-by-invite", publicAuthRL, handler.RegisterByInvite)
 	r.POST("/auth/invitations/lookup", publicAuthRL, handler.LookupInvitationByToken)
-	r.POST("/auth/login", handler.Login)
-	r.POST("/auth/auto-setup", handler.AutoSetup)
+	r.POST("/auth/login", coreAuthRL, handler.Login)
+	r.POST("/auth/auto-setup", coreAuthRL, handler.AutoSetup)
 	r.GET("/auth/config", handler.GetAuthConfig)
 	r.POST("/auth/switch-tenant", handler.SwitchTenant)
 	r.GET("/auth/oidc/config", handler.GetOIDCConfig)
@@ -254,7 +253,7 @@ func RegisterAuthRoutes(
 	r.GET("/auth/oidc/callback", handler.OIDCRedirectCallback)
 	// /auth/oidc/start：直连 302 跳转到 OIDC 提供方，供前端无法走 JS 拉取 URL 的场景直接发起登录
 	r.GET("/auth/oidc/start", handler.OIDCStart)
-	r.POST("/auth/refresh", handler.RefreshToken)
+	r.POST("/auth/refresh", coreAuthRL, handler.RefreshToken)
 	r.GET("/auth/validate", handler.ValidateToken)
 	r.POST("/auth/logout", handler.Logout)
 	// auth/me returns only the caller's own identity/profile, so it is safe

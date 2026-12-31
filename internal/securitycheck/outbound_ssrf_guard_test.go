@@ -79,13 +79,7 @@ func TestNoUnsafeOutboundClients(t *testing.T) {
 		"no-default-http-client-or-transport",
 		"use utils.NewSSRFSafeHTTPClient / utils.NewSSRFSafeTransport instead of http.DefaultClient/DefaultTransport",
 		defaultTransportHits,
-		map[string]int{
-			"internal/im/yunzhijia/adapter.go":            1,
-			"internal/infrastructure/web_search/proxy.go": 1,
-			"internal/sandbox/e2b_remote_client.go":       1,
-			"internal/sandbox/envd_compat_transport.go":   1,
-			"internal/sandbox/gateway_transport.go":       1,
-		},
+		map[string]int{},
 	)
 
 	assertRatchetedViolations(
@@ -93,10 +87,7 @@ func TestNoUnsafeOutboundClients(t *testing.T) {
 		"no-default-websocket-dialer",
 		"construct websocket.Dialer with NetDialContext: utils.SSRFSafeDialContext",
 		wsDefaultDialerHits,
-		map[string]int{
-			"internal/browserskill/manager.go":   1,
-			"internal/im/yunzhijia/websocket.go": 1,
-		},
+		map[string]int{},
 	)
 
 	assertRatchetedViolations(
@@ -112,10 +103,7 @@ func TestNoUnsafeOutboundClients(t *testing.T) {
 		"no-unpinned-larkws-client",
 		"wrap or replace larkws HTTP bootstrap + WebSocket dialer with utils.SSRFSafeDialContext",
 		larkWSHits,
-		map[string]int{
-			// Known P0 debt: larkws.NewClient uses unpinned HTTP + websocket.DefaultDialer.
-			"internal/im/feishu/longconn.go": 1,
-		},
+		map[string]int{},
 	)
 }
 
