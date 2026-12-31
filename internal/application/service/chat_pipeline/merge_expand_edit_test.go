@@ -139,6 +139,12 @@ func TestExpandShortContextIncludesModelSubsections(t *testing.T) {
 		},
 		{name: "legacy body headings"},
 		{
+			name:            "plain breadcrumbs use body headings on both hops",
+			specsHeader:     "file.pdf > Chapter 2 > Specs",
+			cartridgeHeader: "file.pdf > Chapter 2 > Cartridge",
+			otherHeader:     "file.pdf > Chapter 2 > Cartridge",
+		},
+		{
 			name:            "third level records",
 			specsHeader:     "# Catalog\n## Printers\n### M680dn\n#### Specs",
 			cartridgeHeader: "# Catalog\n## Printers\n### M680dn\n#### Cartridge",
@@ -162,7 +168,7 @@ func TestExpandShortContextIncludesModelSubsections(t *testing.T) {
 				ContextHeader: tt.otherHeader, Content: "M681dh prints 50 ppm.",
 				PreChunkID: "cartridge", Metadata: tt.metadata,
 			}
-			if tt.specsHeader == "" {
+			if !strings.HasPrefix(tt.specsHeader, "#") {
 				specs.Content = "## M680dn\n### Specs\n" + specs.Content
 				cartridge.Content = "### Cartridge\n" + cartridge.Content
 				other.Content = "## M681dh\n### Specs\n" + other.Content
@@ -182,6 +188,32 @@ func TestExpandShortContextIncludesModelSubsections(t *testing.T) {
 				require.NotContains(t, got[0].SubChunkID, other.ID)
 			}
 		})
+	}
+}
+
+func TestExpandShortContextMixedHeadingLevels(t *testing.T) {
+	first := &types.Chunk{
+		ID: "a", KnowledgeID: "doc", ChunkType: types.ChunkTypeText,
+		Content: "### M680dn\nRD-680", NextChunkID: "b",
+	}
+	second := &types.Chunk{
+		ID: "b", KnowledgeID: "doc", ChunkType: types.ChunkTypeText,
+		Content: "### M681dh\nBL-681", PreChunkID: "a",
+	}
+	plugin := &PluginMerge{chunkRepo: &expandChunkRepo{chunks: map[string]*types.Chunk{
+		first.ID: first, second.ID: second,
+	}}}
+	for _, parsed := range []*types.Chunk{first, second} {
+		parsed.Metadata = types.JSON(`{"primary_heading_level":3}`)
+		for _, hit := range []*types.Chunk{first, second} {
+			result := &types.SearchResult{
+				ID: hit.ID, KnowledgeID: hit.KnowledgeID, ChunkType: string(hit.ChunkType), Content: hit.Content,
+			}
+			got := plugin.expandShortContextWithNeighbors(t.Context(), []*types.SearchResult{result})
+			require.Equal(t, hit.Content, got[0].Content, "parsed=%s hit=%s", parsed.ID, hit.ID)
+			require.Empty(t, got[0].SubChunkID)
+		}
+		parsed.Metadata = nil
 	}
 }
 

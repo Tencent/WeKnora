@@ -155,6 +155,12 @@ type MatchedImage struct {
 	URL             string `json:"url"`
 }
 
+// ChunkHeading pairs a breadcrumb with the document's record level.
+type ChunkHeading struct {
+	Header string
+	Level  int
+}
+
 // SearchResult represents the search result
 type SearchResult struct {
 	// CitationSources retains independently citeable bodies after context expansion.
@@ -224,6 +230,9 @@ type SearchResult struct {
 	// ContextHeader is the chunk's heading breadcrumb, part of what was
 	// embedded (Chunk.EmbeddingContent) but not of Content. Internal only.
 	ContextHeader string `json:"-"`
+	// MergeTailHeading keeps the right edge across merge passes. ContextHeader
+	// and ChunkMetadata still describe the group's first chunk.
+	MergeTailHeading *ChunkHeading `json:"-" gorm:"-"`
 
 	// MatchedContent is the actual content that was matched in vector search
 	// For FAQ: this is the matched question text (standard or similar question)
