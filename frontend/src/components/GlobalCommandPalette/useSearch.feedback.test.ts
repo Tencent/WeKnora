@@ -17,7 +17,7 @@ const emptyMessages = { success: true, data: { items: [], total: 0 } }
 const knowledgeHit = { success: true, data: [{ id: 'chunk', knowledge_id: 'document', knowledge_base_id: 'kb', knowledge_title: 'Handbook', content: 'Passage' }] }
 const messageHit = { success: true, data: { items: [{ request_id: 'request', session_id: 'session', session_title: 'Conversation', query_content: 'Question', answer_content: 'Answer' }], total: 1 } }
 
-async function setup(t: TestContext, options: { noKbs?: boolean; discoveryFails?: boolean; scoped?: string[] } = {}) {
+async function setup(t: TestContext, options: { chatEnabled?: boolean; noKbs?: boolean; discoveryFails?: boolean; scoped?: string[] } = {}) {
   const f = fixture(t)
   const scope = vue.ref(options.scoped ?? [])
   let discoveryFails = options.discoveryFails ?? false
@@ -44,7 +44,7 @@ async function setup(t: TestContext, options: { noKbs?: boolean; discoveryFails?
     '@/stores/organization': { useOrganizationStore: () => ({ sharedKnowledgeBases: [], sharedAgents: [] }) },
     '@/stores/menu': { useMenuStore: () => ({ menuArr: [] }) },
   })
-  const mounted = f.mount({ setup: () => mod.useCmdkSearch({ agentsEnabled: () => false, lockedKbIds: () => scope.value }) })
+  const mounted = f.mount({ setup: () => mod.useCmdkSearch({ agentsEnabled: () => false, chatEnabled: () => options.chatEnabled !== false, lockedKbIds: () => scope.value }) })
   await flush()
   const start = async (query = 'question') => {
     mounted.vm.query = query
@@ -218,3 +218,14 @@ for (const change of ['query', 'scope', 'clear', 'unmount'] as const) {
     if (change !== 'unmount') assert.equal(f.vm.hasSearched, false)
   })
 }
+
+test('knowledge-only workspaces can search chunks without a chat history endpoint', async t => {
+  const f = await setup(t, { chatEnabled: false })
+  await f.start()
+  assert.equal(f.messages.length, 0)
+  f.knowledge[0].resolve(knowledgeHit)
+  await flush()
+  assert.equal(f.vm.fileGroups[0].title, 'Handbook')
+  assert.deepEqual(f.failures(), [])
+  assert.equal(f.vm.loading, false)
+})

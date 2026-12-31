@@ -57,6 +57,9 @@ func RegisterSandboxConfigRoutes(
 	skills *handler.SandboxSkillHandler,
 	g *rbacGuards,
 ) {
+	if !g.cfg.ChatEnabled() {
+		return
+	}
 	configs := g.apiKeyGroup(r.Group("/sandbox-configs"), apiKeyFullAccess())
 	{
 		configs.GET("", g.Viewer(), h.List)

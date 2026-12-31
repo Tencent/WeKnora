@@ -44,3 +44,31 @@ func TestLoadConfigParsesExpandedYAML(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadKnowledgeOnlyMode(t *testing.T) {
+	for _, tc := range []struct {
+		name, yaml, env string
+		enabled         bool
+	}{
+		{"default", "", "", false},
+		{"file", "knowledge_only: true\n", "", true},
+		{"environment without file key", "", "true", true},
+		{"environment overrides file", "knowledge_only: true\n", "false", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			viper.Reset()
+			t.Cleanup(viper.Reset)
+			previousDir := resolvedConfigDir
+			t.Cleanup(func() { resolvedConfigDir = previousDir })
+			t.Setenv("WEKNORA_KNOWLEDGE_ONLY", tc.env)
+			dir := t.TempDir()
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(tc.yaml+
+				"server:\n  port: 8080\nknowledge_base:\n  chunk_size: 512\n  chunk_overlap: 80\n"), 0o600))
+			viper.AddConfigPath(dir)
+			cfg, err := LoadConfig()
+			require.NoError(t, err)
+			require.Equal(t, tc.enabled, cfg.KnowledgeOnly)
+			require.Equal(t, !tc.enabled, cfg.ChatEnabled())
+		})
+	}
+}
