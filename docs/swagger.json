@@ -36477,7 +36477,7 @@
                     "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.RerankDiagnostics"
                 },
                 "search": {
-                    "description": "Search records what the search stage skipped: targets left out of a\npartial result, so a gap in the hits is visible instead of silent.",
+                    "description": "Search is omitted when no knowledge bases were skipped.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.SearchDiagnostics"
@@ -36860,7 +36860,6 @@
             "type": "object",
             "properties": {
                 "skipped_targets": {
-                    "description": "SkippedTargets lists every knowledge base that produced nothing because\nits group could not serve the query, with the reason it was left out.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.SkippedTarget"
@@ -37091,6 +37090,17 @@
                     }
                 }
             }
+        },
+        "github_com_Tencent_WeKnora_internal_types.SearchSkipReason": {
+            "type": "string",
+            "enum": [
+                "image_embedding_unsupported",
+                "image_embedding_failed"
+            ],
+            "x-enum-varnames": [
+                "SearchSkipImageEmbeddingUnsupported",
+                "SearchSkipImageEmbeddingFailed"
+            ]
         },
         "github_com_Tencent_WeKnora_internal_types.SearchableOrganizationItem": {
             "type": "object",
@@ -37465,7 +37475,12 @@
                     "type": "string"
                 },
                 "reason": {
-                    "type": "string"
+                    "description": "image_embedding_unsupported means the model cannot accept images.\nimage_embedding_failed means the image embedding attempt failed.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.SearchSkipReason"
+                        }
+                    ]
                 }
             }
         },

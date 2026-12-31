@@ -112,24 +112,30 @@ type RerankDiagnostics struct {
 // results.
 type RetrievalMeta struct {
 	Rerank *RerankDiagnostics `json:"rerank,omitempty"`
-	// Search records what the search stage skipped: targets left out of a
-	// partial result, so a gap in the hits is visible instead of silent.
+	// Search is omitted when no knowledge bases were skipped.
 	Search *SearchDiagnostics `json:"search,omitempty"`
 }
 
-// SearchDiagnostics reports what the search stage dropped while still
-// returning results for its other targets.
+// SearchDiagnostics reports gaps in partial image search results.
 type SearchDiagnostics struct {
-	// SkippedTargets lists every knowledge base that produced nothing because
-	// its group could not serve the query, with the reason it was left out.
 	SkippedTargets []SkippedTarget `json:"skipped_targets,omitempty"`
 }
 
-// SkippedTarget is one knowledge base the search stage left out of a partial
-// result, with the reason.
+// SearchSkipReason is a public reason code. Provider error text stays out of the response.
+type SearchSkipReason string
+
+// Reasons returned for knowledge bases skipped during image embedding.
+const (
+	SearchSkipImageEmbeddingUnsupported SearchSkipReason = "image_embedding_unsupported"
+	SearchSkipImageEmbeddingFailed      SearchSkipReason = "image_embedding_failed"
+)
+
+// SkippedTarget identifies a knowledge base whose query image could not be embedded.
 type SkippedTarget struct {
 	KnowledgeBaseID string `json:"knowledge_base_id"`
-	Reason          string `json:"reason"`
+	// image_embedding_unsupported means the model cannot accept images.
+	// image_embedding_failed means the image embedding attempt failed.
+	Reason SearchSkipReason `json:"reason"`
 }
 
 // RetrievalResult is a retrieval API result with its diagnostics.

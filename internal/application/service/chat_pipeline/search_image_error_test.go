@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/stretchr/testify/require"
 )
 
 // imageQuerySearchKBService serves both text and image query embeddings and
@@ -256,4 +257,32 @@ func TestSearchImageQueryWithoutResolvedModelEmbedsPerTarget(t *testing.T) {
 	if params := svc.params["kb-good"]; len(params.QueryEmbedding) == 0 || params.DisableVectorMatch {
 		t.Fatalf("healthy image target searched without its image embedding: %#v", params)
 	}
+}
+
+// A single failed embedding can skip a whole group. Keep the original error
+// for a failed request and record every affected KB exactly once.
+func TestSearchByTargetsRecordsSkippedTargetsWhenImageEmbeddingFails(t *testing.T) {
+	cause := errors.New("image endpoint unavailable")
+	svc := &imageQuerySearchKBService{
+		keys:      map[string]string{"kb-a": "model-1", "kb-b": "model-1"},
+		imageErrs: map[string]error{"kb-a": cause},
+	}
+	plugin := &PluginSearch{knowledgeBaseService: svc}
+	cm := &types.ChatManage{
+		PipelineRequest: types.PipelineRequest{
+			QueryImage: []byte{0x89, 'P', 'N', 'G'},
+			SearchTargets: types.SearchTargets{
+				{KnowledgeBaseID: "kb-a", Type: types.SearchTargetTypeKnowledgeBase},
+				{KnowledgeBaseID: "kb-b", Type: types.SearchTargetTypeKnowledgeBase},
+				{KnowledgeBaseID: "kb-a", Type: types.SearchTargetTypeKnowledge, KnowledgeIDs: []string{"doc"}},
+			},
+		},
+	}
+	_, err := plugin.searchByTargets(context.Background(), cm)
+	require.ErrorIs(t, err, cause)
+	require.NotNil(t, cm.SearchDiagnostics)
+	require.Equal(t, []types.SkippedTarget{
+		{KnowledgeBaseID: "kb-a", Reason: types.SearchSkipImageEmbeddingFailed},
+		{KnowledgeBaseID: "kb-b", Reason: types.SearchSkipImageEmbeddingFailed},
+	}, cm.SearchDiagnostics.SkippedTargets)
 }
