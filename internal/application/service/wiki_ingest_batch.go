@@ -613,8 +613,12 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 		if !errors.Is(modelErr, ErrModelNotFound) && !isFinalAsynqAttempt(ctx) {
 			return fmt.Errorf("wiki ingest: get chat model: %w", modelErr)
 		}
+		reason := "Wiki synthesis model unavailable. Check the knowledge base model settings"
+		if errors.Is(modelErr, ErrModelNotFound) {
+			reason = "Wiki synthesis model not found. Select a model in the knowledge base workspace and retry"
+		}
 		for _, op := range pendingOps {
-			progress.stop(op.dbID, "Wiki synthesis model unavailable. Check the knowledge base model settings")
+			progress.stop(op.dbID, reason)
 		}
 		if err := progress.retry(ctx, pendingOps); err != nil {
 			return err

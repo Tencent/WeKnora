@@ -449,6 +449,10 @@ func TestWikiMissingModelCanBeRecovered(t *testing.T) {
 	source := s.modelService
 	s.modelService = &wikiUnavailableModelService{err: ErrModelNotFound}
 	require.NoError(t, s.ProcessWikiIngest(ctx, task))
+	var failed types.WikiIngestResult
+	require.NoError(t, db.First(&failed).Error)
+	require.Equal(t, "failed", failed.Status)
+	require.Contains(t, failed.LastError, "knowledge base workspace")
 	retryCostDocument(t, db, "failed")
 	s.modelService = source
 	require.NoError(t, s.ProcessWikiIngest(ctx, task))
