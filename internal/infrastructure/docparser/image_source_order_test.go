@@ -94,3 +94,74 @@ func TestSortImagesByPosition_保留限额与上传清理标记(t *testing.T) {
 	images = SortImagesByPosition("![A](local://early)\n![B](local://middle)\n![C](local://late)", images)
 	require.Equal(t, expected, images, "排序后每张图仍应保留原有的处理及清理标记")
 }
+
+// URL 位置索引按 scheme:// 切分 token，一个 URL 是另一个 URL 的前缀时不能互相误配。
+func TestSortImagesByPosition_前缀相似URL不互相误配(t *testing.T) {
+	markdown := "![ten](local://tenant/image_10.png)\n正文\n" +
+		"![two](local://tenant/image_2.png)\n正文\n" +
+		"![twenty](local://tenant/image_20.png)\n正文\n" +
+		"![one](local://tenant/image_1.png)"
+	images := []StoredImage{
+		{ServingURL: "local://tenant/image_2.png"},
+		{ServingURL: "local://tenant/image_1.png"},
+		{ServingURL: "local://tenant/image_20.png"},
+		{ServingURL: "local://tenant/image_10.png"},
+	}
+	images = SortImagesByPosition(markdown, images)
+	require.Equal(t, []string{
+		"local://tenant/image_10.png",
+		"local://tenant/image_2.png",
+		"local://tenant/image_20.png",
+		"local://tenant/image_1.png",
+	}, []string{images[0].ServingURL, images[1].ServingURL, images[2].ServingURL, images[3].ServingURL},
+		"短 URL 不能命中长 URL 的位置")
+}
+
+// Markdown 与 HTML 的多种引用写法都要按首次出现的位置排序。
+func TestSortImagesByPosition_多种引用写法按首次出现排序(t *testing.T) {
+	markdown := "<img src=\"local://tenant/a.png\" alt=\"A\">\n" +
+		"![B](<local://tenant/b.png>)\n" +
+		"见 local://tenant/c.png 说明\n" +
+		"![D][d]\n\n[d]: local://tenant/d.png"
+	images := []StoredImage{
+		{ServingURL: "local://tenant/d.png"},
+		{ServingURL: "local://tenant/c.png"},
+		{ServingURL: "local://tenant/b.png"},
+		{ServingURL: "local://tenant/a.png"},
+	}
+	images = SortImagesByPosition(markdown, images)
+	require.Equal(t, []string{
+		"local://tenant/a.png",
+		"local://tenant/b.png",
+		"local://tenant/c.png",
+		"local://tenant/d.png",
+	}, []string{images[0].ServingURL, images[1].ServingURL, images[2].ServingURL, images[3].ServingURL},
+		"HTML、尖括号与引用式链接都应参与定位")
+}
+
+func BenchmarkSortImagesByPosition(b *testing.B) {
+	const n = 1000
+	var sb strings.Builder
+	images := make([]StoredImage, 0, n)
+	filler := strings.Repeat("这是一段用于模拟真实文档正文的段落内容，包含若干列表项与说明文字。\n", 40)
+	for i := 0; i < n; i++ {
+		url := fmt.Sprintf("local://tenant/images/image_%d.png", i)
+		sb.WriteString(filler)
+		sb.WriteString("![img](" + url + ")\n")
+		images = append(images, StoredImage{OriginalRef: fmt.Sprintf("ref%d", i), ServingURL: url})
+	}
+	markdown := sb.String()
+	// 各来源会分批、倒序收集图片，进入排序时通常是乱序；用倒序作为最坏情况。
+	batch := make([]StoredImage, len(images))
+	for i := range images {
+		batch[i] = images[len(images)-1-i]
+	}
+	b.SetBytes(int64(len(markdown)))
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		sorted := make([]StoredImage, len(batch))
+		copy(sorted, batch)
+		SortImagesByPosition(markdown, sorted)
+	}
+}
