@@ -133,7 +133,7 @@ func TestRewriteContentImageURLs_ParentTextChunk(t *testing.T) {
 
 	// Parent text chunk has NO image_info but embeds the markdown reference.
 	parentContent := "See ![diagram](local://1/k0/a.png) here."
-	got := rewriteContentImageURLs(parentContent, urlCache)
+	got := newContentImageReplacer(urlCache).Replace(parentContent)
 	want := "See ![diagram](local://7/exports/copy-of-local://1/k0/a.png) here."
 	if got != want {
 		t.Errorf("parent content image URL not rewritten:\n got %q\nwant %q", got, want)
@@ -144,11 +144,11 @@ func TestRewriteContentImageURLs_ParentTextChunk(t *testing.T) {
 // old URL is returned unchanged, and an empty cache is a no-op.
 func TestRewriteContentImageURLs_NoMappingIsNoop(t *testing.T) {
 	content := "See ![diagram](local://1/k0/a.png) here."
-	if got := rewriteContentImageURLs(content, map[string]string{}); got != content {
+	if got := newContentImageReplacer(nil).Replace(content); got != content {
 		t.Errorf("empty cache must be no-op, got %q", got)
 	}
 	cache := map[string]string{"local://1/k0/other.png": "local://7/k-dst/copy.png"}
-	if got := rewriteContentImageURLs(content, cache); got != content {
+	if got := newContentImageReplacer(cache).Replace(content); got != content {
 		t.Errorf("unrelated mapping must be no-op, got %q", got)
 	}
 }

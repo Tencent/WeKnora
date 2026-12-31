@@ -490,3 +490,9 @@ func (
 ) {
 	panic("unexpected UpdateTenantProfile call")
 }
+
+func (r *stubKBRepoForModelDelete) GetKnowledgeBaseCounts(
+	context.Context, uint64, []string, []string,
+) (map[string]types.KnowledgeBaseCounts, error) {
+	return map[string]types.KnowledgeBaseCounts{}, nil
+}

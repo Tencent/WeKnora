@@ -209,6 +209,13 @@ type KnowledgeBaseRepository interface {
 	//   - Possible errors such as database errors, etc.
 	ListKnowledgeBasesByTenantID(ctx context.Context, tenantID uint64) ([]*types.KnowledgeBase, error)
 
+	// GetKnowledgeBaseCounts reads tenant-scoped statistics for the requested IDs
+	// in grouped queries. faqIDs limits chunk counts to FAQ bases; empty lists
+	// must not query the corresponding table.
+	GetKnowledgeBaseCounts(
+		ctx context.Context, tenantID uint64, ids, faqIDs []string,
+	) (map[string]types.KnowledgeBaseCounts, error)
+
 	// UpdateKnowledgeBase updates a knowledge base record
 	// Parameters:
 	//   - ctx: Context information
