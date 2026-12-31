@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -1034,36 +1033,5 @@ func validateCatalogParameters(name string, modelType types.ModelType, params *t
 // when the destination changes, while keeping the same explicit origin allows
 // the CredentialResource + PUT /models/:id save flow to preserve rotated keys.
 func modelDestinationChanged(prev, next types.ModelParameters) bool {
-	prevURL := strings.TrimSpace(prev.BaseURL)
-	nextURL := strings.TrimSpace(next.BaseURL)
-	if prevURL == "" || nextURL == "" {
-		if prevURL != nextURL {
-			return true
-		}
-		prevProvider := strings.ToLower(strings.TrimSpace(prev.Provider))
-		nextProvider := strings.ToLower(strings.TrimSpace(next.Provider))
-		return nextProvider != "" && prevProvider != "" && nextProvider != prevProvider
-	}
-	return normalizeModelOrigin(prevURL) != normalizeModelOrigin(nextURL)
-}
-
-func normalizeModelOrigin(raw string) string {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return ""
-	}
-	u, err := url.Parse(trimmed)
-	if err != nil || u.Hostname() == "" {
-		return strings.ToLower(trimmed)
-	}
-	scheme := strings.ToLower(u.Scheme)
-	host := strings.ToLower(u.Hostname())
-	port := u.Port()
-	if (scheme == "http" && port == "80") || (scheme == "https" && port == "443") {
-		port = ""
-	}
-	if port != "" {
-		return scheme + "://" + host + ":" + port
-	}
-	return scheme + "://" + host
+	return !secutils.SameDestination(prev.BaseURL, prev.Provider, next.BaseURL, next.Provider)
 }

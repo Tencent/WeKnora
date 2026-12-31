@@ -29,20 +29,9 @@ const EncPrefix = "enc:v1:"
 // 32 bytes. Callers treat nil as "no encryption" and must not silently
 // write plaintext when a key was configured: see ValidateStartupEnv in
 // internal/runtime, which aborts startup for a set-but-invalid value.
-// knownPlaceholderAESKeys lists public example values from .env.example and docs.
-// Accepting them would encrypt production secrets under a publicly known key.
-func isPlaceholderAESKey(raw string) bool {
-	switch strings.TrimSpace(raw) {
-	case "weknora-system-aes-key-32bytes!!", "your-32-byte-long-encryption-key!":
-		return true
-	default:
-		return false
-	}
-}
-
 func GetAESKey() []byte {
 	raw := os.Getenv("SYSTEM_AES_KEY")
-	if raw == "" || isPlaceholderAESKey(raw) {
+	if raw == "" || IsPlaceholderSecret(raw) {
 		return nil
 	}
 	if len(raw) == 32 {

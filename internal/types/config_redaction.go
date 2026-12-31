@@ -4,6 +4,8 @@ import (
 	"errors"
 	"slices"
 	"strings"
+
+	"github.com/Tencent/WeKnora/internal/utils"
 )
 
 // WebSearchConfigForResponse returns a copy safe for HTTP responses.
@@ -175,12 +177,14 @@ func MergeParserEngineConfigForUpdate(incoming, existing *ParserEngineConfig) *P
 	}
 	out.MinerUAPIKey = PreserveIfRedacted(out.MinerUAPIKey, prev.MinerUAPIKey)
 	// Only the self-hosted key is sent to the configurable endpoint. A
-	// destination change must not silently reuse it on either check or save.
-	endpoint := func(s string) string { return strings.TrimRight(strings.TrimSpace(s), "/") }
-	if endpoint(out.MinerUEndpoint) != endpoint(prev.MinerUEndpoint) {
-		prev.MinerUServerAPIKey = ""
-	}
-	out.MinerUServerAPIKey = PreserveIfRedacted(out.MinerUServerAPIKey, prev.MinerUServerAPIKey)
+	// destination change (origin or path) must not silently reuse it on either
+	// check or save.
+	out.MinerUServerAPIKey = utils.MergeOriginBoundSecret(
+		utils.SameEndpoint(prev.MinerUEndpoint, out.MinerUEndpoint),
+		out.MinerUServerAPIKey,
+		prev.MinerUServerAPIKey,
+		IsRedactedOrEmpty,
+	)
 	out.PaddleOCRVLCloudToken = PreserveIfRedacted(out.PaddleOCRVLCloudToken, prev.PaddleOCRVLCloudToken)
 	// Chat attachment parser rules are configured per agent; preserve any legacy
 	// tenant-level rules when the settings UI omits this field on engine updates.
@@ -191,24 +195,7 @@ func MergeParserEngineConfigForUpdate(incoming, existing *ParserEngineConfig) *P
 }
 
 func storageEndpointUnchanged(prev, next string) bool {
-	norm := func(raw string) string {
-		trimmed := strings.TrimRight(strings.ToLower(strings.TrimSpace(raw)), "/")
-		if trimmed == "" {
-			return ""
-		}
-		if idx := strings.Index(trimmed, "://"); idx > 0 {
-			rest := trimmed[idx+3:]
-			if slash := strings.IndexByte(rest, '/'); slash >= 0 {
-				rest = rest[:slash]
-			}
-			return trimmed[:idx+3] + rest
-		}
-		if slash := strings.IndexByte(trimmed, '/'); slash >= 0 {
-			return trimmed[:slash]
-		}
-		return trimmed
-	}
-	return norm(prev) == norm(next)
+	return utils.SameOrigin(prev, next)
 }
 
 // MergeStorageEngineConfigForUpdate applies preserve semantics to provider
