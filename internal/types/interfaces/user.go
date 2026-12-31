@@ -166,6 +166,9 @@ type AuthTokenRepository interface {
 	GetTokensByUserID(ctx context.Context, userID string) ([]*types.AuthToken, error)
 	// UpdateToken updates a token
 	UpdateToken(ctx context.Context, token *types.AuthToken) error
+	// RevokeTokenIfActive atomically revokes an active token and reports whether
+	// this caller transitioned it from active to revoked.
+	RevokeTokenIfActive(ctx context.Context, id string) (bool, error)
 	// DeleteToken deletes a token
 	DeleteToken(ctx context.Context, id string) error
 	// DeleteExpiredTokens deletes all expired tokens

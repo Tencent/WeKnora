@@ -206,11 +206,15 @@ func TestWeComCallbackAuthentication(t *testing.T) {
 	}
 	const challenge = "verification challenge"
 	encrypted, _ := encryptWeComTestPayload(t, adapter.aesKey, adapter.corpID, []byte(challenge))
-	parts := []string{adapter.token, "1700000000", "nonce", encrypted}
-	sort.Strings(parts)
-	signature := fmt.Sprintf("%x", sha1.Sum([]byte(strings.Join(parts, ""))))
-	newCallback := func(method, sig, echo, body string) (*gin.Context, *httptest.ResponseRecorder) {
-		values := url.Values{"timestamp": {"1700000000"}, "nonce": {"nonce"}, "msg_signature": {sig}}
+	nowTS := fmt.Sprintf("%d", time.Now().Unix())
+	signFor := func(ts, payload string) string {
+		parts := []string{adapter.token, ts, "nonce", payload}
+		sort.Strings(parts)
+		return fmt.Sprintf("%x", sha1.Sum([]byte(strings.Join(parts, ""))))
+	}
+	signature := signFor(nowTS, encrypted)
+	newCallbackWithTS := func(method, ts, sig, echo, body string) (*gin.Context, *httptest.ResponseRecorder) {
+		values := url.Values{"timestamp": {ts}, "nonce": {"nonce"}, "msg_signature": {sig}}
 		if echo != "" {
 			values.Set("echostr", echo)
 		}
@@ -219,11 +223,20 @@ func TestWeComCallbackAuthentication(t *testing.T) {
 		c.Request = httptest.NewRequest(method, "/?"+values.Encode(), strings.NewReader(body))
 		return c, w
 	}
+	newCallback := func(method, sig, echo, body string) (*gin.Context, *httptest.ResponseRecorder) {
+		return newCallbackWithTS(method, nowTS, sig, echo, body)
+	}
 	t.Run("valid verification", func(t *testing.T) {
 		c, w := newCallback(http.MethodGet, signature, encrypted, "")
 		require.True(t, adapter.HandleURLVerification(c))
 		require.Equal(t, http.StatusOK, w.Code)
 		require.Equal(t, challenge, w.Body.String())
+	})
+	t.Run("stale timestamp is rejected", func(t *testing.T) {
+		staleTS := fmt.Sprintf("%d", time.Now().Add(-10*time.Minute).Unix())
+		body := "<xml><Encrypt>" + encrypted + "</Encrypt></xml>"
+		c, _ := newCallbackWithTS(http.MethodPost, staleTS, signFor(staleTS, encrypted), "", body)
+		require.Error(t, adapter.VerifyCallback(c))
 	})
 	for _, tt := range []struct{ name, sig, echo string }{
 		{"no signature", "", encrypted},

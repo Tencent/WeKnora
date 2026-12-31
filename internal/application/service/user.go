@@ -1573,10 +1573,13 @@ func (s *userService) RefreshToken(
 		return "", "", errors.New("user account is inactive")
 	}
 
-	// Revoke old refresh token; fail closed if revocation cannot be persisted.
-	tokenRecord.IsRevoked = true
-	if err := s.tokenRepo.UpdateToken(ctx, tokenRecord); err != nil {
+	// Atomically revoke old refresh token so concurrent requests cannot reuse it.
+	revoked, err := s.tokenRepo.RevokeTokenIfActive(ctx, tokenRecord.ID)
+	if err != nil {
 		return "", "", fmt.Errorf("revoke refresh token: %w", err)
+	}
+	if !revoked {
+		return "", "", errors.New("refresh token has already been used")
 	}
 
 	// Generate new tokens

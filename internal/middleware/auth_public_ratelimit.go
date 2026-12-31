@@ -72,22 +72,48 @@ func PublicAuthRateLimitWithRedis(
 	redisClient *redis.Client,
 	cleaner interfaces.ResourceCleaner,
 ) gin.HandlerFunc {
+	return AuthRateLimitWithRedis(redisClient, cleaner, "public", publicAuthRateLimitMax)
+}
+
+// AuthRateLimitWithRedis returns a scoped per-IP sliding-window rate limiter
+// for unauthenticated authentication endpoints (login, register, refresh, etc.).
+func AuthRateLimitWithRedis(
+	redisClient *redis.Client,
+	cleaner interfaces.ResourceCleaner,
+	scope string,
+	maxRequests int,
+) gin.HandlerFunc {
+	if maxRequests <= 0 {
+		maxRequests = publicAuthRateLimitMax
+	}
+	keyBase := publicAuthRateLimitKeyBase
+	if scope != "" && scope != "public" {
+		keyBase = "auth:" + scope + ":ratelimit:"
+	}
+	prefix := keyBase
+	if ns := strings.TrimSpace(os.Getenv("WEKNORA_REDIS_NAMESPACE")); ns != "" {
+		prefix = ns + ":" + keyBase
+	}
 	limiter := ratelimit.New(
-		redisClient, publicAuthRateLimitKeyPrefix(), publicAuthRateLimitWindow, "",
+		redisClient, prefix, publicAuthRateLimitWindow, "",
 	)
 	if cleaner != nil {
 		stopCh := make(chan struct{})
 		var stopOnce sync.Once
 		go limiter.StartCleanup(stopCh)
-		cleaner.RegisterWithName("PublicAuthRateLimit", func() error {
+		cleaner.RegisterWithName("AuthRateLimit:"+scope, func() error {
 			stopOnce.Do(func() { close(stopCh) })
 			return nil
 		})
 	}
-	return newPublicAuthRateLimitMiddleware(limiter)
+	return newPublicAuthRateLimitMiddlewareWithMax(limiter, maxRequests)
 }
 
 func newPublicAuthRateLimitMiddleware(limiter *ratelimit.Limiter) gin.HandlerFunc {
+	return newPublicAuthRateLimitMiddlewareWithMax(limiter, publicAuthRateLimitMax)
+}
+
+func newPublicAuthRateLimitMiddlewareWithMax(limiter *ratelimit.Limiter, maxRequests int) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ip := c.ClientIP()
 		if ip == "" {
@@ -95,7 +121,7 @@ func newPublicAuthRateLimitMiddleware(limiter *ratelimit.Limiter) gin.HandlerFun
 			// bucket rather than bypassing the limiter.
 			ip = "_unknown_"
 		}
-		if !limiter.Allow(c.Request.Context(), ip, publicAuthRateLimitMax) {
+		if !limiter.Allow(c.Request.Context(), ip, maxRequests) {
 			c.Error(&apperrors.AppError{
 				Code:     apperrors.ErrTooManyRequests,
 				Message:  "too many requests; please retry shortly",
