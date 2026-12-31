@@ -17,6 +17,7 @@ from docreader.parser.excel_convert import (
     normalize_excel_bytes,
 )
 from docreader.parser.markdown_parser import MarkdownParser
+from docreader.parser.markitdown_excel import LiteralXlsConverter, LiteralXlsxConverter
 from docreader.parser.ppt_convert import normalize_ppt_bytes
 from docreader.parser.pptx_converter import EscapedPptxConverter
 from docreader.parser.pptx_media import (
@@ -46,6 +47,9 @@ class StdMarkitdownParser(BaseParser):
         ft = self.file_type.lower().lstrip(".")
         if ft == "csv":
             self.markitdown.register_converter(EscapedCSVConverter())
+        elif ft in ("xlsx", "xls", "et"):
+            self.markitdown.register_converter(LiteralXlsxConverter())
+            self.markitdown.register_converter(LiteralXlsConverter())
         elif ft in ("ppt", "pptx", "dps"):
             self.markitdown.register_converter(EscapedPptxConverter())
 
