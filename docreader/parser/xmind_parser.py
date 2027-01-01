@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 import zipfile
 from dataclasses import dataclass, field
 from xml.etree import ElementTree
@@ -179,7 +180,10 @@ def _render_topic(topic: _Topic, depth: int) -> tuple[list[str], int, int]:
     child_depth = depth
 
     if topic.title:
-        lines.append(f"{'  ' * depth}- {_single_line_title(topic.title)}")
+        title = _single_line_title(topic.title)
+        if re.match(r"#{1,6}(?:[ \t]|$)", title):
+            title = "\\" + title
+        lines.append(f"{'  ' * depth}- {title}")
         topic_count = 1
         child_depth += 1
 

@@ -328,6 +328,29 @@ class XMindParserModernTests(unittest.TestCase):
         self.assertEqual(document.metadata["note_count"], 1)
         self.assertEqual(document.metadata["file_size"], len(payload))
 
+    def test_keeps_topic_title_with_leading_hashes_as_list_text(self):
+        for payload in (
+            _modern_xmind_bytes(
+                [
+                    {
+                        "title": "Plan",
+                        "rootTopic": {
+                            "title": "# Release",
+                            "children": {"attached": [{"title": "Verify"}]},
+                        },
+                    }
+                ]
+            ),
+            _classic_xmind_bytes(
+                "<xmap-content><sheet><title>Plan</title><topic>"
+                "<title># Release</title><children><topics>"
+                "<topic><title>Verify</title></topic>"
+                "</topics></children></topic></sheet></xmap-content>"
+            ),
+        ):
+            document = XMindParser().parse_into_text(payload)
+            self.assertEqual("# Plan\n\n- \\# Release\n  - Verify", document.content)
+
     def test_renders_multiple_sheets_with_fallback_title(self):
         payload = _modern_xmind_bytes(
             [
