@@ -125,13 +125,12 @@ type KnowledgeService interface {
 		knowledgeID string,
 		payload *types.ManualKnowledgePayload,
 	) (*types.Knowledge, error)
-	// ReparseKnowledge deletes existing document content and re-parses the knowledge asynchronously.
-	// When processOverrides is non-nil, it is validated and persisted to the knowledge metadata
-	// before re-parsing, letting callers adjust parse config on reparse; nil keeps stored overrides.
+	// ReparseKnowledge asynchronously rebuilds a document. Only a supplied
+	// ProcessConfig is persisted; SkipWiki belongs to the queued attempt.
 	ReparseKnowledge(
 		ctx context.Context,
 		knowledgeID string,
-		processOverrides *types.KnowledgeProcessOverrides,
+		options *types.ReparseKnowledgeOptions,
 	) (*types.Knowledge, error)
 	// ReplaceKnowledgeFile replaces the source file of an existing file knowledge
 	// while preserving its ID, then re-parses it. A path-qualified customFileName

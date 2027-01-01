@@ -628,7 +628,7 @@ export function updateManualKnowledge(
   return put(`/api/v1/knowledge/manual/${id}`, data);
 }
 
-export function reparseKnowledge(id: string, data?: { process_config?: KnowledgeProcessOverrides }) {
+export function reparseKnowledge(id: string, data?: { process_config?: KnowledgeProcessOverrides; skip_wiki?: boolean }) {
   return post(`/api/v1/knowledge/${id}/reparse`, data);
 }
 

@@ -256,6 +256,20 @@ func TestKnowledgePostProcessAtomicallySeedsWikiSlot(t *testing.T) {
 	}
 }
 
+func TestKnowledgePostProcessSkipsWikiOnFirstDeliveryAndRetry(t *testing.T) {
+	pending, queue := &wikiEnqueueFailurePendingRepo{}, &wikiEnqueueFailureTaskQueue{}
+	svc, repo := newWikiEnqueueTestService("doc", pending, queue)
+	task := asynq.NewTask(types.TypeKnowledgePostProcess, []byte(
+		`{"tenant_id":7,"knowledge_base_id":"kb-wiki","knowledge_id":"doc","skip_wiki":true}`,
+	))
+	require.NoError(t, svc.Handle(context.Background(), task))
+	require.Equal(t, types.ParseStatusFinalizing, repo.knowledge.ParseStatus)
+	require.NoError(t, svc.Handle(context.Background(), task))
+	require.Equal(t, 1, repo.expectedSubtasks)
+	require.Zero(t, pending.seedCalls)
+	require.Equal(t, []string{types.TypeSummaryGeneration}, queue.taskTypes)
+}
+
 func TestKnowledgePostProcessRetriesWikiTriggerWithoutDoubleAccounting(t *testing.T) {
 	const knowledgeID = "knowledge-wiki-trigger-retry"
 	wikiErr := errors.New("redis unavailable")
