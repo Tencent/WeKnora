@@ -211,7 +211,7 @@ func (t *ReadFileTool) read(ctx context.Context, input ReadFileInput) (*types.To
 func (t *ReadFileTool) readSkillResource(ctx context.Context, input ReadFileInput) *types.ToolResult {
 	fail := func(err error) *types.ToolResult { return &types.ToolResult{Success: false, Error: err.Error()} }
 	if t.skills == nil || !t.skills.IsEnabled() {
-		return fail(fmt.Errorf("skills are not enabled for this reader"))
+		return fail(fmt.Errorf("skills are not enabled for the current agent's reader; continue with the tools available to this agent"))
 	}
 	name, rel, ok := strings.Cut(strings.TrimPrefix(input.Path, "skill://"), "/")
 	if !ok || name == "" || rel == "" {
