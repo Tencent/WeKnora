@@ -62,7 +62,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import {
@@ -82,6 +82,12 @@ const saving = ref(false)
 const editing = ref<CredentialVaultItem | null>(null)
 // The password is write-only: it lives here only while the dialog is open.
 const form = reactive({ title: '', site: '', domains: '', username: '', password: '' })
+let editorRevision = 0
+let disposed = false
+// Keep one write in flight, independently of which draft is currently open.
+let activeSave: symbol | null = null
+// Revisions detect later input without retaining another password snapshot.
+watch(form, () => { editorRevision++ }, { flush: 'sync' })
 
 const errorMessage = (e: any, fallback: string) =>
   e?.response?.data?.error?.message || e?.error?.message || e?.message || fallback
@@ -91,30 +97,35 @@ const formatTime = (iso: string) => new Date(iso).toLocaleString(locale.value)
 const parseDomains = (raw: string) => raw.split(/[,\s]+/).map((d) => d.trim()).filter(Boolean)
 
 async function load() {
+  if (disposed) return
   loading.value = true
   loadError.value = ''
   try {
     const res = await listCredentialVault()
+    if (disposed) return
     items.value = res.data
     available.value = res.available
   } catch (e) {
-    loadError.value = errorMessage(e, t('credentialVault.loadFailed'))
+    if (!disposed) loadError.value = errorMessage(e, t('credentialVault.loadFailed'))
   } finally {
-    loading.value = false
+    if (!disposed) loading.value = false
   }
 }
 
 function resetForm() {
+  editorRevision++
   Object.assign(form, { title: '', site: '', domains: '', username: '', password: '' })
   editing.value = null
 }
 
 function openCreate() {
+  if (disposed) return
   resetForm()
   dialogVisible.value = true
 }
 
 function openEdit(item: CredentialVaultItem) {
+  if (disposed) return
   resetForm()
   editing.value = item
   Object.assign(form, { title: item.title, site: item.site, domains: item.domains.join(', '), username: item.username })
@@ -122,29 +133,42 @@ function openEdit(item: CredentialVaultItem) {
 }
 
 async function save() {
+  if (disposed || !dialogVisible.value || activeSave !== null) return
+  const revision = editorRevision
+  const editingId = editing.value?.id
+  const ownsEditor = () => !disposed && dialogVisible.value && revision === editorRevision
+    && editing.value?.id === editingId
+  const operation = Symbol('vault-save')
+  activeSave = operation
   saving.value = true
   try {
-    if (editing.value) {
+    if (editingId !== undefined) {
       const changes: CredentialVaultChanges = {
         title: form.title, domains: parseDomains(form.domains), username: form.username,
       }
       if (form.password) changes.password = form.password
-      await updateCredentialVaultItem(editing.value.id, changes)
+      await updateCredentialVaultItem(editingId, changes)
     } else {
       await createCredentialVaultItem({
         title: form.title, site: form.site, domains: parseDomains(form.domains),
         username: form.username, password: form.password,
       })
     }
-    MessagePlugin.success(t('credentialVault.saved'))
-    dialogVisible.value = false
-    resetForm()
+    if (disposed) return
+    if (ownsEditor()) {
+      MessagePlugin.success(t('credentialVault.saved'))
+      dialogVisible.value = false
+      resetForm()
+    }
     await load()
   } catch (e) {
-    MessagePlugin.error(errorMessage(e, t('credentialVault.saveFailed')))
+    if (ownsEditor()) MessagePlugin.error(errorMessage(e, t('credentialVault.saveFailed')))
   } finally {
-    form.password = ''
-    saving.value = false
+    if (ownsEditor()) form.password = ''
+    if (activeSave === operation) {
+      activeSave = null
+      saving.value = false
+    }
   }
 }
 
@@ -159,6 +183,12 @@ async function remove(item: CredentialVaultItem) {
 }
 
 onMounted(load)
+onUnmounted(() => {
+  disposed = true
+  resetForm()
+  activeSave = null
+  saving.value = false
+})
 </script>
 
 <style scoped lang="less">
