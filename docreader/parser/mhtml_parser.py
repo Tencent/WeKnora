@@ -342,7 +342,13 @@ class MHTMLParser(BaseParser):
             return f"```html\n{html_content[:50000]}\n```"
 
         try:
-            from markdownify import markdownify as md
+            from markdownify import MarkdownConverter
+
+            class ChecklistConverter(MarkdownConverter):
+                def convert_input(self, el, text, parent_tags):
+                    if str(el.get("type", "")).lower() == "checkbox" and el.find_parent("li"):
+                        return "[x] " if el.has_attr("checked") else "[ ] "
+                    return ""
 
             soup = BeautifulSoup(html_content, "lxml")
             for tag in soup(["script", "style", "noscript", "iframe"]):
@@ -359,9 +365,9 @@ class MHTMLParser(BaseParser):
             # or a heading unless the image's parent tag is listed, which
             # drops the image from the document
             image_parents = sorted({img.parent.name for img in soup.find_all("img")})
-            markdown_text = md(
-                str(soup), heading_style="ATX", keep_inline_images_in=image_parents
-            )
+            markdown_text = ChecklistConverter(
+                heading_style="ATX", keep_inline_images_in=image_parents
+            ).convert(str(soup))
             result = self._normalize_markdown(markdown_text)
             if not result and text_fallback:
                 logger.warning("Markdown empty, falling back to text extraction")
