@@ -44,6 +44,19 @@ test('buildShellExecView parses legacy markdown output when streams were strippe
   assert.equal(view.stderr, 'warn')
 })
 
+test('buildShellExecView keeps literal backticks in stored streams', () => {
+  const fence = '```'
+  const stdout = ['start', 'use ' + fence + 'sh in the example', fence + 'json', '{"ok":true}']
+  const stderr = 'warning: inline ' + fence + ' remains visible'
+  const view = buildShellExecView(
+    { command: 'cat README.md', exit_code: 0 },
+    null,
+    ['## Stdout', '', fence, ...stdout, fence, '', '## Stderr', '', fence, stderr, fence].join('\n'),
+  )
+  assert.equal(view.stdout, stdout.join('\n'))
+  assert.equal(view.stderr, stderr)
+})
+
 test('shell job payload renders like a shell result with work metadata', () => {
   const view = buildShellExecView({
     display_type: 'shell_exec', work_id: 'sj_0123', state: 'succeeded',
