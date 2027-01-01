@@ -1,3 +1,11 @@
+function sameIteration(
+  first: { iteration?: number | null } | undefined,
+  second: { iteration?: number | null },
+): boolean {
+  return first?.iteration == null || second.iteration == null
+    || first.iteration === second.iteration
+}
+
 /** Presentation only: keep reasoning and progress separate in the stored stream. */
 export function foldProgressIntoThinking(events: any[]): any[] {
   const result: any[] = []
@@ -10,9 +18,7 @@ export function foldProgressIntoThinking(events: any[]): any[] {
     const previous = result[result.length - 1]
     // Only adjacent events belong together. Tools, approvals and user input
     // remain boundaries, even when a later presentation filter hides them.
-    const sameRound = previous?.iteration == null || event.iteration == null
-      || previous.iteration === event.iteration
-    if (previous?.type === 'thinking' && !previous.title && sameRound) {
+    if (previous?.type === 'thinking' && !previous.title && sameIteration(previous, event)) {
       result[result.length - 1] = { ...previous, title: event.content }
     } else {
       result.push(event.type === 'progress' ? event : { ...event, type: 'progress', done: true })
@@ -67,12 +73,14 @@ export function groupProgressUpdates(events: any[]): any[] {
   for (const event of events) {
     const previous = result.at(-1)
     if (event.type === 'progress' && typeof event.content === 'string' && event.content.trim()
-      && previous?.type === 'progress' && typeof previous.content === 'string' && previous.content.trim()) {
+      && previous?.type === 'progress' && typeof previous.content === 'string' && previous.content.trim()
+      && sameIteration(previous, event)) {
       result[result.length - 1] = {
         ...event,
         // Keep the first row's identity so expansion survives streamed updates.
         event_id: previous.event_id,
         timestamp: previous.timestamp,
+        iteration: event.iteration ?? previous.iteration,
         progress_history: [...(previous.progress_history || []), previous.content],
       }
     } else {
