@@ -117,6 +117,31 @@ test('buildSessionMarkdown exports visible conversation content without internal
 })
 
 
+test('session export preserves literal citation examples inside Markdown code', () => {
+  const kb = '<kb doc="example.md" chunk_id="1" />'
+  const web = '<web url="https://example.com" title="Example" />'
+  const code = ['~~~xml', web, '~~~'].join('\n')
+  const content = [
+    'Cited prose ' + kb, '',
+    'Inline example: ' + '`' + kb + '`', '',
+    code, '',
+    '    ' + kb, '',
+    'Web citation ' + web,
+  ].join('\n')
+  const markdown = buildSessionMarkdown({
+    sessionId: 'session-1',
+    title: 'Example chat',
+    labels,
+    messages: [{ role: 'assistant', content }],
+  })
+
+  assert.ok(markdown.includes('`' + kb + '`'))
+  assert.ok(markdown.includes(code))
+  assert.ok(markdown.includes('    ' + kb))
+  assert.ok(!markdown.includes('Cited prose ' + kb))
+  assert.ok(!markdown.includes('Web citation ' + web))
+})
+
 for (const role of ['user', 'assistant'] as const) {
   for (const [description, content] of [
     ['Markdown hard breaks', 'First line  \nSecond line'],
