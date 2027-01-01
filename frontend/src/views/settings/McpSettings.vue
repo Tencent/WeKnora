@@ -67,17 +67,16 @@
               </div>
               <div class="service-card__footer">
                 <div class="service-card__metadata">
-                  <component v-if="!isOAuthService(service) || oauthState(service) !== 'reauth_required'"
-                    :is="authStore.hasRole('admin') ? 'button' : 'span'" class="service-card__tools"
+                  <component :is="authStore.hasRole('admin') ? 'button' : 'span'" class="service-card__tools"
                     :type="authStore.hasRole('admin') ? 'button' : undefined"
                     :disabled="authStore.hasRole('admin') ? togglingIds.has(service.id) : undefined"
-                    :class="{ 'is-stale': visibleCatalog(service)?.stale, 'is-missing': !visibleCatalog(service) }"
+                    :class="{ 'is-stale': service.catalog?.stale, 'is-missing': !service.catalog }"
                     :title="$t('mcpMetadata.toolsAndUsage')"
                     @click="authStore.hasRole('admin') && handleEdit(service, 1)">
-                    <t-icon v-if="visibleCatalog(service)?.stale" name="error-circle" size="14px" />
+                    <t-icon v-if="service.catalog?.stale" name="error-circle" size="14px" />
                     <span class="service-card__tools-label">
-                      {{ visibleCatalog(service) ? $t('mcpSettings.toolCount', { count: visibleCatalog(service)?.tool_count }) : $t('mcpSettings.toolsNotSynced') }}
-                      <template v-if="visibleCatalog(service)?.stale"> · {{ $t('mcpSettings.toolsStale') }}</template>
+                      {{ service.catalog ? $t('mcpSettings.toolCount', { count: service.catalog.tool_count }) : $t('mcpSettings.toolsNotSynced') }}
+                      <template v-if="service.catalog?.stale"> · {{ $t('mcpSettings.toolsStale') }}</template>
                     </span>
                     <t-icon v-if="authStore.hasRole('admin')" name="chevron-right" size="14px" />
                   </component>
@@ -144,14 +143,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue'
+import { computed, ref, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { AddIcon } from 'tdesign-icons-vue-next'
 import { useI18n } from 'vue-i18n'
 import {
   listMCPServices,
-  refreshMCPMetadata,
   updateMCPService,
   deleteMCPService,
   type MCPService
@@ -187,33 +185,8 @@ const filteredServices = computed(() => services.value.filter((service) =>
   matchesResourceQuery({ name: service.name, description: serviceUsage(service) }, query.value),
 ))
 
-const directoryGenerations = new Map<string, number>()
-const directoriesNeedingRefresh = ref(new Set<string>())
-const invalidateDirectory = (id: string) => {
-  const generation = (directoryGenerations.get(id) ?? 0) + 1
-  directoryGenerations.set(id, generation)
-  return generation
-}
-onBeforeUnmount(() => { directoryGenerations.clear() })
-
 const oauth = useMcpOAuth({
-  onAuthorized: (id) => {
-    MessagePlugin.success(t('mcpSettings.toasts.authorized'))
-    const generation = invalidateDirectory(id)
-    directoriesNeedingRefresh.value.add(id)
-    void refreshMCPMetadata(id).then((snapshot) => {
-      if (directoryGenerations.get(id) !== generation || oauthStateForId(id) !== 'authorized') return
-      const service = services.value.find(item => item.id === id)
-      if (service) {
-        service.catalog = { tool_count: snapshot.tools.length, stale: snapshot.stale, synced_at: snapshot.synced_at }
-        directoriesNeedingRefresh.value.delete(id)
-      }
-    }).catch((error) => {
-      if (directoryGenerations.get(id) !== generation || oauthStateForId(id) !== 'authorized') return
-      console.error('Failed to refresh MCP tools:', error)
-      MessagePlugin.error(t('mcpMetadata.failed'))
-    })
-  },
+  onAuthorized: () => { MessagePlugin.success(t('mcpSettings.toasts.authorized')) },
   onError: (action, error) => {
     console.error(`Failed to ${action} MCP OAuth:`, error)
     MessagePlugin.error(t(action === 'authorize' ? 'mcpSettings.toasts.authorizeFailed' : 'mcpSettings.toasts.revokeFailed'))
@@ -221,11 +194,7 @@ const oauth = useMcpOAuth({
 })
 const isOAuthService = (service: MCPService) =>
   !!service.id && !!service.is_builtin && service.auth_config?.auth_type === 'oauth'
-const oauthStateForId = (id: string) => oauth.entries[id]?.state ?? 'unknown'
-const oauthState = (service: MCPService) => oauthStateForId(service.id)
-const visibleCatalog = (service: MCPService) =>
-  isOAuthService(service) && (directoriesNeedingRefresh.value.has(service.id) ||
-    !['authorized', 'refreshable'].includes(oauthState(service))) ? undefined : service.catalog
+const oauthState = (service: MCPService) => oauth.entries[service.id]?.state ?? 'unknown'
 const oauthBusy = (service: MCPService) => !!oauth.entries[service.id]?.busy
 const oauthStateLabel = (service: MCPService) => {
   switch (oauthState(service)) {
@@ -239,7 +208,6 @@ const oauthStateLabel = (service: MCPService) => {
 // which the API does not let anyone change.
 const handleAuthorizeService = (service: MCPService) => {
   if (!isOAuthService(service)) return
-  invalidateDirectory(service.id)
   void oauth.authorize(service.id)
 }
 
@@ -252,7 +220,6 @@ const handleRevokeService = (service: MCPService) => {
     }),
     confirmText: t('mcpSettings.revoke'),
     onConfirm: async () => {
-      invalidateDirectory(service.id)
       await oauth.revoke(service.id)
       if (oauthState(service) === 'reauth_required') MessagePlugin.success(t('mcpSettings.toasts.revoked'))
     },
