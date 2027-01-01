@@ -12,6 +12,7 @@ multiple stages: table formatting -> image processing.
 """
 
 import base64
+import io
 import logging
 import os
 import re
@@ -53,22 +54,23 @@ def _transform_outside_fences(content: str, transform: Callable[[str], str]) -> 
 
     def flush_pending() -> None:
         if pending:
-            out.append(transform("\n".join(pending)))
+            out.append(transform("".join(pending)))
             pending.clear()
 
-    for line in content.split("\n"):
+    for raw_line in io.StringIO(content, newline=""):
+        line = raw_line.rstrip("\r\n")
         prefix_end = 0
         quote_depth = 0
         while quote := _BLOCK_QUOTE_MARKER.match(line, prefix_end):
             prefix_end = quote.end()
             quote_depth += 1
-        marker = _CODE_FENCE.fullmatch(line[prefix_end:].removesuffix("\r"))
+        marker = _CODE_FENCE.fullmatch(line[prefix_end:])
 
         # An unclosed fence ends when its block quote ends.
         if fence is not None and quote_depth < fence_depth:
             fence = None
         if fence is not None:
-            out.append(line)
+            out.append(raw_line)
             if (
                 quote_depth == fence_depth
                 and marker
@@ -81,11 +83,11 @@ def _transform_outside_fences(content: str, transform: Callable[[str], str]) -> 
             flush_pending()
             fence = marker[1]
             fence_depth = quote_depth
-            out.append(line)
+            out.append(raw_line)
         else:
-            pending.append(line)
+            pending.append(raw_line)
     flush_pending()
-    return "\n".join(out)
+    return "".join(out)
 
 
 def _inline_code_spans(content: str) -> list[tuple[int, int]]:
@@ -235,8 +237,7 @@ class MarkdownTableUtil:
 
     def format_table(self, content: str) -> str:
         """Normalize tables outside fenced code blocks, preserving code examples."""
-        unified = content.replace("\r\n", "\n").replace("\r", "\n")
-        return _transform_outside_fences(unified, self._format_table_block)
+        return _transform_outside_fences(content, self._format_table_block)
 
     def _format_table_block(self, content: str) -> str:
         """Format all Markdown tables in the content.

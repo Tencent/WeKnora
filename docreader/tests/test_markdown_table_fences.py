@@ -22,6 +22,19 @@ class MarkdownTableFenceTest(unittest.TestCase):
                     formatted_table + "\n\n" + code + "\n\n" + formatted_table,
                 )
 
+    def test_import_preserves_original_line_endings_inside_fences(self):
+        parser = MarkdownParser(file_name="example.md", file_type="md")
+        for separator in ("\r\n", "\r"):
+            with self.subTest(separator=separator):
+                code = separator.join(("~~~text", "|a|b|", "|---|---|", "|1|2|", "~~~", ""))
+                table = separator.join(("|Name|Value|", "|---|---|", "|x|1|"))
+                document = parser.parse_into_text((code + separator + table).encode())
+
+                self.assertEqual(
+                    document.content,
+                    code + "\n| Name | Value |\n| --- | --- |\n| x | 1 |",
+                )
+
     def test_shorter_or_different_fence_does_not_close_code(self):
         raw = "````markdown\n```\n|a|b|\n~~~\n|c|d|\n`````\n"
         self.assertEqual(MarkdownTableUtil().format_table(raw), raw)
