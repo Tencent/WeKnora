@@ -272,6 +272,7 @@ func (e *SyncTaskExecutor) Enqueue(task *asynq.Task, opts ...asynq.Option) (*asy
 				if backoff > 30*time.Second {
 					backoff = 30 * time.Second
 				}
+				backoff = ingestionRetryDelay(backoff, lastErr, task)
 				logger.Infof(ctx, "[SyncTask] Retrying task type=%s id=%s attempt=%d/%d backoff=%s",
 					task.Type(), taskID, attempt, maxRetry, backoff)
 				if !sleepOrStop(backoff, stopCh) {
