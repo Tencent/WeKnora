@@ -601,3 +601,124 @@ for (const kind of ['create', 'edit'] as const) {
     assert.equal(selected, 1)
   })
 }
+
+function startBatch(f: DrawerFixture, raw: string) {
+  f.vm.startBatchCreateTags()
+  f.vm.batchTagNames = raw
+  void f.vm.submitBatchCreateTags()
+}
+
+test('批量创建按换行、逗号、顿号、分号拆分并去重', async t => {
+  const f = await ready(t)
+  startBatch(f, ' alpha , beta\n、alpha；gamma; delta \n')
+  const expected = ['alpha', 'beta', 'gamma', 'delta']
+  for (let i = 0; i < expected.length; i += 1) {
+    assert.equal(f.writes.create.length, i + 1)
+    assert.deepEqual(f.writes.create[i].args, ['kb-a', { name: expected[i] }])
+    await resolveWrite(f.writes.create[i])
+  }
+  const count = f.requests.length
+  await settleRefresh(f, count)
+  assert.deepEqual(f.messages.at(-1), { kind: 'success', message: 'knowledgeBase.tagBatchCreateSuccess' })
+  assert.equal(f.vm.batchCreating, false)
+  assert.equal(f.vm.batchTagNames, '')
+  assert.equal(f.changes.length, 1)
+})
+
+test('批量创建没有有效名称时不发写请求并提示', async t => {
+  const f = await ready(t)
+  startBatch(f, '  , \n、；')
+  assert.equal(f.writes.create.length, 0)
+  assert.deepEqual(f.messages.at(-1), { kind: 'warning', message: 'knowledgeBase.tagNameRequired' })
+  assert.equal(f.vm.batchCreating, true)
+})
+
+test('批量创建部分失败只保留失败名称并刷新一次', async t => {
+  const f = await ready(t)
+  startBatch(f, 'ok1\nconflict\nok2')
+  await resolveWrite(f.writes.create[0])
+  f.writes.create[1].reject(new Error('duplicate name')); await flush()
+  await resolveWrite(f.writes.create[2])
+  const count = f.requests.length
+  await settleRefresh(f, count)
+  assert.deepEqual(f.messages.at(-1), { kind: 'warning', message: 'knowledgeBase.tagBatchCreatePartial' })
+  assert.equal(f.vm.batchTagNames, 'conflict')
+  assert.equal(f.vm.batchCreating, true)
+  assert.equal(f.vm.batchCreatingLoading, false)
+  assert.equal(f.changes.length, 1)
+})
+
+test('批量创建全部失败保留输入且不通知父列表', async t => {
+  const f = await ready(t)
+  startBatch(f, 'a\nb')
+  f.writes.create[0].reject(new Error('duplicate name')); await flush()
+  f.writes.create[1].reject(new Error('duplicate name')); await flush()
+  assert.equal(f.requests.length, 1)
+  assert.equal(f.changes.length, 0)
+  assert.equal(f.vm.batchTagNames, 'a\nb')
+  assert.equal(f.vm.batchCreating, true)
+  assert.equal(f.vm.batchCreatingLoading, false)
+  assert.deepEqual(f.messages.at(-1), { kind: 'error', message: 'knowledgeBase.tagBatchCreateFailed' })
+})
+
+test('批量创建提交中重复点击不重复发写请求', async t => {
+  const f = await ready(t)
+  startBatch(f, 'a\nb')
+  void f.vm.submitBatchCreateTags()
+  assert.equal(f.writes.create.length, 1)
+  assert.equal(f.vm.batchCreatingLoading, true)
+})
+
+test('批量创建关闭抽屉后完成仍通知旧知识库但不刷新隐藏列表', async t => {
+  const f = await ready(t)
+  startBatch(f, 'a\nb')
+  await f.update({ visible: false })
+  const count = f.requests.length
+  await resolveWrite(f.writes.create[0])
+  await resolveWrite(f.writes.create[1])
+  assert.equal(f.requests.length, count)
+  assert.equal(f.changes.length, 1)
+  assert.equal(f.changes[0].kb, 'kb-a')
+  assert.equal(f.messages.length, 0, '关闭后的旧会话不再弹提示')
+  assert.equal(f.vm.batchCreating, false)
+})
+
+test('批量创建切知识库后完成不通知新知识库', async t => {
+  const f = await ready(t)
+  startBatch(f, 'a\nb')
+  await f.update({ kbId: 'kb-b' })
+  const count = f.requests.length, before = listState(f)
+  await resolveWrite(f.writes.create[0])
+  await resolveWrite(f.writes.create[1])
+  assert.equal(f.requests.length, count)
+  assert.equal(f.changes.length, 0)
+  assert.equal(f.messages.length, 0)
+  assert.deepEqual(listState(f), before)
+})
+
+test('批量创建卸载后完成不刷新也不通知', async t => {
+  const f = await ready(t)
+  startBatch(f, 'a')
+  f.close()
+  const count = f.requests.length
+  await resolveWrite(f.writes.create[0])
+  assert.equal(f.requests.length, count)
+  assert.equal(f.changes.length, 0)
+  assert.equal(f.messages.length, 0)
+})
+
+test('批量创建入口取消草稿并聚焦，取消后清理状态', async t => {
+  const f = await ready(t)
+  let focused = 0
+  f.vm.batchTagInputRef = { focus: () => { focused += 1 } }
+  f.vm.startEditTag(tag('seed')); f.vm.editingTagName = 'draft'
+  f.vm.startBatchCreateTags(); await flush()
+  assert.equal(f.vm.editingTagId, null)
+  assert.equal(f.vm.editingTagName, '')
+  assert.equal(f.vm.batchCreating, true)
+  assert.equal(focused, 1)
+  f.vm.batchTagNames = 'kept'
+  f.vm.cancelBatchCreateTags()
+  assert.equal(f.vm.batchCreating, false)
+  assert.equal(f.vm.batchTagNames, '')
+})
