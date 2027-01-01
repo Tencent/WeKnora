@@ -41,6 +41,8 @@ func filterHistoryResults(
 		return nil
 	}
 
+	scope := DeriveKnowledgeScope(chatManage.SearchTargets)
+
 	// Build a set of chunk IDs already in current results for fast dedup
 	existingIDs := make(map[string]struct{}, len(currentResults))
 	for _, r := range currentResults {
@@ -58,6 +60,18 @@ func filterHistoryResults(
 	var filtered []*types.SearchResult
 	for _, r := range raw {
 		if _, exists := existingIDs[r.ID]; exists {
+			continue
+		}
+		// Web search references have no KnowledgeBaseID (their KnowledgeID is
+		// the page URL), so preserve them while web search remains enabled for
+		// the current turn; otherwise enforce the active knowledge scope.
+		isWebReference := chatManage.WebSearchEnabled && isPipelineWebReference(r)
+		if !isWebReference && !scope.Allows(r.KnowledgeBaseID, r.KnowledgeID) {
+			pipelineInfo(ctx, "Merge", "history_filter_out_of_scope", map[string]interface{}{
+				"chunk_id":          r.ID,
+				"knowledge_id":      r.KnowledgeID,
+				"knowledge_base_id": r.KnowledgeBaseID,
+			})
 			continue
 		}
 		contentTokens := searchutil.TokenizeSimple(r.Content)

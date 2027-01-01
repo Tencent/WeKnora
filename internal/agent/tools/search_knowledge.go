@@ -651,6 +651,11 @@ func (t *SearchKnowledgeTool) concurrentSearchByTargets(
 		if st == nil || st.KnowledgeBaseID == "" {
 			continue
 		}
+		if st.IsEmptyDocScope() {
+			logger.Infof(ctx, "[Tool][SearchKnowledge] Skipping empty document scope target for KB %s",
+				st.KnowledgeBaseID)
+			continue
+		}
 		if _, ok := modeFor(st.KnowledgeBaseID); ok {
 			filteredTargets = append(filteredTargets, st)
 			continue

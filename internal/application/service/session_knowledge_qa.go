@@ -605,6 +605,16 @@ func (s *sessionService) buildSearchTargets(
 			}
 			tagKnowledgeIDs = uniqueNonEmptyStrings(tagKnowledgeIDs)
 			if len(tagKnowledgeIDs) == 0 {
+				// Keep an explicit empty document target so downstream scope
+				// derivation knows a restricted scope was declared and matches
+				// nothing, rather than falling back to whole-KB access.
+				targets = append(targets, &types.SearchTarget{
+					Type:                    types.SearchTargetTypeKnowledge,
+					KnowledgeBaseID:         kbID,
+					TenantID:                kbTenant,
+					ScopeTagIDs:             append([]string(nil), tagIDs...),
+					DisableRecallThresholds: true,
+				})
 				continue
 			}
 			targets = append(targets, &types.SearchTarget{
@@ -1208,13 +1218,22 @@ func (s *sessionService) renderFallbackPrompt(ctx context.Context, chatManage *t
 // associated with the current pipeline. This gives the LLM visibility into KB contents
 // when vector/keyword search returns empty (e.g., broad browse queries).
 func (s *sessionService) buildKBDocumentListing(ctx context.Context, chatManage *types.ChatManage) string {
-	// Collect unique KB IDs from search targets
+	scope := chatpipeline.DeriveKnowledgeScope(chatManage.SearchTargets)
+
+	// Collect unique KB IDs from search targets; only fall back to the raw KB
+	// list when no search targets were built for this turn.
 	kbIDs := make(map[string]struct{})
 	for _, t := range chatManage.SearchTargets {
-		kbIDs[t.KnowledgeBaseID] = struct{}{}
+		if t != nil && t.KnowledgeBaseID != "" {
+			kbIDs[t.KnowledgeBaseID] = struct{}{}
+		}
 	}
-	for _, id := range chatManage.KnowledgeBaseIDs {
-		kbIDs[id] = struct{}{}
+	if !scope.Restricted() {
+		for _, id := range chatManage.KnowledgeBaseIDs {
+			if id != "" {
+				kbIDs[id] = struct{}{}
+			}
+		}
 	}
 	if len(kbIDs) == 0 {
 		return ""
@@ -1238,6 +1257,9 @@ func (s *sessionService) buildKBDocumentListing(ctx context.Context, chatManage 
 				break
 			}
 			if k.EnableStatus != "enabled" {
+				continue
+			}
+			if !scope.Allows(kbID, k.ID) {
 				continue
 			}
 			title := k.Title

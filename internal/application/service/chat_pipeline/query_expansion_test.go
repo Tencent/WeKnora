@@ -163,3 +163,25 @@ func TestRunQueryExpansionSearchesKeywordsOnly(t *testing.T) {
 		t.Fatalf("expansion ran %d searches with keyword matching off", len(kbService.params))
 	}
 }
+
+func TestRunQueryExpansionSkipsEmptyDocScope(t *testing.T) {
+	kbService := &recordingExpansionKBService{}
+	plugin := &PluginSearch{knowledgeBaseService: kbService}
+	cm := &types.ChatManage{
+		PipelineRequest: types.PipelineRequest{
+			EmbeddingTopK: 10,
+			SearchTargets: types.SearchTargets{
+				{
+					KnowledgeBaseID: "kb-1",
+					Type:            types.SearchTargetTypeKnowledge,
+					ScopeTagIDs:     []string{"tag-empty"},
+				},
+			},
+		},
+		PipelineState: types.PipelineState{RewriteQuery: "如何配置向量数据库的索引参数"},
+	}
+
+	got := plugin.runQueryExpansion(context.Background(), cm)
+	assert.Empty(t, got)
+	assert.Empty(t, kbService.params)
+}

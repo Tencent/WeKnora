@@ -289,10 +289,11 @@ func TestPagePassesWikiScopeFailsClosedWithoutProvenance(t *testing.T) {
 
 func TestNewWikiScopesUsesLogicalTagsAndSkipsEmptyDocumentTargets(t *testing.T) {
 	targets := types.SearchTargets{
-		{Type: types.SearchTargetTypeKnowledge, KnowledgeBaseID: "kb-tag", ScopeTagIDs: []string{"tag-logical"}},
+		{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "kb-tag", ScopeTagIDs: []string{"tag-logical"}},
 		{Type: types.SearchTargetTypeKnowledge, KnowledgeBaseID: "kb-empty"},
+		{Type: types.SearchTargetTypeKnowledge, KnowledgeBaseID: "kb-empty-tag", ScopeTagIDs: []string{"tag-empty"}},
 	}
-	scopes := NewWikiScopesFromSearchTargets(targets, []string{"kb-tag", "kb-empty"})
+	scopes := NewWikiScopesFromSearchTargets(targets, []string{"kb-tag", "kb-empty", "kb-empty-tag"})
 	if len(scopes) != 1 || scopes[0].KnowledgeBaseID != "kb-tag" ||
 		len(scopes[0].TagIDs) != 1 || scopes[0].TagIDs[0] != "tag-logical" {
 		t.Fatalf("unexpected Wiki scopes: %+v", scopes)
@@ -313,5 +314,22 @@ func TestFilterGraphResultsHonorsDocumentScope(t *testing.T) {
 	}
 	if len(filtered) != 1 || filtered[0].KnowledgeID != "doc-allowed" {
 		t.Fatalf("graph result scope leaked: %+v", filtered)
+	}
+}
+
+func TestAuthorizeKnowledgeInSearchTargetsRejectsEmptyDocScope(t *testing.T) {
+	service := &scopeKnowledgeService{
+		knowledge: &types.Knowledge{ID: "doc-tagged", KnowledgeBaseID: "kb-1"},
+		tags:      map[string][]*types.KnowledgeTag{"doc-tagged": {testKnowledgeTag("tag-a")}},
+	}
+	targets := types.SearchTargets{{
+		Type:            types.SearchTargetTypeKnowledge,
+		KnowledgeBaseID: "kb-1",
+		ScopeTagIDs:     []string{"tag-a"},
+	}}
+	if _, err := authorizeKnowledgeInSearchTargets(
+		context.Background(), targets, "doc-tagged", service,
+	); err == nil {
+		t.Fatal("empty document scope must not authorize any document via ScopeTagIDs")
 	}
 }
