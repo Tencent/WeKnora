@@ -117,7 +117,7 @@ handle 模式，之后也一直用 handle。
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
-| `baseUrl` | `http://localhost:8080/api/v1` | 缺少 `/api/v1` 时自动补全 |
+| `baseUrl` | `http://localhost:8080/api/v1` | 服务地址或 API 根地址，支持部署子路径，不含查询参数或锚点；缺少 `/api/v1` 时自动补全 |
 | `apiKey` | 未设置 | `X-API-Key`；不设表示部署无鉴权 |
 | `tenantId` | 未设置 | `X-Tenant-ID`，平台级 Key 必填 |
 | `knowledgeBaseIds` | `[]` | 调用未指定范围时的默认值；留空表示检索该凭据可见的全部知识库 |

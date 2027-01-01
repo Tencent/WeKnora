@@ -2,12 +2,48 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { ConfigError, normalizeBaseUrl, resolveConfig } from '../dist/config.js'
+import { apply } from '../dist/index.js'
 
 test('base URLs are normalized to an API root', () => {
   assert.equal(normalizeBaseUrl('https://kb.example.com'), 'https://kb.example.com/api/v1')
   assert.equal(normalizeBaseUrl('https://kb.example.com/'), 'https://kb.example.com/api/v1')
   assert.equal(normalizeBaseUrl('https://kb.example.com/api/v1'), 'https://kb.example.com/api/v1')
   assert.equal(normalizeBaseUrl('https://kb.example.com/api/v2/'), 'https://kb.example.com/api/v2')
+})
+
+test('base URLs with query strings or fragments fail before tool registration', async t => {
+  for (const baseUrl of [
+    'https://kb.example.com?source=docs',
+    'https://kb.example.com/api/v1?resource_urls=handle',
+    'https://kb.example.com?',
+    'https://kb.example.com/api/v1?',
+    'https://kb.example.com/#chat',
+    'https://kb.example.com/api/v1#chat',
+    'https://kb.example.com/#',
+    'https://kb.example.com/api/v1#',
+  ]) {
+    await t.test(baseUrl, () => {
+      const registered = []
+      const ctx = { tools: { register: tool => registered.push(tool) } }
+      assert.throws(() => apply(ctx, { baseUrl }), error => {
+        assert.ok(error instanceof ConfigError)
+        assert.match(error.message, /baseUrl must not include a query string or fragment/)
+        return true
+      })
+      assert.deepEqual(registered, [], 'invalid configuration must not register tools')
+    })
+  }
+})
+
+test('deployment subpaths and encoded path delimiters remain valid base URLs', () => {
+  for (const [baseUrl, expected] of [
+    ['https://kb.example.com', 'https://kb.example.com/api/v1'],
+    ['https://kb.example.com/weknora/', 'https://kb.example.com/weknora/api/v1'],
+    ['https://kb.example.com/weknora/api/v2/', 'https://kb.example.com/weknora/api/v2'],
+    ['https://kb.example.com/docs%3Fteam%23kb', 'https://kb.example.com/docs%3Fteam%23kb/api/v1'],
+  ]) {
+    assert.equal(resolveConfig({ baseUrl }).baseUrl, expected)
+  }
 })
 
 test('an empty config resolves to documented defaults', () => {

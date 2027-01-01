@@ -144,6 +144,9 @@ export function resolveConfig(raw: Config | undefined): ResolvedConfig {
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
       violations.push(`baseUrl must use http or https, received ${url.protocol}`)
     }
+    if (url.search !== '' || url.hash !== '') {
+      violations.push('baseUrl must not include a query string or fragment; use the server origin or API root')
+    }
     baseUrl = url.toString().replace(/\/+$/, '')
   } catch {
     violations.push(`baseUrl must be an absolute URL, received ${JSON.stringify(baseUrlInput)}`)
