@@ -1384,6 +1384,8 @@ export default {
       similarPlaceholder: 'Enter similar question and click plus icon to add',
       negativePlaceholder: 'Enter negative example and click plus icon to add',
       pendingInput: 'Remove duplicate entries or check the item limits before saving.',
+      answerEmpty: 'Enter an answer',
+      answerDuplicate: 'This answer already exists',
       answerRequired: 'Please provide at least one answer',
       emptyTitle: 'No FAQ entries',
       emptyDesc: 'Click "Create FAQ Entry" above to get started',

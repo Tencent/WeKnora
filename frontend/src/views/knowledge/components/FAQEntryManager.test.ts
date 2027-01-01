@@ -170,3 +170,77 @@ test('editing preserves existing answers and refuses to silently drop excess inp
   await vm.handleSubmitEntry()
   assert.deepEqual([...api.updateFAQEntry.mock.calls[0].arguments[2].answers], ['a', 'b', 'c', 'd', 'new'])
 })
+
+test('editing at the limit replaces only the selected answer and excludes it from the assistant context', async (t) => {
+  const { vm, api } = setup(t)
+  const answers = ['a', 'b', 'c', 'd', 'e']
+  vm.openEditor({ id: 1, standard_question: 'Q', answers })
+  vm.editorFormRef = { validate: async () => true }
+  vm.startEditAnswer(1)
+  assert.equal(vm.editingAnswerText, 'b')
+  vm.editingAnswerText = 'updated'
+  assert.deepEqual(JSON.parse(vm.faqAnswerSelection.text), {
+    standard_question: 'Q',
+    draft_answer: 'updated',
+    existing_answers: ['a', 'c', 'd', 'e'],
+  })
+  await vm.handleSubmitEntry()
+  assert.deepEqual([...api.updateFAQEntry.mock.calls[0].arguments[2].answers], ['a', 'updated', 'c', 'd', 'e'])
+  assert.equal(answers[1], 'b')
+})
+
+test('invalid edits block submission without losing either draft', async (t) => {
+  const { vm, api } = setup(t)
+  vm.openEditor({ id: 1, standard_question: 'Q', answers: ['a', 'b'] })
+  vm.editorFormRef = { validate: async () => true }
+  vm.answerInput = 'new'
+  vm.startEditAnswer(0)
+  for (const invalid of ['', '  ', ' b ']) {
+    vm.editingAnswerText = invalid
+    await vm.handleSubmitEntry()
+    assert.equal(api.updateFAQEntry.mock.callCount(), 0)
+    assert.equal(vm.editingAnswerIndex, 0)
+    assert.equal(vm.editingAnswerText, invalid)
+    assert.equal(vm.answerInput, 'new')
+    assert.deepEqual([...vm.editorForm.answers], ['a', 'b'])
+  }
+  vm.editingAnswerText = ' updated '
+  await vm.handleSubmitEntry()
+  assert.deepEqual([...api.updateFAQEntry.mock.calls[0].arguments[2].answers], ['updated', 'b', 'new'])
+})
+
+test('cancel, unchanged edits and reopening keep the original answers intact', (t) => {
+  const { vm } = setup(t)
+  const original = { id: 1, standard_question: 'Q', answers: ['a', 'b'] }
+  vm.openEditor(original)
+  vm.answerInput = 'draft'
+  vm.startEditAnswer(0)
+  vm.editingAnswerText = 'discard'
+  vm.cancelEditAnswer()
+  assert.equal(vm.answerInput, 'draft')
+  assert.deepEqual([...vm.editorForm.answers], ['a', 'b'])
+  vm.startEditAnswer(1)
+  assert.equal(vm.saveEditAnswer(), true)
+  assert.equal(vm.editingAnswerIndex, null)
+  vm.removeAnswer(0)
+  vm.startEditAnswer(0)
+  assert.equal(vm.editingAnswerText, 'b')
+  vm.handleEditorClose()
+  vm.openEditor(original)
+  assert.equal(vm.editingAnswerIndex, null)
+  assert.equal(vm.editingAnswerText, '')
+  assert.equal(vm.answerInput, '')
+})
+
+test('a pending addition matching an edited answer stays visible until resolved', async (t) => {
+  const { vm, api } = setup(t)
+  vm.openEditor({ id: 1, standard_question: 'Q', answers: ['a'] })
+  vm.editorFormRef = { validate: async () => true }
+  vm.answerInput = 'new'
+  vm.startEditAnswer(0)
+  vm.editingAnswerText = 'new'
+  await vm.handleSubmitEntry()
+  assert.equal(api.updateFAQEntry.mock.callCount(), 0)
+  assert.deepEqual([...vm.editorForm.answers], ['new'])
+  assert.equal(vm.answerInput, 'new')
+})
