@@ -164,3 +164,36 @@ func TestMemoryClearCutoffIsMonotonicAndTenantLocal(t *testing.T) {
 	require.Empty(t, other.ExtractionState.Generation)
 	require.NoError(t, repo.UpdateSubjectBlock(t.Context(), foreign.WithGeneration(""), "foreign profile", 1))
 }
+
+// Consolidation supersedes from a snapshot taken before a model call. The
+// conditional form must refuse once the wording moved, so a manual edit in
+// that window is never superseded by the stale merge (review on #6414).
+func TestSupersedeItemIfUnchangedRefusesEditedContent(t *testing.T) {
+	repo, _ := newMemoryAdminHarness(t)
+	scope := interfaces.MemoryScope{TenantID: 1, SubjectID: "web_user:a"}
+	_, err := repo.EnsureSubject(t.Context(), scope)
+	require.NoError(t, err)
+	require.NoError(t, repo.SaveItem(t.Context(), scope,
+		adminItem("edited", types.MemoryStatusActive, time.Now()), ""))
+	require.NoError(t, repo.SaveItem(t.Context(), scope,
+		adminItem("untouched", types.MemoryStatusActive, time.Now()), ""))
+
+	// The snapshot said "edited"; the row now holds a manual correction.
+	require.NoError(t, repo.UpdateItemContent(
+		t.Context(), scope, "edited", "manual correction", "edited", 3, types.MemoryOriginManual))
+	superseded, err := repo.SupersedeItemIfUnchanged(t.Context(), scope, "edited", "replacement", "edited")
+	require.NoError(t, err)
+	require.False(t, superseded, "edited content must not be superseded from a stale snapshot")
+	item, err := repo.GetItem(t.Context(), scope, "edited")
+	require.NoError(t, err)
+	require.Equal(t, types.MemoryStatusActive, item.Status)
+	require.Equal(t, "manual correction", item.Content)
+
+	superseded, err = repo.SupersedeItemIfUnchanged(t.Context(), scope, "untouched", "replacement", "untouched")
+	require.NoError(t, err)
+	require.True(t, superseded)
+	item, err = repo.GetItem(t.Context(), scope, "untouched")
+	require.NoError(t, err)
+	require.Equal(t, types.MemoryStatusSuperseded, item.Status)
+	require.Equal(t, "replacement", item.SupersededBy)
+}

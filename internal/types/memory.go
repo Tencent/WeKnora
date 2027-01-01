@@ -1008,6 +1008,10 @@ const (
 	// ago. Only a review someone requested can report this; the daily pass has
 	// its own, much longer interval and simply stays quiet.
 	MemoryConsolidationSkipTooSoon = "too_soon"
+	// MemoryConsolidationSkipConcurrentEdit: a candidate was edited by hand
+	// while the model was deciding, so the snapshot the model saw is stale
+	// and the merge is skipped instead of superseding the manual correction.
+	MemoryConsolidationSkipConcurrentEdit = "concurrent_edit"
 )
 
 // MemoryConsolidationResult is what a whole-store review did. Zeroes mean the
