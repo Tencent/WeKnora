@@ -17,6 +17,7 @@ type fakeCheckSvc struct {
 	getErr     error
 	failedDocs []sdk.Knowledge // returned by ListKnowledgeWithFilter when ParseStatus=failed
 	listErr    error
+	pageSizes  []int
 }
 
 func (f *fakeCheckSvc) GetKnowledgeBase(_ context.Context, id string) (*sdk.KnowledgeBase, error) {
@@ -30,11 +31,11 @@ func (f *fakeCheckSvc) ListKnowledgeWithFilter(_ context.Context, _ string, page
 	if f.listErr != nil {
 		return nil, 0, f.listErr
 	}
-	// Single-page fake: return all docs at once (page 1), empty thereafter.
-	if page == 1 {
-		return f.failedDocs, int64(len(f.failedDocs)), nil
-	}
-	return nil, int64(len(f.failedDocs)), nil
+	f.pageSizes = append(f.pageSizes, pageSize)
+	total := len(f.failedDocs)
+	start := min((page-1)*pageSize, total)
+	end := min(start+pageSize, total)
+	return f.failedDocs[start:end], int64(total), nil
 }
 
 func TestRunCheck_AggregatesFailed(t *testing.T) {
@@ -60,6 +61,23 @@ func TestRunCheck_AggregatesFailed(t *testing.T) {
 	}
 	if res.KnowledgeCount != 5 || res.ChunkCount != 20 {
 		t.Errorf("got %+v", res)
+	}
+}
+
+func TestRunCheck_UsesFilteredTotalFromOnePage(t *testing.T) {
+	svc := &fakeCheckSvc{
+		kb:         &sdk.KnowledgeBase{ID: "kb_x"},
+		failedDocs: make([]sdk.Knowledge, 250),
+	}
+	res, err := runCheck(context.Background(), svc, "kb_x")
+	if err != nil {
+		t.Fatalf("runCheck: %v", err)
+	}
+	if res.FailedCount != 250 {
+		t.Errorf("FailedCount=%d, want 250", res.FailedCount)
+	}
+	if len(svc.pageSizes) != 1 || svc.pageSizes[0] != 1 {
+		t.Errorf("page sizes=%v, want one request with page size 1", svc.pageSizes)
 	}
 }
 
