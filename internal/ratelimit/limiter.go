@@ -133,7 +133,7 @@ func (l *localLimiter) allow(key string, window time.Duration, max int) bool {
 		entry.mu.Lock()
 		if entry.deleted {
 			entry.mu.Unlock()
-			l.entries.Delete(key)
+			l.entries.CompareAndDelete(key, entry)
 			continue
 		}
 
@@ -179,7 +179,7 @@ func (l *localLimiter) startCleanup(window time.Duration, stopCh <-chan struct{}
 				}
 				if allExpired {
 					entry.deleted = true
-					l.entries.Delete(key)
+					l.entries.CompareAndDelete(key, entry)
 				}
 				entry.mu.Unlock()
 				return true
