@@ -386,17 +386,21 @@ func runAPISingle(ctx context.Context, opts *Options, fopts *cmdutil.FormatOptio
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		code := cmdutil.ClassifyHTTPStatus(resp.StatusCode)
-		ce := cmdutil.NewError(code, fmt.Sprintf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(respBody))))
-		if v := resp.Header.Get("Retry-After"); v != "" {
-			if s, perr := strconv.Atoi(v); perr == nil && s > 0 {
-				ce = ce.WithRetryAfter(s)
-			}
-		}
-		return ce
+		return rawHTTPError(resp, respBody)
 	}
 
 	return emitRawBody(respBody, fopts)
+}
+
+func rawHTTPError(resp *http.Response, body []byte) error {
+	code := cmdutil.ClassifyHTTPStatus(resp.StatusCode)
+	ce := cmdutil.NewError(code, fmt.Sprintf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body))))
+	if v := resp.Header.Get("Retry-After"); v != "" {
+		if s, perr := strconv.Atoi(v); perr == nil && s > 0 {
+			ce = ce.WithRetryAfter(s)
+		}
+	}
+	return ce
 }
 
 // emitRawBody writes a server response body under the active format. JSON mode
@@ -467,8 +471,7 @@ func runAPIPaginated(ctx context.Context, opts *Options, fopts *cmdutil.FormatOp
 		}
 
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			code := cmdutil.ClassifyHTTPStatus(resp.StatusCode)
-			return cmdutil.NewError(code, fmt.Sprintf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body))))
+			return rawHTTPError(resp, body)
 		}
 
 		var pageResp struct {
