@@ -225,6 +225,46 @@ func TestHousekeeping_RecoversAbandoned(t *testing.T) {
 	assert.Contains(t, errMsg, "stuck in processing")
 }
 
+func TestHousekeeping_DocumentTimeoutByKB(t *testing.T) {
+	db := setupHousekeepingDB(t)
+	svc := newHousekeepingSvcForTest(db)
+	svc.cfg.KnowledgeBase.DocumentProcessTimeoutByKB = map[string]time.Duration{"large": 6 * time.Hour}
+	now := time.Now().UTC()
+	for _, tc := range []struct {
+		id, kb, status string
+		age            time.Duration
+	}{
+		{"no-spans", "large", types.ParseStatusProcessing, 6 * time.Hour},
+		{"span", "large", types.ParseStatusProcessing, 8 * time.Hour},
+		{"expired", "large", types.ParseStatusProcessing, 8 * time.Hour},
+		{"other", "normal", types.ParseStatusProcessing, 2 * time.Hour},
+		{"pending", "large", types.ParseStatusPending, 2 * time.Hour},
+		{"finalizing", "large", types.ParseStatusFinalizing, 2 * time.Hour},
+	} {
+		insertKnowledge(t, db, tc.id, tc.status, now.Add(-tc.age))
+		require.NoError(t, db.Exec("UPDATE knowledges SET knowledge_base_id = ? WHERE id = ?", tc.kb, tc.id).Error)
+	}
+	insertSpan(t, db, "span", 1, "reader", "running", now.Add(-3*time.Hour))
+
+	svc.runSweep(context.Background())
+
+	var rows []types.Knowledge
+	require.NoError(t, db.Find(&rows).Error)
+	require.Len(t, rows, 6)
+	for _, row := range rows {
+		switch row.ID {
+		case "no-spans", "span":
+			assert.Equal(t, types.ParseStatusProcessing, row.ParseStatus, row.ID)
+		case "expired":
+			assert.Equal(t, types.ParseStatusFailed, row.ParseStatus, row.ID)
+			assert.Contains(t, row.ErrorMessage, "6h10m0s")
+		default:
+			assert.Equal(t, types.ParseStatusFailed, row.ParseStatus, row.ID)
+			assert.Contains(t, row.ErrorMessage, "1h10m0s", row.ID)
+		}
+	}
+}
+
 func TestHousekeeping_RecoversPendingTaskMissingFromQueue(t *testing.T) {
 	db := setupHousekeepingDB(t)
 	svc := newHousekeepingSvcForTest(db)

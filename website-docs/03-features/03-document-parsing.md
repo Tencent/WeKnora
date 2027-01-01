@@ -413,6 +413,18 @@ gRPC 响应中不再返回 chunks（`ReadResponse` 没有 chunk 字段）；`Exc
 
 处理大文件时从内到外逐级留出余量，例如 PaddleOCR-VL 或 MinerU `90m`、docreader `100m`、文档处理 `2h`。
 
+如果只有个别知识库需要处理大文件，管理员可在 `config/config.yaml` 现有的 `knowledge_base` 下按知识库 ID 延长任务时限。将下例的 UUID 换成实际 ID。
+
+```yaml
+knowledge_base:
+  document_process_timeout_by_kb:
+    "36dc89ad-070b-46a9-bae4-e7298bbee293": 6h
+```
+
+每次 `document:process` 执行取该库配置与全局有效时限（含 `WEKNORA_DOCUMENT_PROCESS_TIMEOUT`）的较大值。其他库保持原值。后台清理仅对该库的 `processing` 记录延长无进展判定窗口，按任务时限与 1 小时的较大值再加 10 分钟计算。此配置不会延长单次 DocReader 调用。
+
+在所有实例部署相同配置并重启应用。队列中已有任务保留入队时的时限，失败的文档可在确认没有运行中的任务后重新解析。若日志显示 `docreader call timeout`，请先检查单次调用的时限和解析服务。
+
 #### 安全与其他 {#_6-3-安全与其他}
 
 | 环境变量 | 说明 |
