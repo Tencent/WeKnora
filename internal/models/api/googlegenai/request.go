@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/models/api"
@@ -393,6 +394,16 @@ var unsupportedSchemaKeys = map[string]bool{
 	"default":              true,
 	"examples":             true,
 	"title":                true,
+	// Conditional and composition keywords the Gemini Schema message has no
+	// field for (the built-in browser tool uses allOf/if/then and oneOf with
+	// not/const constraints).
+	"allOf": true,
+	"oneOf": true,
+	"if":    true,
+	"then":  true,
+	"else":  true,
+	"not":   true,
+	"const": true,
 }
 
 // sanitizeParameters decodes a tool's JSON schema and strips the members
@@ -431,16 +442,66 @@ func sanitizeSchema(v any) any {
 			}
 			out[k] = sanitizeSchema(val)
 		}
-		// Gemini's Schema uses a scalar type and a separate nullable flag.
-		// Preserve the concrete type of a JSON Schema [T, "null"] union.
-		if types, ok := out["type"].([]any); ok && len(types) == 2 {
-			for i, typ := range types {
-				if typ == "null" {
-					if concrete, ok := types[1-i].(string); ok && concrete != "null" {
-						out["type"] = concrete
-						out["nullable"] = true
-					}
+		// Gemini's Schema uses a scalar type and a separate nullable flag, so
+		// a JSON Schema type array is never valid on the wire. Drop "null"
+		// into nullable and keep a remaining concrete type scalar, or move
+		// several remaining concrete types into anyOf.
+		if types, ok := out["type"].([]any); ok {
+			concrete := make([]string, 0, len(types))
+			nullable := false
+			for _, typ := range types {
+				name, ok := typ.(string)
+				if !ok {
+					continue
 				}
+				if name == "null" {
+					nullable = true
+					continue
+				}
+				if name == "" || slices.Contains(concrete, name) {
+					continue
+				}
+				concrete = append(concrete, name)
+			}
+			switch len(concrete) {
+			case 0:
+				if nullable {
+					out["type"] = "null"
+				} else {
+					delete(out, "type")
+				}
+			case 1:
+				out["type"] = concrete[0]
+				if nullable {
+					out["nullable"] = true
+				}
+			default:
+				delete(out, "type")
+				if nullable {
+					out["nullable"] = true
+				}
+				branches := make([]any, 0, len(concrete))
+				for _, name := range concrete {
+					branches = append(branches, map[string]any{"type": name})
+				}
+				out["anyOf"] = branches
+			}
+		}
+		// Gemini rejects an empty string as an enum value. Some built-in tool
+		// schemas use "" to represent an optional/unset choice; drop it so
+		// the model sees only meaningful values.
+		if enum, ok := out["enum"].([]any); ok {
+			values := make([]any, 0, len(enum))
+			for _, value := range enum {
+				if s, ok := value.(string); ok && s == "" {
+					continue
+				}
+				values = append(values, value)
+			}
+			if len(values) == 0 {
+				delete(out, "enum")
+			} else {
+				out["enum"] = values
 			}
 		}
 		return out
