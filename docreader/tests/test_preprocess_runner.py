@@ -278,6 +278,37 @@ class ImageBudgetTest(unittest.TestCase):
         with Image.open(io.BytesIO(response.image)) as encoded:
             self.assertEqual(encoded.size, (30, 40))
 
+    def test_straight_scan_keeps_the_full_page_instead_of_cropping(self):
+        # #7295: an upright scan must reach OCR whole; the content-quad crop
+        # can cut table values out of their cells. The mock quad covers only
+        # a corner, so a cropped result would be far smaller than the page.
+        quad_probe = np.array([[0, 0], [50, 0], [50, 50], [0, 50]], "float32")
+
+        def inspect(img):
+            return {"status": "ok", "rect": np.zeros((10, 10, 3), "uint8"),
+                    "quad_input": quad_probe, "n_boxes": 4, "n_kept": 4,
+                    "residual": 0.0, "flip": False, "ang": 1.5}
+
+        with patch("docreader.parser.image_preprocess.preprocess", side_effect=inspect):
+            response = process_image(self.image((400, 300)),
+                                     PreprocessLimits(probe_edge=200, max_edge=2000))
+        self.assertEqual(response.status, "ok")
+        with Image.open(io.BytesIO(response.image)) as encoded:
+            self.assertEqual(encoded.size, (400, 300))
+
+    def test_quarter_turned_scan_rotates_the_full_page(self):
+        def inspect(img):
+            return {"status": "ok", "rect": np.zeros((10, 10, 3), "uint8"),
+                    "quad_input": np.zeros((4, 2), "float32"), "n_boxes": 4,
+                    "n_kept": 4, "residual": 0.0, "flip": False, "ang": 89.0}
+
+        with patch("docreader.parser.image_preprocess.preprocess", side_effect=inspect):
+            response = process_image(self.image((400, 300)),
+                                     PreprocessLimits(probe_edge=200, max_edge=2000))
+        self.assertEqual(response.status, "ok")
+        with Image.open(io.BytesIO(response.image)) as encoded:
+            self.assertEqual(encoded.size, (300, 400))
+
     def test_bad_image_and_declined_geometry_keep_original(self):
         self.assertTrue(process_image(b"not an image", PreprocessLimits()).fallback_needed)
         with patch("docreader.parser.image_preprocess.preprocess",

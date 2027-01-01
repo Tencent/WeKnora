@@ -80,7 +80,22 @@ def process_image(image, limits):
                 fallback_needed=True, status=str(out.get("status", "unknown")), **fields)
         if fields["residual"] > 2:
             return PreprocessImageResponse(fallback_needed=True, status="low_quality", **fields)
-        if probe is bgr:
+        ang = out.get("ang")
+        if ang is not None and (abs(ang) <= 5 or abs(ang) >= 85):
+            # A page that is already straight (within a few degrees of a
+            # quarter turn) needs no content crop: warp-cropping an upright
+            # scan to the text quad can cut table values out of their cells
+            # (#7295). Keep the full page, applying only the quarter turn
+            # (and the 180 flip decided from the crop's scores) to the
+            # original. `ang` is the cv2 rotation that straightened the
+            # probe, so +90 means the page is turned counter-clockwise.
+            rect = bgr
+            if abs(ang) >= 85:
+                rect = cv2.rotate(rect, cv2.ROTATE_90_COUNTERCLOCKWISE if ang > 0
+                                  else cv2.ROTATE_90_CLOCKWISE)
+            if fields["flip"]:
+                rect = cv2.rotate(rect, cv2.ROTATE_180)
+        elif probe is bgr:
             rect = out["rect"]  # the crop already came from the original
         else:
             # `quad_input` is the content quad in probe coordinates, already
