@@ -661,3 +661,30 @@ func TestModelOutputWebFetchKeepsEveryPageAndAccurateContinuation(t *testing.T) 
 	require.NotContains(t, output, `view="full"`)
 	require.Contains(t, output, `trust="untrusted"`)
 }
+
+func TestCitationDisabledChunkStaysReadableButIsNeverCited(t *testing.T) {
+	registry := newSourceRegistry()
+	row := func(id string, disabled bool) map[string]interface{} {
+		return map[string]interface{}{
+			"chunk_id": id, "content": "text of " + id, "knowledge_id": "doc-" + id,
+			"knowledge_base_id": "kb-1", "knowledge_title": id + ".md", "citation_disabled": disabled,
+		}
+	}
+	output := registry.ModelOutput(&types.ToolResult{
+		Success: true,
+		Data: map[string]interface{}{
+			"display_type": "search_results",
+			"results":      []map[string]interface{}{row("guideline", true), row("source", false)},
+		},
+	})
+	require.Contains(t, output, "text of guideline")
+
+	// A later registration without the flag must not make the chunk citable again.
+	registry.RegisterChunk(ChunkReference{ChunkID: "guideline"})
+
+	answer := `Fact.<ref id="chunk://1"/><ref id="chunk://2"/>`
+	want := `Fact.<kb doc="source.md" chunk_id="source" kb_id="kb-1" />`
+	require.Equal(t, want, registry.ExpandText(answer))
+	stream := newCitationStreamExpander(registry)
+	require.Equal(t, want, stream.Feed(answer[:20])+stream.Feed(answer[20:])+stream.Flush())
+}

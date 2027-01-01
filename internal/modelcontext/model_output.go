@@ -228,12 +228,13 @@ func (r *sourceRegistry) modelChunksFromRows(mode string, rows []map[string]inte
 			chunkIndex = intValue(row, "index")
 		}
 		chunkHandle := r.RegisterChunk(ChunkReference{
-			ChunkID:         chunkID,
-			KnowledgeID:     knowledgeID,
-			KnowledgeBaseID: kbID,
-			DocumentTitle:   title,
-			ChunkIndex:      chunkIndex,
-			ChunkType:       chunkType,
+			ChunkID:          chunkID,
+			KnowledgeID:      knowledgeID,
+			KnowledgeBaseID:  kbID,
+			DocumentTitle:    title,
+			ChunkIndex:       chunkIndex,
+			ChunkType:        chunkType,
+			CitationDisabled: boolValue(row, "citation_disabled"),
 		})
 		chunks = append(chunks, modelChunk{
 			handle:     chunkHandle,

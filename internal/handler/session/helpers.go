@@ -485,6 +485,7 @@ func searchResultFromMap(refMap map[string]interface{}) *types.SearchResult {
 		KnowledgeChannel:        getString(refMap, "knowledge_channel"),
 		KnowledgeDescription:    getString(refMap, "knowledge_description"),
 		KnowledgeCustomMetadata: getString(refMap, "knowledge_custom_metadata"),
+		CitationDisabled:        refMap["citation_disabled"] == true,
 		MatchedContent:          getString(refMap, "matched_content"),
 		KnowledgeBaseID:         getString(refMap, "knowledge_base_id"),
 	}

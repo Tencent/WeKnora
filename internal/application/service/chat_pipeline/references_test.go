@@ -294,3 +294,18 @@ func TestMergeFallbackTruncationReachesModelMessages(t *testing.T) {
 	messages, _ := prepareMessagesWithModelContext(context.Background(), manage)
 	require.Contains(t, messages[1].Content, `<subset shown="2" candidates="3">`)
 }
+
+func TestPrepareMessagesNeverCitesNonCitableDocument(t *testing.T) {
+	manage := &types.ChatManage{
+		PipelineRequest: types.PipelineRequest{Query: "question", SummaryConfig: types.SummaryConfig{Prompt: "system"}},
+		PipelineState: types.PipelineState{MergeResult: []*types.SearchResult{
+			{ID: "guideline", KnowledgeID: "doc-1", Content: "Answer politely.", CitationDisabled: true},
+			{ID: "source", KnowledgeID: "doc-2", Content: "The limit is ten."},
+		}},
+	}
+	messages, registry := prepareMessagesWithModelContext(context.Background(), manage)
+	require.Contains(t, messages[len(messages)-1].Content, "Answer politely.")
+	got := registry.DecodeOutputText(`Ten.<ref id="chunk://1"/><ref id="chunk://2"/>`)
+	require.NotContains(t, got, "guideline")
+	require.Contains(t, got, `chunk_id="source"`)
+}

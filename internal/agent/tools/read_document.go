@@ -597,6 +597,7 @@ func (t *ReadDocumentTool) buildData(
 	formatted := make([]map[string]interface{}, 0, len(rows))
 	chunkIDs := make([]string, 0, len(rows))
 	sourceChunkID := ""
+	citationDisabled := knowledge.CitationDisabled()
 	for i, r := range rows {
 		chunkIDs = append(chunkIDs, r.chunk.ID)
 		if sourceChunkID == "" && len(r.chunk.SourceLocators) > 0 {
@@ -605,6 +606,9 @@ func (t *ReadDocumentTool) buildData(
 		row := chunkDataMap(i+1, r.chunk)
 		if row["knowledge_id"] == "" {
 			row["knowledge_id"] = knowledge.ID
+		}
+		if citationDisabled {
+			row["citation_disabled"] = true
 		}
 		if r.role != "" {
 			row["role"] = r.role

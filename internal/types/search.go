@@ -235,6 +235,9 @@ type SearchResult struct {
 	// KnowledgeCustomMetadata is user-authored context safe to expose to models.
 	KnowledgeCustomMetadata string `json:"knowledge_custom_metadata,omitempty"`
 
+	// CitationDisabled marks a result whose document must not be cited.
+	CitationDisabled bool `json:"citation_disabled,omitempty"`
+
 	// KnowledgeBaseID is the ID of the knowledge base this result belongs to
 	KnowledgeBaseID string `json:"knowledge_base_id,omitempty"`
 

@@ -14,3 +14,18 @@ func TestKnowledgeCustomMetadataTextIsStableAndSeparate(t *testing.T) {
 	require.Equal(t, "department: R&D\nregion: Shanghai", knowledge.CustomMetadataText())
 	require.NotContains(t, knowledge.CustomMetadataText(), "external_id")
 }
+
+func TestKnowledgeCitationDisabled(t *testing.T) {
+	for metadata, want := range map[string]bool{
+		`{"citable":false}`:    true,
+		`{"citable":"False "}`: true,
+		`{"citable":true}`:     false,
+		`{"citable":null}`:     false,
+		`{"region":"EU"}`:      false,
+		`{}`:                   false,
+		``:                     false,
+	} {
+		require.Equal(t, want, (&Knowledge{CustomMetadata: JSON(metadata)}).CitationDisabled(), metadata)
+	}
+	require.False(t, (*Knowledge)(nil).CitationDisabled())
+}

@@ -225,6 +225,9 @@ func (r *sourceRegistry) citationTag(handle string) string {
 		return ""
 	}
 	if chunkID, chunkRef, ok := r.chunks.resolve(handle); ok {
+		if chunkRef.CitationDisabled {
+			return ""
+		}
 		attrs := fmt.Sprintf(`doc="%s" chunk_id="%s"`, escapeAttr(chunkRef.DocumentTitle), escapeAttr(chunkID))
 		if chunkRef.KnowledgeBaseID != "" {
 			attrs += fmt.Sprintf(` kb_id="%s"`, escapeAttr(chunkRef.KnowledgeBaseID))

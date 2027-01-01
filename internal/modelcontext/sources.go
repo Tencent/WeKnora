@@ -26,6 +26,8 @@ type ChunkReference struct {
 	DocumentTitle   string
 	ChunkIndex      int
 	ChunkType       string
+	// CitationDisabled keeps the chunk readable but never expands its citation.
+	CitationDisabled bool
 }
 
 // webMeta is the per-web-page metadata stored next to the raw URL.
@@ -117,6 +119,7 @@ func mergeChunkReference(dst *ChunkReference, src ChunkReference) {
 	if dst.ChunkType == "" {
 		dst.ChunkType = src.ChunkType
 	}
+	dst.CitationDisabled = dst.CitationDisabled || src.CitationDisabled
 }
 
 func (r *sourceRegistry) RegisterDocument(id string) string {
@@ -183,12 +186,13 @@ func (r *sourceRegistry) RegisterSearchResults(results []*types.SearchResult) {
 		r.RegisterDocument(result.KnowledgeID)
 		r.RegisterKnowledgeBase(result.KnowledgeBaseID)
 		r.RegisterChunk(ChunkReference{
-			ChunkID:         result.ID,
-			KnowledgeID:     result.KnowledgeID,
-			KnowledgeBaseID: result.KnowledgeBaseID,
-			DocumentTitle:   firstNonEmpty(result.KnowledgeTitle, result.KnowledgeFilename),
-			ChunkIndex:      result.ChunkIndex,
-			ChunkType:       result.ChunkType,
+			ChunkID:          result.ID,
+			KnowledgeID:      result.KnowledgeID,
+			KnowledgeBaseID:  result.KnowledgeBaseID,
+			DocumentTitle:    firstNonEmpty(result.KnowledgeTitle, result.KnowledgeFilename),
+			ChunkIndex:       result.ChunkIndex,
+			ChunkType:        result.ChunkType,
+			CitationDisabled: result.CitationDisabled,
 		})
 	}
 }

@@ -60,6 +60,7 @@ func prepareMessagesWithModelContext(
 			"chunk_index":       result.ChunkIndex,
 			"chunk_type":        result.ChunkType,
 			"content":           getEnrichedPassageForChat(ctx, result),
+			"citation_disabled": result.CitationDisabled,
 		})
 	}
 	registry.RegisterSearchResults(knowledgeResults)
