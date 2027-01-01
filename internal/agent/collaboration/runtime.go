@@ -267,9 +267,9 @@ func cancelGroup(g *Group) {
 	settle(g)
 }
 
-// Compact drops bulky history from a terminal group.
+// Compact drops bulky history while preserving the group's activity timestamp.
 func (r *Runtime) Compact(ctx context.Context, s Scope) error {
-	return r.Store.Change(ctx, s, func(g *Group) error {
+	return r.Store.change(ctx, s, false, func(g *Group) error {
 		if g.Status != "completed" && g.Status != "cancelled" {
 			return nil
 		}
