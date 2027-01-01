@@ -1385,6 +1385,7 @@ export default {
       negativePlaceholder: 'Enter negative example and click plus icon to add',
       pendingInput: 'Remove duplicate entries or check the item limits before saving.',
       answerRequired: 'Please provide at least one answer',
+      answerEmpty: 'Answer cannot be empty',
       emptyTitle: 'No FAQ entries',
       emptyDesc: 'Click "Create FAQ Entry" above to get started',
       searchPlaceholder: 'Search standard questions...',

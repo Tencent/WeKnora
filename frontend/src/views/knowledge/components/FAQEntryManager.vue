@@ -552,10 +552,13 @@
                       <t-textarea v-model="answerInput" :placeholder="$t('knowledgeEditor.faq.answerPlaceholder')"
                         :autosize="{ minRows: 3, maxRows: 6 }" class="full-width-textarea" @keydown.ctrl.enter="addAnswer"
                         @keydown.meta.enter="addAnswer" />
-                      <AssistantActionButton v-if="editorForm.standard_question.trim()" class="faq-answer-action"
-                        :label="$t(answerInput.trim() ? 'assistant.actions.refineAnswer' : 'assistant.actions.writeAnswer')"
-                        :query="$t(answerInput.trim() ? 'assistant.prompts.refineFaqAnswer' : 'assistant.prompts.writeFaqAnswer')"
-                        :selection="faqAnswerSelection" :disabled="savingEntry || editorForm.answers.length >= 5" />
+                      <div class="faq-answer-footer">
+                        <AssistantActionButton v-if="editorForm.standard_question.trim()" class="faq-answer-action"
+                          :label="$t(answerInput.trim() ? 'assistant.actions.refineAnswer' : 'assistant.actions.writeAnswer')"
+                          :query="$t(answerInput.trim() ? 'assistant.prompts.refineFaqAnswer' : 'assistant.prompts.writeFaqAnswer')"
+                          :selection="faqAnswerSelection" :disabled="savingEntry || editorForm.answers.length >= 5" />
+                        <div class="item-count">{{ editorForm.answers.length }}/5</div>
+                      </div>
                     </div>
                     <t-button theme="primary" variant="outline"
                       :disabled="!answerInput.trim() || editorForm.answers.length >= 5" @click="addAnswer"
@@ -563,15 +566,43 @@
                       <t-icon name="add" size="16px" />
                     </t-button>
                   </div>
-                  <div class="item-count">{{ editorForm.answers.length }}/5</div>
                 </div>
                 <div v-if="editorForm.answers.length > 0" class="item-list">
-                  <div v-for="(answer, index) in editorForm.answers" :key="index" class="item-row answer-row">
-                    <div class="item-content">{{ answer }}</div>
-                    <t-button theme="default" variant="text" size="small" @click="removeAnswer(index)"
-                      class="remove-item-btn">
-                      <t-icon name="close" size="16px" />
-                    </t-button>
+                  <div v-for="(answer, index) in editorForm.answers" :key="index"
+                    class="item-row answer-row" :class="{ 'is-editing': editingAnswerIndex === index }">
+                    <template v-if="editingAnswerIndex === index">
+                      <div class="answer-edit-form">
+                        <t-textarea v-model="editingAnswerDraft" :autosize="{ minRows: 2, maxRows: 6 }"
+                          :disabled="savingEntry" class="answer-edit-textarea"
+                          @keydown.ctrl.enter.prevent="saveEditAnswer"
+                          @keydown.meta.enter.prevent="saveEditAnswer"
+                          @keydown.esc.stop="!savingEntry && cancelEditAnswer()" />
+                        <div class="answer-edit-actions">
+                          <t-button theme="default" variant="outline" size="small" :disabled="savingEntry"
+                            @click="cancelEditAnswer">
+                            {{ $t('common.cancel') }}
+                          </t-button>
+                          <t-button theme="primary" size="small"
+                            :disabled="savingEntry || !editingAnswerDraft.trim()" @click="saveEditAnswer">
+                            {{ $t('common.save') }}
+                          </t-button>
+                        </div>
+                      </div>
+                    </template>
+                    <template v-else>
+                      <div class="item-content">{{ answer }}</div>
+                      <div class="item-actions">
+                        <t-button theme="default" variant="text" size="small" :disabled="savingEntry"
+                          :aria-label="$t('common.edit')" :title="$t('common.edit')"
+                          @click="startEditAnswer(index)" class="edit-item-btn">
+                          <t-icon name="edit" size="16px" />
+                        </t-button>
+                        <t-button theme="default" variant="text" size="small" :disabled="savingEntry"
+                          @click="removeAnswer(index)" class="remove-item-btn">
+                          <t-icon name="close" size="16px" />
+                        </t-button>
+                      </div>
+                    </template>
                   </div>
                 </div>
               </div>
@@ -1210,6 +1241,8 @@ const savingEntry = ref(false)
 
 // 输入框状态
 const answerInput = ref('')
+const editingAnswerIndex = ref<number | null>(null)
+const editingAnswerDraft = ref('')
 const similarInput = ref('')
 const negativeInput = ref('')
 
@@ -1691,6 +1724,7 @@ const resetEditorForm = () => {
   editorForm.answers = []
   editorForm.tag_id = undefined
   answerInput.value = ''
+  cancelEditAnswer()
   similarInput.value = ''
   negativeInput.value = ''
 }
@@ -1710,6 +1744,7 @@ const openEditor = (entry?: FAQEntry) => {
     resetEditorForm()
   }
   answerInput.value = ''
+  cancelEditAnswer()
   similarInput.value = ''
   negativeInput.value = ''
   editorVisible.value = true
@@ -1733,9 +1768,48 @@ const addAnswer = () => {
   }
 }
 
+// 开始编辑已有答案
+const startEditAnswer = (index: number) => {
+  if (savingEntry.value || index < 0 || index >= editorForm.answers.length) return
+  editingAnswerIndex.value = index
+  editingAnswerDraft.value = editorForm.answers[index]
+}
+
+// 取消编辑已有答案
+const cancelEditAnswer = () => {
+  editingAnswerIndex.value = null
+  editingAnswerDraft.value = ''
+}
+
+// 保存已有答案修改
+const saveEditAnswer = (): boolean => {
+  const index = editingAnswerIndex.value
+  if (savingEntry.value || index === null || index < 0 || index >= editorForm.answers.length) {
+    return false
+  }
+  const trimmed = editingAnswerDraft.value.trim()
+  if (!trimmed) {
+    MessagePlugin.warning(t('knowledgeEditor.faq.answerEmpty'))
+    return false
+  }
+  if (editorForm.answers.some((item, i) => i !== index && item === trimmed)) {
+    MessagePlugin.warning(t('knowledgeEditor.faq.pendingInput'))
+    return false
+  }
+  editorForm.answers[index] = trimmed
+  cancelEditAnswer()
+  return true
+}
+
 // 删除答案
 const removeAnswer = (index: number) => {
+  if (savingEntry.value || index < 0 || index >= editorForm.answers.length) return
   editorForm.answers.splice(index, 1)
+  if (editingAnswerIndex.value === index) {
+    cancelEditAnswer()
+  } else if (editingAnswerIndex.value !== null && editingAnswerIndex.value > index) {
+    editingAnswerIndex.value -= 1
+  }
 }
 
 // 添加相似问
@@ -1768,6 +1842,9 @@ const removeNegative = (index: number) => {
 
 const handleSubmitEntry = async () => {
   if (!editorFormRef.value || savingEntry.value) return
+  if (editingAnswerIndex.value !== null && !saveEditAnswer()) {
+    return
+  }
   // Saving directly must collect the same inputs as the individual add buttons.
   addAnswer()
   addSimilar()
@@ -2932,12 +3009,24 @@ watch(() => entries.value.map(e => ({
 
 <style scoped lang="less">
 .faq-answer-draft {
-  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   flex: 1;
   min-width: 0;
 
-  .faq-answer-action { position: absolute; left: 8px; bottom: 8px; }
-  :deep(.t-textarea__inner) { padding-bottom: 44px; }
+  .faq-answer-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 26px;
+
+    .item-count {
+      margin-left: auto;
+      padding-right: 0;
+    }
+  }
 }
 
 .faq-manager {
@@ -4816,6 +4905,35 @@ watch(() => entries.value.map(e => ({
   &.answer-row {
     align-items: flex-start;
     padding: 12px 14px;
+
+    &.is-editing:hover {
+      transform: none;
+    }
+  }
+
+  .answer-edit-form {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .answer-edit-textarea {
+    width: 100%;
+  }
+
+  .answer-edit-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .item-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
   }
 
   &:hover {
@@ -4848,6 +4966,7 @@ watch(() => entries.value.map(e => ({
     font-weight: 400;
   }
 
+  .edit-item-btn,
   .remove-item-btn {
     flex-shrink: 0;
     color: var(--td-text-color-placeholder);
@@ -4864,20 +4983,34 @@ watch(() => entries.value.map(e => ({
     border: none;
     cursor: pointer;
 
-    &:hover {
-      color: var(--td-error-color);
-      background: var(--td-error-color-light);
-    }
-
-    &:active {
-      background: var(--td-error-color-light);
-    }
-
     :deep(.t-icon) {
       font-size: var(--app-text-base);
     }
   }
 
+  .edit-item-btn {
+    &:hover:not(:disabled) {
+      color: var(--td-brand-color);
+      background: var(--td-brand-color-light);
+    }
+
+    &:active:not(:disabled) {
+      background: var(--td-brand-color-light);
+    }
+  }
+
+  .remove-item-btn {
+    &:hover:not(:disabled) {
+      color: var(--td-error-color);
+      background: var(--td-error-color-light);
+    }
+
+    &:active:not(:disabled) {
+      background: var(--td-error-color-light);
+    }
+  }
+
+  &.answer-row .edit-item-btn,
   &.answer-row .remove-item-btn {
     margin-top: 0;
   }

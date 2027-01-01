@@ -420,6 +420,7 @@ export default {
       negativePlaceholder: '輸入反例後點擊加號新增',
       pendingInput: '請檢查未新增的內容是否重複或超過數量限制',
       answerRequired: '請至少填寫一個答案',
+      answerEmpty: '答案內容不能為空',
       emptyTitle: '暫無 FAQ 條目',
       emptyDesc: '點擊上方"新增 FAQ 條目"按鈕開始建立',
       searchPlaceholder: '搜尋問題和答案...',
