@@ -23,11 +23,15 @@ import (
 	"github.com/google/uuid"
 )
 
-// s3FileService AWS S3 file service implementation
+// s3FileService AWS S3 file service implementation. It also backs providers
+// that speak the same protocol but keep their own scheme (see us3FileService).
 type s3FileService struct {
 	client     *s3.Client
 	bucketName string
 	pathPrefix string
+	// scheme is the provider scheme prefix written into stored paths
+	// ("s3://" for S3 itself, "us3://" for UCloud US3). Empty means s3://.
+	scheme string
 }
 
 // s3UsePathStyle reports whether the S3 client should use path-style
@@ -49,8 +53,18 @@ func s3UsePathStyle(endpoint string, forcePathStyle bool) bool {
 
 // newS3Client creates a bare s3FileService with just the SDK client initialised.
 func newS3Client(endpoint, accessKey, secretKey, bucketName, region, pathPrefix string, forcePathStyle bool) (*s3FileService, error) {
+	return newS3ClientWithScheme(endpoint, accessKey, secretKey, bucketName, region, pathPrefix, forcePathStyle, "s3://")
+}
+
+// newS3ClientWithScheme is newS3Client for S3-protocol backends that keep their
+// own path scheme (UCloud US3 uses us3:// so paths stay distinguishable from
+// AWS S3 in the same workspace).
+func newS3ClientWithScheme(endpoint, accessKey, secretKey, bucketName, region, pathPrefix string, forcePathStyle bool, scheme string) (*s3FileService, error) {
 	if err := utils.ValidateURLForSSRF(endpoint); err != nil {
 		return nil, fmt.Errorf("unsafe S3 endpoint: %w", err)
+	}
+	if scheme == "" {
+		scheme = "s3://"
 	}
 	var cfg aws.Config
 	var err error
@@ -104,6 +118,7 @@ func newS3Client(endpoint, accessKey, secretKey, bucketName, region, pathPrefix 
 		client:     client,
 		bucketName: bucketName,
 		pathPrefix: pathPrefix,
+		scheme:     scheme,
 	}, nil
 }
 
@@ -217,9 +232,13 @@ func CheckS3ConnectivityWithOptions(ctx context.Context, endpoint, accessKey, se
 // Canonical storage://<backend-id>/s3://{bucket}/{objectKey} paths are accepted
 // too: the wrapper is stripped so services reached bare (global env storage,
 // legacy tenants) can resolve catalog-produced paths (#3151).
+// s3FileService.scheme selects the prefix: s3:// for AWS S3, us3:// for US3.
 func (s *s3FileService) parseS3FilePath(filePath string) (string, error) {
 	// Provider scheme format: s3://{bucket}/{objectKey}
-	const prefix = "s3://"
+	prefix := s.scheme
+	if prefix == "" {
+		prefix = "s3://"
+	}
 	filePath = storageBackendInnerPath(filePath)
 	if !strings.HasPrefix(filePath, prefix) {
 		return "", fmt.Errorf("invalid S3 file path: %s", filePath)
@@ -236,6 +255,15 @@ func (s *s3FileService) parseS3FilePath(filePath string) (string, error) {
 		return "", fmt.Errorf("invalid file path: %w", err)
 	}
 	return parts[1], nil
+}
+
+// path renders the stored reference for an object in this service's bucket.
+func (s *s3FileService) path(objectName string) string {
+	prefix := s.scheme
+	if prefix == "" {
+		prefix = "s3://"
+	}
+	return fmt.Sprintf("%s%s/%s", prefix, s.bucketName, objectName)
 }
 
 // SaveFile saves a file to S3
@@ -274,7 +302,7 @@ func (s *s3FileService) SaveFile(ctx context.Context,
 		return "", fmt.Errorf("failed to upload file to S3: %w", err)
 	}
 
-	return fmt.Sprintf("s3://%s/%s", s.bucketName, objectName), nil
+	return s.path(objectName), nil
 }
 
 // GetFile gets a file from S3
@@ -347,7 +375,7 @@ func (s *s3FileService) CopyFile(ctx context.Context,
 		return "", fmt.Errorf("failed to copy file in S3: %w", err)
 	}
 
-	newPath := fmt.Sprintf("s3://%s/%s", s.bucketName, destKey)
+	newPath := s.path(destKey)
 	logger.Infof(ctx, "Copied S3 object %s to %s", srcPath, newPath)
 	return newPath, nil
 }
@@ -378,7 +406,7 @@ func (s *s3FileService) SaveBytes(ctx context.Context, data []byte, tenantID uin
 		return "", fmt.Errorf("failed to upload bytes to S3: %w", err)
 	}
 
-	return fmt.Sprintf("s3://%s/%s", s.bucketName, objectName), nil
+	return s.path(objectName), nil
 }
 
 // GetFileURL returns a presigned download URL for the file

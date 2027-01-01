@@ -243,6 +243,8 @@ func (s *StorageBackendService) Test(ctx context.Context, backend *types.Storage
 		return filesvc.CheckKS3Connectivity(ctx, c.Endpoint, c.Region, c.AccessKeyID, c.SecretAccessKey, c.BucketName)
 	case "obs":
 		return filesvc.CheckObsConnectivity(ctx, c.Endpoint, c.Region, c.AccessKeyID, c.SecretAccessKey, c.BucketName)
+	case "us3":
+		return filesvc.CheckUS3Connectivity(ctx, c.Endpoint, c.Region, c.AccessKeyID, c.SecretAccessKey, c.BucketName, c.ForcePathStyle)
 	default:
 		return fmt.Errorf("unsupported storage provider: %s", backend.Provider)
 	}
