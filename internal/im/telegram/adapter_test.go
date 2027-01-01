@@ -408,3 +408,31 @@ func TestFinalizeStreamReportsAPartItCouldNotSend(t *testing.T) {
 		t.Fatal("FinalizeStream reported success with a part unsent")
 	}
 }
+
+func TestFinalizeStreamReportsAFailedPlaceholderEdit(t *testing.T) {
+	// The placeholder can be gone by the time the answer is ready, and then
+	// both the Markdown edit and the plain retry fail. The IM service resends
+	// the answer as a reply when FinalizeStream fails, so this must not be
+	// reported as success either.
+	stubBotAPI(t, func(call apiCall) bool { return call.method != "editMessageText" })
+	streamID := startTestStream(t)
+
+	err := NewWebhookAdapter("token", "").FinalizeStream(context.Background(),
+		&im.IncomingMessage{ChatID: "-100"}, streamID, "a short answer")
+	if err == nil {
+		t.Fatal("FinalizeStream reported success with the placeholder unedited")
+	}
+}
+
+func TestFinalizeStreamTreatsAnUnchangedPlaceholderAsDelivered(t *testing.T) {
+	// Telegram rejects an edit whose text is identical to what the message
+	// already shows; that text has been delivered and is not a failure.
+	replyWith(t, `{"ok":false,"error_code":400,"description":"Bad Request: message is not modified"}`)
+	streamID := startTestStream(t)
+
+	err := NewWebhookAdapter("token", "").FinalizeStream(context.Background(),
+		&im.IncomingMessage{ChatID: "-100"}, streamID, "the same answer")
+	if err != nil {
+		t.Fatalf("FinalizeStream: %v", err)
+	}
+}
