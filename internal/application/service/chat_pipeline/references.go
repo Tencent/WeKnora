@@ -52,7 +52,7 @@ func prepareMessagesWithModelContext(
 			continue
 		}
 		knowledgeResults = append(knowledgeResults, result)
-		knowledgeRows = append(knowledgeRows, map[string]interface{}{
+		row := map[string]interface{}{
 			"chunk_id":          result.ID,
 			"knowledge_id":      result.KnowledgeID,
 			"knowledge_base_id": result.KnowledgeBaseID,
@@ -60,7 +60,17 @@ func prepareMessagesWithModelContext(
 			"chunk_index":       result.ChunkIndex,
 			"chunk_type":        result.ChunkType,
 			"content":           getEnrichedPassageForChat(ctx, result),
-		})
+		}
+		// The compact view replaces the original match="exact" context.
+		// Only restore its priority if the selected FAQ itself survived expansion.
+		if result.ChunkType == string(types.ChunkTypeFAQ) &&
+			result.ID != "" && result.ID == chatManage.DirectAnswerFAQID {
+			row["role"] = "direct_answer"
+			messages[0].Content += "\n\n" +
+				`Prefer the FAQ chunk with role="direct_answer" when it applies to the question. ` +
+				"Check its conditions and explain any unresolved conflict with other sources."
+		}
+		knowledgeRows = append(knowledgeRows, row)
 	}
 	registry.RegisterSearchResults(knowledgeResults)
 	var contextParts []string
