@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/FalkorDB/falkordb-go/v2"
 	"github.com/Tencent/WeKnora/internal/stream"
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
@@ -85,11 +86,12 @@ func TestCleanupAlreadyCanceledContextStillRunsHooks(t *testing.T) {
 func TestInfrastructureCleanupHooksCloseRealResourcesInLIFOOrder(t *testing.T) {
 	cleaner := NewResourceCleaner()
 
-	// Nil clients (e.g. Lite mode without Redis/Neo4j) must be safe no-ops.
+	// Nil clients (e.g. Lite mode without Redis/Neo4j/FalkorDB) must be safe no-ops.
 	registerDatabaseCleanup(nil, cleaner)
 	registerRedisCleanup(nil, cleaner)
 	registerDocReaderCleanup(nil, cleaner)
 	registerNeo4jCleanup(nil, cleaner)
+	registerFalkorDBCleanup(nil, cleaner)
 	registerStreamManagerCleanup(nil, cleaner)
 	registerDuckDBCleanup(nil, cleaner)
 	registerTaskEnqueuerCleanup(nil, cleaner)
@@ -105,6 +107,17 @@ func TestInfrastructureCleanupHooksCloseRealResourcesInLIFOOrder(t *testing.T) {
 
 	mini := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mini.Addr()})
+
+	// FalkorDB shares the miniredis instance: cleanup only closes the Redis
+	// connection, so no FalkorDB command support is required here.
+	falkorClient, err := falkordb.FalkorDBNew(&falkordb.ConnectionOption{Addr: mini.Addr()})
+	if err != nil {
+		t.Fatalf("FalkorDBNew: %v", err)
+	}
+	registerFalkorDBCleanup(falkorClient, cleaner)
+	if err := falkorClient.Conn.Ping(context.Background()).Err(); err != nil {
+		t.Fatalf("falkordb ping before cleanup: %v", err)
+	}
 
 	streams, err := stream.NewRedisStreamManagerWithClient(rdb, "test", time.Hour)
 	if err != nil {
@@ -135,5 +148,8 @@ func TestInfrastructureCleanupHooksCloseRealResourcesInLIFOOrder(t *testing.T) {
 	}
 	if err := rdb.Ping(context.Background()).Err(); err == nil {
 		t.Fatal("expected Redis client to be closed after Cleanup")
+	}
+	if err := falkorClient.Conn.Ping(context.Background()).Err(); err == nil {
+		t.Fatal("expected FalkorDB client to be closed after Cleanup")
 	}
 }

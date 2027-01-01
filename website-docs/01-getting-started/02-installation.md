@@ -100,6 +100,7 @@ docker compose up -d
 | `searxng`（含 `full`） | `searxng-init` + `searxng` | `127.0.0.1:8888`（`SEARXNG_BIND`/`SEARXNG_PORT`） | 自建 Web 搜索；默认仅绑定回环，公开前必须轮换 `SEARXNG_SECRET` |
 | `minio`（含 `full`） | `minio` | 9000（S3）/ 9001（控制台） | S3 兼容对象存储（`STORAGE_TYPE=minio`），默认账号 `minioadmin/minioadmin` |
 | `neo4j`（含 `full`） | `neo4j` | 7474 / 7687 | 知识图谱（`NEO4J_ENABLE=true`），默认 `neo4j/password` |
+| `falkordb`（含 `full`） | `falkordb` | 6379（仅容器网络内，不映射宿主机；本机开发经 dev.sh 走 6380） | 知识图谱可选后端 FalkorDB（`FALKORDB_ENABLE=true`，与 `NEO4J_ENABLE` 互斥），默认无认证；自带独立服务端，与队列用的 Redis 无关 |
 | `qdrant`（含 `full`） | `qdrant` | 6333（REST）/ 6334（gRPC） | 向量库（`RETRIEVE_DRIVER=qdrant`） |
 | `milvus` | `milvus` | 19530 / 9091 | 向量库（standalone，内嵌 etcd） |
 | `weaviate` | `weaviate` | 9035（HTTP）/ 50052（gRPC） | 向量库 |
@@ -116,7 +117,7 @@ app 容器的 `environment` 段落是全量环境变量清单（数据库、向�
 开发编排只把**基础设施**放进容器（postgres、redis、docreader 端口全部映射到宿主机），app 与 frontend 在宿主机上以热更新方式运行：
 
 ```bash
-make dev-start          # ./scripts/dev.sh start，可加 DEV_ARGS=--odl-hybrid / --minio / --qdrant / --neo4j / --dex / --full
+make dev-start          # ./scripts/dev.sh start，可加 DEV_ARGS=--odl-hybrid / --minio / --qdrant / --neo4j / --falkordb / --dex / --full
 make dev-app            # 宿主机启动 Go 后端（自动把 DB_HOST/REDIS_ADDR 指到 localhost）
 make dev-frontend       # 宿主机启动 Vue 前端 dev server
 make dev-logs / dev-status / dev-stop / dev-restart
@@ -196,7 +197,7 @@ PLAYWRIGHT_WEBKIT_DOWNLOAD_HOST=https://your-playwright-mirror.example.com \
 
 启用内置 DocReader 时，应用与 DocReader 共用同一个令牌。使用 `secrets.existingSecret` 时，升级前在已有 Secret 中增加 `GRPC_AUTH_TOKEN`。由 chart 管理时会自动生成令牌，在线升级时复用已有值。离线渲染应提供稳定的令牌。
 
-Chart 内包含五个组件：`app`（`wechatopenai/weknora-app`）、`frontend`（`wechatopenai/weknora-ui`）、`docreader`、`postgresql`（ParadeDB 镜像，chart 默认 `paradedb/paradedb:v0.18.9-pg17`，与 Compose 的版本不同）、`redis`（`redis:7-alpine`），并可选启用 `minio` 与 `neo4j`。
+Chart 内包含五个组件：`app`（`wechatopenai/weknora-app`）、`frontend`（`wechatopenai/weknora-ui`）、`docreader`、`postgresql`（ParadeDB 镜像，chart 默认 `paradedb/paradedb:v0.18.9-pg17`，与 Compose 的版本不同）、`redis`（`redis:7-alpine`），并可选启用 `minio`、`neo4j` 与 `falkordb`（`neo4j` / `falkordb` 为图谱后端二选一）。
 
 `helm/values.yaml` 关键配置：
 

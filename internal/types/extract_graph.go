@@ -58,3 +58,15 @@ func (n NameSpace) Labels() []string {
 	}
 	return res
 }
+
+// GraphDatabaseEngine names the enabled graph database backend. Exactly one
+// backend may be enabled at a time; the empty value means no backend is
+// enabled.
+type GraphDatabaseEngine string
+
+const (
+	// GraphEngineNeo4j is the Neo4j graph backend (NEO4J_ENABLE=true).
+	GraphEngineNeo4j GraphDatabaseEngine = "Neo4j"
+	// GraphEngineFalkorDB is the FalkorDB graph backend (FALKORDB_ENABLE=true).
+	GraphEngineFalkorDB GraphDatabaseEngine = "FalkorDB"
+)

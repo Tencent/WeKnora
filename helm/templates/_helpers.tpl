@@ -165,6 +165,13 @@ Return the Neo4j image with tag.
 {{- end }}
 
 {{/*
+Return the FalkorDB image with tag.
+*/}}
+{{- define "weknora.falkordb.image" -}}
+{{- printf "%s:%s" .Values.falkordb.image.repository .Values.falkordb.image.tag }}
+{{- end }}
+
+{{/*
 Create image pull secrets list.
 */}}
 {{- define "weknora.imagePullSecrets" -}}

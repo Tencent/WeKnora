@@ -241,6 +241,7 @@ Optional Service name overrides preserve the following defaults:
 | `redis.service.name` | `redis` |
 | `docreader.service.name` | `docreader` |
 | `neo4j.service.name` | `neo4j` (when enabled) |
+| `falkordb.service.name` | `falkordb` (when enabled) |
 
 For example, save this as `service-names.yaml`:
 
@@ -251,6 +252,7 @@ postgresql: {service: {name: weknora-postgres}}
 redis:      {service: {name: weknora-redis}}
 docreader:  {service: {name: weknora-docreader}}
 neo4j:      {service: {name: weknora-neo4j}}
+falkordb:   {service: {name: weknora-falkordb}}
 ```
 
 Pass `-f service-names.yaml` alongside your other values. Names must be valid
@@ -377,6 +379,7 @@ These map to docker-compose profiles:
 |-----------|-------------|---------|
 | `minio.enabled` | Enable MinIO storage | `false` |
 | `neo4j.enabled` | Enable Neo4j (GraphRAG) | `false` |
+| `falkordb.enabled` | Enable FalkorDB (GraphRAG, alternative to Neo4j; mutually exclusive with `neo4j.enabled`) | `false` |
 | `qdrant.enabled` | Enable Qdrant vector DB | `false` |
 
 ## Security Best Practices

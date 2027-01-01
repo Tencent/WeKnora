@@ -1,0 +1,123 @@
+{{/*
+Copyright 2025 Tencent
+SPDX-License-Identifier: MIT
+
+FalkorDB Graph Database Deployment and Service.
+FalkorDB is an alternative GraphRAG knowledge graph backend to Neo4j
+(openCypher over the Redis protocol).
+Equivalent to: docker compose --profile falkordb
+*/}}
+{{- if and .Values.neo4j.enabled .Values.falkordb.enabled }}
+{{- fail "neo4j.enabled and falkordb.enabled are mutually exclusive: enable exactly one graph backend" }}
+{{- end }}
+{{- if .Values.falkordb.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "weknora.fullname" . }}-falkordb
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "weknora.componentLabels" (dict "component" "graph" "context" .) | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "weknora.componentSelectorLabels" (dict "component" "graph" "context" .) | nindent 6 }}
+  # Use Recreate strategy for database to avoid data corruption
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        {{- include "weknora.componentSelectorLabels" (dict "component" "graph" "context" .) | nindent 8 }}
+    spec:
+      {{- include "weknora.imagePullSecrets" . | nindent 6 }}
+      serviceAccountName: {{ include "weknora.serviceAccountName" . }}
+      {{- with .Values.global.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: falkordb
+          image: {{ include "weknora.falkordb.image" . }}
+          imagePullPolicy: IfNotPresent
+          {{- with .Values.falkordb.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - containerPort: 6379
+              name: redis
+              protocol: TCP
+          {{- if .Values.falkordb.password }}
+          env:
+            - name: FALKORDB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "weknora.secretName" . }}
+                  key: FALKORDB_PASSWORD
+            # FalkorDB requires requirepass to enable ACL authentication
+            - name: REDIS_ARGS
+              value: "--requirepass $(FALKORDB_PASSWORD) --appendonly yes"
+          {{- else }}
+          env:
+            - name: REDIS_ARGS
+              value: "--appendonly yes"
+          {{- end }}
+          volumeMounts:
+            - name: falkordb-data
+              mountPath: /var/lib/falkordb/data
+          resources:
+            {{- toYaml .Values.falkordb.resources | nindent 12 }}
+          livenessProbe:
+            tcpSocket:
+              port: redis
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          readinessProbe:
+            tcpSocket:
+              port: redis
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+      volumes:
+        - name: falkordb-data
+          {{- if .Values.falkordb.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ .Values.falkordb.persistence.existingClaim | default (printf "%s-falkordb" (include "weknora.fullname" .)) }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+      {{- with .Values.falkordb.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.falkordb.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.falkordb.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "weknora.serviceName" (dict "component" "falkordb" "context" .) | quote }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "weknora.componentLabels" (dict "component" "graph" "context" .) | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "weknora.componentSelectorLabels" (dict "component" "graph" "context" .) | nindent 4 }}
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis
+      protocol: TCP
+{{- end }}

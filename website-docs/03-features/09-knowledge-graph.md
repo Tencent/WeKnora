@@ -2,9 +2,9 @@
 
 知识图谱在文档入库时提取实体与关系，并在问答时沿关联关系检索更多相关片段。它可与向量和关键词检索共同使用，为回答补充关系上下文。
 
-该功能适用于人物、组织、产品或条款之间关系较多的资料。启用后会增加入库阶段的模型调用，并需要部署 Neo4j。
+该功能适用于人物、组织、产品或条款之间关系较多的资料。启用后会增加入库阶段的模型调用，并需要部署图数据库（Neo4j 或 FalkorDB，二选一）。
 
-图谱存储使用 Neo4j，并依赖 APOC 插件。
+图谱存储默认使用 Neo4j（依赖 APOC 插件）；也可以改用 FalkorDB（openCypher 兼容、Redis 协议，无需插件），通过环境变量在两者之间切换。
 
 ## 开启配置
 
@@ -21,9 +21,23 @@
 | `NEO4J_USERNAME` | string | `neo4j` | 用户名 |
 | `NEO4J_PASSWORD` | string | `password` | 密码 |
 
-`initNeo4jClient` 启动时最多重试 30 次（间隔 2s）建立并验证连接；未启用时返回 `nil` driver，此时原有构建、删除及内部 `SearchNode` 路径降级为 no-op（日志 `NOT SUPPORT RETRIEVE GRAPH`）。独立公共查询接口则明确返回 503，不把未配置后端伪装成“没有匹配”。`GET /system` 信息接口通过 `getGraphDatabaseEngine()` 报告 `"Neo4j"` 或 `"Not Enabled"`（`internal/handler/system.go`）。
+`initNeo4jClient` 启动时最多重试 30 次（间隔 2s）建立并验证连接；未启用时返回 `nil` driver，此时原有构建、删除及内部 `SearchNode` 路径降级为 no-op（日志 `NOT SUPPORT RETRIEVE GRAPH`）。独立公共查询接口则明确返回 503，不把未配置后端伪装成“没有匹配”。`GET /system` 信息接口通过 `getGraphDatabaseEngine()` 报告 `"Neo4j"`、`"FalkorDB"` 或 `"Not Enabled"`（`internal/handler/system.go`）。
 
 docker-compose 的 `neo4j` 服务预装 APOC：`NEO4JLABS_PLUGINS=["apoc"]`（图谱写入依赖 `apoc.merge.node` / `apoc.merge.relationship`，删除依赖 `apoc.periodic.iterate`）。
+
+### 图谱后端二选一：FalkorDB 环境变量 {#_1b-图谱后端二选一-falkordb-环境变量}
+
+`FALKORDB_ENABLE` 启用 FalkorDB 后端，与 `NEO4J_ENABLE` **互斥**（同时为 `true` 时启动报错）。功能与 Neo4j 后端等价：写入、删除、检索与公共 graph-search 接口走同一套 `interfaces.RetrieveGraphRepository` / `GraphSearchRepository` 契约。
+
+| 名称 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `FALKORDB_ENABLE` | string | 空（关闭） | 置为 `true` 启用 FalkorDB 图谱后端；与 `NEO4J_ENABLE` 互斥 |
+| `FALKORDB_HOST` | string | `falkordb` | FalkorDB 地址（Redis 协议） |
+| `FALKORDB_PORT` | string | `6379` | 端口 |
+| `FALKORDB_USERNAME` | string | 空 | ACL 用户名（服务端未启用认证时留空） |
+| `FALKORDB_PASSWORD` | string | 空 | ACL 密码 |
+
+docker-compose 侧用 `--profile falkordb` 拉起 `falkordb` 服务（`falkordb/falkordb` 镜像，开启 AOF 持久化，数据卷挂在 `/var/lib/falkordb/data`；它自带独立服务端，与队列使用的 Redis 互不相关），并在 `.env` 中设置 `FALKORDB_ENABLE=true` 即可。生产 compose 不向宿主机映射端口（app 经容器网络 `falkordb:6379` 访问）；本机开发（`dev.sh --falkordb`，app 跑在宿主机）因宿主 6379 已被 redis 占用，FalkorDB 映射并使用 6380。Helm 则设置 `falkordb.enabled=true`（与 `neo4j.enabled` 互斥，chart 会直接报错防止误配）。
 
 ### 知识库级开关：IndexingStrategy + ExtractConfig {#_2-知识库级开关-indexingstrategy-extractconfig}
 
@@ -101,7 +115,7 @@ type GraphRelation struct {
 }
 ```
 
-4. 为每个节点回填 `node.Chunks = []string{chunk.ID}`，然后 `graphEngine.AddGraph(ctx, NameSpace{KnowledgeBase, Knowledge}, ...)` 写入 Neo4j。
+4. 为每个节点回填 `node.Chunks = []string{chunk.ID}`，然后 `graphEngine.AddGraph(ctx, NameSpace{KnowledgeBase, Knowledge}, ...)` 写入图数据库。
 5. 全程有 SpanTracker 追踪（`postprocess.graph.chunk[i]` 子 span，记录 nodes/relations 数量与样例）。
 
 ### 存储后端：Neo4j
@@ -121,6 +135,18 @@ SET node.chunks = apoc.coll.union(node.chunks, row.chunks)
 - `SearchNode` 的查询有两道上限，防止一个很短或很常见的实体名拉回整张图：
   - 只有至少有一条关系的实体才能作为展开起点，最多 200 个种子实体；排序为名称完全匹配优先，其次名称较短者，再按字母序；
   - 返回的（实体, 关系）行最多 2000 条，并沿用同样的排序，截断时保留排名靠前的种子的邻域。触达行数上限时记录 Warn 日志，提示结果已被截断。
+
+### 存储后端：FalkorDB {#存储后端-falkordb}
+
+`internal/application/repository/retriever/falkordb/repository.go` 是与 Neo4j 完全对等的实现（同一套接口契约、同样的命名空间→标签映射与两道检索上限），针对 FalkorDB 的差异做了等价改写：
+
+- **无存储过程**：APOC 的 `apoc.merge.node` / `apoc.coll.union` 改写为原生 openCypher 的 `MERGE ... ON CREATE SET / ON MATCH SET` 与带过滤的列表拼接；`apoc.periodic.iterate` 批量删除由一条 `DETACH DELETE` 取代（FalkorDB 的 DELETE 本身就是 DETACH 语义）。
+- **无托管事务**：FalkorDB 每条查询原子执行且按图串行，Neo4j 实现中的锁序排序与重试语义随之简化；写入语句全部幂等（MERGE），部分应用的批次可通过重跑抽取修复。
+- **关系类型内联**：Cypher 关系类型不能做参数，关系行按类型分组、每类型一条语句，类型名反引号转义后内联（标签同理），杜绝注入。
+- **种子展开**：`elementId()` 换成 `id()`；无 `EXISTS {}` 子查询，改由带关系的 MATCH 模式保证“只有有关系的实体才能做种子”，并按种子逐条限流展开，行数上限的截断语义与 Neo4j 版一致。
+- **公共 graph-search 的字段截断**从 Cypher 投影移到 Go 解码层（按字符截断），上限值与 Neo4j 版一致（名称 513、chunks 513×129、attributes 21×1001 等）。
+
+部署侧：docker-compose 用 `--profile falkordb`，Helm 用 `falkordb.enabled=true`；客户端为官方 [`falkordb-go`](https://github.com/FalkorDB/FalkorDB-go) v2（复用 go-redis 连接，读写超时放宽到 30s 以容纳有界的邻域展开）。
 
 ## 检索时的图谱增强（GraphRAG）
 

@@ -19,6 +19,7 @@ import (
 
 	modelruntime "github.com/Tencent/WeKnora/internal/models/runtime"
 
+	"github.com/FalkorDB/falkordb-go/v2"
 	_ "github.com/duckdb/duckdb-go/v2"
 	esv7 "github.com/elastic/go-elasticsearch/v7"
 	"github.com/elastic/go-elasticsearch/v8"
@@ -41,6 +42,7 @@ import (
 	dorisRepo "github.com/Tencent/WeKnora/internal/application/repository/retriever/doris"
 	elasticsearchRepoV7 "github.com/Tencent/WeKnora/internal/application/repository/retriever/elasticsearch/v7"
 	elasticsearchRepoV8 "github.com/Tencent/WeKnora/internal/application/repository/retriever/elasticsearch/v8"
+	falkordbRepo "github.com/Tencent/WeKnora/internal/application/repository/retriever/falkordb"
 	milvusRepo "github.com/Tencent/WeKnora/internal/application/repository/retriever/milvus"
 	neo4jRepo "github.com/Tencent/WeKnora/internal/application/repository/retriever/neo4j"
 	openSearchRepo "github.com/Tencent/WeKnora/internal/application/repository/retriever/opensearch"
@@ -160,6 +162,9 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(initOllamaService))
 	must(container.Provide(initNeo4jClient))
 	must(container.Invoke(registerNeo4jCleanup))
+	must(container.Provide(initFalkorDBClient))
+	must(container.Invoke(registerFalkorDBCleanup))
+	must(container.Provide(initGraphDatabaseEngine))
 	must(container.Provide(stream.NewStreamManagerWithRedis))
 	must(container.Invoke(registerStreamManagerCleanup))
 	logger.Debugf(ctx, "[Container] Initializing DuckDB...")
@@ -187,8 +192,8 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewAuthTokenRepository))
 	must(container.Provide(repository.NewSystemSettingRepository))
 	must(container.Provide(repository.NewModelCatalogRepository))
-	must(container.Provide(neo4jRepo.NewNeo4jRepository))
-	must(container.Provide(neo4jRepo.NewGraphSearchRepository))
+	must(container.Provide(initRetrieveGraphRepository))
+	must(container.Provide(initGraphSearchRepository))
 	must(container.Provide(repository.NewGraphSearchEvidenceRepository))
 	must(container.Provide(repository.NewMCPServiceRepository))
 	must(container.Provide(repository.NewMCPToolApprovalRepository))
@@ -1943,6 +1948,15 @@ func registerNeo4jCleanup(driver neo4j.Driver, cleaner interfaces.ResourceCleane
 	})
 }
 
+func registerFalkorDBCleanup(client *falkordb.FalkorDB, cleaner interfaces.ResourceCleaner) {
+	if client == nil || cleaner == nil {
+		return
+	}
+	cleaner.RegisterWithName("FalkorDB", func() error {
+		return client.Conn.Close()
+	})
+}
+
 func registerStreamManagerCleanup(streams interfaces.StreamManager, cleaner interfaces.ResourceCleaner) {
 	if streams == nil || cleaner == nil {
 		return
@@ -2093,6 +2107,100 @@ func initNeo4jClient() (neo4j.Driver, error) {
 	}
 
 	return nil, fmt.Errorf("failed to connect to Neo4j after %d attempts: %w", maxRetries, err)
+}
+
+// initFalkorDBClient initializes the optional FalkorDB graph backend. Exactly
+// one graph backend may be enabled: FalkorDB is selected with
+// FALKORDB_ENABLE=true, mirroring NEO4J_ENABLE for the Neo4j backend.
+func initFalkorDBClient(neo4jDriver neo4j.Driver) (*falkordb.FalkorDB, error) {
+	ctx := context.Background()
+	if strings.ToLower(os.Getenv("FALKORDB_ENABLE")) != "true" {
+		logger.Debugf(ctx, "FALKORDB NOT ENABLED")
+		return nil, nil
+	}
+	if neo4jDriver != nil {
+		return nil, fmt.Errorf("NEO4J_ENABLE and FALKORDB_ENABLE are both true: enable exactly one graph backend")
+	}
+	host := os.Getenv("FALKORDB_HOST")
+	if host == "" {
+		host = "falkordb"
+	}
+	port := os.Getenv("FALKORDB_PORT")
+	if port == "" {
+		port = "6379"
+	}
+	// Graph queries stream every row of a reply at once, so the go-redis
+	// 3-second defaults would cut off bounded hub-neighbourhood expansions;
+	// 30s comfortably exceeds the graph search server-side timeout.
+	const graphQueryIOTimeout = 30 * time.Second
+	options := &falkordb.ConnectionOption{
+		Addr:         net.JoinHostPort(host, port),
+		Username:     os.Getenv("FALKORDB_USERNAME"),
+		Password:     os.Getenv("FALKORDB_PASSWORD"),
+		ReadTimeout:  graphQueryIOTimeout,
+		WriteTimeout: graphQueryIOTimeout,
+	}
+
+	// Retry configuration, mirroring initNeo4jClient
+	maxRetries := 30                 // Max retry attempts
+	retryInterval := 2 * time.Second // Wait between retries
+
+	for attempt := 1; attempt <= maxRetries; attempt++ {
+		client, err := falkordb.FalkorDBNew(options)
+		if err != nil {
+			logger.Warnf(ctx, "Failed to create FalkorDB client (attempt %d/%d): %v", attempt, maxRetries, err)
+			time.Sleep(retryInterval)
+			continue
+		}
+
+		if err = client.Conn.Ping(ctx).Err(); err == nil {
+			if attempt > 1 {
+				logger.Infof(ctx, "Successfully connected to FalkorDB after %d attempts", attempt)
+			}
+			return client, nil
+		}
+
+		logger.Warnf(ctx, "Failed to verify FalkorDB connection (attempt %d/%d): %v", attempt, maxRetries, err)
+		_ = client.Conn.Close()
+		time.Sleep(retryInterval)
+	}
+
+	return nil, fmt.Errorf("failed to connect to FalkorDB after %d attempts", maxRetries)
+}
+
+// initGraphDatabaseEngine names the enabled graph backend for system status.
+func initGraphDatabaseEngine(neo4jDriver neo4j.Driver, falkorDBClient *falkordb.FalkorDB) types.GraphDatabaseEngine {
+	switch {
+	case falkorDBClient != nil:
+		return types.GraphEngineFalkorDB
+	case neo4jDriver != nil:
+		return types.GraphEngineNeo4j
+	}
+	return ""
+}
+
+// initRetrieveGraphRepository selects the enabled graph backend for ingestion
+// and retrieval. With no backend enabled, the nil-driver Neo4j repository
+// preserves the historical disabled behaviour of logging NOT SUPPORT RETRIEVE
+// GRAPH and returning.
+func initRetrieveGraphRepository(
+	neo4jDriver neo4j.Driver, falkorDBClient *falkordb.FalkorDB,
+) interfaces.RetrieveGraphRepository {
+	if falkorDBClient != nil {
+		return falkordbRepo.NewFalkorDBRepository(falkorDBClient)
+	}
+	return neo4jRepo.NewNeo4jRepository(neo4jDriver)
+}
+
+// initGraphSearchRepository selects the enabled graph backend for the bounded
+// public graph query.
+func initGraphSearchRepository(
+	neo4jDriver neo4j.Driver, falkorDBClient *falkordb.FalkorDB,
+) interfaces.GraphSearchRepository {
+	if falkorDBClient != nil {
+		return falkordbRepo.NewGraphSearchRepository(falkorDBClient)
+	}
+	return neo4jRepo.NewGraphSearchRepository(neo4jDriver)
 }
 
 // INSTALL cannot be interrupted by a Go deadline, so only startup's wait is bounded.

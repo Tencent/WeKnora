@@ -560,6 +560,57 @@ neo4j:
   # -- Affinity rules
   affinity: {}
 
+# -- FalkorDB configuration (Knowledge Graph, alternative to Neo4j)
+# Equivalent to: docker compose --profile falkordb
+# Mutually exclusive with neo4j: sets FALKORDB_ENABLE=true automatically when enabled
+falkordb:
+  # -- Enable FalkorDB for GraphRAG (cannot be combined with neo4j.enabled)
+  enabled: false
+
+  service:
+    # -- Service name override (empty keeps "falkordb")
+    name: ""
+
+  image:
+    # -- Image repository
+    repository: falkordb/falkordb
+    # -- Image tag (matches docker-compose.yml)
+    tag: "6.4.0"
+
+  # -- FalkorDB authentication password (empty disables authentication)
+  password: ""
+
+  # -- Resource requests and limits
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 2Gi
+
+  # -- Container security context
+  securityContext:
+    allowPrivilegeEscalation: false
+
+  # -- Persistence configuration
+  persistence:
+    # -- Enable persistence
+    enabled: true
+    # -- Size of the PVC
+    size: 10Gi
+    # -- Use existing PVC (leave empty to create new)
+    existingClaim: ""
+
+  # -- Node selector
+  nodeSelector: {}
+
+  # -- Tolerations
+  tolerations: []
+
+  # -- Affinity rules
+  affinity: {}
+
 # -- Qdrant configuration (Vector Database)
 # Equivalent to: docker compose --profile qdrant
 qdrant:
