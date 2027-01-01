@@ -298,7 +298,7 @@ WeMM 的模板已经包含所需特殊 token，保留 vLLM 的 `add_special_toke
 
 ## 内置厂商
 
-内置 31 个厂商，另可通过 Ollama 接入本地模型。各厂商支持的模型类型如下（✓ 表示支持）：
+内置 32 个厂商，另可通过 Ollama 接入本地模型。各厂商支持的模型类型如下（✓ 表示支持）：
 
 | 厂商 | ID | 对话 | 向量 | 重排 | 视觉 | 语音 |
 | --- | --- | :-: | :-: | :-: | :-: | :-: |
@@ -326,6 +326,7 @@ WeMM 的模板已经包含所需特殊 token，保留 vLLM 的 `add_special_toke
 | LiteLLM | `litellm` | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Requesty | `requesty` | ✓ | ✓ | | ✓ | ✓ |
 | Runcrate | `runcrate` | ✓ | ✓ | | ✓ | |
+| Morse | `morse` | ✓ | | | ✓ | |
 | Jina | `jina` | | ✓ | ✓ | | |
 | NVIDIA | `nvidia` | ✓ | ✓ | ✓ | ✓ | |
 | Novita AI | `novita` | ✓ | ✓ | ✓ | ✓ | |
@@ -388,6 +389,33 @@ Runcrate 是提供 OpenAI 兼容推理 API 的 GPU 云，默认地址为 `https:
 
 思考强度通过 `reasoning_effort` 发送，关闭思考时发送 `none`；GLM-5.3、GLM-5.3 Flash、
 Qwen3.8 Flash 和 gpt-oss 120B 的思考无法关闭，目录中不提供「关闭」档位。
+
+### Morse
+
+Morse 是私密的 OpenAI 兼容推理 API，模型目录以无审查开源模型为主（如 `z-ai/glm-5.3-uncensored`、
+`deepseek-ai/deepseek-v4.1-flash-uncensored`、`moonshotai/kimi-k3.1-pro-uncensored`），所有模型均零数据留存。
+默认地址为 `https://inference.trymorse.ai/v1`，对话和视觉模型共用该地址，模型 ID 带厂商前缀。
+API Key 在 [Morse 控制台](https://console.trymorse.ai/keys)创建，按量付费。
+
+通过 `POST /api/v1/models` 创建对话模型时，请求体示例：
+
+```json
+{
+  "name": "z-ai/glm-5.3-uncensored",
+  "type": "KnowledgeQA",
+  "source": "remote",
+  "parameters": {
+    "provider": "morse",
+    "base_url": "https://inference.trymorse.ai/v1",
+    "api_key": "your-morse-api-key"
+  }
+}
+```
+
+思考强度通过 `reasoning_effort` 发送，各模型可用的档位以 `GET /v1/models` 返回的 `reasoning_efforts` 为准：
+DeepSeek V4.1 Flash 与 Kimi K3.1 Pro 支持 `none`、`low`、`high`、`max`；GLM-5.3 与 GLM-5.3 Flash 支持
+`low`、`high`、`max`，思考无法关闭；MiMo V2.6 Flash 支持 `none` 和 `high`；Gemma 4 26B A4B 只接受 `high`；
+Hy4 始终思考，不发送 `reasoning_effort`。目录已按上述档位映射，界面中只显示可用档位。
 
 ## 设置空间默认模型 {#workspace-defaults}
 

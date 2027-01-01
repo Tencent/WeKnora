@@ -23,6 +23,7 @@ func Builtins() []*Definition {
 		newMinimaxProvider(),
 		newModelscopeProvider(),
 		newMoonshotProvider(),
+		newMorseProvider(),
 		newNovitaProvider(),
 		newNvidiaProvider(),
 		newOpenaiProvider(),
