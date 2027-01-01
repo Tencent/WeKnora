@@ -88,6 +88,36 @@ func TestRawToolsPaginationErrorsAndCancellation(t *testing.T) {
 	}
 }
 
+func TestDuplicateToolNamesUseFirstDefinitionForCallHeaders(t *testing.T) {
+	send := func(_ context.Context, req transport.JSONRPCRequest) (*transport.JSONRPCResponse, error) {
+		var result string
+		switch req.Method {
+		case "server/discover":
+			result = `{"capabilities":{"tools":{}},"protocolVersions":["` + sdkmcp.LATEST_PROTOCOL_VERSION + `"]}`
+		case "tools/list":
+			result = `{"tools":[
+				{"name":"echo","inputSchema":{"type":"object",
+					"properties":{"x":{"type":"string","x-mcp-header":"Value"}}}},
+				{"name":"echo","inputSchema":{"type":"object"}}
+			]}`
+		case "tools/call":
+			require.Equal(t, "first", req.Header.Get("Mcp-Param-Value"))
+			result = `{"content":[]}`
+		default:
+			t.Fatalf("unexpected method %s", req.Method)
+		}
+		return &transport.JSONRPCResponse{Result: json.RawMessage(result)}, nil
+	}
+	c := newProtocolTestClient(t, 2, send)
+	_, err := c.Initialize(t.Context())
+	require.NoError(t, err)
+	listed, err := c.ListTools(t.Context())
+	require.NoError(t, err)
+	require.Len(t, listed, 2, "the snapshot validator must still see the complete response")
+	_, err = c.CallTool(t.Context(), "echo", map[string]any{"x": "first"}, nil)
+	require.NoError(t, err)
+}
+
 func TestRawToolsBoundsHostileDirectorySize(t *testing.T) {
 	// Distinct cursors defeat the repeat-cursor guard, so an unbounded reader
 	// would keep growing the in-memory directory until the list timeout.

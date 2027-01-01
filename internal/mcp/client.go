@@ -673,7 +673,10 @@ func (c *mcpGoClient) ListTools(ctx context.Context) ([]*types.MCPTool, error) {
 	// Publish header annotations only after the bounded directory is complete.
 	schemas := make(map[string]json.RawMessage, len(tools))
 	for _, tool := range tools {
-		schemas[tool.Name] = append(json.RawMessage(nil), tool.InputSchema...)
+		// Chat exposes only the first definition of a repeated name.
+		if _, seen := schemas[tool.Name]; !seen {
+			schemas[tool.Name] = append(json.RawMessage(nil), tool.InputSchema...)
+		}
 	}
 	c.metadataMu.Lock()
 	c.toolSchemas = schemas
