@@ -12,7 +12,8 @@
 //     `input_type` on NIM, `task` on Jina and `taskType` on Gemini, and most
 //     vendors have none;
 //   - images have no standard place: Jina and SGLang take an object in
-//     `input`, vLLM takes a chat conversation in `messages`.
+//     `input`, DeepInfra takes a list of content parts per input item, and
+//     vLLM takes a chat conversation in `messages`.
 //
 // This package contains no vendor names.
 package openaiembeddings
@@ -81,23 +82,29 @@ func (c *Client) BuildRequestBody(texts []string, kind api.EmbedInputType) map[s
 	return c.body("input", texts, kind)
 }
 
-// BuildImageRequestBody is the golden-test entry point for images. The shape
-// has no standard image input; a vendor that extends it names the key of the
-// object that carries one, and Jina's reference gives
-// {"image": URL or data URI}.
+// BuildImageRequestBody builds the image formats carried in `input`. Each
+// outer item is one image, even when the endpoint takes a list of parts.
 func (c *Client) BuildImageRequestBody(images []api.EmbedImage, kind api.EmbedInputType) map[string]any {
 	input := make([]any, 0, len(images))
 	for _, img := range images {
-		input = append(input, map[string]any{c.cfg.Settings.ImageField: img.DataURI()})
+		if c.cfg.Settings.ImageFormat == api.EmbeddingImageContentParts {
+			input = append(input, []any{imageURLPart(img)})
+		} else {
+			input = append(input, map[string]any{c.cfg.Settings.ImageField: img.DataURI()})
+		}
 	}
 	return c.body("input", input, kind)
+}
+
+func imageURLPart(img api.EmbedImage) map[string]any {
+	return map[string]any{"type": "image_url", "image_url": map[string]any{"url": img.DataURI()}}
 }
 
 // BuildImageMessageBody is the golden-test entry point for the messages
 // format: one user turn carrying the image, then the configured prompt, as
 // in vLLM's multimodal embedding example.
 func (c *Client) BuildImageMessageBody(img api.EmbedImage, kind api.EmbedInputType) map[string]any {
-	content := []any{map[string]any{"type": "image_url", "image_url": map[string]any{"url": img.DataURI()}}}
+	content := []any{imageURLPart(img)}
 	if prompt := c.cfg.Settings.ImagePrompt; prompt != "" {
 		content = append(content, map[string]any{"type": "text", "text": prompt})
 	}
@@ -169,7 +176,7 @@ func (c *Client) EmbedImages(
 	ctx context.Context, images []api.EmbedImage, kind api.EmbedInputType,
 ) ([][]float32, error) {
 	switch c.cfg.Settings.OpenAIImageFormat() {
-	case api.EmbeddingImageObject:
+	case api.EmbeddingImageObject, api.EmbeddingImageContentParts:
 		return c.post(ctx, c.BuildImageRequestBody(images, kind), len(images))
 	case api.EmbeddingImageMessages:
 		return c.postMessages(ctx, len(images), kind, func(i int) map[string]any {

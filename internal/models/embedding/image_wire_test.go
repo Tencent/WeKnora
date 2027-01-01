@@ -219,6 +219,43 @@ func TestDeclaredImageInputOnOpenAIGatewayUsesMessages(t *testing.T) {
 	}, up.requests[1].body)
 }
 
+// DeepInfra's OpenAI endpoint embeds each list of content parts as one item:
+// https://deepinfra.com/nvidia/Nemotron-3.5-Embed-8B-BF16/api
+func TestGenericContentPartsImageFormat(t *testing.T) {
+	up := newUpstream(t)
+	const model = "nvidia/Nemotron-3.5-Embed-8B-BF16"
+	e := imageEmbedder(t, up, "generic", model, "/v1/openai", &types.ModelSpecOverride{
+		Input: []string{"text", "image"},
+		Compat: map[string]any{
+			"image_format": "content_parts", "accepts_truncate_prompt_tokens": false,
+			"max_image_batch_size": 2, "input_type_field": "input_type",
+			"input_type_values": map[string]string{"document": "passage", "query": "query"},
+		},
+	})
+	ie, ok := AsImageEmbedder(e)
+	require.True(t, ok)
+	images := pngs(2)
+	got, err := ie.BatchEmbedImages(context.Background(), images)
+	require.NoError(t, err)
+	assert.Equal(t, [][]float32{{1}, {2}}, got)
+
+	got, err = e.BatchEmbed(types.WithEmbedQuery(context.Background()), []string{"red", "blue"})
+	require.NoError(t, err)
+	assert.Equal(t, [][]float32{{3}, {4}}, got)
+	require.Len(t, up.requests, 2, "one batch for both images, one for both texts")
+	assert.Equal(t, "/v1/openai/embeddings", up.requests[0].path)
+	assert.Equal(t, map[string]any{
+		"model": model, "encoding_format": "float", "input_type": "passage",
+		"input": []any{
+			[]any{map[string]any{"type": "image_url", "image_url": map[string]any{"url": images[0].DataURI()}}},
+			[]any{map[string]any{"type": "image_url", "image_url": map[string]any{"url": images[1].DataURI()}}},
+		},
+	}, up.requests[0].body)
+	assert.Equal(t, map[string]any{
+		"model": model, "encoding_format": "float", "input_type": "query", "input": []any{"red", "blue"},
+	}, up.requests[1].body)
+}
+
 func TestSelfHostedQwen3VLEmbeddingSendsTextAndImagesThroughTheTemplate(t *testing.T) {
 	up := newUpstream(t)
 	e := imageEmbedder(t, up, "generic", "Qwen/Qwen3-VL-Embedding-8B", "/v1", nil)
