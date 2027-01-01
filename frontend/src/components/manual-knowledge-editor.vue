@@ -11,6 +11,7 @@ import {
   getKnowledgeBaseById,
   createManualKnowledge,
   updateManualKnowledge,
+  uploadManualImage,
 } from '@/api/knowledge-base'
 import { useUploadConfirmStore } from '@/stores/uploadConfirm'
 import { useOrganizationStore } from '@/stores/organization'
@@ -211,6 +212,7 @@ const clampRange = (start: number, end: number, length: number) => {
 }
 
 const updateContentWithSelection = (content: string, start: number, end: number) => {
+  if (imageUploading.value) return
   form.content = content
   setSelectionRange(start, end)
 }
@@ -365,6 +367,70 @@ const insertImage = () => {
   updateContentWithSelection(result, urlStart, urlEnd)
 }
 
+// Images belong to a persisted document so deleting the document releases them.
+const imageInput = ref<HTMLInputElement | null>(null)
+const imageUploading = ref(false)
+const selectImage = () => { if (!imageUploading.value) imageInput.value?.click() }
+const uploadImages = async (files: File[]) => {
+  if (imageUploading.value || saving.value || contentLoading.value || !files.length) return
+  const id = currentKnowledgeId.value
+  if (!id) {
+    MessagePlugin.warning(t('manualEditor.images.saveFirst'))
+    return
+  }
+  const version = loadVersion
+  const before = form.content
+  const { safeStart, safeEnd } = clampRange(selectionRange.start, selectionRange.end, before.length)
+  imageUploading.value = true
+  const references: string[] = []
+  try {
+    for (const file of files) {
+      if (!['image/png', 'image/jpeg', 'image/gif'].includes(file.type) || file.size > 10 * 1024 * 1024) {
+        throw new Error(t('manualEditor.images.invalid'))
+      }
+      const response: any = await uploadManualImage(id, file)
+      if (!isCurrentLoad(version)) return
+      if (!response?.success || !response.data?.url) throw new Error(t('manualEditor.images.failed'))
+      references.push(`![${t('manualEditor.placeholders.imageAlt')}](${response.data.url})`)
+    }
+  } catch (error: any) {
+    if (isCurrentLoad(version)) MessagePlugin.error(error?.message || t('manualEditor.images.failed'))
+  } finally {
+    if (isCurrentLoad(version)) {
+      imageUploading.value = false
+      if (references.length) {
+        const text = references.join('\n')
+        updateContentWithSelection(before.slice(0, safeStart) + text + before.slice(safeEnd),
+          safeStart + text.length, safeStart + text.length)
+      }
+    }
+  }
+}
+const handleImageSelection = (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files || [])
+  input.value = ''
+  void uploadImages(files)
+}
+const handleImagePaste = (event: ClipboardEvent) => {
+  const files = Array.from(event.clipboardData?.files || []).filter(file => file.type.startsWith('image/'))
+  if (!files.length) return
+  event.preventDefault()
+  syncSelection()
+  void uploadImages(files)
+}
+
+const handleImageDragOver = (event: DragEvent) => {
+  if (Array.from(event.dataTransfer?.items || []).some(item => item.kind === 'file')) event.preventDefault()
+}
+const handleImageDrop = (event: DragEvent) => {
+  const files = Array.from(event.dataTransfer?.files || [])
+  if (!files.length) return
+  event.preventDefault()
+  syncSelection()
+  void uploadImages(files)
+}
+
 type ToolbarAction = () => void
 type ToolbarButton = {
   key: string
@@ -413,6 +479,7 @@ const toolbarGroups = computed<ToolbarGroup[]>(() => {
       { content: t('manualEditor.toolbar.codeBlock'), value: 'codeblock' },
       { content: t('manualEditor.toolbar.table'), value: 'table' },
       { content: t('manualEditor.toolbar.image'), value: 'image' },
+      { content: t('manualEditor.images.upload'), value: 'uploadImage' },
       { content: t('manualEditor.toolbar.horizontalRule'), value: 'hr' },
     ],
     actions: {
@@ -420,6 +487,7 @@ const toolbarGroups = computed<ToolbarGroup[]>(() => {
       codeblock: insertCodeBlock,
       table: insertTable,
       image: insertImage,
+      uploadImage: selectImage,
       hr: insertHorizontalRule,
     },
   }
@@ -478,7 +546,7 @@ const viewOptions = computed(() => [
 ])
 
 const handleToolbarAction = (action: ToolbarAction) => {
-  if (saving.value) {
+  if (saving.value || imageUploading.value) {
     return
   }
   // Formatting acts on the textarea, so bring it back into view first.
@@ -812,7 +880,7 @@ const validateForm = (targetStatus: ManualStatus): boolean => {
 }
 
 const handleSave = async (targetStatus: ManualStatus) => {
-  if (saving.value || !validateForm(targetStatus)) {
+  if (saving.value || imageUploading.value || !validateForm(targetStatus)) {
     return
   }
   saving.value = true
@@ -938,6 +1006,7 @@ const handleClose = () => {
 
 watch(visible, async (val) => {
   const version = ++loadVersion
+  imageUploading.value = false
   kbLoading.value = false
   contentLoading.value = false
   if (val) {
@@ -1002,7 +1071,7 @@ onBeforeUnmount(() => {
           theme="default"
           @click="handleSave('draft')"
           :loading="saving && savingAction === 'draft'"
-          :disabled="saving && savingAction !== 'draft'"
+          :disabled="imageUploading || saving && savingAction !== 'draft'"
         >
           {{ $t('manualEditor.actions.saveDraft') }}
         </t-button>
@@ -1010,7 +1079,7 @@ onBeforeUnmount(() => {
           theme="primary"
           @click="handleSave('publish')"
           :loading="saving && savingAction === 'publish'"
-          :disabled="saving && savingAction !== 'publish'"
+          :disabled="imageUploading || saving && savingAction !== 'publish'"
         >
           {{ $t('manualEditor.actions.publish') }}
         </t-button>
@@ -1135,8 +1204,10 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
+        <input ref="imageInput" type="file" accept="image/png,image/jpeg,image/gif" multiple hidden @change="handleImageSelection" />
         <div class="editor-body">
           <div class="editor-pane editor-pane--edit" v-show="showEditor">
+            <t-loading v-if="imageUploading" size="small" :text="$t('common.loading')" />
             <textarea
               v-if="!contentLoading"
               ref="textareaEl"
@@ -1145,6 +1216,11 @@ onBeforeUnmount(() => {
               spellcheck="false"
               :placeholder="$t('manualEditor.form.contentPlaceholder')"
               :aria-label="$t('manualEditor.section.content')"
+              :readonly="imageUploading"
+              :aria-busy="imageUploading"
+              @dragover="handleImageDragOver"
+              @drop="handleImageDrop"
+              @paste="handleImagePaste"
               @keydown="handleEditorKeydown"
               @select="syncSelection"
               @click="syncSelection"

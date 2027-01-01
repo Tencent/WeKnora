@@ -931,3 +931,9 @@ export function batchReparseKnowledge(kbId: string, ids: string[], processConfig
     process_config: processConfig,
   });
 }
+
+export function uploadManualImage(knowledgeId: string, file: File) {
+  const data = new FormData();
+  data.append('file', file);
+  return postUpload(`/api/v1/knowledge/manual/${knowledgeId}/images`, data);
+}
