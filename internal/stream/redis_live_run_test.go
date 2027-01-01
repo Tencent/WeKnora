@@ -84,6 +84,65 @@ func TestGetEventsRefreshesLiveRunTTLWhileWaiting(t *testing.T) {
 	require.Equal(t, "assist-1", id)
 }
 
+func TestRedisPollingPreservesEventOffsetsPastOriginalTTL(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		pollOffset int
+		want       int
+	}{
+		{name: "waiting", pollOffset: 1, want: 1},
+		{name: "replay", pollOffset: 0, want: 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mgr, mini := newTestRedisStreamManager(t, time.Hour)
+			ctx := context.Background()
+			require.NoError(t, mgr.SetLiveRun(ctx, "s", "m", "r"))
+			require.NoError(t, mgr.AppendEvent(ctx, "s", "m", interfaces.StreamEvent{
+				ID: "first", Type: types.ResponseTypeAnswer, Content: "answer",
+			}))
+
+			_, _, err := mgr.GetEvents(ctx, "s", "m", 0)
+			require.NoError(t, err)
+			mini.FastForward(45 * time.Minute)
+			_, _, err = mgr.GetEvents(ctx, "s", "m", tc.pollOffset)
+			require.NoError(t, err)
+			mini.FastForward(30 * time.Minute)
+
+			require.NoError(t, mgr.AppendEvent(ctx, "s", "m", interfaces.StreamEvent{
+				ID: "complete", Type: types.ResponseTypeComplete, Done: true,
+			}))
+			events, _, err := mgr.GetEvents(ctx, "s", "m", tc.pollOffset)
+			require.NoError(t, err)
+			require.Len(t, events, tc.want)
+		})
+	}
+}
+
+func TestRedisPollingPreservesPendingSteerPastOriginalTTL(t *testing.T) {
+	mgr, mini := newTestRedisStreamManager(t, time.Hour)
+	ctx := context.Background()
+	require.NoError(t, mgr.AppendSteerEvents(ctx, "s", "m", []interfaces.StreamEvent{
+		{ID: "steer-1", Type: types.ResponseTypeSteer, Done: false},
+	}))
+
+	events, next, err := mgr.GetSteerEvents(ctx, "s", "m", 0)
+	require.NoError(t, err)
+	require.Len(t, events, 1)
+	mini.FastForward(45 * time.Minute)
+	events, next, err = mgr.GetSteerEvents(ctx, "s", "m", next)
+	require.NoError(t, err)
+	require.Empty(t, events)
+	mini.FastForward(30 * time.Minute)
+
+	require.NoError(t, mgr.AppendSteerEvents(ctx, "s", "m", []interfaces.StreamEvent{
+		{ID: "steer-2", Type: types.ResponseTypeSteer, Done: false},
+	}))
+	events, _, err = mgr.GetSteerEvents(ctx, "s", "m", next)
+	require.NoError(t, err)
+	require.Len(t, events, 1)
+	require.Equal(t, "steer-2", events[0].ID)
+}
+
 func TestAppendSteerEventsRefreshesLiveRunTTL(t *testing.T) {
 	ttl := 2 * time.Second
 	mgr, mini := newTestRedisStreamManager(t, ttl)

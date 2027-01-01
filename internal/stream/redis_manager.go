@@ -129,6 +129,17 @@ func (r *RedisStreamManager) ResetEvents(ctx context.Context, sessionID, message
 	return nil
 }
 
+// readListRefreshTTL reads a list slice and renews its retention in one Redis
+// operation. Without the refresh, an actively polled list can expire after its
+// original TTL and reset its offsets while a consumer still holds a cursor.
+//
+// KEYS[1]: list key. ARGV[1]: starting offset. ARGV[2]: TTL in milliseconds.
+var readListRefreshTTL = redis.NewScript(`
+local values = redis.call('LRANGE', KEYS[1], ARGV[1], -1)
+redis.call('PEXPIRE', KEYS[1], ARGV[2])
+return values
+`)
+
 // GetEvents gets events starting from offset using Redis LRange
 // Returns: events slice, next offset, error
 func (r *RedisStreamManager) GetEvents(
@@ -138,9 +149,12 @@ func (r *RedisStreamManager) GetEvents(
 ) ([]interfaces.StreamEvent, int, error) {
 	key := r.buildKey(sessionID, messageID)
 
-	// Get all events from offset to end using LRange
-	// LRange is inclusive, so fromOffset to -1 gets all remaining elements
-	results, err := r.client.LRange(ctx, key, int64(fromOffset), -1).Result()
+	// Get all events from offset to end and keep the list alive while it is
+	// being read. LRange is inclusive, so fromOffset to -1 gets all remaining
+	// elements.
+	results, err := readListRefreshTTL.Run(
+		ctx, r.client, []string{key}, int64(fromOffset), r.ttl.Milliseconds(),
+	).StringSlice()
 	if err != nil {
 		if err == redis.Nil {
 			// Key doesn't exist - return empty slice
@@ -233,7 +247,9 @@ func (r *RedisStreamManager) GetSteerEvents(
 ) ([]interfaces.StreamEvent, int, error) {
 	key := r.buildSteerKey(sessionID, messageID)
 
-	results, err := r.client.LRange(ctx, key, int64(fromOffset), -1).Result()
+	results, err := readListRefreshTTL.Run(
+		ctx, r.client, []string{key}, int64(fromOffset), r.ttl.Milliseconds(),
+	).StringSlice()
 	if err != nil {
 		if err == redis.Nil {
 			return []interfaces.StreamEvent{}, fromOffset, nil
