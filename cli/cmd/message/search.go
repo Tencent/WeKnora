@@ -3,6 +3,7 @@ package messagecmd
 import (
 	"context"
 	"fmt"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
@@ -51,7 +52,7 @@ func NewCmdSearch(f *cmdutil.Factory) *cobra.Command {
 			}
 			fopts.ResolveDefault(iostreams.IO.IsStdoutTTY())
 			opts.Query = args[0]
-			// Validate static input (--limit / --mode) before building the
+			// Validate static input (query, --limit, --mode) before building the
 			// client so a bad value returns input.invalid_argument (exit 5)
 			// instead of an auth error (exit 3) when the profile is
 			// unconfigured — an agent must see the real, fixable problem.
@@ -82,11 +83,14 @@ func NewCmdSearch(f *cmdutil.Factory) *cobra.Command {
 	return cmd
 }
 
-// validateSearchOpts checks --limit / --mode and normalizes --mode to the
+// validateSearchOpts checks the query, --limit and --mode and normalizes --mode to the
 // canonical form. Called from RunE before the client is built (so bad input
 // surfaces as exit 5, not an auth error) and again at the top of runSearch
 // for direct callers; it is idempotent.
 func validateSearchOpts(opts *SearchOptions) error {
+	if strings.TrimSpace(opts.Query) == "" {
+		return cmdutil.NewError(cmdutil.CodeInputInvalidArgument, "query argument cannot be empty")
+	}
 	// Both message handlers clamp to 200 items per request.
 	if opts.Limit < 1 || opts.Limit > maxMessagesPerPage {
 		return &cmdutil.Error{
