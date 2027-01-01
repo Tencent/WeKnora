@@ -128,6 +128,8 @@ curl -X DELETE $BASE/api/v1/agents/agent-1 -H "Authorization: Bearer $TOKEN"
 
 用途：复制 Agent（副本归调用者）。权限：Contributor+。无请求体。
 
+副本名称的后缀跟随请求语言。例如，传入 `Accept-Language: en-US` 时，`Support` 的副本名为 `Support (Copy)`。部署设置的 `WEKNORA_LANGUAGE` 优先于请求头，两者均未设置时使用 ` (副本)`。名称超过 255 个字符时，只截短副本的原名部分，保留完整后缀。
+
 响应：201 `{"success":true,"data":{新 Agent}}`
 
 ```bash
