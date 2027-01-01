@@ -19,13 +19,14 @@ const compiled = ts.transpileModule(script, { compilerOptions: { module: ts.Modu
 
 async function fixture(
   update: () => Promise<unknown> = async () => undefined, admin = true,
-  options: { query?: Record<string, string>; draft?: unknown; service?: Record<string, unknown> } = {},
+  options: { query?: Record<string, string>; draft?: unknown; service?: Record<string, unknown>; sync?: () => Promise<any> } = {},
 ) {
   const calls: Array<{ id: string; data: unknown }> = []
   const errors: string[] = []
   const deletes: unknown[] = []
   const service = reactive({ id: 'one', name: 'Logs', enabled: true, is_builtin: false, ...(options.service || {}) })
   const oauthCalls: string[] = []
+  let onAuthorized: (id: string) => void = () => {}
   const oauthEntries = reactive<Record<string, { state: string; busy: boolean }>>({})
   let pageContext: () => unknown = () => null
   const route = reactive({ path: '/platform/toolbox/mcp', query: { ...(options.query || {}) } as Record<string, string> })
@@ -65,12 +66,14 @@ async function fixture(
         success() {}, error: (message: string) => errors.push(message), warning: (message: string) => warnings.push(message),
       } }
       if (name === '@/composables/useMcpOAuth') return {
-        useMcpOAuth: () => ({
+        useMcpOAuth: (options: { onAuthorized: (id: string) => void }) => {
+          onAuthorized = options.onAuthorized
+          return ({
           entries: oauthEntries,
           refresh: async (id: string) => { oauthCalls.push(`refresh:${id}`); oauthEntries[id] = { state: 'reauth_required', busy: false } },
           authorize: async (id: string) => { oauthCalls.push(`authorize:${id}`) },
           revoke: async (id: string) => { oauthCalls.push(`revoke:${id}`); oauthEntries[id] = { state: 'reauth_required', busy: false } },
-        }),
+        }) },
       }
       if (name === '@/utils/assistantDataChange') return {
         useAssistantDataChange: (handler: () => void, opts: { areas: string[] }) => {
@@ -79,6 +82,7 @@ async function fixture(
       }
       if (name === '@/api/mcp-service') return {
         listMCPServices: async () => { lists++; return [service] },
+        refreshMCPMetadata: async () => options.sync ? options.sync() : { tools: [], stale: false, synced_at: 'now' },
         updateMCPService: async (id: string, data: unknown) => { calls.push({ id, data }); return await update() },
       }
       return { default: {} }
@@ -97,6 +101,7 @@ async function fixture(
   await nextTick()
   return {
     vm, service, calls, errors, deletes, route, replaced, warnings, assistant, oauthCalls, oauthEntries,
+    authorized: (id: string) => { oauthEntries[id] = { state: 'authorized', busy: false }; onAuthorized(id) },
     pageContext: () => JSON.parse(JSON.stringify(pageContext())),
     lists: () => lists, dataChange: () => dataChange, timers,
     close: () => app.unmount(),
@@ -340,6 +345,58 @@ test('builtin OAuth cards let a viewer authorize and revoke without editing the 
     assert.deepEqual(f.oauthCalls.slice(-1), ['revoke:builtin-oauth'])
     assert.equal(f.calls.length, 0)
     assert.equal(f.vm.dialogVisible, false)
+  } finally { f.close() }
+})
+
+
+test('authorization refreshes the directory and revocation hides it after reload', async () => {
+  const f = await fixture(undefined, false, {
+    service: { id: 'builtin-oauth', is_builtin: true, auth_config: { auth_type: 'oauth' },
+      catalog: { tool_count: 8, stale: false, synced_at: 'old' } },
+    sync: async () => ({ tools: [{}, {}, {}], stale: false, synced_at: 'new' }),
+  })
+  try {
+    assert.equal(f.vm.visibleCatalog(f.service), undefined)
+    f.authorized('builtin-oauth')
+    await new Promise<void>(resolve => setImmediate(resolve))
+    assert.equal(f.vm.visibleCatalog(f.service).tool_count, 3)
+    f.vm.handleRevokeService(f.service)
+    await (f.deletes[0] as { onConfirm: () => Promise<void> }).onConfirm()
+    assert.equal(f.vm.visibleCatalog(f.service), undefined)
+    await f.vm.loadServices()
+    assert.equal(f.vm.visibleCatalog(f.service), undefined)
+    assert.equal((f.service as any).catalog.tool_count, 3)
+  } finally { f.close() }
+})
+
+test('a directory refresh finishing after revoke cannot restore the count', async () => {
+  let resolve!: (value: any) => void
+  const pending = new Promise<any>(done => { resolve = done })
+  const f = await fixture(undefined, true, {
+    service: { id: 'builtin-oauth', is_builtin: true, auth_config: { auth_type: 'oauth' } },
+    sync: () => pending,
+  })
+  try {
+    f.authorized('builtin-oauth')
+    f.vm.handleRevokeService(f.service)
+    await (f.deletes[0] as { onConfirm: () => Promise<void> }).onConfirm()
+    resolve({ tools: [{}], stale: false, synced_at: 'late' })
+    await new Promise<void>(done => setImmediate(done))
+    assert.equal(f.vm.visibleCatalog(f.service), undefined)
+    assert.equal((f.service as any).catalog, undefined)
+  } finally { f.close() }
+})
+
+test('a failed directory refresh preserves authorization and reports the error', async () => {
+  const f = await fixture(undefined, false, {
+    service: { id: 'builtin-oauth', is_builtin: true, auth_config: { auth_type: 'oauth' } },
+    sync: async () => { throw new Error('offline') },
+  })
+  try {
+    f.authorized('builtin-oauth')
+    await new Promise<void>(resolve => setImmediate(resolve))
+    assert.equal(f.vm.oauthState(f.service), 'authorized')
+    assert.deepEqual(f.errors, ['mcpMetadata.failed'])
   } finally { f.close() }
 })
 
