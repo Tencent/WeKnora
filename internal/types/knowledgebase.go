@@ -568,7 +568,7 @@ type ImageProcessingConfig struct {
 	// SlotKey and read back by ImagePipelineParam. The map travels whole: a key
 	// a pipeline no longer declares is dropped when the run reads it, so an old
 	// stored config stays loadable rather than being rewritten on save.
-	ImagePipelineParams map[string]any `yaml:"image_pipeline_params,omitempty" json:"image_pipeline_params,omitempty" extensions:"x-agent,x-agent-response,x-agent-keys=default.caption_enabled|default.ocr_enabled"`
+	ImagePipelineParams map[string]any `yaml:"image_pipeline_params,omitempty" json:"image_pipeline_params,omitempty" extensions:"x-agent,x-agent-response,x-agent-keys=default.caption_enabled|default.ocr_enabled|default.caption.context_enabled|default.caption.context_chars"`
 	// ImageVectorEnabled lets a knowledge base whose embedding model takes
 	// images index each image by its own vector and recall it with one. It
 	// is off by default on purpose: a model that takes images is also used
@@ -709,6 +709,11 @@ type VLMConfig struct {
 	DescriptionLanguage string `yaml:"description_language,omitempty" json:"description_language,omitempty" extensions:"x-agent=vlm_language"`
 	// CustomInstructions adds image-reading guidance. The OCR and Markdown format stay fixed.
 	CustomInstructions string `yaml:"custom_instructions,omitempty" json:"custom_instructions,omitempty" extensions:"x-agent=vlm_instructions,x-agent-detail,x-agent-max-bytes=4000"`
+	// DocumentContext is runtime-only reference text (the source document title
+	// and surrounding chunk text) used to ground image captions. It is never
+	// persisted and must be presented as reference text, not knowledge-base
+	// instructions.
+	DocumentContext string `yaml:"-" json:"-"`
 
 	// 兼容老版本
 	// Model Name
