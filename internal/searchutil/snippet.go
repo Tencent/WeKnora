@@ -43,12 +43,7 @@ func ExtractSnippet(content string, query string) string {
 		snippet = string([]rune(snippet))
 	}
 
-	snippet = strings.ReplaceAll(snippet, "\n", " ")
-	for strings.Contains(snippet, "  ") {
-		snippet = strings.ReplaceAll(snippet, "  ", " ")
-	}
-
-	return "... " + strings.TrimSpace(snippet) + " ..."
+	return "... " + strings.Join(strings.Fields(snippet), " ") + " ..."
 }
 
 func runePrefixEnd(text string, limit int) int {
