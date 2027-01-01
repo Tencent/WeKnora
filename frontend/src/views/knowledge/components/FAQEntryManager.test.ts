@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test, { type TestContext } from 'node:test'
 import { fixture, flush } from '../../../test-utils/vueFixture'
 
@@ -22,6 +23,7 @@ type Handler = (page: number, keyword?: string) => Promise<unknown>
 function setup(t: TestContext) {
   const f = fixture(t)
   let handler: Handler = async () => pageRes([], 0)
+  const warnings: string[] = []
   const api = {
     createFAQEntry: t.mock.fn(async (_kb: string, _payload: { answers: string[] }) => ({})),
     updateFAQEntry: t.mock.fn(async (_kb: string, _id: number, _payload: { answers: string[] }) => ({})),
@@ -36,7 +38,12 @@ function setup(t: TestContext) {
     {
       'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
       'tdesign-vue-next': {
-        MessagePlugin: { success() {}, error() {}, warning() {}, info() {} },
+        MessagePlugin: {
+          success() {},
+          error() {},
+          warning(msg: string) { warnings.push(msg) },
+          info() {},
+        },
       },
       'vue-router': { useRouter: () => ({ push() {}, replace() {} }) },
       '@/stores/auth': {
@@ -70,7 +77,7 @@ function setup(t: TestContext) {
     },
     { kbId: 'kb-faq-1' },
   )
-  return { vm, api, setHandler: (h: Handler) => { handler = h } }
+  return { vm, api, warnings, setHandler: (h: Handler) => { handler = h } }
 }
 
 test('a stale paged response landing after a filter reset is discarded', async (t) => {
@@ -169,4 +176,110 @@ test('editing preserves existing answers and refuses to silently drop excess inp
   vm.editorForm.answers.pop()
   await vm.handleSubmitEntry()
   assert.deepEqual([...api.updateFAQEntry.mock.calls[0].arguments[2].answers], ['a', 'b', 'c', 'd', 'new'])
+})
+
+test('editing an existing FAQ answer inline preserves order, allows self-trim, and honors cancel', (t) => {
+  const { vm, warnings } = setup(t)
+  vm.openEditor({ id: 1, standard_question: 'Q', answers: ['first', 'second', 'third', 'fourth', 'fifth'] })
+
+  vm.startEditAnswer(2)
+  assert.equal(vm.editingAnswerIndex, 2)
+  assert.equal(vm.editingAnswerDraft, 'third')
+  vm.editingAnswerDraft = 'discard me'
+  vm.cancelEditAnswer()
+  assert.equal(vm.editingAnswerIndex, null)
+  assert.equal(vm.editingAnswerDraft, '')
+  assert.deepEqual([...vm.editorForm.answers], ['first', 'second', 'third', 'fourth', 'fifth'])
+
+  // Editing at the 5-answer cap updates in place without hitting the count limit.
+  vm.startEditAnswer(2)
+  vm.editingAnswerDraft = '  third updated  '
+  assert.equal(vm.saveEditAnswer(), true)
+  assert.deepEqual([...vm.editorForm.answers], ['first', 'second', 'third updated', 'fourth', 'fifth'])
+  assert.equal(vm.editingAnswerIndex, null)
+
+  // Saving the same answer with extra whitespace must not be treated as a duplicate.
+  vm.startEditAnswer(2)
+  vm.editingAnswerDraft = '  third updated  '
+  assert.equal(vm.saveEditAnswer(), true)
+  assert.deepEqual(warnings, [])
+  assert.deepEqual([...vm.editorForm.answers], ['first', 'second', 'third updated', 'fourth', 'fifth'])
+})
+
+test('inline answer edit rejects blank and duplicate values without dropping the draft or saving', async (t) => {
+  const { vm, api, warnings } = setup(t)
+  vm.openEditor({ id: 1, standard_question: 'Q', answers: ['alpha', 'beta'] })
+  vm.editorFormRef = { validate: async () => true }
+
+  vm.startEditAnswer(1)
+  vm.editingAnswerDraft = '   '
+  await vm.handleSubmitEntry()
+  assert.equal(api.updateFAQEntry.mock.callCount(), 0)
+  assert.equal(vm.editingAnswerIndex, 1)
+  assert.equal(vm.editingAnswerDraft, '   ')
+  assert.equal(warnings.at(-1), 'knowledgeEditor.faq.answerEmpty')
+
+  vm.editingAnswerDraft = ' alpha '
+  await vm.handleSubmitEntry()
+  assert.equal(api.updateFAQEntry.mock.callCount(), 0)
+  assert.equal(vm.editingAnswerIndex, 1)
+  assert.equal(vm.editingAnswerDraft, ' alpha ')
+  assert.equal(warnings.at(-1), 'knowledgeEditor.faq.pendingInput')
+  assert.deepEqual([...vm.editorForm.answers], ['alpha', 'beta'])
+})
+
+test('saving the entry directly commits an active inline answer edit in place', async (t) => {
+  const { vm, api } = setup(t)
+  vm.openEditor({ id: 7, standard_question: 'Q', answers: ['one', 'two', 'three'] })
+  vm.editorFormRef = { validate: async () => true }
+
+  vm.startEditAnswer(1)
+  vm.editingAnswerDraft = '  two revised  '
+  await vm.handleSubmitEntry()
+
+  assert.equal(api.updateFAQEntry.mock.callCount(), 1)
+  assert.deepEqual([...api.updateFAQEntry.mock.calls[0].arguments[2].answers], ['one', 'two revised', 'three'])
+  assert.equal(vm.editingAnswerIndex, null)
+})
+
+test('removing or resetting answers keeps inline edit state consistent', (t) => {
+  const { vm } = setup(t)
+  vm.openEditor({ id: 1, standard_question: 'Q', answers: ['a', 'b', 'c'] })
+
+  // Removing an earlier item keeps the edit attached to the same answer.
+  vm.startEditAnswer(2)
+  vm.editingAnswerDraft = 'c draft'
+  vm.removeAnswer(0)
+  assert.deepEqual([...vm.editorForm.answers], ['b', 'c'])
+  assert.equal(vm.editingAnswerIndex, 1)
+  assert.equal(vm.editingAnswerDraft, 'c draft')
+
+  // Removing the edited item clears inline edit mode.
+  vm.removeAnswer(1)
+  assert.deepEqual([...vm.editorForm.answers], ['b'])
+  assert.equal(vm.editingAnswerIndex, null)
+  assert.equal(vm.editingAnswerDraft, '')
+
+  // Reopening or closing the editor cancels any active inline edit.
+  vm.startEditAnswer(0)
+  vm.editingAnswerDraft = 'b draft'
+  vm.openEditor({ id: 2, standard_question: 'Q2', answers: ['x'] })
+  assert.equal(vm.editingAnswerIndex, null)
+  assert.equal(vm.editingAnswerDraft, '')
+
+  vm.startEditAnswer(0)
+  vm.handleEditorClose()
+  assert.equal(vm.editingAnswerIndex, null)
+  assert.equal(vm.editingAnswerDraft, '')
+})
+
+test('answer assistant action sits in a footer row instead of overlaying the textarea', () => {
+  const sfc = readFileSync(new URL('./FAQEntryManager.vue', import.meta.url), 'utf8')
+  const footerMatch = sfc.match(/<div class="faq-answer-footer">[\s\S]*?<\/div>\s*<\/div>\s*<t-button/)
+  assert.ok(footerMatch, 'expected AssistantActionButton inside .faq-answer-footer below the textarea')
+  assert.match(footerMatch[0], /<AssistantActionButton[\s\S]*?class="faq-answer-action"/)
+  const draftStyleMatch = sfc.match(/\.faq-answer-draft\s*\{[\s\S]*?\n\}/)
+  assert.ok(draftStyleMatch, 'expected .faq-answer-draft style block')
+  assert.doesNotMatch(draftStyleMatch[0], /position:\s*absolute/)
+  assert.doesNotMatch(draftStyleMatch[0], /padding-bottom:\s*44px/)
 })

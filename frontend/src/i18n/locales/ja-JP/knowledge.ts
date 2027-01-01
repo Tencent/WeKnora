@@ -1385,6 +1385,7 @@ export default {
       negativePlaceholder: 'ネガティブ例を入力し、プラスアイコンをクリックして追加します',
       pendingInput: '保存する前に、重複や件数の上限を確認してください。',
       answerRequired: '回答を1件以上入力してください',
+      answerEmpty: '回答内容は空にできません',
       emptyTitle: 'FAQエントリがありません',
       emptyDesc: '上部の「FAQエントリを作成」をクリックして始めましょう',
       searchPlaceholder: '質問と回答を検索...',
