@@ -112,7 +112,10 @@ const (
 
 // CancelTasksForKnowledge removes queued tasks whose payload references
 // the given knowledge_id and signals active workers running such tasks
-// to stop.
+// to stop. Batch reparse tasks covering the knowledge are removed too:
+// their handler has no cancelled-status gate, so a surviving batch would
+// re-parse the document and silently override the cancellation. Batch
+// deletes are left alone — cancelling a parse must not cancel deletions.
 func (a *asynqTaskInspector) CancelTasksForKnowledge(
 	ctx context.Context, knowledgeID string,
 ) (int, int, error) {
@@ -120,7 +123,8 @@ func (a *asynqTaskInspector) CancelTasksForKnowledge(
 		return 0, 0, nil
 	}
 	deleted, cancelled := a.cancelMatchingTasks(ctx, func(taskType string, payload []byte) bool {
-		return matchesKnowledge(taskType, payload, knowledgeID)
+		return matchesKnowledge(taskType, payload, knowledgeID) ||
+			matchesKnowledgeListReparse(taskType, payload, knowledgeID)
 	})
 
 	logger.Infof(ctx,
@@ -261,6 +265,27 @@ func (a *asynqTaskInspector) QueuedKnowledgeIDs(_ context.Context) (map[string]s
 		}
 	}
 	return out, nil
+}
+
+// matchesKnowledgeListReparse identifies a knowledge:list_reparse task whose
+// batch still covers the knowledge ID, so a per-knowledge cancel can remove
+// it before the worker re-parses a document the user just cancelled.
+func matchesKnowledgeListReparse(taskType string, payload []byte, knowledgeID string) bool {
+	if taskType != types.TypeKnowledgeListReparse {
+		return false
+	}
+	var probe struct {
+		KnowledgeIDs []string `json:"knowledge_ids"`
+	}
+	if err := json.Unmarshal(payload, &probe); err != nil {
+		return false
+	}
+	for _, id := range probe.KnowledgeIDs {
+		if id == knowledgeID {
+			return true
+		}
+	}
+	return false
 }
 
 // HasQueuedDeleteTasksForKnowledge is the delete-task counterpart of
