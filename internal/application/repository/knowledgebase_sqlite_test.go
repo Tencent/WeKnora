@@ -17,6 +17,7 @@ import (
 // `type:jsonb`, which AutoMigrate does not map cleanly onto SQLite.
 const knowledgeBasesTestDDL = `
 CREATE TABLE IF NOT EXISTS knowledge_bases (
+    retrieval_config TEXT,
     profile_config TEXT,
     generated_profile TEXT,
     id VARCHAR(36) PRIMARY KEY,
@@ -310,4 +311,24 @@ func TestCountByVectorStoreID(t *testing.T) {
 		})
 		require.NoError(t, err)
 	})
+}
+
+func TestKnowledgeBaseRetrievalConfigRoundTrip(t *testing.T) {
+	db := setupKBTestDB(t)
+	repo := NewKnowledgeBaseRepository(db)
+	kb := makeKB(nil)
+	require.NoError(t, repo.CreateKnowledgeBase(t.Context(), kb))
+	require.Nil(t, reloadKB(t, db, kb.ID).RetrievalConfig)
+
+	for _, score := range []float64{0.08, 0, -0.1} {
+		kb.RetrievalConfig = &types.KnowledgeBaseRetrievalConfig{RerankThreshold: &score}
+		require.NoError(t, repo.UpdateKnowledgeBase(t.Context(), kb))
+		rows, err := repo.GetKnowledgeBaseByIDs(t.Context(), []string{kb.ID})
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		require.Equal(t, kb.RetrievalConfig, rows[0].RetrievalConfig)
+	}
+	kb.RetrievalConfig = nil
+	require.NoError(t, repo.UpdateKnowledgeBase(t.Context(), kb))
+	require.Nil(t, reloadKB(t, db, kb.ID).RetrievalConfig)
 }

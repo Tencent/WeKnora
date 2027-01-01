@@ -101,6 +101,10 @@ type KnowledgeBase struct {
 	FAQConfig *FAQConfig `yaml:"faq_config"              json:"faq_config"              gorm:"column:faq_config;type:json" extensions:"x-agent,x-agent-detail"`
 	// QuestionGenerationConfig stores question generation configuration for document knowledge bases
 	QuestionGenerationConfig *QuestionGenerationConfig `yaml:"question_generation_config" json:"question_generation_config" gorm:"column:question_generation_config;type:json" extensions:"x-agent,x-agent-detail"`
+	// RetrievalConfig applies only to knowledge-search for a single full KB in
+	// the caller's workspace. An explicit request rerank.threshold takes precedence.
+	// Multi-KB, shared, file- and tag-scoped searches keep the workspace default.
+	RetrievalConfig *KnowledgeBaseRetrievalConfig `yaml:"retrieval_config,omitempty" json:"retrieval_config,omitempty" gorm:"type:jsonb;serializer:json"` //nolint:lll // one-line struct tag
 	// AutoTagConfig controls asynchronous association of existing tags after parsing.
 	AutoTagConfig *AutoTagConfig `yaml:"auto_tag_config" json:"auto_tag_config" gorm:"type:json" extensions:"x-agent,x-agent-detail"`
 	// ProfileConfig controls automatic generation of the knowledge-base
@@ -149,6 +153,12 @@ type KnowledgeBase struct {
 	CreatorName string `yaml:"-"                       json:"creator_name,omitempty"  gorm:"-"`
 }
 
+// KnowledgeBaseRetrievalConfig contains only settings that a KB can override.
+type KnowledgeBaseRetrievalConfig struct {
+	// Omit or set to null to inherit. Zero and negative scores are valid.
+	RerankThreshold *float64 `json:"rerank_threshold,omitempty" yaml:"rerank_threshold" minimum:"-10" maximum:"10"`
+}
+
 // KnowledgeBaseConfig represents the knowledge base configuration
 type KnowledgeBaseConfig struct {
 	// Chunking configuration
@@ -166,6 +176,8 @@ type KnowledgeBaseConfig struct {
 	FAQConfig *FAQConfig `yaml:"faq_config"              json:"faq_config"`
 	// Wiki configuration (only for wiki-enabled knowledge bases)
 	WikiConfig *WikiConfig `yaml:"wiki_config"             json:"wiki_config"`
+	// Omission keeps the setting. An empty object clears the override.
+	RetrievalConfig *KnowledgeBaseRetrievalConfig `json:"retrieval_config,omitempty" yaml:"retrieval_config,omitempty"`
 	// AutoTagConfig controls optional automatic association of existing KB tags.
 	AutoTagConfig *AutoTagConfig `yaml:"auto_tag_config" json:"auto_tag_config"`
 	// ProfileConfig controls optional automatic knowledge-base description
@@ -879,6 +891,9 @@ func (kb *KnowledgeBase) EnsureDefaults() {
 	}
 	if kb.Type == "" {
 		kb.Type = KnowledgeBaseTypeDocument
+	}
+	if kb.RetrievalConfig != nil && kb.RetrievalConfig.RerankThreshold == nil {
+		kb.RetrievalConfig = nil
 	}
 	// Clear type-specific configs that don't belong
 	if kb.Type != KnowledgeBaseTypeFAQ {

@@ -450,6 +450,18 @@ func (s *sessionService) buildSearchTargets(
 	knowledgeIDs []string,
 	tagScopes []types.TagScope,
 ) (types.SearchTargets, error) {
+	targets, _, err := s.resolveSearchTargets(ctx, tenantID, knowledgeBaseIDs, knowledgeIDs, tagScopes)
+	return targets, err
+}
+
+// resolveSearchTargets reuses the KBs loaded for target resolution. Only
+// knowledge-search consumes the optional defaults; chat and agents ignore them.
+func (s *sessionService) resolveSearchTargets(
+	ctx context.Context,
+	tenantID uint64,
+	knowledgeBaseIDs, knowledgeIDs []string,
+	tagScopes []types.TagScope,
+) (types.SearchTargets, *types.KnowledgeBaseRetrievalConfig, error) {
 	caller := types.CallerFromContext(ctx)
 	var targets types.SearchTargets
 	tagIDsByKB := mergeTagScopesByKB(tagScopes)
@@ -523,7 +535,7 @@ func (s *sessionService) buildSearchTargets(
 		knowledgeList, err := s.knowledgeService.GetKnowledgeBatchWithSharedAccess(ctx, tenantID, knowledgeIDs)
 		if err != nil {
 			logger.Warnf(ctx, "Failed to get knowledge batch for search targets: %v", err)
-			return targets, nil // Return what we have, don't fail
+			return targets, nil, nil // Return what we have, don't fail
 		}
 
 		// Group knowledge IDs by their KB, excluding those already covered by full KB search
@@ -551,7 +563,7 @@ func (s *sessionService) buildSearchTargets(
 			}
 			owners, err := s.knowledgeBaseService.GetKnowledgeBasesByIDsOnly(ctx, ids)
 			if err != nil {
-				return nil, fmt.Errorf("resolve selected knowledge bases: %w", err)
+				return nil, nil, fmt.Errorf("resolve selected knowledge bases: %w", err)
 			}
 			for _, kb := range owners {
 				if access.IsChatHistoryIndex(ctx, kb) {
@@ -598,7 +610,7 @@ func (s *sessionService) buildSearchTargets(
 		if useDocumentTagResolution {
 			tagKnowledgeIDs, err := s.knowledgeService.ListKnowledgeIDsByTagIDs(ctx, kbTenant, kbID, tagIDs)
 			if err != nil {
-				return nil, fmt.Errorf("resolve knowledge IDs for tag scope kb_id=%s: %w", kbID, err)
+				return nil, nil, fmt.Errorf("resolve knowledge IDs for tag scope kb_id=%s: %w", kbID, err)
 			}
 			if len(explicitKnowledgeIDs) > 0 {
 				tagKnowledgeIDs = intersectStrings(tagKnowledgeIDs, explicitKnowledgeIDs)
@@ -637,7 +649,15 @@ func (s *sessionService) buildSearchTargets(
 	logger.Infof(ctx, "Built %d search targets: %d full KB, %d partial/tag KB, kbTenantMap=%v",
 		len(targets), len(knowledgeBaseIDs), len(targets)-len(knowledgeBaseIDs), kbTenantMap)
 
-	return targets, nil
+	// Check the requested scope as well as the resolved one. A multi-KB
+	// search remains a multi-KB search even if only one target is readable.
+	if len(knowledgeBaseIDs) == 1 && len(knowledgeIDs) == 0 && len(tagScopes) == 0 &&
+		len(targets) == 1 && caller.TenantID == tenantID && targets[0].TenantID == tenantID {
+		if kb := kbByID[targets[0].KnowledgeBaseID]; kb != nil {
+			return targets, kb.RetrievalConfig, nil
+		}
+	}
+	return targets, nil, nil
 }
 
 func mergeTagScopesByKB(scopes []types.TagScope) map[string][]string {
@@ -835,7 +855,7 @@ func (s *sessionService) KnowledgeQAByEvent(ctx context.Context,
 // SearchKnowledge performs knowledge base search without LLM summarization
 // knowledgeBaseIDs: list of knowledge base IDs to search (supports multi-KB)
 // knowledgeIDs: list of specific knowledge (file) IDs to search
-// opts: caller overrides of the tenant RetrievalConfig; nil keeps it
+// opts: caller overrides of the effective retrieval defaults
 func (s *sessionService) SearchKnowledge(ctx context.Context,
 	knowledgeBaseIDs []string, knowledgeIDs []string, tagScopes []types.TagScope, query string,
 	opts *types.KnowledgeSearchOptions,
@@ -864,8 +884,7 @@ func (s *sessionService) SearchKnowledge(ctx context.Context,
 	}
 
 	// Resolve the rerank model before retrieving so a bad model_id costs
-	// nothing. No rerank object means "rerank with the tenant config", which
-	// is what this endpoint has always done.
+	// nothing. An omitted rerank object keeps reranking enabled.
 	rerankDisabled := opts.Rerank != nil && !opts.Rerank.IsEnabled()
 	var rerankModelID, rerankModelSource string
 	if !rerankDisabled {
@@ -895,7 +914,7 @@ func (s *sessionService) SearchKnowledge(ctx context.Context,
 	}
 
 	// Build unified search targets (computed once, used throughout pipeline)
-	searchTargets, err := s.buildSearchTargets(ctx, tenantID, knowledgeBaseIDs, knowledgeIDs, tagScopes)
+	searchTargets, kbConfig, err := s.resolveSearchTargets(ctx, tenantID, knowledgeBaseIDs, knowledgeIDs, tagScopes)
 	if err != nil {
 		return nil, fmt.Errorf("build search targets: %w", err)
 	}
@@ -922,6 +941,9 @@ func (s *sessionService) SearchKnowledge(ctx context.Context,
 		PipelineState: types.PipelineState{
 			RewriteQuery: query,
 		},
+	}
+	if !rerankDisabled && kbConfig != nil && kbConfig.RerankThreshold != nil {
+		chatManage.RerankThreshold = *kbConfig.RerankThreshold
 	}
 	applyKnowledgeSearchOverrides(chatManage, opts)
 
@@ -971,7 +993,7 @@ func (s *sessionService) SearchKnowledge(ctx context.Context,
 }
 
 // applyKnowledgeSearchOverrides applies the caller's knowledge-search
-// overrides on top of the tenant RetrievalConfig defaults in chatManage.
+// overrides on top of the KB and tenant defaults in chatManage.
 func applyKnowledgeSearchOverrides(chatManage *types.ChatManage, opts *types.KnowledgeSearchOptions) {
 	if opts.VectorThreshold != nil {
 		chatManage.VectorThreshold = *opts.VectorThreshold

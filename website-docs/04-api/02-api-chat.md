@@ -467,7 +467,7 @@ curl -N -X POST $BASE/api/v1/agent-chat/s-1 -H "Authorization: Bearer $TOKEN" \
 
 ### POST /api/v1/knowledge-search
 
-用途：无会话知识检索（非流式），外部系统取检索结果的首选接口。和产品内问答走同一条检索流程（召回 → rerank → 合并 → 截断），排序与页面问答一致。和 `hybrid-search` 怎么选见[检索接口怎么选](./01-api-overview.md#retrieval-api)。Handler: `internal/handler/session/qa.go` 的 `SearchKnowledge`。
+用途：无会话知识检索（非流式），外部系统取检索结果的首选接口。和产品内问答走同一条检索流程（召回 → rerank → 合并 → 截断）。和 `hybrid-search` 怎么选见[检索接口怎么选](./01-api-overview.md#retrieval-api)。Handler: `internal/handler/session/qa.go` 的 `SearchKnowledge`。
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
@@ -484,7 +484,7 @@ curl -N -X POST $BASE/api/v1/agent-chat/s-1 -H "Authorization: Bearer $TOKEN" \
 | `parent_slot_aggregation` | bool | 否 | 同一父块下的多个子块命中只占 1 个 top-k 名额：返回父块正文，`sub_chunk_id` 保留命中的子块，分数取这组子块的最高分。默认 `false`，不影响普通切片 |
 | `rerank` | object | 否 | 覆盖 rerank 设置；`{"enabled":false}` 关闭 rerank。字段见 [rerank 对象](./01-api-overview.md#retrieval-api)。`rerank.top_k` 同时给出时优先于 `match_count` |
 
-省略的字段都沿用空间的检索配置（`GET /tenants/kv/retrieval-config`），不传任何新字段时行为和以前一样。
+省略的字段沿用空间的检索配置（`GET /tenants/kv/retrieval-config`）。仅检索本空间单个完整知识库时，重排阈值按请求 `rerank.threshold` → 知识库 `retrieval_config.rerank_threshold` → 空间设置的顺序取值。多库、跨空间共享、指定文件或标签时跳过知识库设置。IM 的 `/search` 使用相同规则；该设置不改变问答或 `hybrid-search`。
 
 检索范围是 `knowledge_base_id(s)` 与 `knowledge_ids` 的并集，与产品内 @ 提及的语义一致：每个知识库整库检索，`knowledge_ids` 中属于这些知识库的文件已被覆盖，不再单独限定；属于其他知识库的文件会额外加入检索。**只想在指定文件里搜时，只传 `knowledge_ids`，不要同时传它们所在的知识库**，否则会检索整个知识库。
 

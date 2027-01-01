@@ -27,9 +27,9 @@ func TestKnowledgeBaseUpdateSettingsAccess(t *testing.T) {
 			{"share editor", 2, types.OrgRoleEditor},
 		} {
 			for _, setting := range []struct {
-				field  string
-				value  any
-				rebind bool
+				field     string
+				value     any
+				ownerOnly bool
 			}{
 				{"name", "renamed", false},
 				{"embedding_model_id", "embedding", false},
@@ -37,12 +37,13 @@ func TestKnowledgeBaseUpdateSettingsAccess(t *testing.T) {
 				{"question_generation_config", map[string]any{"model_id": "questions"}, false},
 				{"asr_config", map[string]any{"enabled": false}, false},
 				{"vlm_config", map[string]any{"enabled": false}, false},
+				{"retrieval_config", map[string]any{"rerank_threshold": 0.08}, true},
 				{"storage_backend_id", "receiver-store", true},
 				{"storage_backend_id", "owner-store", false},
 			} {
 				name := method + "/" + caller.name + "/" + setting.field
-				if setting.rebind {
-					name += "/rebind"
+				if setting.ownerOnly {
+					name += "/owner-only"
 				}
 				t.Run(name, func(t *testing.T) {
 					backend := "owner-store"
@@ -84,7 +85,7 @@ func TestKnowledgeBaseUpdateSettingsAccess(t *testing.T) {
 
 					want := http.StatusOK
 					if caller.owner != 1 && setting.field != "name" &&
-						(caller.permission != types.OrgRoleAdmin || setting.rebind) {
+						(caller.permission != types.OrgRoleAdmin || setting.ownerOnly) {
 						want = http.StatusForbidden
 					}
 					require.Equal(t, want, w.Code, w.Body.String())
