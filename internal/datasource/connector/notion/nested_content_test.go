@@ -11,6 +11,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/text"
 )
 
 func nestedTextBlock(id, kind, text string, children ...notionBlock) notionBlock {
@@ -18,6 +21,36 @@ func nestedTextBlock(id, kind, text string, children ...notionBlock) notionBlock
 		{"type": "text", "text": map[string]string{"content": text}},
 	}, "checked": true})
 	return notionBlock{ID: id, Type: kind, RawContent: raw, Children: children, HasChildren: len(children) > 0}
+}
+
+func TestNumberedListChildrenStayNested(t *testing.T) {
+	const numbered = "numbered_list_item"
+	blocks := make([]notionBlock, 10)
+	for i := range blocks {
+		id := fmt.Sprintf("item-%d", i+1)
+		blocks[i] = nestedTextBlock(id, numbered, id)
+	}
+	blocks[0].Children = []notionBlock{nestedTextBlock("child", numbered, "First child")}
+	blocks[9].Children = []notionBlock{nestedTextBlock("bullet", "bulleted_list_item", "Bullet child",
+		nestedTextBlock("grandchild", numbered, "Grandchild"))}
+
+	md, _ := BlocksToMarkdown(blocks)
+	root := goldmark.DefaultParser().Parse(text.NewReader([]byte(md)))
+	list, ok := root.FirstChild().(*ast.List)
+	require.True(t, ok, "expected an ordered list:\n%s", md)
+	require.True(t, list.IsOrdered())
+	require.Equal(t, 10, list.ChildCount(), "only parent items should be in the outer list:\n%s", md)
+	require.Nil(t, list.NextSibling(), "children should not become a separate list")
+
+	first, ok := list.FirstChild().LastChild().(*ast.List)
+	require.True(t, ok, "the first item's child list should stay nested")
+	require.True(t, first.IsOrdered())
+	last, ok := list.LastChild().LastChild().(*ast.List)
+	require.True(t, ok, "the tenth item's child list should stay nested")
+	require.False(t, last.IsOrdered())
+	grandchild, ok := last.FirstChild().LastChild().(*ast.List)
+	require.True(t, ok, "the bullet item's child list should stay nested")
+	require.True(t, grandchild.IsOrdered())
 }
 
 func TestNestedParagraphAndTodoContent(t *testing.T) {
