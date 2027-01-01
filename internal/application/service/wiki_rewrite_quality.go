@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 )
@@ -29,6 +30,73 @@ func trimWikiContinuationOverlap(previous, next string) string {
 	return next
 }
 
+var (
+	wikiInlineMathRe = regexp.MustCompile(`\$\$[^$]*\$\$|\$[^$]+\$`)
+	wikiFracRe       = regexp.MustCompile(`\\(?:dfrac|frac)\s*\{([^{}]*)\}\s*\{([^{}]*)\}`)
+	wikiLatexCmdRe   = regexp.MustCompile(`\\[a-zA-Z]+`)
+	wikiMathMarkupRe = regexp.MustCompile(`[\s_{}$]`)
+
+	wikiMathSymbols = strings.NewReplacer(
+		`\leqslant`, "≤", `\geqslant`, "≥", `\times`, "×", `\cdot`, "·",
+		`\leq`, "≤", `\geq`, "≥", `\psi`, "ψ", `\sigma`, "σ",
+		`\alpha`, "α", `\beta`, "β", `\gamma`, "γ", `\delta`, "δ",
+		`\lambda`, "λ", `\mu`, "μ", `\pi`, "π", `\rho`, "ρ",
+		`\tau`, "τ", `\phi`, "φ", `\varepsilon`, "ε", `\epsilon`, "ε",
+		`\Omega`, "Ω", `\omega`, "ω", `\theta`, "θ", `\eta`, "η",
+		`\lg`, "lg", `\ln`, "ln", `\sin`, "sin", `\cos`, "cos", `\tan`, "tan",
+		`\pm`, "±", `\sqrt`, "√", `\infty`, "∞",
+	)
+)
+
+// wikiMathVisibleText approximates the glyphs a reader sees for a TeX fragment.
+// Counting raw TeX source makes one short fraction look like 40+ prose characters.
+func wikiMathVisibleText(tex string) string {
+	s := tex
+	for {
+		next := wikiFracRe.ReplaceAllString(s, "$1/$2")
+		if next == s {
+			break
+		}
+		s = next
+	}
+	s = wikiMathSymbols.Replace(s)
+	s = wikiLatexCmdRe.ReplaceAllString(s, "")
+	return wikiMathMarkupRe.ReplaceAllString(s, "")
+}
+
+func wikiRewriteLineVisibleText(line string, mathDollar, mathBracket *bool) string {
+	if *mathDollar {
+		if strings.Contains(line, "$$") {
+			*mathDollar = false
+		}
+		return wikiMathVisibleText(line)
+	}
+	if *mathBracket {
+		if strings.Contains(line, "\\]") {
+			*mathBracket = false
+		}
+		return wikiMathVisibleText(line)
+	}
+	if strings.HasPrefix(line, "$$") {
+		rest := strings.TrimPrefix(line, "$$")
+		if !strings.Contains(rest, "$$") {
+			*mathDollar = true
+			return wikiMathVisibleText(line)
+		}
+	}
+	if strings.HasPrefix(line, "\\[") {
+		rest := strings.TrimPrefix(line, "\\[")
+		if !strings.Contains(rest, "\\]") {
+			*mathBracket = true
+		}
+		return wikiMathVisibleText(line)
+	}
+	if strings.Contains(line, "$") {
+		return wikiInlineMathRe.ReplaceAllStringFunc(line, wikiMathVisibleText)
+	}
+	return line
+}
+
 // validateWikiRewrite rejects pathological output before it can become the
 // context of the next rewrite. It never silently discards generated facts.
 func validateWikiRewrite(content string, data map[string]string) error {
@@ -40,6 +108,8 @@ func validateWikiRewrite(content string, data map[string]string) error {
 	repeatedSentences := 0
 	repeated := 0
 	fenced := false
+	mathDollar := false
+	mathBracket := false
 	for _, line := range strings.Split(content, "\n") {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~") {
@@ -47,6 +117,10 @@ func validateWikiRewrite(content string, data map[string]string) error {
 			continue
 		}
 		if fenced || strings.HasPrefix(line, "|") || strings.HasPrefix(line, "#") {
+			continue
+		}
+		line = wikiRewriteLineVisibleText(line, &mathDollar, &mathBracket)
+		if line == "" {
 			continue
 		}
 		// Degeneration can repeat a phrase without punctuation or newlines.
