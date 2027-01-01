@@ -14,11 +14,11 @@ type evaluationCleanupDataset struct {
 	interfaces.DatasetService
 }
 
-func (evaluationCleanupDataset) GetDatasetByID(ctx context.Context, _ string) ([]*types.QAPair, error) {
+func (evaluationCleanupDataset) GetDatasetByID(ctx context.Context, _ string) (types.EvaluationDataset, error) {
 	if !types.PrivateEvaluation(ctx) {
-		return nil, errors.New("dataset evaluation must pin the selected model")
+		return types.EvaluationDataset{}, errors.New("dataset evaluation must pin the selected model")
 	}
-	return nil, nil
+	return types.EvaluationDataset{}, nil
 }
 
 type evaluationCleanupKnowledgeRepo struct {

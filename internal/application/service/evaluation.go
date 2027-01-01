@@ -308,20 +308,19 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 		logger.Errorf(ctx, "Failed to get dataset: %v", err)
 		return err
 	}
-	logger.Infof(ctx, "Dataset retrieved successfully with %d QA pairs", len(dataset))
+	qaPairs := dataset.QAPairs
+	logger.Infof(ctx, "Dataset retrieved successfully with %d QA pairs", len(qaPairs))
 
 	// Update total QA pairs count in task details
 	e.evaluationMemoryStorage.update(detail.Task.ID, func(params *types.EvaluationDetail) {
-		params.Task.Total = len(dataset)
+		params.Task.Total = len(qaPairs)
 		logger.Infof(ctx, "Updated task total to %d QA pairs", params.Task.Total)
 	})
 
-	// Extract and organize passages from dataset
-	passages := getPassageList(dataset)
-	logger.Infof(ctx, "Creating knowledge from %d passages", len(passages))
+	logger.Infof(ctx, "Creating knowledge from %d passages", len(dataset.Corpus))
 
 	// Create knowledge base from passages (sync: wait for indexing to complete before querying)
-	knowledge, err := e.knowledgeService.CreateKnowledgeFromPassageSync(ctx, knowledgeBaseID, passages, "")
+	knowledge, err := e.knowledgeService.CreateKnowledgeFromPassageSync(ctx, knowledgeBaseID, dataset.Corpus, "")
 	// The KB already exists, and a failed synchronous call can still return its
 	// partially created knowledge. Register cleanup before checking the error.
 	defer func() {
@@ -354,14 +353,14 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 	var finished int
 	var mu sync.Mutex
 	var g errgroup.Group
-	metricHook := NewHookMetric(len(dataset))
+	metricHook := NewHookMetric(len(qaPairs))
 
 	// Set worker limit based on available CPUs
 	g.SetLimit(max(runtime.GOMAXPROCS(0)-1, 1))
 	logger.Infof(ctx, "Starting evaluation with %d parallel workers", max(runtime.GOMAXPROCS(0)-1, 1))
 
 	// Process each QA pair in parallel
-	for i, qaPair := range dataset {
+	for i, qaPair := range qaPairs {
 		qaPair := qaPair
 		i := i
 		g.Go(func() error {
@@ -425,24 +424,4 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 
 	logger.Infof(ctx, "Dataset evaluation completed successfully, task ID: %s", detail.Task.ID)
 	return nil
-}
-
-// getPassageList extracts and organizes passages from QA pairs
-// Returns a slice of passages indexed by their passage IDs
-func getPassageList(dataset []*types.QAPair) []string {
-	pIDMap := make(map[int]string)
-	maxPID := 0
-	for _, qaPair := range dataset {
-		for i := 0; i < len(qaPair.PIDs); i++ {
-			pIDMap[qaPair.PIDs[i]] = qaPair.Passages[i]
-			maxPID = max(maxPID, qaPair.PIDs[i])
-		}
-	}
-	passages := make([]string, maxPID+1)
-	for i := 0; i <= maxPID; i++ {
-		if _, ok := pIDMap[i]; ok {
-			passages[i] = pIDMap[i]
-		}
-	}
-	return passages
 }

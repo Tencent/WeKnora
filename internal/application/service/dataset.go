@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -37,17 +39,21 @@ type QaInfo struct {
 	AID int64 `parquet:"aid"` // Answer ID
 }
 
-// GetDatasetByID retrieves QA pairs from dataset by ID
-func (d *DatasetService) GetDatasetByID(ctx context.Context, datasetID string) ([]*types.QAPair, error) {
+// GetDatasetByID retrieves the full corpus and labeled QA pairs.
+func (d *DatasetService) GetDatasetByID(ctx context.Context, datasetID string) (types.EvaluationDataset, error) {
 	logger.Info(ctx, "Start getting dataset by ID")
 	logger.Infof(ctx, "Getting dataset with ID: %s", datasetID)
 
 	dataset := DefaultDataset()
 	dataset.PrintStats(ctx)
 	qaPairs := dataset.Iterate()
+	corpus := make([]string, 0, len(dataset.corpus))
+	for _, pid := range slices.Sorted(maps.Keys(dataset.corpus)) {
+		corpus = append(corpus, dataset.corpus[pid])
+	}
 
 	logger.Infof(ctx, "Retrieved %d QA pairs from dataset", len(qaPairs))
-	return qaPairs, nil
+	return types.EvaluationDataset{Corpus: corpus, QAPairs: qaPairs}, nil
 }
 
 // DefaultDataset loads and initializes the default dataset from parquet files
