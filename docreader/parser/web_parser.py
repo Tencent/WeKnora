@@ -3,6 +3,7 @@ import logging
 import re
 from dataclasses import dataclass
 from typing import Optional
+from urllib.parse import urljoin, urlsplit
 
 import lxml.html
 from lxml.etree import ParserError, XPath
@@ -118,12 +119,28 @@ class _ScrapeResult:
     page_title: str
     error: str = ""
     http_status: int | None = None
+    page_url: str = ""
 
 
-def extract_markdown_from_html(html: str) -> Optional[str]:
+def extract_markdown_from_html(html: str, page_url: str = "") -> Optional[str]:
     """Run trafilatura on HTML; return markdown or None if nothing extracted."""
     if not html or not html.strip():
         return None
+    if page_url:
+        tree = lxml.html.fromstring(html)
+        # A browser uses the first href-bearing base, relative to the final URL.
+        bases = tree.xpath("//base[@href]")
+        if bases:
+            try:
+                candidate = urljoin(page_url, bases[0].get("href", "").strip())
+                if urlsplit(candidate).scheme in {"http", "https"}:
+                    page_url = candidate
+            except ValueError:
+                pass
+        for base in bases:
+            base.drop_tree()
+        tree.make_links_absolute(page_url, resolve_base_href=False, handle_failures="ignore")
+        html = lxml.html.tostring(tree, encoding="unicode")
     md_text = extract(
         normalize_wechat_article_html(html),
         output_format="markdown",
@@ -284,6 +301,7 @@ class StdWebParser(BaseParser):
                 page_title = await page.title()
                 visible_text = await read_visible_text(page)
                 content = await page.content()
+                page_url = page.url
                 logger.info(
                     "Retrieved %d bytes HTML, %d chars visible text, title=%r",
                     len(content),
@@ -297,6 +315,7 @@ class StdWebParser(BaseParser):
             logger.info("Successfully retrieved HTML content")
             return _ScrapeResult(
                 html=content,
+                page_url=page_url,
                 visible_text=visible_text,
                 page_title=page_title or "",
             )
@@ -336,7 +355,7 @@ class StdWebParser(BaseParser):
             logger.error("Failed to scrape web page %s: %s", url, detail)
             raise WebParseError(f"Failed to scrape web page: {url} ({detail})")
 
-        md_text = extract_markdown_from_html(scrape_result.html)
+        md_text = extract_markdown_from_html(scrape_result.html, scrape_result.page_url or url)
         if not md_text:
             md_text = build_visible_text_fallback(
                 scrape_result.visible_text,
