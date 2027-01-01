@@ -793,6 +793,92 @@ func TestHeaderTracker_BasicLifecycle(t *testing.T) {
 	}
 }
 
+// Regression test for #4272: the header tracker only knew Markdown pipe
+// tables, so an HTML table split across chunks lost its header (and the
+// <table> container) from the second chunk on, leaving bare <tr><td> rows.
+func TestHeaderTracker_HTMLTableLifecycle(t *testing.T) {
+	ht := newHeaderTracker()
+
+	ht.update("Some regular text")
+	if h := ht.getHeaders(); h != "" {
+		t.Errorf("expected no headers before table, got %q", h)
+	}
+
+	// Table open + header row becomes the active header.
+	ht.update("<table>\n<tr><th>Name</th><th>Value</th></tr>\n")
+	h := ht.getHeaders()
+	if h == "" || !strings.Contains(h, "Name") || !strings.Contains(h, "Value") {
+		t.Errorf("expected active HTML table header, got %q", h)
+	}
+	if !strings.Contains(h, "<table") {
+		t.Errorf("header should keep the <table> container so later chunks still render as a table, got %q", h)
+	}
+
+	// Data rows keep the header active.
+	ht.update("<tr><td>a</td><td>1</td></tr>\n")
+	if h := ht.getHeaders(); h == "" {
+		t.Error("header should remain active during HTML table rows")
+	}
+
+	// A lone line break between rows must not end the header: rows arrive as
+	// "<tr>...</tr>" and "\n" units, and only a blank line ends the table.
+	ht.update("\n")
+	if h := ht.getHeaders(); h == "" {
+		t.Error("header should remain active across a lone line break")
+	}
+
+	// Table close ends the header.
+	ht.update("</table>\n")
+	if h := ht.getHeaders(); h != "" {
+		t.Errorf("header should be cleared after </table>, got %q", h)
+	}
+
+	// A <thead> header row is tracked the same way.
+	ht.update("<table><thead><tr><th>X</th></tr></thead>\n")
+	if h := ht.getHeaders(); h == "" || !strings.Contains(h, "X") {
+		t.Errorf("expected active header for a thead table, got %q", h)
+	}
+	ht.update("<tr><td>1</td></tr>\n</table>\n")
+	// The unit still carries a data row, so the header stays available
+	// while mergeUnits places it and clears before the next unit.
+	if h := ht.getHeaders(); h == "" {
+		t.Error("header should stay active for the unit carrying the last data row")
+	}
+	ht.update("After the table")
+	if h := ht.getHeaders(); h != "" {
+		t.Errorf("header should be cleared after the table's last unit, got %q", h)
+	}
+}
+
+func TestSplitText_HTMLTableHeaderPrepended(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("<table>\n<tr><th>Name</th><th>Value</th></tr>\n")
+	for i := 0; i < 30; i++ {
+		fmt.Fprintf(&b, "<tr><td>item-%02d</td><td>%d</td></tr>\n", i, i)
+	}
+	b.WriteString("</table>\n")
+
+	// 200 runes holds a few rows per chunk while leaving room for the
+	// header plus one row, which is what the prepend path requires.
+	cfg := SplitterConfig{ChunkSize: 200, ChunkOverlap: 0, Separators: []string{"\n\n", "\n"}}
+	chunks := SplitText(b.String(), cfg)
+	if len(chunks) < 2 {
+		t.Fatalf("expected the table to split into several chunks, got %d", len(chunks))
+	}
+	prepended := 0
+	for _, c := range chunks[1:] {
+		if strings.Contains(c.Content, "<th>Name</th>") {
+			prepended++
+		}
+	}
+	if prepended == 0 {
+		t.Errorf("expected later chunks to carry the HTML table header, got %d chunks and none did", len(chunks))
+		for i, c := range chunks {
+			t.Logf("chunk[%d]:\n%s", i, c.Content)
+		}
+	}
+}
+
 func TestHeaderTracker_EmptyHeaderRowRewrite(t *testing.T) {
 	// Some converters (e.g., MarkItDown) produce tables with empty header rows:
 	//   ||
@@ -1397,5 +1483,60 @@ func TestSplitTextParentChild_WithTableHeaders(t *testing.T) {
 		if child.End > len(textRunes) {
 			t.Errorf("child[%d]: End %d exceeds text rune count %d", i, child.End, len(textRunes))
 		}
+	}
+}
+
+// A table that fits in one chunk must not lose its header when preceding
+// prose pushes the data rows into the next chunk and the header row is
+// longer than the overlap: the data unit carries </table>, and ending the
+// header on sight left that chunk headerless (review on #6331).
+func TestSplitText_HTMLSmallTableKeepsHeader(t *testing.T) {
+	prose := strings.Repeat("Intro sentence about the results. ", 5) + "\n\n"
+	header := "<table>\n<tr><th>Long column name one</th><th>Long column name two</th>" +
+		"<th>Long column name three</th></tr>\n"
+	var rows strings.Builder
+	for i := 0; i < 6; i++ {
+		fmt.Fprintf(&rows, "<tr><td>value-%d-a</td><td>value-%d-b</td><td>value-%d-c</td></tr>\n", i, i, i)
+	}
+	text := prose + header + rows.String() + "</table>\n"
+
+	cfg := SplitterConfig{ChunkSize: 512, ChunkOverlap: 80, Separators: []string{"\n\n", "\n"}}
+	chunks := SplitText(text, cfg)
+	for i, c := range chunks {
+		if strings.Contains(c.Content, "<td>") && !strings.Contains(c.Content, "<th>") {
+			t.Errorf("chunk %d has data rows without the header:\n%s", i, c.Content)
+		}
+	}
+}
+
+// A label/value first row ("<th>name</th><td>value</td>") is not a header
+// row. The header pattern must not run past it into a later table and
+// protect everything in between as one span (review on #6331).
+func TestSplitText_HTMLLabelValueTableNotProtected(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("<table>\n<tr><th>Name</th><td colspan=\"2\">Alice</td></tr>\n</table>\n\n")
+	for i := 0; i < 80; i++ {
+		b.WriteString("Body paragraph with some length to it.\n")
+	}
+	b.WriteString("\n<table>\n<tr><th>Col</th></tr>\n<tr><td>x</td></tr>\n</table>\n")
+
+	cfg := SplitterConfig{ChunkSize: 512, ChunkOverlap: 0, Separators: []string{"\n\n", "\n"}}
+	chunks := SplitText(b.String(), cfg)
+	for i, c := range chunks {
+		if n := len([]rune(c.Content)); n > 1024 {
+			t.Errorf("chunk %d is %d runes; the label/value table must not glue the body into one span", i, n)
+		}
+	}
+}
+
+// caption/colgroup/tbody wrappers between <table> and the header row must
+// not hide the header (review on #6331).
+func TestHeaderTracker_HTMLTableWrappers(t *testing.T) {
+	ht := newHeaderTracker()
+	ht.update("<table><caption>Results</caption><colgroup><col><col></colgroup>" +
+		"<tbody><tr><th>Name</th><th>Value</th></tr>\n")
+	h := ht.getHeaders()
+	if h == "" || !strings.Contains(h, "Name") {
+		t.Errorf("expected active header for a caption/colgroup/tbody table, got %q", h)
 	}
 }
