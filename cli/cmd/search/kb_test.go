@@ -73,6 +73,19 @@ func TestKBSearch_SortByNameLength(t *testing.T) {
 	assert.Less(t, iMid, iLong)
 }
 
+func TestKBSearch_LimitUsesMultilingualNameLengths(t *testing.T) {
+	out, _ := iostreams.SetForTest(t)
+	svc := &fakeKBSearchSvc{items: []sdk.KnowledgeBase{
+		{ID: "kb_english", Name: "Guide", Description: "handbook"},
+		{ID: "kb_chinese", Name: "入门", Description: "handbook"},
+	}}
+	opts := &KBSearchOptions{Query: "handbook", Limit: 1}
+	format := &cmdutil.FormatOptions{Mode: cmdutil.FormatText}
+	require.NoError(t, runKBSearch(context.Background(), opts, format, svc))
+	assert.Contains(t, out.String(), "kb_chinese")
+	assert.NotContains(t, out.String(), "kb_english")
+}
+
 func TestKBSearch_LimitHardCap(t *testing.T) {
 	out, _ := iostreams.SetForTest(t)
 	svc := &fakeKBSearchSvc{items: []sdk.KnowledgeBase{
