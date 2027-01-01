@@ -645,17 +645,18 @@ func (c *LongConnClient) handleCallback(ctx context.Context, conn *ws.Conn, fram
 	}
 }
 
-// convertMixedMessage converts a WeCom mixed (text+image) message.
-// When the message contains both text and images, the first image is kept as
-// the QA attachment and the text is preserved as its caption — the IM service
-// treats a captioned image exactly like a standalone image message, so the
-// model sees the image and the user's question together. Text-only and
-// image-only messages keep their previous behavior.
+// convertMixedMessage converts a WeCom mixed (text+image) message into a
+// single IncomingMessage that keeps both the text and every image part.
+//
+// Text becomes the message Content (the QA query/caption). Images are carried
+// in Media so the normal attachment pipeline downloads and decrypts each of
+// them; the top-level FileKey/FileName/Extra mirror the first image for
+// compatibility with single-attachment consumers. A mixed message with images
+// is reported as an image message; text-only mixed messages stay text.
 func (c *LongConnClient) convertMixedMessage(msg *botMessage, chatID string, chatType im.ChatType, reqID string) *im.IncomingMessage {
 	isGroup := chatType == im.ChatTypeGroup
 	var textParts []string
-	var firstImageURL string
-	var firstImageAESKey string
+	var media []im.IncomingMediaPart
 
 	for _, item := range msg.Mixed.MsgItem {
 		switch item.MsgType {
@@ -668,52 +669,56 @@ func (c *LongConnClient) convertMixedMessage(msg *botMessage, chatID string, cha
 				textParts = append(textParts, t)
 			}
 		case "image":
-			if firstImageURL == "" && item.Image.URL != "" {
-				firstImageURL = item.Image.URL
-				firstImageAESKey = item.Image.AESKey
+			if item.Image.URL == "" {
+				continue
 			}
+			media = append(media, im.IncomingMediaPart{
+				MessageType: im.MessageTypeImage,
+				FileKey:     item.Image.URL,
+				FileName:    mixedImageFileName(msg.MsgID, len(media)+1),
+				Extra:       map[string]string{"aes_key": item.Image.AESKey},
+			})
 		}
 	}
 
-	// Text plus image(s): image as attachment, text as caption. Downstream,
-	// prepareIMAttachments downloads the image and fileMessageQAContent keeps
-	// msg.Content as the query, so dropping the image here would silently
-	// blind the model for the most common mixed-message shape ("这是什么？" + screenshot).
-	if firstImageURL != "" {
-		incoming := &im.IncomingMessage{
-			Platform:    im.PlatformWeCom,
-			MessageType: im.MessageTypeImage,
-			UserID:      msg.From.UserID,
-			UserName:    msg.From.UserID,
-			ChatID:      chatID,
-			ChatType:    chatType,
-			MessageID:   msg.MsgID,
-			FileKey:     firstImageURL,
-			FileName:    msg.MsgID + ".png",
-			Extra:       map[string]string{"req_id": reqID, "aes_key": firstImageAESKey},
-		}
-		if len(textParts) > 0 {
-			incoming.Content = strings.Join(textParts, "\n")
-		}
-		return incoming
+	content := strings.Join(textParts, "\n")
+	if content == "" && len(media) == 0 {
+		return nil
 	}
 
-	// Text only, treat as text message (QA query)
-	if len(textParts) > 0 {
-		return &im.IncomingMessage{
-			Platform:    im.PlatformWeCom,
-			MessageType: im.MessageTypeText,
-			UserID:      msg.From.UserID,
-			UserName:    msg.From.UserID,
-			ChatID:      chatID,
-			ChatType:    chatType,
-			Content:     strings.Join(textParts, "\n"),
-			MessageID:   msg.MsgID,
-			Extra:       map[string]string{"req_id": reqID},
-		}
+	incoming := &im.IncomingMessage{
+		Platform:  im.PlatformWeCom,
+		UserID:    msg.From.UserID,
+		UserName:  msg.From.UserID,
+		ChatID:    chatID,
+		ChatType:  chatType,
+		Content:   content,
+		MessageID: msg.MsgID,
+		Extra:     map[string]string{"req_id": reqID},
 	}
 
-	return nil
+	if len(media) > 0 {
+		incoming.MessageType = im.MessageTypeImage
+		incoming.Media = media
+		incoming.FileKey = media[0].FileKey
+		incoming.FileName = media[0].FileName
+		incoming.FileSize = media[0].FileSize
+		incoming.Extra["aes_key"] = media[0].Extra["aes_key"]
+	} else {
+		// No images: a plain text query.
+		incoming.MessageType = im.MessageTypeText
+	}
+	return incoming
+}
+
+// mixedImageFileName names one image part of a mixed message. The first image
+// keeps the historical "<msgid>.png" name; later parts get a numeric suffix so
+// they remain distinguishable as attachments.
+func mixedImageFileName(msgID string, index int) string {
+	if index <= 1 {
+		return msgID + ".png"
+	}
+	return fmt.Sprintf("%s-%d.png", msgID, index)
 }
 
 // closeConn forcibly closes the active WebSocket, which unblocks any pending
