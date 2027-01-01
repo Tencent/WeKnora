@@ -183,6 +183,34 @@ func TestAppendSteerEventsDeduplicatesClientIDs(t *testing.T) {
 	}
 }
 
+func TestRedisDeleteSteerEventUsesTargetConsumedState(t *testing.T) {
+	mgr, _ := newTestRedisStreamManager(t, time.Hour)
+	ctx := context.Background()
+	const session, run = "session", "run"
+
+	require.NoError(t, mgr.AppendSteerEvents(ctx, session, run, []interfaces.StreamEvent{
+		{ID: "injected", Type: types.ResponseTypeSteer, Data: map[string]interface{}{"delivery": "inject"}},
+		{ID: "queued", Type: types.ResponseTypeSteer, Data: map[string]interface{}{"delivery": "after"}},
+	}))
+	updated, err := mgr.UpdateSteerEventData(ctx, session, run, "injected", map[string]interface{}{"consumed": true})
+	require.NoError(t, err)
+	require.True(t, updated)
+
+	removed, err := mgr.DeleteSteerEvent(ctx, session, run, "injected")
+	require.NoError(t, err)
+	require.False(t, removed)
+
+	removed, err = mgr.DeleteSteerEvent(ctx, session, run, "queued")
+	require.NoError(t, err)
+	require.True(t, removed)
+
+	events, _, err := mgr.GetSteerEvents(ctx, session, run, 0)
+	require.NoError(t, err)
+	require.Len(t, events, 1)
+	require.Equal(t, "injected", events[0].ID)
+	require.Equal(t, true, events[0].Data["consumed"])
+}
+
 func TestDropMessageStreamsRemovesEventsSteerAndLiveRun(t *testing.T) {
 	mgr := NewMemoryStreamManager()
 	ctx := context.Background()
