@@ -11,10 +11,10 @@ export interface DefaultSettings {
   asr_model_id: string
 }
 
-export function getTenantDefaultSettings() {
-  return get<{ success: boolean; data: DefaultSettings }>('/api/v1/tenants/kv/default-settings')
+export function getTenantDefaultSettings(signal?: AbortSignal) {
+  return get<{ success: boolean; data: DefaultSettings }>('/api/v1/tenants/kv/default-settings', { signal })
 }
 
-export function updateTenantDefaultSettings(settings: DefaultSettings) {
-  return put<{ success: boolean; data: DefaultSettings }>('/api/v1/tenants/kv/default-settings', settings)
+export function updateTenantDefaultSettings(settings: DefaultSettings, signal?: AbortSignal) {
+  return put<{ success: boolean; data: DefaultSettings }>('/api/v1/tenants/kv/default-settings', settings, { signal })
 }

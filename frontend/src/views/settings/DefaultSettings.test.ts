@@ -11,7 +11,7 @@ const initial: DefaultSettings = {
   rerank_model_id: 'rerank', vlm_model_id: 'vision', asr_model_id: 'asr',
 }
 
-function setup(t: TestContext, read = async () => ({ data: { ...initial } })) {
+function setup(t: TestContext, read = async (_signal?: AbortSignal) => ({ data: { ...initial } })) {
   const f = fixture(t)
   const api = {
     getTenantDefaultSettings: t.mock.fn(read),
@@ -23,17 +23,18 @@ function setup(t: TestContext, read = async () => ({ data: { ...initial } })) {
     ensureModels: t.mock.fn(async (_force?: boolean) => {}),
     ensureWebSearchProviders: t.mock.fn(async (_force?: boolean) => {}),
   })
+  const auth = reactive({ effectiveTenantId: 1, hasRole: () => true })
   const { vm } = f.component(new URL('./DefaultSettings.vue', import.meta.url), {
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
     'tdesign-vue-next': { MessagePlugin: { success() {}, error() {} } },
     '@/api/default-settings': api,
     '@/api/web-search-provider': api,
-    '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true }) },
+    '@/stores/auth': { useAuthStore: () => auth },
     '@/stores/ui': { useUIStore: () => ({}) },
     '@/stores/chatResources': { useChatResourcesStore: () => store },
     '@/stores/deploymentCapabilities': { useDeploymentCapabilitiesStore: () => ({ isSupported: () => true }) },
   })
-  return { vm, store, api }
+  return { vm, store, api, auth }
 }
 
 test('blocks saves until all persisted slots have loaded', async t => {
@@ -43,6 +44,7 @@ test('blocks saves until all persisted slots have loaded', async t => {
   await vm.onModelChange('chat_model_id', 'new-chat')
   assert.equal(api.updateTenantDefaultSettings.mock.callCount(), 0)
   resolve({ data: initial })
+  api.getTenantDefaultSettings.mock.mockImplementation(async () => ({ data: initial }))
   await flush()
   assert.equal(vm.settingsLoaded, true)
   await vm.onModelChange('chat_model_id', 'new-chat')
@@ -62,6 +64,42 @@ test('a failed initial load stays read-only until a successful retry', async t =
   assert.equal(vm.settingsLoadFailed, false)
   await vm.onModelChange('chat_model_id', 'new-chat')
   assert.equal(api.updateTenantDefaultSettings.mock.callCount(), 1)
+})
+
+test('saving one model default preserves newer values in other slots', async t => {
+  const { vm, api } = setup(t)
+  await flush()
+  const latest = { ...initial, embedding_model_id: 'new-embed' }
+  api.getTenantDefaultSettings.mock.mockImplementation(async () => ({ data: latest }))
+  await vm.onModelChange('chat_model_id', 'new-chat')
+  assert.deepEqual({ ...api.updateTenantDefaultSettings.mock.calls[0].arguments[0] }, {
+    ...latest, chat_model_id: 'new-chat',
+  })
+  assert.equal(vm.settings.embedding_model_id, 'new-embed')
+})
+
+test('does not submit cached settings if the pre-save read fails', async t => {
+  const { vm, api } = setup(t)
+  await flush()
+  api.getTenantDefaultSettings.mock.mockImplementation(async () => { throw new Error('offline') })
+  await vm.onModelChange('chat_model_id', 'new-chat')
+  assert.equal(api.updateTenantDefaultSettings.mock.callCount(), 0)
+  assert.equal(vm.settings.chat_model_id, initial.chat_model_id)
+  assert.equal(vm.saving, false)
+})
+
+test('switching workspaces during the pre-save read prevents the write', async t => {
+  const { vm, api, auth } = setup(t)
+  await flush()
+  let resolve!: (result: { data: DefaultSettings }) => void
+  api.getTenantDefaultSettings.mock.mockImplementation(() => new Promise(done => { resolve = done }))
+  const saving = vm.onModelChange('chat_model_id', 'new-chat')
+  const signal = api.getTenantDefaultSettings.mock.calls.at(-1)?.arguments[0]
+  auth.effectiveTenantId = 2
+  assert.equal(signal?.aborted, true)
+  resolve({ data: initial })
+  await saving
+  assert.equal(api.updateTenantDefaultSettings.mock.callCount(), 0)
 })
 
 test('does not roll back a saved setting when model refresh fails', async t => {
