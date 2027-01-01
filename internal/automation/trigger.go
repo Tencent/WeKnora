@@ -39,11 +39,8 @@ type Schedule struct {
 	once     time.Time
 }
 
-// Wall-clock forms a once trigger accepts, read in its timezone. The first
-// match wins, so a zone suffix is never silently dropped.
-var onceLayouts = []string{
-	time.RFC3339Nano,
-	time.RFC3339,
+// Wall-clock forms a once trigger accepts without an explicit offset.
+var onceLocalLayouts = []string{
 	"2006-01-02T15:04:05",
 	"2006-01-02 15:04:05",
 	"2006-01-02T15:04",
@@ -51,10 +48,22 @@ var onceLayouts = []string{
 }
 
 func parseOnce(at string, loc *time.Location) (time.Time, error) {
-	for _, layout := range onceLayouts {
-		if parsed, err := time.ParseInLocation(layout, at, loc); err == nil {
-			return parsed.UTC(), nil
+	if parsed, err := time.Parse(time.RFC3339Nano, at); err == nil {
+		return parsed.UTC(), nil
+	}
+	for _, layout := range onceLocalLayouts {
+		wall, err := time.Parse(layout, at)
+		if err != nil {
+			continue
 		}
+		year, month, day := wall.Date()
+		hour, minute, second := wall.Clock()
+		parsed := time.Date(year, month, day, hour, minute, second, wall.Nanosecond(), loc)
+		// time.Date can move a nonexistent wall time across a zone transition.
+		if parsed.Format(time.DateTime) != wall.Format(time.DateTime) {
+			return time.Time{}, invalid("local time %q does not exist in %s", at, loc)
+		}
+		return parsed.UTC(), nil
 	}
 	return time.Time{}, invalid("cannot read %q as a time; use RFC3339 or \"2006-01-02 15:04\"", at)
 }
