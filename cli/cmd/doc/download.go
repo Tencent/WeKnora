@@ -179,7 +179,7 @@ func streamToFile(body io.Reader, path string, fopts *cmdutil.FormatOptions) err
 	if err != nil {
 		return cmdutil.Wrapf(cmdutil.CodeLocalFileIO, err, "resolve %s", path)
 	}
-	f, err := os.CreateTemp(filepath.Dir(destination), "."+filepath.Base(destination)+"-*.part")
+	f, err := os.CreateTemp(filepath.Dir(destination), ".weknora-*.part")
 	if err != nil {
 		return cmdutil.Wrapf(cmdutil.CodeLocalFileIO, err, "create %s", path)
 	}
