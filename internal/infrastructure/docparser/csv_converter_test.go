@@ -1,10 +1,23 @@
 package docparser
 
 import (
+	"context"
 	"encoding/csv"
 	"strings"
 	"testing"
 )
+
+func csvToMarkdown(data []byte) (string, error) {
+	return csvToMarkdownContext(context.Background(), data, maxCSVMarkdownBytes)
+}
+
+func csvToMarkdownContext(ctx context.Context, data []byte, limit int) (string, error) {
+	result, err := csvToMarkdownResult(ctx, data, limit)
+	if err != nil {
+		return "", err
+	}
+	return result.MarkdownContent, nil
+}
 
 func TestCSVToMarkdown(t *testing.T) {
 	cases := []struct {
