@@ -112,6 +112,20 @@ test('answerPreviewText strips markdown and stays empty when there is no answer 
   assert.equal(answerPreviewText(undefined), '')
 })
 
+test('answer preview preserves dates, inline code and literal punctuation', () => {
+  const markdown = [
+    '## Deployment',
+    '- **When:** 2026-12-07',
+    '- Run `tool --input input_file` (2 > 1).',
+  ].join('\n')
+  assert.equal(answerPreviewText(markdown), 'Deployment When: 2026-12-07 Run tool --input input_file (2 > 1).')
+})
+
+test('answer preview omits fenced code while separating surrounding blocks', () => {
+  const markdown = ['Before', '', '```txt', 'large output', '```', '', 'After'].join('\n')
+  assert.equal(answerPreviewText(markdown), 'Before After')
+})
+
 test('tickMountainScale is 1 without a pointer and peaks at the hovered tick', () => {
   assert.equal(tickMountainScale(100, null), 1)
   assert.equal(tickMountainScale(100, 100), 1 + QUESTION_TICK_MOUNTAIN_GAIN)
