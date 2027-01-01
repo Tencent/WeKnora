@@ -3,7 +3,9 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strings"
 )
 
 // SystemInfo represents system version and configuration information
@@ -150,7 +152,23 @@ func (c *Client) ReconnectDocReader(ctx context.Context, addr string) error {
 	if err != nil {
 		return err
 	}
-	return parseResponse(resp, nil)
+	var result struct {
+		Code    int    `json:"code"`
+		Message string `json:"msg"`
+	}
+	if err := parseResponse(resp, &result); err != nil {
+		return err
+	}
+	// This endpoint reports a failed probe with HTTP 200 while preserving
+	// the previous connection, so the business result decides success.
+	if result.Code != 0 {
+		message := result.Message
+		if strings.TrimSpace(message) == "" {
+			message = fmt.Sprintf("server returned code %d", result.Code)
+		}
+		return fmt.Errorf("reconnect docreader failed: %s", message)
+	}
+	return nil
 }
 
 // GetStorageEngineStatus gets the availability status of all storage engines
