@@ -258,6 +258,10 @@ def is_ssrf_safe_url(raw_url: str) -> Tuple[bool, str]:
         return False, "URL has no hostname"
 
     hostname_lower = hostname.lower()
+    canonical_host = hostname_lower.rstrip(".")
+    if not canonical_host:
+        return False, "URL has no hostname"
+
     if _is_whitelisted(hostname_lower):
         return True, ""
 
@@ -270,21 +274,31 @@ def is_ssrf_safe_url(raw_url: str) -> Tuple[bool, str]:
             "(SSRF_DNS_WHITELIST_ONLY is on; add it to SSRF_WHITELIST to allow it)",
         )
 
-    if hostname_lower in RESTRICTED_HOSTNAMES:
-        return False, f"hostname {hostname_lower} is restricted"
+    if canonical_host in RESTRICTED_HOSTNAMES:
+        return False, f"hostname {canonical_host} is restricted"
 
     for suffix in RESTRICTED_SUFFIXES:
-        if hostname_lower.endswith(suffix):
+        if canonical_host.endswith(suffix):
             return False, f"hostname suffix {suffix} is restricted"
 
     try:
-        ipaddress.ip_address(hostname_lower)
+        ipaddress.ip_address(canonical_host)
         return False, "direct IP address access is not allowed, use domain name or add to SSRF_WHITELIST"
     except ValueError:
         pass
 
-    if _is_ip_like_hostname(hostname_lower):
+    if _is_ip_like_hostname(canonical_host):
         return False, "IP-like hostname format is not allowed"
+
+    # Check port validity and blocked ports before resolving the host so an
+    # offline, proxied, or intercepted resolver cannot mask the port verdict
+    # as a DNS failure (mirrors internal/utils/security.go).
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        return False, f"invalid port: {exc}"
+    if port is not None and str(port) in BLOCKED_PORTS:
+        return False, f"port {port} is blocked for security reasons"
 
     resolved_ips, resolve_err = _resolve_host_ips(hostname_lower)
     if resolve_err:
@@ -297,13 +311,6 @@ def is_ssrf_safe_url(raw_url: str) -> Tuple[bool, str]:
                 False,
                 f"hostname {hostname_lower} resolves to restricted IP {resolved_ip}: {reason}",
             )
-
-    try:
-        port = parsed.port
-    except ValueError as exc:
-        return False, f"invalid port: {exc}"
-    if port is not None and str(port) in BLOCKED_PORTS:
-        return False, f"port {port} is blocked for security reasons"
 
     return True, ""
 
