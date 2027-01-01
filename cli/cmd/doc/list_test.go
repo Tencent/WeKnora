@@ -79,6 +79,17 @@ func TestList_Success_Text(t *testing.T) {
 	}
 }
 
+func TestList_TextKeepsMultilineDocumentTitlesOnOneRow(t *testing.T) {
+	out, _ := iostreams.SetForTest(t)
+	items := []sdk.Knowledge{{ID: "doc1", Title: "Weekly\n\tforecast", FolderPath: "Reports"}}
+	opts := &ListOptions{PageSize: 20, Limit: 30}
+	svc := &fakeListSvc{items: items, total: 1}
+	format := &cmdutil.FormatOptions{Mode: cmdutil.FormatText}
+	require.NoError(t, runList(t.Context(), opts, format, svc, "kb_xxx"))
+	assert.Contains(t, out.String(), "Reports/Weekly  forecast")
+	assert.Equal(t, 2, strings.Count(out.String(), "\n"))
+}
+
 func TestList_Success_JSON(t *testing.T) {
 	out, _ := iostreams.SetForTest(t)
 	svc := &fakeListSvc{items: []sdk.Knowledge{{ID: "doc1", FileName: "a.pdf"}}, total: 1}

@@ -189,7 +189,7 @@ done:
 	tw := tabwriter.NewWriter(iostreams.IO.Out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "ID\tFILE\tTYPE\tUPDATED")
 	for _, k := range matches {
-		name := text.Truncate(50, text.KnowledgeDisplayName(k.FileName, k.Title, k.ID))
+		name := text.OneLine(50, text.KnowledgeDisplayName(k.FileName, k.Title, k.ID))
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", k.ID, name, k.FileType, k.UpdatedAt.Format("2006-01-02"))
 	}
 	return tw.Flush()
