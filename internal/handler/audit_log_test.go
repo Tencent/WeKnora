@@ -79,6 +79,53 @@ func TestAuditLogHandler_ReturnsEnvelopeAndCursor(t *testing.T) {
 	}
 }
 
+func TestAuditLogHandlers_CapThePageSize(t *testing.T) {
+	// The endpoints document limit as 1-100. Without the cap a client could pass
+	// any positive value straight into the repository's Limit() and pull the
+	// whole table into memory.
+	svc := &stubAuditService{
+		list: func(_ context.Context, _ uint64, q *interfaces.AuditLogQuery) ([]*types.AuditLog, error) {
+			if q.Limit != maxAuditLogLimit {
+				t.Fatalf("expected limit to be capped at %d, got %d", maxAuditLogLimit, q.Limit)
+			}
+			return nil, nil
+		},
+	}
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(middleware.ErrorHandler())
+	h := NewAuditLogHandler(svc)
+	r.GET("/tenants/:id/audit-log", h.ListTenantAuditLog)
+	r.GET("/system/admin/audit-log", h.ListSystemAuditLog)
+
+	for _, path := range []string{
+		"/tenants/7/audit-log?limit=100000",
+		"/system/admin/audit-log?limit=100000",
+	} {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: expected 200, got %d body=%s", path, w.Code, w.Body.String())
+		}
+	}
+}
+
+func TestParseAuditCursor_CapsThePageSize(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodGet, "/?after_id=12&limit=100000", nil)
+
+	afterID, limit := parseAuditCursor(c)
+
+	if afterID != 12 {
+		t.Fatalf("expected after_id=12, got %d", afterID)
+	}
+	if limit != maxAuditLogLimit {
+		t.Fatalf("expected limit to be capped at %d, got %d", maxAuditLogLimit, limit)
+	}
+}
+
 func TestAuditLogHandler_PassesQueryFiltersThrough(t *testing.T) {
 	// The handler must propagate after_id / limit / action / outcome /
 	// actor exactly as the service expects them. A regression here

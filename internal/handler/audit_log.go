@@ -63,18 +63,7 @@ func (h *AuditLogHandler) ListTenantAuditLog(c *gin.Context) {
 	// the top") so a misconfigured client doesn't see a hard 400 on
 	// the empty / first request. Tighter validation belongs at the
 	// frontend.
-	var afterID uint64
-	if raw := c.Query("after_id"); raw != "" {
-		if v, err := strconv.ParseUint(raw, 10, 64); err == nil {
-			afterID = v
-		}
-	}
-	limit := 0 // 0 lets the repository pick its default (50)
-	if raw := c.Query("limit"); raw != "" {
-		if v, err := strconv.Atoi(raw); err == nil && v > 0 {
-			limit = v
-		}
-	}
+	afterID, limit := parseAuditCursor(c)
 
 	q := &interfaces.AuditLogQuery{
 		AfterID:      afterID,
@@ -174,6 +163,9 @@ func (h *AuditLogHandler) ListKnowledgeBaseActivity(c *gin.Context) {
 	})
 }
 
+// maxAuditLogLimit is the page size the endpoints document (1-100).
+const maxAuditLogLimit = 100
+
 func parseAuditCursor(c *gin.Context) (uint64, int) {
 	var afterID uint64
 	if raw := c.Query("after_id"); raw != "" {
@@ -186,6 +178,9 @@ func parseAuditCursor(c *gin.Context) (uint64, int) {
 		if v, err := strconv.Atoi(raw); err == nil && v > 0 {
 			limit = v
 		}
+	}
+	if limit > maxAuditLogLimit {
+		limit = maxAuditLogLimit
 	}
 	return afterID, limit
 }
@@ -219,18 +214,7 @@ func (h *AuditLogHandler) ListSystemAuditLog(c *gin.Context) {
 	// Cursor / page-size parsing mirrors ListTenantAuditLog so the
 	// frontend can share the same call shape; tolerant of garbage
 	// because the empty / first request shouldn't bounce.
-	var afterID uint64
-	if raw := c.Query("after_id"); raw != "" {
-		if v, err := strconv.ParseUint(raw, 10, 64); err == nil {
-			afterID = v
-		}
-	}
-	limit := 0
-	if raw := c.Query("limit"); raw != "" {
-		if v, err := strconv.Atoi(raw); err == nil && v > 0 {
-			limit = v
-		}
-	}
+	afterID, limit := parseAuditCursor(c)
 
 	q := &interfaces.AuditLogQuery{
 		AfterID:     afterID,
