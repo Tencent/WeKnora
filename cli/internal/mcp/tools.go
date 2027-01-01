@@ -364,7 +364,7 @@ func addDocDownload(server *mcpsdk.Server, svc knowledgeService) {
 		defer body.Close()
 		buf, err := io.ReadAll(io.LimitReader(body, maxDocDownloadBytes+1))
 		if err != nil {
-			return toolErrorResult(cmdutil.Wrapf(cmdutil.CodeLocalFileIO, err, "read knowledge file")), nil, nil
+			return toolErrorResult(cmdutil.Wrapf(cmdutil.CodeNetworkError, err, "read knowledge file")), nil, nil
 		}
 		if len(buf) > maxDocDownloadBytes {
 			return toolErrorResult(cmdutil.NewError(cmdutil.CodeInputInvalidArgument, fmt.Sprintf("document exceeds the %d-byte per-call cap; use search_chunks for excerpts", maxDocDownloadBytes))), nil, nil

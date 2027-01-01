@@ -2,12 +2,19 @@ package mcp
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/Tencent/WeKnora/cli/internal/output"
+	sdk "github.com/Tencent/WeKnora/client"
 )
 
 func TestTool_DocDownload_PreservesRawBytes(t *testing.T) {
@@ -71,5 +78,41 @@ func TestTool_DocDownload_PreservesRawBytes(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestTool_DocDownload_InterruptedHTTPBodyIsNetworkError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/knowledge/doc-1/download" {
+			t.Errorf("unexpected path %q", r.URL.Path)
+		}
+		w.Header().Set("Content-Length", "20")
+		_, _ = io.WriteString(w, "partial")
+	}))
+	defer server.Close()
+	client, _ := newTestServer(t, sdk.NewClient(server.URL))
+
+	result, err := client.CallTool(context.Background(), &mcpsdk.CallToolParams{
+		Name: "doc_download", Arguments: map[string]any{"doc_id": "doc-1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.IsError {
+		t.Fatal("interrupted download returned success")
+	}
+	data, err := json.Marshal(result.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var detail output.ErrDetail
+	if err := json.Unmarshal(data, &detail); err != nil {
+		t.Fatal(err)
+	}
+	if detail.Type != "network.error" {
+		t.Errorf("error type = %q, want network.error", detail.Type)
+	}
+	if text := contentText(t, result.Content[0]); !strings.HasPrefix(text, "network.error:") {
+		t.Errorf("text fallback = %q, want network.error", text)
 	}
 }
