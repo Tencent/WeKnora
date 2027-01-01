@@ -548,30 +548,52 @@
               <div class="setting-control">
                 <div class="textarea-container">
                   <div class="full-width-input-wrapper textarea-wrapper">
-                    <div class="faq-answer-draft">
-                      <t-textarea v-model="answerInput" :placeholder="$t('knowledgeEditor.faq.answerPlaceholder')"
-                        :autosize="{ minRows: 3, maxRows: 6 }" class="full-width-textarea" @keydown.ctrl.enter="addAnswer"
-                        @keydown.meta.enter="addAnswer" />
-                      <AssistantActionButton v-if="editorForm.standard_question.trim()" class="faq-answer-action"
-                        :label="$t(answerInput.trim() ? 'assistant.actions.refineAnswer' : 'assistant.actions.writeAnswer')"
-                        :query="$t(answerInput.trim() ? 'assistant.prompts.refineFaqAnswer' : 'assistant.prompts.writeFaqAnswer')"
-                        :selection="faqAnswerSelection" :disabled="savingEntry || editorForm.answers.length >= 5" />
-                    </div>
+                    <t-textarea v-model="answerInput" :placeholder="$t('knowledgeEditor.faq.answerPlaceholder')"
+                      :autosize="{ minRows: 3, maxRows: 6 }" class="full-width-textarea"
+                      :disabled="answerActionsDisabled" @keydown="handleAnswerKeydown" />
                     <t-button theme="primary" variant="outline"
-                      :disabled="!answerInput.trim() || editorForm.answers.length >= 5" @click="addAnswer"
-                      class="add-item-btn" size="small">
+                      :disabled="answerActionsDisabled || !answerInput.trim() || editorForm.answers.length >= 5"
+                      @click="addAnswer" class="add-item-btn" size="small">
                       <t-icon name="add" size="16px" />
                     </t-button>
                   </div>
-                  <div class="item-count">{{ editorForm.answers.length }}/5</div>
+                  <div class="answer-actions">
+                    <AssistantActionButton v-if="editingAnswerIndex === null && editorForm.standard_question.trim()"
+                      :label="$t(answerInput.trim() ? 'assistant.actions.refineAnswer' : 'assistant.actions.writeAnswer')"
+                      :query="$t(answerInput.trim() ? 'assistant.prompts.refineFaqAnswer' : 'assistant.prompts.writeFaqAnswer')"
+                      :selection="faqAnswerSelection" :disabled="savingEntry || editorForm.answers.length >= 5" />
+                    <div class="item-count">{{ editorForm.answers.length }}/5</div>
+                  </div>
                 </div>
                 <div v-if="editorForm.answers.length > 0" class="item-list">
                   <div v-for="(answer, index) in editorForm.answers" :key="index" class="item-row answer-row">
-                    <div class="item-content">{{ answer }}</div>
-                    <t-button theme="default" variant="text" size="small" @click="removeAnswer(index)"
-                      class="remove-item-btn">
-                      <t-icon name="close" size="16px" />
-                    </t-button>
+                    <div v-if="editingAnswerIndex === index" class="textarea-container">
+                      <t-textarea v-model="editingAnswerText" autofocus :autosize="{ minRows: 3, maxRows: 6 }"
+                        :disabled="savingEntry" @keydown="handleAnswerKeydown" />
+                      <div class="answer-actions">
+                        <AssistantActionButton v-if="editorForm.standard_question.trim()"
+                          :label="$t('assistant.actions.refineAnswer')" :query="$t('assistant.prompts.refineFaqAnswer')"
+                          :selection="faqAnswerSelection" :disabled="savingEntry || !editingAnswerText.trim()" />
+                        <div class="answer-edit-buttons">
+                          <t-button size="small" theme="default" variant="outline" :disabled="savingEntry"
+                            @click="cancelEditAnswer">{{ $t('common.cancel') }}</t-button>
+                          <t-button size="small" theme="primary" :disabled="savingEntry"
+                            @click="saveEditAnswer">{{ $t('common.save') }}</t-button>
+                        </div>
+                      </div>
+                    </div>
+                    <template v-else>
+                      <div class="item-content">{{ answer }}</div>
+                      <t-button theme="default" variant="text" size="small" :disabled="answerActionsDisabled"
+                        :title="$t('common.edit')" :aria-label="$t('common.edit')" @click="startEditAnswer(index)">
+                        <t-icon name="edit" size="16px" />
+                      </t-button>
+                      <t-button theme="default" variant="text" size="small" :disabled="answerActionsDisabled"
+                        :title="$t('common.delete')" :aria-label="$t('common.delete')" @click="removeAnswer(index)"
+                        class="remove-item-btn">
+                        <t-icon name="close" size="16px" />
+                      </t-button>
+                    </template>
                   </div>
                 </div>
               </div>
@@ -1210,6 +1232,9 @@ const savingEntry = ref(false)
 
 // 输入框状态
 const answerInput = ref('')
+const editingAnswerIndex = ref<number | null>(null)
+const editingAnswerText = ref('')
+const answerActionsDisabled = computed(() => savingEntry.value || editingAnswerIndex.value !== null)
 const similarInput = ref('')
 const negativeInput = ref('')
 
@@ -1217,8 +1242,8 @@ const faqAnswerSelection = computed(() => ({
   field: t('knowledgeEditor.faq.answers'),
   text: JSON.stringify({
     standard_question: editorForm.standard_question,
-    draft_answer: answerInput.value,
-    existing_answers: editorForm.answers,
+    draft_answer: editingAnswerIndex.value === null ? answerInput.value : editingAnswerText.value,
+    existing_answers: editorForm.answers.filter((_, index) => index !== editingAnswerIndex.value),
   }, null, 2),
 }))
 
@@ -1684,7 +1709,13 @@ watch(canSelectEntries, (canSelect) => {
   }
 })
 
+const cancelEditAnswer = () => {
+  editingAnswerIndex.value = null
+  editingAnswerText.value = ''
+}
+
 const resetEditorForm = () => {
+  cancelEditAnswer()
   editorForm.standard_question = ''
   editorForm.similar_questions = []
   editorForm.negative_questions = []
@@ -1697,6 +1728,7 @@ const resetEditorForm = () => {
 
 const openEditor = (entry?: FAQEntry) => {
   if (entry) {
+    cancelEditAnswer()
     editorMode.value = 'edit'
     currentEntryId.value = entry.id
     editorForm.standard_question = entry.standard_question
@@ -1722,6 +1754,37 @@ const handleEditorClose = () => {
   similarInput.value = ''
   negativeInput.value = ''
   editorFormRef.value?.clearValidate?.()
+}
+
+const startEditAnswer = (index: number) => {
+  editingAnswerIndex.value = index
+  editingAnswerText.value = editorForm.answers[index]
+}
+
+const saveEditAnswer = () => {
+  const index = editingAnswerIndex.value
+  if (index === null) return true
+
+  const trimmed = editingAnswerText.value.trim()
+  if (!trimmed) {
+    MessagePlugin.warning(t('knowledgeEditor.faq.answerEmpty'))
+    return false
+  }
+  if (editorForm.answers.some((answer, i) => i !== index && answer === trimmed)) {
+    MessagePlugin.warning(t('knowledgeEditor.faq.answerDuplicate'))
+    return false
+  }
+
+  editorForm.answers[index] = trimmed
+  cancelEditAnswer()
+  return true
+}
+
+const handleAnswerKeydown = (_value: string | number, { e }: { e: KeyboardEvent }) => {
+  if (e.key !== 'Enter' || e.isComposing || !(e.ctrlKey || e.metaKey)) return
+  e.preventDefault()
+  if (editingAnswerIndex.value === null) addAnswer()
+  else saveEditAnswer()
 }
 
 // 添加答案
@@ -1769,6 +1832,7 @@ const removeNegative = (index: number) => {
 const handleSubmitEntry = async () => {
   if (!editorFormRef.value || savingEntry.value) return
   // Saving directly must collect the same inputs as the individual add buttons.
+  if (!saveEditAnswer()) return
   addAnswer()
   addSimilar()
   addNegative()
@@ -2931,13 +2995,21 @@ watch(() => entries.value.map(e => ({
 </script>
 
 <style scoped lang="less">
-.faq-answer-draft {
-  position: relative;
-  flex: 1;
-  min-width: 0;
+.answer-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 
-  .faq-answer-action { position: absolute; left: 8px; bottom: 8px; }
-  :deep(.t-textarea__inner) { padding-bottom: 44px; }
+  .item-count,
+  .answer-edit-buttons {
+    margin-left: auto;
+  }
+
+  .answer-edit-buttons {
+    display: flex;
+    gap: 8px;
+  }
 }
 
 .faq-manager {

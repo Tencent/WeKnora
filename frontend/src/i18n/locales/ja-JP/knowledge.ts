@@ -1384,6 +1384,8 @@ export default {
       similarPlaceholder: '類似質問を入力し、プラスアイコンをクリックして追加します',
       negativePlaceholder: 'ネガティブ例を入力し、プラスアイコンをクリックして追加します',
       pendingInput: '保存する前に、重複や件数の上限を確認してください。',
+      answerEmpty: '回答を入力してください',
+      answerDuplicate: 'この回答はすでに存在します',
       answerRequired: '回答を1件以上入力してください',
       emptyTitle: 'FAQエントリがありません',
       emptyDesc: '上部の「FAQエントリを作成」をクリックして始めましょう',

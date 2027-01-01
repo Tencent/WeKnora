@@ -419,6 +419,8 @@ export default {
       similarPlaceholder: '輸入相似問題後點擊加號新增',
       negativePlaceholder: '輸入反例後點擊加號新增',
       pendingInput: '請檢查未新增的內容是否重複或超過數量限制',
+      answerEmpty: '答案不能為空',
+      answerDuplicate: '此答案已存在',
       answerRequired: '請至少填寫一個答案',
       emptyTitle: '暫無 FAQ 條目',
       emptyDesc: '點擊上方"新增 FAQ 條目"按鈕開始建立',

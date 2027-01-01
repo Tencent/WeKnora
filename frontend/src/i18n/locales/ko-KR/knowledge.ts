@@ -419,6 +419,8 @@ export default {
       similarPlaceholder: '유사 질문을 입력한 후 플러스 버튼을 클릭하여 추가',
       negativePlaceholder: '반례를 입력한 후 플러스 버튼을 클릭하여 추가',
       pendingInput: '저장하기 전에 중복 항목이나 개수 제한을 확인하세요.',
+      answerEmpty: '답변을 입력하세요',
+      answerDuplicate: '이미 존재하는 답변입니다',
       answerRequired: '최소 하나의 답변을 입력해주세요',
       emptyTitle: 'FAQ 항목 없음',
       emptyDesc: '위의 "FAQ 항목 추가" 버튼을 클릭하여 생성을 시작하세요',
