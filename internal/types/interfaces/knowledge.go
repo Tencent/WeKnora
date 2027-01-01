@@ -16,6 +16,16 @@ type KnowledgeService interface {
 	ReplaceKnowledgeFromDataSource(ctx context.Context, knowledgeID string, item *types.FetchedItem,
 		metadata map[string]string, tagIDs []string, channel string) (*types.Knowledge, error)
 
+	// CheckKnowledgeExists reports whether a matching knowledge row already
+	// exists, using the same deduplication rules as the creation pipeline.
+	// It backs the pre-upload file check so its answer cannot contradict upload.
+	CheckKnowledgeExists(
+		ctx context.Context,
+		tenantID uint64,
+		kbID string,
+		params *types.KnowledgeCheckParams,
+	) (bool, *types.Knowledge, error)
+
 	// CreateKnowledgeFromFile creates knowledge from a file.
 	// channel identifies the ingestion channel (e.g. "web", "api", "wechat"); empty defaults to "web".
 	CreateKnowledgeFromFile(

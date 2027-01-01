@@ -71,6 +71,10 @@ func RegisterKnowledgeRoutes(r *gin.RouterGroup, handler *handler.KnowledgeHandl
 	kbRead := kb.With(apiKeyRetrieve(apiKeyFullAccess()))
 	{
 		kb.POST("/file", g.OwnedKBOrAdmin(), g.KBAccessWrite("id"), handler.CreateKnowledgeFromFile)
+		// Upload pre-check: does a file with this MD5 hash already exist in the
+		// KB? Read-only and viewed by any caller who can read the KB, so a file
+		// picker can skip duplicates before bytes flow.
+		kbRead.GET("/file/check", g.Viewer(), g.KBAccessRead("id"), handler.CheckKnowledgeFileExists)
 		kb.POST("/url", g.OwnedKBOrAdmin(), g.KBAccessWrite("id"), handler.CreateKnowledgeFromURL)
 		kb.POST("/manual", g.OwnedKBOrAdmin(), g.KBAccessWrite("id"), handler.CreateManualKnowledge)
 		// KB-scoped aliases use :id for the KB and :knowledge_id for the document.

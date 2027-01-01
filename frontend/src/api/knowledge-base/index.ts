@@ -519,6 +519,19 @@ export function uploadKnowledgeFile(
   return postUpload(`/api/v1/knowledge-bases/${kbId}/knowledge/file`, formData, onProgress, config);
 }
 
+/**
+ * Upload pre-check: does a file with this MD5 hash already exist in the
+ * knowledge base? Matches the server's own deduplication (same KB + hash +
+ * file type), so a duplicate answer here is the same as the one an upload
+ * would produce. Lets the upload queue skip duplicates before any bytes flow.
+ */
+export function checkKnowledgeFileExists(
+  kbId: string,
+  params: { file_hash: string; file_name: string },
+): Promise<{ success: boolean; data: { exists: boolean; knowledge_id: string } }> {
+  return get(`/api/v1/knowledge-bases/${kbId}/knowledge/file/check`, { params });
+}
+
 // 从URL创建知识
 // data.tag_ids: 可选，指定知识所属的多个标签 ID
 export function createKnowledgeFromURL(
