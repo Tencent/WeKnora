@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/mcp"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
@@ -140,6 +141,9 @@ func mcpMetadataAppError(err error, refresh bool) *errors.AppError {
 		return errors.NewBadRequestError("MCP directory is invalid or too large")
 	default:
 		if refresh {
+			if message, _ := mcp.ConnectionAuthFailure(err); message != "" {
+				return errors.NewBadRequestError(message)
+			}
 			return errors.NewBadRequestError("Failed to refresh MCP tools. Check the connection and try again.")
 		}
 		return errors.NewInternalServerError("Failed to read MCP metadata")

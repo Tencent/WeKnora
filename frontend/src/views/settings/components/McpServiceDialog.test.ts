@@ -816,3 +816,31 @@ test('switching a row to a built-in value picks a value and drops required', asy
     assert.deepEqual(plain(row), { header: 'X-Caller-Type', source: 'session_secret', name: '', required: false })
   } finally { f.close() }
 })
+
+test('authorizing a builtin service opens consent without saving the read-only row', async () => {
+  const f = await oauthFixture()
+  try {
+    f.props.service = { ...f.props.service, id: 'builtin-oauth', is_builtin: true } as any
+    await nextTick()
+    await f.vm.handleAuthorize()
+    assert.equal(f.updates.length, 0)
+    assert.equal(f.popups.length, 1)
+    assert.equal(f.timers.size, 1)
+  } finally { f.close() }
+})
+
+test('builtin service opens on tools and usage and never saves the read-only row', async () => {
+  const f = fixture()
+  try {
+    f.props.service = { ...f.props.service, id: 'builtin-docs', is_builtin: true } as any
+    await nextTick()
+    assert.equal(f.vm.step, 1)
+    assert.equal(f.vm.isBuiltin, true)
+    f.vm.toolsSynced = true
+    f.vm.formData.usage_instructions = 'Search docs'
+    await f.vm.handleSubmit()
+    await f.vm.handleNext()
+    assert.equal(f.updates.length, 0)
+    assert.deepEqual(f.errors, [])
+  } finally { f.close() }
+})

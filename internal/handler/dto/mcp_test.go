@@ -1,6 +1,7 @@
 package dto
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -71,6 +72,41 @@ func TestMCPServiceResponse_BuiltinStripsTenantConfig(t *testing.T) {
 	body, _ := json.Marshal(resp)
 	assert.False(t, strings.Contains(string(body), "should-not-leak-via-builtin"))
 	assert.False(t, strings.Contains(string(body), "X-Tenant-Secret"))
+}
+
+func TestMCPServiceResponse_BuiltinOAuthPublicMetadata(t *testing.T) {
+	url := "https://tenant-private.example.com"
+	svc := &types.MCPService{
+		ID:        "builtin-oauth",
+		IsBuiltin: true,
+		URL:       &url,
+		Headers:   types.MCPHeaders{"X-Tenant-Secret": "private"},
+		AuthConfig: &types.MCPAuthConfig{
+			AuthType:              types.MCPAuthOAuth,
+			Scopes:                []string{"read", "write"},
+			AuthServerMetadataURL: "https://tenant-private.example.com/metadata",
+			ClientID:              "operator-client",
+			ClientSecret:          "private-secret",
+			APIKey:                "private-key",
+			Token:                 "private-token",
+			CustomHeaders:         map[string]string{"X-Private": "private"},
+			DynamicHeaders: []types.MCPDynamicHeader{
+				{Header: "X-Session", Source: types.MCPDynamicHeaderSourceSessionSecret, Name: "private-name"},
+			},
+		},
+	}
+	for role, ctx := range map[string]context.Context{"admin": adminContext(), "viewer": viewerContext()} {
+		t.Run(role, func(t *testing.T) {
+			body, err := json.Marshal(NewMCPServiceResponse(ctx, svc))
+			assert.NoError(t, err)
+			var fields map[string]json.RawMessage
+			assert.NoError(t, json.Unmarshal(body, &fields))
+			assert.JSONEq(t, `{"auth_type":"oauth","scopes":["read","write"]}`, string(fields["auth_config"]))
+			for _, key := range []string{"url", "headers", "credentials", "env_vars", "stdio_config"} {
+				assert.NotContains(t, fields, key)
+			}
+		})
+	}
 }
 
 func TestMCPServiceResponse_ViewerStripsIntegrationDetail(t *testing.T) {

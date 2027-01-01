@@ -150,10 +150,16 @@ func (h *MCPOAuthHandler) AuthorizeURL(c *gin.Context) {
 		ctx, service, tenantID, principal, req.RedirectURI, req.FrontendRedirect, proof,
 	)
 	if err != nil {
+		if stderrors.Is(err, mcp.ErrInvalidFrontendRedirect) {
+			_ = c.Error(errors.NewBadRequestError(
+				"frontend_redirect must be an application-relative path or use the configured frontend origin",
+			))
+			return
+		}
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"service_id": secutils.SanitizeForLog(serviceID),
 		})
-		c.Error(errors.NewInternalServerError("failed to start authorization: " + err.Error()))
+		_ = c.Error(errors.NewInternalServerError("Failed to start MCP authorization"))
 		return
 	}
 
@@ -253,7 +259,9 @@ func (h *MCPOAuthHandler) AssertionGrant(c *gin.Context) {
 	// call reconnects with the new token.
 	if h.mcpManager != nil {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), oauthConnectionCleanupTimeout)
-		_ = h.mcpManager.CloseClientsAfterAuthorization(cleanupCtx, tenantID, serviceID, principal)
+		_ = h.mcpManager.CloseClientsAfterAuthorization(
+			cleanupCtx, mcp.OAuthTokenTenant(service, tenantID, principal), serviceID, principal,
+		)
 		cancel()
 	}
 

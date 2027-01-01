@@ -137,6 +137,14 @@ func NewMCPServiceResponse(ctx context.Context, svc *types.MCPService) *MCPServi
 		resp.EnvVars = nil
 		resp.StdioConfig = nil
 		resp.AuthConfig = nil
+		if svc.AuthConfig.IsOAuth() {
+			// Only expose the public fields used by the built-in OAuth card,
+			// even when the caller can view workspace integration details.
+			resp.AuthConfig = &MCPAuthConfigResponse{
+				AuthType: svc.AuthConfig.AuthType,
+				Scopes:   svc.AuthConfig.Scopes,
+			}
+		}
 	} else {
 		resp.Credentials = map[string]CredentialFieldMetadata{
 			"api_key":       {Configured: svc.AuthConfig != nil && svc.AuthConfig.APIKey != ""},

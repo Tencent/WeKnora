@@ -17,8 +17,23 @@ type MCPOAuthRepository interface {
 	// SaveClient creates or updates the registered OAuth client for a service.
 	SaveClient(ctx context.Context, client *types.MCPOAuthClient) error
 
+	// SaveClientIfAbsent stores client only when no client is registered for
+	// (client.TenantID, client.ServiceID) yet, and returns the client stored
+	// afterwards. inserted is false when another registration won a race, in
+	// which case the returned client is that winner. One registration can be
+	// shared by many users (builtin services keep it under the platform
+	// tenant), so a concurrent first authorization must never replace it.
+	SaveClientIfAbsent(
+		ctx context.Context, client *types.MCPOAuthClient,
+	) (stored *types.MCPOAuthClient, inserted bool, err error)
+
 	// DeleteClient removes the registered OAuth client for a service.
 	DeleteClient(ctx context.Context, tenantID uint64, serviceID string) error
+
+	// DeleteClientIfMatches removes the registered OAuth client for a service
+	// only while it is still clientID, so a runtime that holds an outdated
+	// client cannot delete a newer registration other users already rely on.
+	DeleteClientIfMatches(ctx context.Context, tenantID uint64, serviceID, clientID string) error
 
 	// GetToken returns the stored token for (tenant, user, service), or
 	// (nil, nil) when the user has not authorized yet.
