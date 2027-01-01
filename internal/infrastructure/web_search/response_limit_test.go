@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/Tencent/WeKnora/internal/types"
 )
 
 // fillerReader streams size bytes without allocating them, so a test can hand an
@@ -139,5 +141,69 @@ func TestBingProviderBoundsFailedResponseInError(t *testing.T) {
 	if limit := len("bing API returned status 502: ") + maxErrorPreviewBytes; len(err.Error()) > limit {
 		t.Errorf("error is %d bytes for a %d byte body, want at most %d: the failed "+
 			"response is being echoed unbounded", len(err.Error()), bodySize, limit)
+	}
+}
+
+func TestProviderSpecificResponseCaps(t *testing.T) {
+	tests := []struct {
+		name  string
+		limit int64
+		call  func(context.Context, *http.Client, string) error
+	}{
+		{
+			name:  "Exa",
+			limit: maxExaResponseBytes,
+			call: func(ctx context.Context, client *http.Client, url string) error {
+				provider := &ExaProvider{client: client, baseURL: url, apiKey: "key"}
+				_, err := provider.Search(ctx, types.WebSearchRequest{Query: "query", MaxResults: 1})
+				return err
+			},
+		},
+		{
+			name:  "Baidu",
+			limit: 2 << 20,
+			call: func(ctx context.Context, client *http.Client, url string) error {
+				provider := &BaiduProvider{client: client}
+				req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, nil)
+				if err != nil {
+					return err
+				}
+				_, err = provider.doSearch(ctx, req, false)
+				return err
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name+" rejects an oversized success body", func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte(`{"results":[`))
+				_, _ = io.Copy(w, &fillerReader{remaining: test.limit})
+			}))
+			defer srv.Close()
+
+			err := test.call(context.Background(), srv.Client(), srv.URL)
+			if !errors.Is(err, errResponseTooLarge) {
+				t.Fatalf("err = %v, want errResponseTooLarge", err)
+			}
+		})
+
+		t.Run(test.name+" bounds failed response previews", func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusBadGateway)
+				_, _ = io.Copy(w, &fillerReader{remaining: test.limit})
+			}))
+			defer srv.Close()
+
+			err := test.call(context.Background(), srv.Client(), srv.URL)
+			if err == nil {
+				t.Fatal("expected a status error")
+			}
+			if limit := maxErrorPreviewBytes + 64; len(err.Error()) > limit {
+				t.Fatalf("error is %d bytes, want at most %d", len(err.Error()), limit)
+			}
+		})
 	}
 }
