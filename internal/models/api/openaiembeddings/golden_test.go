@@ -158,6 +158,81 @@ func TestImageFormatDecidesWhetherImagesAreAccepted(t *testing.T) {
 		ImageInput: api.ImageInput{ImageField: "image"},
 	}, 0).AcceptsImages())
 	assert.True(t, newClient("u", api.EmbeddingsSettings{ImageFormat: api.EmbeddingImageMessages}, 0).AcceptsImages())
+	assert.True(t, newClient("u", api.EmbeddingsSettings{
+		ImageFormat: api.EmbeddingImageContentObjects,
+	}, 0).AcceptsImages())
+}
+
+// The content_objects format puts one {"content": [image_url part]} object
+// per image in `input` and leaves text requests untouched.
+func TestContentObjectsImageWireFormat(t *testing.T) {
+	c := newClient("http://omlx.internal/v1", api.EmbeddingsSettings{
+		SendEncodingFormat: true, ImageFormat: api.EmbeddingImageContentObjects,
+	}, 0)
+	require.True(t, c.AcceptsImages())
+
+	first := api.EmbedImage{Data: []byte{0x89}, MIMEType: "image/png"}
+	second := api.EmbedImage{Data: []byte{0x89, 0x89}, MIMEType: "image/png"}
+	body := c.BuildImageContentRequestBody([]api.EmbedImage{first, second}, api.EmbedDocument)
+	assert.Equal(t, map[string]any{
+		"model": "m", "encoding_format": "float",
+		"input": []any{
+			map[string]any{"content": []any{
+				map[string]any{"type": "image_url", "image_url": map[string]any{"url": first.DataURI()}},
+			}},
+			map[string]any{"content": []any{
+				map[string]any{"type": "image_url", "image_url": map[string]any{"url": second.DataURI()}},
+			}},
+		},
+	}, body)
+	assert.Equal(t, []string{"hello", "world"}, c.BuildRequestBody([]string{"hello", "world"}, api.EmbedDocument)["input"])
+}
+
+func TestContentObjectsEmbedImagesAndText(t *testing.T) {
+	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
+	var bodies []map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+		bodies = append(bodies, body)
+		input, _ := body["input"].([]any)
+		// Answer out of order to prove the client restores input order: the
+		// element carrying index j must hold vector [j+1].
+		parts := make([]string, len(input))
+		for i := range input {
+			index := len(input) - 1 - i
+			parts[i] = fmt.Sprintf(`{"embedding":[%d],"index":%d}`, index+1, index)
+		}
+		_, _ = fmt.Fprintf(w, `{"data":[%s]}`, strings.Join(parts, ","))
+	}))
+	defer server.Close()
+
+	c := newClient(server.URL+"/v1", api.EmbeddingsSettings{ImageFormat: api.EmbeddingImageContentObjects}, 0)
+	images := []api.EmbedImage{
+		{Data: []byte{1}, MIMEType: "image/png"},
+		{Data: []byte{2}, MIMEType: "image/png"},
+	}
+	got, err := c.EmbedImages(context.Background(), images, api.EmbedDocument)
+	require.NoError(t, err)
+	assert.Equal(t, [][]float32{{1}, {2}}, got)
+	require.Len(t, bodies, 1)
+	input := bodies[0]["input"].([]any)
+	require.Len(t, input, 2)
+	for i, item := range input {
+		content := item.(map[string]any)["content"].([]any)
+		require.Len(t, content, 1)
+		part := content[0].(map[string]any)
+		assert.Equal(t, "image_url", part["type"])
+		assert.Equal(t, images[i].DataURI(), part["image_url"].(map[string]any)["url"])
+	}
+	assert.NotContains(t, bodies[0], "messages")
+
+	bodies = nil
+	texts, err := c.Embed(context.Background(), []string{"hello", "world"}, api.EmbedQuery)
+	require.NoError(t, err)
+	assert.Equal(t, [][]float32{{1}, {2}}, texts)
+	require.Len(t, bodies, 1)
+	assert.Equal(t, []any{"hello", "world"}, bodies[0]["input"], "text requests stay on plain input")
 }
 
 // Endpoints without batch_messages keep one request per conversation, and

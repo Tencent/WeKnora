@@ -45,11 +45,16 @@ const (
 	// (https://docs.vllm.ai/en/latest/models/pooling_models/embed/). Each
 	// conversation yields one vector; BatchMessages can batch conversations.
 	EmbeddingImageMessages EmbeddingImageFormat = "messages"
+	// EmbeddingImageContentObjects puts one {"content": [image_url part]}
+	// object per image in `input`, the OpenRouter-style batch shape used by
+	// gateways such as oMLX. Each object yields one vector.
+	EmbeddingImageContentObjects EmbeddingImageFormat = "content_objects"
 )
 
 // Known reports whether f is a format this build can send; empty is known.
 func (f EmbeddingImageFormat) Known() bool {
-	return f == "" || f == EmbeddingImageObject || f == EmbeddingImageMessages
+	return f == "" || f == EmbeddingImageObject || f == EmbeddingImageMessages ||
+		f == EmbeddingImageContentObjects
 }
 
 // EmbeddingsSettings is the resolved (fully defaulted) form.
@@ -123,6 +128,8 @@ func (s EmbeddingsSettings) OpenAIImageFormat() EmbeddingImageFormat {
 	switch {
 	case s.ImageFormat == EmbeddingImageMessages:
 		return EmbeddingImageMessages
+	case s.ImageFormat == EmbeddingImageContentObjects:
+		return EmbeddingImageContentObjects
 	case s.ImageField != "":
 		return EmbeddingImageObject
 	}

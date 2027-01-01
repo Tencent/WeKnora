@@ -93,6 +93,22 @@ func (c *Client) BuildImageRequestBody(images []api.EmbedImage, kind api.EmbedIn
 	return c.body("input", input, kind)
 }
 
+// BuildImageContentRequestBody is the golden-test entry point for the
+// content_objects format: each image is one {"content": [image_url part]}
+// object in `input`, so one request carries a batch and answers one vector
+// per image.
+func (c *Client) BuildImageContentRequestBody(images []api.EmbedImage, kind api.EmbedInputType) map[string]any {
+	input := make([]any, 0, len(images))
+	for _, img := range images {
+		input = append(input, map[string]any{
+			"content": []any{map[string]any{
+				"type": "image_url", "image_url": map[string]any{"url": img.DataURI()},
+			}},
+		})
+	}
+	return c.body("input", input, kind)
+}
+
 // BuildImageMessageBody is the golden-test entry point for the messages
 // format: one user turn carrying the image, then the configured prompt, as
 // in vLLM's multimodal embedding example.
@@ -175,6 +191,8 @@ func (c *Client) EmbedImages(
 		return c.postMessages(ctx, len(images), kind, func(i int) map[string]any {
 			return c.BuildImageMessageBody(images[i], kind)
 		})
+	case api.EmbeddingImageContentObjects:
+		return c.post(ctx, c.BuildImageContentRequestBody(images, kind), len(images))
 	}
 	return nil, fmt.Errorf("this embedding endpoint declares no image input")
 }
