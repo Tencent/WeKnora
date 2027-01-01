@@ -68,7 +68,10 @@ export function useChatScrollFollow(
       if (['ArrowUp', 'PageUp', 'Home'].includes(e.key) || (e.key === ' ' && e.shiftKey)) intent(true)
       else if (['ArrowDown', 'PageDown', 'End', ' '].includes(e.key)) intent(false)
     }
-    const pointer = () => { gesture = true }
+    const pointer = (e: PointerEvent) => {
+      // A message control can resize the content without moving the scrollbar.
+      if (e.target === el) gesture = true
+    }
     el.addEventListener('wheel', wheel, { passive: true })
     el.addEventListener('touchstart', touchStart, { passive: true })
     el.addEventListener('touchmove', touchMove, { passive: true })
