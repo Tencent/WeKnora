@@ -1,11 +1,12 @@
 // src/utils/request.js
-import axios from "axios";
+import axios, { type InternalAxiosRequestConfig } from "axios";
 import { generateRandomString, MAX_FILE_SIZE_MB, MAX_SKILL_BUNDLE_SIZE_MB } from "./index";
 import i18n from '@/i18n'
 import { getApiBaseUrl } from './api-base';
 import { isSkillBundleUploadUrl } from './uploadLimit';
 import { isTimeoutError, uploadTimeoutMs } from './requestTimeouts';
 import {
+  AuthSessionChangedError,
   forceReloginRedirect,
   isEmbedPage,
   refreshAccessTokenShared,
@@ -122,10 +123,22 @@ function isPublicAuthRequest(url?: string): boolean {
   return PUBLIC_AUTH_PATHS.some(p => url.includes(p));
 }
 
+// A late /auth/me must neither restore the previous identity nor retry a 401
+// using the next user's session. Inspect the credentials actually sent so a
+// legitimate token refresh and its replay continue to work.
+function supersededUserRequest(config?: InternalAxiosRequestConfig): boolean {
+  if (config?.url !== '/api/v1/auth/me') return false;
+  const token = localStorage.getItem('weknora_token');
+  const tenant = localStorage.getItem('weknora_selected_tenant_id');
+  return (config.headers.get('Authorization') || null) !== (token ? `Bearer ${token}` : null)
+    || (config.headers.get('X-Tenant-ID') || null) !== tenant;
+}
+
 instance.interceptors.response.use(
   (response) => {
     // 根据业务状态码处理逻辑
     const { status, data } = response;
+    if (supersededUserRequest(response.config)) throw new AuthSessionChangedError();
     if (status >= 200 && status < 300) {
       return withHttpStatus(data, status);
     } else {
@@ -134,6 +147,7 @@ instance.interceptors.response.use(
   },
   async (error: any) => {
     const originalRequest = error.config;
+    if (supersededUserRequest(originalRequest)) throw new AuthSessionChangedError();
     
     if (!error.response) {
       // A timeout and an unreachable server both arrive without a response, but

@@ -8,7 +8,6 @@ import ManualKnowledgeEditor from '@/components/manual-knowledge-editor.vue'
 import UploadConfirmHost from '@/components/UploadConfirmHost.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
-import { getCurrentUser, userInfoFromApi } from '@/api/auth'
 import { consumePendingTenantSwitchToast } from '@/utils/tenantSwitch'
 import { useRoleLabel } from '@/composables/useRoleLabel'
 import { notifyLoginSuccess } from '@/utils/loginNotify'
@@ -51,64 +50,12 @@ const clearOIDCCallbackState = (path = '/') => {
   window.history.replaceState(window.history.state, document.title, router.resolve(path).href)
 }
 
-const syncOIDCUserContext = async () => {
-  const currentUserResponse = await getCurrentUser()
-  if (!currentUserResponse.success || !currentUserResponse.data?.user) {
-    throw new Error(currentUserResponse.message || 'Failed to get user information')
-  }
-
-  const { user, tenant, memberships, capabilities } = currentUserResponse.data
-  authStore.setUser(userInfoFromApi(user, tenant?.id))
-  if (tenant) {
-    authStore.setTenant({
-      id: String(tenant.id) || '',
-      name: tenant.name || '',
-      owner_id: tenant.owner_id || user.id || '',
-      description: tenant.description,
-      status: tenant.status,
-      business: tenant.business,
-      storage_quota: tenant.storage_quota,
-      storage_used: tenant.storage_used,
-      created_at: tenant.created_at || new Date().toISOString(),
-      updated_at: tenant.updated_at || new Date().toISOString()
-    })
-  } else {
-    authStore.setTenant(null)
-  }
-  // Refresh memberships so currentTenantRole reflects any role change
-  // since the last login (e.g. an Owner demoted us to Viewer in a
-  // peer tenant). Without this, memberships stay frozen at the
-  // login-time snapshot and the UI silently lies about our authority.
-  if (Array.isArray(memberships)) {
-    authStore.setMemberships(memberships)
-  }
-  if (typeof capabilities?.can_create_tenant === 'boolean') {
-    authStore.setCanCreateTenant(capabilities.can_create_tenant)
-  }
-  // Same active-vs-home reconciliation as Login.vue: if the OIDC login
-  // landed us in a non-home tenant (because the backend honoured a
-  // remembered last-active-tenant preference) make sure X-Tenant-ID
-  // override is set; otherwise drop any stale override.
-  const activeIdNum = tenant?.id != null ? Number(tenant.id) : NaN
-  const homeIdNum = user.tenant_id != null ? Number(user.tenant_id) : NaN
-  if (Number.isFinite(activeIdNum) && Number.isFinite(homeIdNum) && activeIdNum !== homeIdNum) {
-    authStore.setSelectedTenant(activeIdNum, tenant?.name || null)
-  } else {
-    authStore.setSelectedTenant(null, null)
-  }
-}
-
 const persistOIDCLoginResponse = async (response: any) => {
   if (!response.token) {
     throw new Error(response.message || 'OIDC login failed')
   }
 
-  authStore.setToken(response.token)
-  if (response.refresh_token) {
-    authStore.setRefreshToken(response.refresh_token)
-  }
-
-  await syncOIDCUserContext()
+  if (!await authStore.startOIDCSession(response.token, response.refresh_token)) return false
 
   // OIDC 跳转前暂存的邀请 token：拿到会话后兑换并进入对应空间。
   const pendingInviteToken = sessionStorage.getItem('weknora_pending_invite_token')
@@ -120,11 +67,12 @@ const persistOIDCLoginResponse = async (response: any) => {
     else MessagePlugin.warning(t('inviteRegister.invalidBody'))
     // 会话已有效，无论 token 是否兑换成功都进入应用。
     router.replace('/platform/knowledge-bases')
-    return
+    return true
   }
 
   await nextTick()
   router.replace(authStore.hasValidTenant ? '/platform/knowledge-bases' : '/onboarding/workspace')
+  return true
 }
 
 const handleGlobalOIDCCallback = async () => {
@@ -156,8 +104,9 @@ const handleGlobalOIDCCallback = async () => {
     const response = decodeOIDCResult(oidcResult)
     if (response.success) {
       clearOIDCCallbackState('/')
-      await persistOIDCLoginResponse(response)
-      notifyLoginSuccess(response, t, tm, formatRole, roleIcon)
+      if (await persistOIDCLoginResponse(response)) {
+        notifyLoginSuccess(response, t, tm, formatRole, roleIcon)
+      }
       return
     }
 

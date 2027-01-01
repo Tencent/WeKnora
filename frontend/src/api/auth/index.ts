@@ -1,4 +1,5 @@
 import { post, get, put } from '@/utils/request'
+import { AuthSessionChangedError } from '../../utils/authRefresh'
 import i18n from '@/i18n'
 
 const t = (key: string) => i18n.global.t(key)
@@ -351,11 +352,12 @@ export interface AuthCapabilities {
   auto_accept_invitation: boolean
 }
 
-export async function getCurrentUser(): Promise<{ success: boolean; data?: { user: UserInfo; tenant?: TenantInfo | null; memberships?: MembershipInfo[]; tenant_required?: boolean; capabilities?: AuthCapabilities; preference_defaults?: { browser_search_instructions: string } }; message?: string }> {
+export async function getCurrentUser(): Promise<{ success: boolean; sessionChanged?: boolean; data?: { user: UserInfo; tenant?: TenantInfo | null; memberships?: MembershipInfo[]; tenant_required?: boolean; capabilities?: AuthCapabilities; preference_defaults?: { browser_search_instructions: string } }; message?: string }> {
   try {
     const response = await get('/api/v1/auth/me')
     return response as unknown as { success: boolean; data?: { user: UserInfo; tenant?: TenantInfo | null; memberships?: MembershipInfo[]; tenant_required?: boolean; capabilities?: AuthCapabilities; preference_defaults?: { browser_search_instructions: string } }; message?: string }
   } catch (error: any) {
+    if (error instanceof AuthSessionChangedError) return { success: false, sessionChanged: true }
     return {
       success: false,
       message: error.message || t('error.auth.getUserFailed')
