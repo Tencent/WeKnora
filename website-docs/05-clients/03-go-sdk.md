@@ -438,7 +438,7 @@ if errors.As(err, &apiErr) {
 }
 ```
 
-`Code` 为响应体 `{"code":N}` 中的结构化错误码，包内提供常量 `ServerErrBadRequest`(1000) 至 `ServerErrValidation`(1010)。`Error()` 保持 `"HTTP error <status>: <body>"` 的旧格式以兼容字符串匹配的消费者。
+`Code` 优先读取服务端标准响应体 `{"error":{"code":N}}` 中的整数错误码，并兼容旧版顶层 `{"code":N}`。嵌套错误码缺失或不是整数时，会尝试顶层错误码；没有可解析的错误码时为 0。包内提供常量 `ServerErrBadRequest`(1000) 至 `ServerErrValidation`(1010)。`Error()` 保持 `"HTTP error <status>: <body>"` 的旧格式以兼容字符串匹配的消费者。
 
 ### 流层：`SSEStreamError`（`client/stream_errors.go`）
 

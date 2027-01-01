@@ -238,16 +238,16 @@ func (c *Client) Raw(ctx context.Context, method, path string, body interface{})
 type APIError struct {
 	StatusCode int    // HTTP status (401, 404, 409, 429, 500, …)
 	Body       string // raw response body
-	Code       int    // server's structured error code ({"code":N}); 0 when absent/non-JSON
+	Code       int    // server's error.code (legacy code also accepted); 0 when absent/non-JSON
 }
 
 func (e *APIError) Error() string {
 	return fmt.Sprintf("HTTP error %d: %s", e.StatusCode, e.Body)
 }
 
-// Server error codes are the values of the {"code":N} field in an error
-// response body, surfaced as APIError.Code. These mirror the generic codes in
-// the server's internal/errors/errors.go so consumers branch on a named
+// Server error codes are the values of error.code in an error response body
+// (or the legacy top-level code), surfaced as APIError.Code. They mirror the
+// generic codes in the server's internal/errors/errors.go so consumers branch on a named
 // constant instead of a magic number. Domain-specific codes (2xxx+) are
 // omitted until a consumer needs to branch on one.
 const (
@@ -265,7 +265,7 @@ const (
 )
 
 // newAPIError builds an *APIError from a non-2xx response's status and raw body,
-// extracting the server's structured {"code":N} when the body is JSON.
+// extracting the server's structured error code when the body is JSON.
 func newAPIError(status int, body []byte) *APIError {
 	return &APIError{StatusCode: status, Body: string(body), Code: extractServerCode(body)}
 }
@@ -350,14 +350,26 @@ func decodeResponseBody(r io.Reader, target interface{}) error {
 	return nil
 }
 
-// extractServerCode pulls the server's structured error code from a JSON error
-// body ({"code":1003,...}). Returns 0 when the body isn't JSON or carries no code.
+// extractServerCode prefers the standard error.code, falling back to a legacy
+// top-level code. Each field is decoded separately so a malformed value cannot
+// hide a usable alternative. Returns 0 if neither contains an integer.
 func extractServerCode(body []byte) int {
 	var env struct {
-		Code int `json:"code"`
+		Code  json.RawMessage `json:"code"`
+		Error json.RawMessage `json:"error"`
 	}
-	if json.Unmarshal(body, &env) == nil {
-		return env.Code
+	if json.Unmarshal(body, &env) != nil {
+		return 0
+	}
+	var nested struct {
+		Code *int `json:"code"`
+	}
+	if json.Unmarshal(env.Error, &nested) == nil && nested.Code != nil {
+		return *nested.Code
+	}
+	var legacy *int
+	if json.Unmarshal(env.Code, &legacy) == nil && legacy != nil {
+		return *legacy
 	}
 	return 0
 }

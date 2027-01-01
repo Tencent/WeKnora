@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -111,6 +112,66 @@ func TestParseResponseKeepsSmallErrorBody(t *testing.T) {
 	}
 	if !strings.Contains(apiErr.Error(), body) {
 		t.Errorf("APIError.Error() = %q, want it to carry the server body", apiErr.Error())
+	}
+}
+
+// ErrorHandler wraps current application errors under "error". Older servers
+// used a top-level code; both forms must stay usable through public SDK calls.
+func TestKnowledgeOperationPreservesServerErrorCodes(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		status     int
+		code       int
+	}{
+		{"standard conflict", `{"success":false,"error":{"code":1005,"message":"moving"}}`, 409, ServerErrConflict},
+		{"domain code", `{"error":{"code":2400,"message":"import prerequisite missing"}}`, 400, 2400},
+		{"nested takes precedence", `{"code":1003,"error":{"code":1005}}`, 409, ServerErrConflict},
+		{"invalid legacy code", `{"code":"invalid","error":{"code":1005}}`, 409, ServerErrConflict},
+		{"overflowing legacy code", `{"code":92233720368547758080,"error":{"code":1005}}`, 409, ServerErrConflict},
+		{"legacy code", `{"code":1003,"message":"not found"}`, 404, ServerErrNotFound},
+		{"legacy string error", `{"code":1003,"error":"not found"}`, 404, ServerErrNotFound},
+		{"legacy array error", `{"code":1003,"error":[]}`, 404, ServerErrNotFound},
+		{"missing nested code", `{"code":1003,"error":{"message":"not found"}}`, 404, ServerErrNotFound},
+		{"null nested code", `{"code":1003,"error":{"code":null}}`, 404, ServerErrNotFound},
+		{"null error", `{"code":1003,"error":null}`, 404, ServerErrNotFound},
+		{"string nested code fallback", `{"code":1003,"error":{"code":"1005"}}`, 404, ServerErrNotFound},
+		{"fractional nested code fallback", `{"code":1003,"error":{"code":1005.5}}`, 404, ServerErrNotFound},
+		{"nested overflow fallback", `{"code":1003,"error":{"code":92233720368547758080}}`, 404, ServerErrNotFound},
+		{"explicit nested zero", `{"code":1003,"error":{"code":0}}`, 409, 0},
+		{"string nested code", `{"error":{"code":"1005"}}`, 409, 0},
+		{"non-integer nested number", `{"error":{"code":1005.0}}`, 409, 0},
+		{"overflowing nested code", `{"error":{"code":92233720368547758080}}`, 409, 0},
+		{"missing codes", `{"success":false,"error":{"message":"failed"}}`, 500, 0},
+		{"null body", `null`, 500, 0},
+		{"partial body", `{"error":{"code":1005},"message":`, 409, 0},
+		{"non-JSON body", `<html>gateway error</html>`, 502, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPut || r.URL.Path != "/api/v1/knowledge/tags" {
+					t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			defer server.Close()
+
+			err := NewClient(server.URL).BatchUpdateKnowledgeTags(context.Background(), map[string]*string{"doc": nil})
+			var apiErr *APIError
+			if !errors.As(err, &apiErr) {
+				t.Fatalf("error = %v, want *APIError", err)
+			}
+			if apiErr.Code != tc.code {
+				t.Errorf("APIError.Code = %d, want %d", apiErr.Code, tc.code)
+			}
+			if apiErr.StatusCode != tc.status || apiErr.Body != tc.body {
+				t.Errorf("HTTP diagnostics changed: %+v", apiErr)
+			}
+			if want := fmt.Sprintf("HTTP error %d: %s", tc.status, tc.body); apiErr.Error() != want {
+				t.Errorf("Error() = %q, want %q", apiErr.Error(), want)
+			}
+		})
 	}
 }
 
