@@ -719,6 +719,41 @@ class ExcelParserTest(unittest.TestCase):
             ],
         )
 
+    def test_native_excel_errors_keep_their_text_and_source_rows(self):
+        # openpyxl stores these error codes as native error cells (type "e").
+        content = self._workbook_bytes(
+            [
+                ["Item", "Cost"],
+                ["A", "#DIV/0!"],
+                ["B", None],
+                [None, "#N/A"],
+                ["#N/A", "#DIV/0!"],
+                [0, "#N/A"],
+                [None, None],
+                ["C", 20],
+            ]
+        )
+
+        document = ExcelParser(
+            file_name="costs.xlsx",
+            file_type="xlsx",
+            xlsx_first_row_as_header=True,
+        ).parse_into_text(content)
+
+        self.assertEqual(
+            [chunk.content.strip() for chunk in document.chunks],
+            [
+                "Item: A,Cost: #DIV/0!",
+                "Item: B",
+                "Item: 0,Cost: #N/A",
+                "Item: C,Cost: 20",
+            ],
+        )
+        self.assertEqual(
+            [block["locator"]["row_start"] for block in document.source_blocks],
+            [2, 3, 6, 8],
+        )
+
     def test_a_header_cell_that_says_na_keeps_its_label(self):
         content = self._workbook_bytes([["Item", "NA", "EU"], ["pens", 3, 4]])
 
