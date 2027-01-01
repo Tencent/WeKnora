@@ -59,9 +59,8 @@ func (r *Runtime) wakeParent(ctx context.Context, scope Scope) {
 		if g.Status == "active" && g.ParentWait != nil && (g.ParentOwner == "" || time.Now().After(g.ParentLease)) {
 			inputMessage = g.ParentMessageID
 			inputReady, err = r.ParentInput(ctx, scope, inputMessage)
-			if err != nil {
-				return
-			}
+			// A steering read failure cannot rule out a child result or an expired wait.
+			inputReady = err == nil && inputReady
 		}
 	}
 	var wait *ParentWait
