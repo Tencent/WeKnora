@@ -32,14 +32,15 @@ type knowledgeImageReader struct {
 }
 
 // fileService picks the FileService holding imageURL. kb is looked up only
-// when the URL itself does not say which backend holds it.
+// when the URL itself does not say which backend holds it. The second result
+// says whether a missing object can be attributed to the intended backend.
 func (r knowledgeImageReader) fileService(
 	ctx context.Context, tenantID uint64, kb func() *types.KnowledgeBase, imageURL string,
-) interfaces.FileService {
+) (interfaces.FileService, bool) {
 	tenant, err := r.tenantRepo.GetTenantByID(ctx, tenantID)
 	if err != nil || tenant == nil {
 		logger.Warnf(ctx, "[ImageReader] GetTenantByID failed: tenant=%d err=%v", tenantID, err)
-		return r.fileSvc
+		return r.fileSvc, false
 	}
 
 	backendID, _, _ := types.ParseStorageBackendPath(imageURL)
@@ -56,6 +57,9 @@ func (r knowledgeImageReader) fileService(
 			provider = strings.ToLower(strings.TrimSpace(resource.Provider))
 		}
 	}
+	// Only an instance bound to the image identifies its storage. A provider
+	// or the KB's current backend may point to a different MinIO instance.
+	knownBackend := strings.TrimSpace(backendID) != ""
 	if provider == "" {
 		if kb := kb(); kb != nil {
 			provider = strings.ToLower(strings.TrimSpace(kb.GetStorageProvider()))
@@ -66,7 +70,7 @@ func (r knowledgeImageReader) fileService(
 	}
 
 	if r.storageResolver == nil {
-		return r.fileSvc
+		return r.fileSvc, false
 	}
 	baseDir := strings.TrimSpace(os.Getenv("LOCAL_STORAGE_BASE_DIR"))
 	logger.Infof(ctx,
@@ -77,9 +81,9 @@ func (r knowledgeImageReader) fileService(
 		logger.Warnf(ctx,
 			"[ImageReader] resolve file service failed (falling back to default): tenant=%d provider=%s err=%v",
 			tenantID, provider, svcErr)
-		return r.fileSvc
+		return r.fileSvc, false
 	}
-	return fileSvc
+	return fileSvc, knownBackend
 }
 
 // isStoredImageURL reports a URL a FileService reads: a resource:// reference
@@ -95,7 +99,7 @@ func isStoredImageURL(imageURL string) bool {
 func (r knowledgeImageReader) readStored(
 	ctx context.Context, tenantID uint64, kb func() *types.KnowledgeBase, imageURL string, maxBytes int64,
 ) ([]byte, error) {
-	fileSvc := r.fileService(ctx, tenantID, kb, imageURL)
+	fileSvc, _ := r.fileService(ctx, tenantID, kb, imageURL)
 	if fileSvc == nil {
 		return nil, fmt.Errorf("no file service available for %s", imageURL)
 	}
