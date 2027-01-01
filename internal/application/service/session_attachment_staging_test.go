@@ -879,3 +879,95 @@ func TestStageSessionAttachmentsRebindRestoresSidecarsAndLaterInputs(t *testing.
 		})
 	}
 }
+
+// parsedSidecarKilledStore kills the first write of one path with the
+// filesystem-op timeout a stalled sandbox reports (issue #3910). The retry that
+// follows re-resolves the session, so clearOnRetry additionally drops whatever
+// the previous container held — the state a rebind onto a fresh container
+// leaves behind.
+type parsedSidecarKilledStore struct {
+	stagingSandboxManager
+	killPath     string
+	clearOnRetry bool
+	killed       bool
+	cleared      bool
+}
+
+func (s *parsedSidecarKilledStore) SessionFileStore() sandbox.SessionFileStore { return s }
+
+func (s *parsedSidecarKilledStore) WriteSessionInputFile(
+	_ context.Context, _, filePath string, content []byte,
+) error {
+	if filePath == s.killPath && !s.killed {
+		s.killed = true
+		return sandbox.NewRemoteError(
+			sandbox.SandboxTypeDocker, "MakeDir", sandbox.RemoteErrorKindTimeout,
+			"MakeDir /workspace/input: killed after 30s (filesystem-op exec budget 30s), exit=137", nil)
+	}
+	if filePath == s.killPath && s.clearOnRetry && !s.cleared {
+		s.cleared = true
+		s.files = make(map[string][]byte)
+	}
+	if s.files == nil {
+		s.files = make(map[string][]byte)
+	}
+	s.files[filePath] = append([]byte(nil), content...)
+	s.writes = append(s.writes, filePath)
+	return nil
+}
+
+// A binary attachment with extracted text is staged as two inputs: the file and
+// its ".parsed.md" sidecar. The sidecar goes through the same container
+// filesystem op as the body, so a killed write there must get the same one-retry
+// treatment instead of failing the turn with the #3910 error, and a retry that
+// landed on a fresh container must re-establish what the previous one held.
+func TestStageSessionAttachmentsParsedSidecarSurvivesKilledFilesystemOp(t *testing.T) {
+	for _, clearOnRetry := range []bool{false, true} {
+		name := "same-container"
+		if clearOnRetry {
+			name = "rebound-container"
+		}
+		t.Run(name, func(t *testing.T) {
+			db := stagingTempDocDB(t)
+			attachments := types.MessageAttachments{
+				{ID: "parsed-doc", URL: "local://first", FileName: "report.pdf", FileType: ".pdf", FileSize: 3},
+				{URL: "local://second", FileName: "notes.txt", FileType: ".txt", FileSize: 3},
+			}
+			require.NoError(t, db.Create(&types.TemporaryDocument{
+				ID: "parsed-doc", TenantID: 7, SessionID: "session-1", ResourceRef: attachments[0].URL,
+				FileName: "report.pdf", FileType: ".pdf", FileSize: 3,
+				Status: types.TemporaryDocumentStatusReady, Content: "extracted report",
+				ExpiresAt: time.Now().Add(time.Hour),
+			}).Error)
+
+			layout := sandbox.RemoteWorkspaceLayout()
+			paths := make([]string, len(attachments))
+			for i, attachment := range attachments {
+				var err error
+				paths[i], err = sandboxAttachmentPath(attachment, layout.InputDir)
+				require.NoError(t, err)
+			}
+			sidecar := paths[0] + parsedSidecarSuffix
+
+			store := &parsedSidecarKilledStore{killPath: sidecar, clearOnRetry: clearOnRetry}
+			fileService := &stagingFileService{files: map[string][]byte{
+				attachments[0].URL: []byte("one"),
+				attachments[1].URL: []byte("two"),
+			}}
+			svc := &agentService{
+				db: db, sandboxMgr: store, fileService: fileService,
+				sandboxResolver: stubSandboxResolver{mgr: store},
+			}
+			ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(7))
+
+			staged, err := svc.stageSessionAttachments(ctx, "session-1", "cfg-remote", 7, attachments, layout)
+
+			require.NoError(t, err, "a killed filesystem op on the sidecar must not fail the turn")
+			require.Len(t, staged, 2)
+			require.Equal(t, []byte("extracted report"), store.files[sidecar])
+			require.Equal(t, []byte("one"), store.files[paths[0]],
+				"the attachment body must still be in the container the sidecar retry landed in")
+			require.Equal(t, []byte("two"), store.files[paths[1]])
+		})
+	}
+}
