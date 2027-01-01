@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -32,11 +33,13 @@ func TestMCPExposureWithoutMentionReachesProviderAndExecutes(t *testing.T) {
 		"openai", "anthropic", "openai-deferred", "anthropic-deferred",
 		"openai-proxy-deferred", "anthropic-proxy-deferred",
 		"openai-string-proxy-deferred", "anthropic-string-proxy-deferred",
+		"openai-stable-proxy-deferred", "anthropic-stable-proxy-deferred",
 	} {
 		t.Run(variant, func(t *testing.T) {
 			provider := strings.Split(variant, "-")[0]
 			deferred := strings.HasSuffix(variant, "-deferred")
 			proxyCall := strings.Contains(variant, "-proxy-")
+			stable := strings.Contains(variant, "-stable-")
 			const serverID = "8f7a5b68-a7ab-4565-b6f3-1cae2578f040"
 			var executed atomic.Int32
 			const description = "Retrieve a customer order and its delivery status. Use the original " +
@@ -110,12 +113,16 @@ func TestMCPExposureWithoutMentionReachesProviderAndExecutes(t *testing.T) {
 				metadata,
 			)
 			require.NoError(t, err)
-			if deferred {
+			if stable {
+				registry.PrepareMCPToolsProxyOnly(ctx)
+			} else if deferred {
 				registry.PrepareMCPTools(ctx)
 			} else {
 				registry.PrepareMCPToolsDirect(ctx)
 			}
 			var requests atomic.Int32
+			var firstTools json.RawMessage
+			var firstRequest sync.Once
 			modelServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				body, _ := io.ReadAll(r.Body)
 				assert.NotContains(t, string(body), "NEVER-IN-MODEL-CONTEXT")
@@ -130,6 +137,11 @@ func TestMCPExposureWithoutMentionReachesProviderAndExecutes(t *testing.T) {
 					w.WriteHeader(500)
 					return
 				}
+				if stable {
+					firstRequest.Do(func() { firstTools = payload["tools"] })
+					assert.Len(t, definitions, 2)
+					assert.Equal(t, firstTools, payload["tools"])
+				}
 				toolName := ""
 				proxyVisible := false
 				for _, definition := range definitions {
@@ -143,7 +155,9 @@ func TestMCPExposureWithoutMentionReachesProviderAndExecutes(t *testing.T) {
 					_ = json.Unmarshal(definition["description"], &desc)
 					if name == agenttools.ToolCallMCPTool {
 						proxyVisible = true
-						assert.Contains(t, string(body), `"enum":["mt1"]`)
+						if !stable {
+							assert.Contains(t, string(body), `"enum":["mt1"]`)
+						}
 					}
 					if name == agenttools.ToolDiscoverMCPTools {
 						assert.Contains(t, desc, `"server_id":"ms1"`)
@@ -162,7 +176,7 @@ func TestMCPExposureWithoutMentionReachesProviderAndExecutes(t *testing.T) {
 				call := requests.Add(1)
 				w.Header().Set("Content-Type", "text/event-stream")
 				if deferred && call <= 2 {
-					assert.False(t, proxyVisible, "providers must not offer a proxy before successful describe")
+					assert.Equal(t, stable, proxyVisible, "only proxy-only mode offers a proxy before describe")
 					assert.Zero(
 						t,
 						upstreamRequests.Load(),
@@ -185,12 +199,20 @@ func TestMCPExposureWithoutMentionReachesProviderAndExecutes(t *testing.T) {
 					)
 					return
 				}
-				if !assert.NotEmpty(t, toolName, "the call request must include the concrete MCP definition") {
+				if stable {
+					assert.Empty(t, toolName)
+					assert.Contains(t, string(payload["messages"]), "mt1")
+					assert.Contains(t, string(payload["messages"]), "input_schema")
+					assert.Contains(t, string(payload["messages"]), "Order IDs belong to the external customer system.")
+					assert.NotContains(t, string(payload["messages"]), "function_name")
+				} else if !assert.NotEmpty(t, toolName, "the call request must include the concrete MCP definition") {
 					w.WriteHeader(500)
 					return
 				}
 				assert.True(t, proxyVisible, "a loaded definition enables the compatibility proxy")
-				assert.Contains(t, string(payload["tools"]), "Order IDs belong to the external customer system.")
+				if !stable {
+					assert.Contains(t, string(payload["tools"]), "Order IDs belong to the external customer system.")
+				}
 				if (!deferred && call == 1) || (deferred && call == 3) {
 					if proxyCall {
 						arguments := `{"tool_ref":"mt1","arguments":{"id":"42"}}`

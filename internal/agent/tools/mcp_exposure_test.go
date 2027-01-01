@@ -325,6 +325,45 @@ func TestMCPDeferredSourcesStaySmallAndOnlyDescribedToolsLoad(t *testing.T) {
 	require.Contains(t, tool.Description(), "DO-NOT-SEND-ALL-DESCRIPTIONS")
 }
 
+func TestMCPProxyOnlyKeepsDefinitionsStable(t *testing.T) {
+	ctx := catalogTestContext()
+	service := &types.MCPService{ID: "orders", Name: "Orders", Enabled: true}
+	ready := make(chan struct{})
+	c := newMCPCatalog(ctx, []*types.MCPService{service}, nil,
+		func(ctx context.Context, s *types.MCPService, _ bool) ([]*MCPTool, error) {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-ready:
+			}
+			a := catalogTestTool(s, "get", "Get order", nil)
+			a.serverInstructions = "Use the external order ID."
+			return []*MCPTool{a, catalogTestTool(s, "list", "List orders", nil)}, nil
+		}, nil)
+	r := NewToolRegistry()
+	installMCPCatalog(r, c)
+	r.prepareMCPToolsWithMode(ctx, 0, mcpProxyOnly)
+	first := r.GetModelFunctionDefinitions()
+	close(ready)
+	<-c.preloadDone
+	require.Len(t, first, 2)
+	require.Equal(t, ToolCallMCPTool, first[0].Name)
+	require.Equal(t, ToolDiscoverMCPTools, first[1].Name)
+	require.NotContains(t, first[1].Description, "not_loaded")
+	r.RefreshMCPTools(ctx)
+	require.Equal(t, first, r.GetModelFunctionDefinitions())
+	for _, name := range []string{"get", "list"} {
+		describeTool(ctx, t, r, service.ID, name)
+		r.RefreshMCPTools(ctx)
+		require.Equal(t, first, r.GetModelFunctionDefinitions())
+		require.Empty(t, MCPToolNamesByServiceID(r))
+	}
+	require.Len(t, r.MCPExposureSnapshot(), 2)
+	other := types.WithPrincipal(ctx, types.Principal{Type: types.PrincipalWebUser, ID: "someone-else"})
+	r.RefreshMCPTools(other)
+	require.Len(t, r.GetModelFunctionDefinitions(), 1)
+}
+
 func TestMCPHistoryRestoresAdvertisedFunctions(t *testing.T) {
 	restore := func(t *testing.T, history func(*MCPTool) chat.Message) {
 		t.Helper()
@@ -333,7 +372,7 @@ func TestMCPHistoryRestoresAdvertisedFunctions(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, snapshot, 1)
 		require.Len(t, r.GetModelFunctionDefinitions(), 2)
-		r.mcpPrepared = true
+		c.exposure = mcpDeferred
 		r.RememberMCPHistory([]chat.Message{history(snapshot[0])})
 		r.RefreshMCPTools(ctx)
 		_, err = r.GetTool(mcpRegisteredName(snapshot[0]))
@@ -361,6 +400,31 @@ func TestMCPHistoryRestoresAdvertisedFunctions(t *testing.T) {
 	})
 }
 
+func TestMCPProxyOnlyRestoresReferencesAndRechecksPolicy(t *testing.T) {
+	ctx, original, _, _, _ := catalogFixture(t, 1)
+	ref := describeTool(ctx, t, original, "server-1", "tool_000").ToolRef
+	refs := original.MCPExposureSnapshot()
+	ctx, r, c, gate, _ := catalogFixture(t, 1)
+	available, _, err := c.snapshot(ctx, "server-1", false)
+	require.NoError(t, err)
+	c.exposure = mcpProxyOnly
+	r.RestoreMCPExposure(refs)
+	r.RefreshMCPTools(ctx)
+	require.Equal(t, refs, r.MCPExposureSnapshot(), "a second suspension must retain the reference")
+	require.Empty(t, MCPToolNamesByServiceID(r))
+	raw := json.RawMessage(fmt.Sprintf(`{"tool_ref":%q,"arguments":{"count":1}}`, ref))
+	proxy := r.tools[ToolCallMCPTool].(*MCPCallTool)
+	_, _, err = proxy.resolve(ctx, raw)
+	require.NoError(t, err)
+	gate.disabled["server-1/tool_000"] = true
+	_, _, err = proxy.resolve(ctx, raw)
+	require.ErrorContains(t, err, "no longer available")
+	gate.disabled["server-1/tool_000"] = false
+	available[0].mcpTool.InputSchema = json.RawMessage(`{"type":"object"}`)
+	_, _, err = proxy.resolve(ctx, raw)
+	require.ErrorContains(t, err, "unknown tool_ref")
+}
+
 func TestMCPExposureRestorePreservesUncalledDefinitionsAndCurrentPolicy(t *testing.T) {
 	ctx, original, _, _, _ := catalogFixture(t, 1)
 	described, err := original.ExecuteTool(
@@ -385,7 +449,7 @@ func TestMCPExposureRestorePreservesUncalledDefinitionsAndCurrentPolicy(t *testi
 					`{"type":"object","properties":{"new":{"type":"string"}}}`,
 				)
 			}
-			r.mcpPrepared = true
+			c.exposure = mcpDeferred
 			r.RestoreMCPExposure(refs)
 			r.RefreshMCPTools(ctx)
 			if mode == "same" {

@@ -20,8 +20,6 @@ type ToolRegistry struct {
 	mcpCallGuard      MCPCallGuard
 	tools             map[string]types.Tool
 	deferred          map[string]bool
-	mcpDirect         bool // Full exposure is an explicit compatibility path.
-	mcpPrepared       bool
 	maxToolOutputSize int // maximum chars for tool output (0 = use DefaultMaxToolOutput)
 }
 

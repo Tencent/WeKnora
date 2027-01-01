@@ -498,6 +498,19 @@ Agent 启动时由 `internal/application/service/agent_service.go` 按 Agent 配
 3. 已 describe 的工具在下一次模型请求前发布为普通函数；新 engine 可从会话历史恢复已用工具，也可经 `call_mcp_tool` 代理调用。
 4. 执行时重新检查服务、主体、工具策略与参数 schema，再进入审批/OAuth/远端调用链。目录缓存不缓存权限决策。
 
+**仅通过代理调用（可选）**
+
+在服务端配置文件的 `agent` 节点下添加以下选项，或设置环境变量 `WEKNORA_AGENT_MCP_PROXY_ONLY=true`，然后重启服务。该选项默认关闭，作用于此实例的所有 Agent。环境变量优先于配置文件。
+
+```yaml
+agent:
+  mcp_proxy_only: true
+```
+
+启用后，已配置 MCP 的 Agent 从首轮起只向模型提供两个 MCP 入口，其他类型的工具不受影响。通过 `discover_mcp_tools` 的 `describe` 取得 `input_schema` 和 `tool_ref`，再用 `call_mcp_tool` 调用。服务状态和工具定义随发现结果返回。在授权和服务配置不变时，描述更多工具不会改变顶层 MCP 工具定义。调用仍会检查引用、权限、服务状态和参数，并按原策略审批。
+
+这种模式适合连续发现多个工具的长任务。它减少了由 MCP 工具定义变化引起的前缀变化，实际缓存收益取决于模型提供商。可用相同的模型、提示词和工具返回内容对照两种模式，逐轮比较 `prompt_prefix`、输入及缓存读取 Token，同时记录任务成功率和耗时。
+
 函数名使用服务 ID 和原始工具名的稳定哈希后缀避免清洗后的碰撞；引用绑定具体 schema，定义变化后需重新读取。Schema 校验不访问外部 URL 或文件，审批修改后的参数也会校验。服务说明与工具结果按外部数据处理，不具有覆盖用户请求或扩大权限的效力。
 
 Mention 只是优先选择，不改变 Agent 的 `all / selected / none` 范围。全量函数暴露保留为兼容路径，不是生产默认。
