@@ -436,7 +436,10 @@ class MHTMLParser(BaseParser):
             for text in cell.find_all(string=True):
                 # Comments and other special strings keep their own type
                 if type(text) is NavigableString and "|" in text:
-                    text.replace_with(text.replace("|", "\\|"))
+                    value = str(text)
+                    if text.find_parent("code") is None:
+                        value = value.replace("\\", "\\\\")
+                    text.replace_with(value.replace("|", "\\|"))
         # An image in a cell is written with its alt text and title
         for img in soup.find_all("img"):
             if img.find_parent(["td", "th"]) is None:
