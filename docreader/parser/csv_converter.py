@@ -2,6 +2,7 @@
 
 import csv
 import io
+import re
 
 from charset_normalizer import from_bytes
 from markitdown import DocumentConverterResult
@@ -28,7 +29,18 @@ class EscapedCSVConverter(CsvConverter):
             if stream_info.charset
             else str(from_bytes(data).best())
         )
-        rows = list(csv.reader(io.StringIO(content)))
+        # Calc and Excel-compatible exports can declare the delimiter on
+        # their own first line. Treating that line as the header truncates
+        # every subsequent row to one or two cells.
+        directive = re.match(
+            r'^\ufeff?("?)sep=([,;|\t])\1\r?\n', content, re.IGNORECASE
+        )
+        stream = io.StringIO(content)
+        delimiter = ","
+        if directive and directive.end() < len(content):
+            delimiter = directive[2]
+            stream.seek(directive.end())
+        rows = list(csv.reader(stream, delimiter=delimiter))
         if not rows:
             return DocumentConverterResult(markdown="")
         width = len(rows[0])
