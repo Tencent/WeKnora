@@ -90,6 +90,7 @@ import { resolveAgentPrompt } from '@/api/mcp-service'
 import { resolveEmbedAgentPrompt } from '@/api/embed'
 import { resumeSuspendedRunKey } from '@/utils/suspendedRun'
 import { usePromptCountdown } from '@/composables/usePromptCountdown'
+import { embedRequestToken, useEmbedTokenResolver } from '@/composables/useEmbedRequestToken'
 import { markPromptSubmitted, promptSubmission, usePromptDock } from '@/composables/usePromptDock'
 import { buildAskUserResponse, canSubmitAskUser, summarizeAskUserAnswer, type AskUserQuestion } from '@/utils/askUser'
 import { isSubmitKey, isTextEntry, optionIndexForKey, optionKey } from '@/utils/promptKeys'
@@ -122,6 +123,7 @@ const props = defineProps<{
 
 const { t } = useI18n()
 const resumeSuspendedRun = inject(resumeSuspendedRunKey, undefined)
+const embedTokenResolver = useEmbedTokenResolver()
 const dock = usePromptDock()
 const { parked, secondsLeft, timerClass, countdownText, parkedText } = usePromptCountdown(props)
 
@@ -212,9 +214,12 @@ const submit = async (decline: boolean) => {
   const response = decline ? { declined: true } : draft()
   submitting.value = true
   try {
+    const token = embedTarget()
+      ? await embedRequestToken(embedTokenResolver, props.embedToken)
+      : props.embedToken!
     const { resumed } = await (embedTarget()
       ? resolveEmbedAgentPrompt(
-        props.embedChannelId!, props.embedToken!, props.embedSessionId!, props.embedSessionSig!,
+        props.embedChannelId!, token, props.embedSessionId!, props.embedSessionSig!,
         props.embedVisitorId!, props.pendingId, 'ask_user', response,
       )
       : resolveAgentPrompt(props.pendingId, 'ask_user', response))

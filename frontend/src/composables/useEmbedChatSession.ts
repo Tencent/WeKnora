@@ -30,6 +30,7 @@ export function useEmbedChatSession(options: {
   visitorId: Ref<string>
   channelId: string
   token: Ref<string>
+  getEmbedToken?: (rejectedToken?: string) => Promise<string>
   agentId: string
   kbIds: string[]
   allowWebSearch?: boolean
@@ -42,6 +43,9 @@ export function useEmbedChatSession(options: {
 }) {
   const { t } = useI18n()
   const { onChunk, error, startStream, stopStream } = useStream()
+  const getCurrentEmbedToken = () => options.getEmbedToken?.() ?? Promise.resolve(options.token.value)
+  let sendAttempt = 0
+  let unmounted = false
 
   const isAgentStreamSession = () =>
     !!(options.agentId && options.agentId !== 'builtin-quick-answer')
@@ -109,14 +113,17 @@ export function useEmbedChatSession(options: {
 
   const notifyEmbedReceived = (content: string) => {
     if (!content?.trim()) return
-    postEmbedMessageReceived(options.channelId, options.sessionId.value, content)
-    relayEmbedWebhookEvent(
-      options.channelId,
-      options.token.value,
-      options.sessionId.value,
-      options.sessionSig.value,
-      { type: 'message_received', content },
-    )
+    const { channelId } = options
+    const sessionId = options.sessionId.value
+    const sessionSig = options.sessionSig.value
+    postEmbedMessageReceived(channelId, sessionId, content)
+    void getCurrentEmbedToken().then(token => {
+      if (!unmounted && sessionId === options.sessionId.value) {
+        relayEmbedWebhookEvent(channelId, token, sessionId, sessionSig, { type: 'message_received', content })
+      }
+    }).catch(() => {
+      // The webhook is best-effort and a failed exchange cannot undo the answer.
+    })
   }
 
   const {
@@ -192,15 +199,17 @@ export function useEmbedChatSession(options: {
       historyLoadingMore.value = true
     }
 
-    getEmbedMessageList(
-      options.channelId,
-      options.token.value,
-      data.session_id,
-      data.limit,
-      data.created_at || undefined,
-      options.sessionSig.value,
-    )
+    const sessionSig = options.sessionSig.value
+    const isCurrent = () => !unmounted && data.session_id === options.sessionId.value
+    getCurrentEmbedToken()
+      .then(token => {
+        if (!isCurrent()) return
+        return getEmbedMessageList(
+          options.channelId, token, data.session_id, data.limit, data.created_at || undefined, sessionSig,
+        )
+      })
       .then(async (res) => {
+        if (!isCurrent()) return
         const batch = res?.data as ChatMessage[] | undefined
         if (!batch?.length) {
           // No (more) server history. Crucially this also covers the initial
@@ -230,6 +239,7 @@ export function useEmbedChatSession(options: {
         await handleMsgList(batch, isScrollType, scrollHeight)
       })
       .catch((err) => {
+        if (!isCurrent()) return
         console.error('Failed to load messages:', err)
         if (isScrollType) {
           hasMoreHistory.value = historyHasMoreAfterAttempt(hasMoreHistory.value, {
@@ -238,23 +248,24 @@ export function useEmbedChatSession(options: {
         }
       })
       .finally(() => {
-        historyLoading.value = false
-        historyLoadingMore.value = false
+        if (isCurrent()) {
+          historyLoading.value = false
+          historyLoadingMore.value = false
+        }
       })
   }
 
   const handleStopGeneration = () => {
+    sendAttempt++
     stopStream()
-    markInFlightAssistantStopped(currentAssistantMessageId.value)
     const messageId = currentAssistantMessageId.value
+    markInFlightAssistantStopped(messageId)
     if (messageId) {
-      stopEmbedSession(
-        options.channelId,
-        options.token.value,
-        options.sessionId.value,
-        messageId,
-        options.sessionSig.value,
-      ).catch((err) => console.error('Failed to stop embed generation:', err))
+      const sessionId = options.sessionId.value
+      const sessionSig = options.sessionSig.value
+      getCurrentEmbedToken()
+        .then(token => stopEmbedSession(options.channelId, token, sessionId, messageId, sessionSig))
+        .catch(err => console.error('Failed to stop embed generation:', err))
     }
     loading.value = false
     isReplying.value = false
@@ -270,6 +281,10 @@ export function useEmbedChatSession(options: {
       onPrepared?: () => void
     } = {},
   ) => {
+    const attempt = ++sendAttempt
+    const sessionId = options.sessionId.value
+    const sessionSig = options.sessionSig.value
+    const isCurrent = () => attempt === sendAttempt && sessionId === options.sessionId.value
     stopStream()
     prepareForNewOutgoingMessage()
     const outboundQuery = buildQueryWithHostContext(
@@ -298,6 +313,7 @@ export function useEmbedChatSession(options: {
         displayAttachments.push({ file_name: file.name, file_size: file.size })
       }
     } catch (err) {
+      if (!isCurrent()) return
       console.error('Failed to read attachment:', err)
       embedToast(t('chat.imageReadFailed'))
       isReplying.value = false
@@ -305,6 +321,7 @@ export function useEmbedChatSession(options: {
       return
     }
 
+    if (!isCurrent()) return
     messagesList.push({
       content: value,
       role: 'user',
@@ -315,14 +332,7 @@ export function useEmbedChatSession(options: {
       created_at: new Date().toISOString(),
     })
     opts.onPrepared?.()
-    postEmbedMessageSent(options.channelId, options.sessionId.value, value)
-    relayEmbedWebhookEvent(
-      options.channelId,
-      options.token.value,
-      options.sessionId.value,
-      options.sessionSig.value,
-      { type: 'message_sent', query: value },
-    )
+    postEmbedMessageSent(options.channelId, sessionId, value)
     userHasScrolledUp.value = false
     scrollToBottom(true)
 
@@ -334,7 +344,7 @@ export function useEmbedChatSession(options: {
     const suggestionAttribution = pendingSuggestionAttribution
     pendingSuggestionAttribution = null
     await startStream({
-      session_id: options.sessionId.value,
+      session_id: sessionId,
       knowledge_base_ids: options.kbIds,
       knowledge_ids: [],
       agent_enabled: agentEnabled,
@@ -350,7 +360,13 @@ export function useEmbedChatSession(options: {
       method: 'POST',
       url: endpoint,
       embed_token: options.token.value,
-      embed_session_sig: options.sessionSig.value,
+      get_embed_token: options.getEmbedToken,
+      on_embed_accepted: (token) => {
+        if (isCurrent()) {
+          relayEmbedWebhookEvent(options.channelId, token, sessionId, sessionSig, { type: 'message_sent', query: value })
+        }
+      },
+      embed_session_sig: sessionSig,
       embed_visitor_id: options.visitorId.value,
     })
   }
@@ -364,6 +380,7 @@ export function useEmbedChatSession(options: {
   }
   const followResumedRun = (pendingId: string) => {
     const sid = options.sessionId.value
+    const sessionSig = options.sessionSig.value
     const message = messagesList.find((m) => m.role === 'assistant' && (m.agentEventStream || []).some(
       (e) => isPromptCard(e) && e.pending_id === pendingId,
     ))
@@ -374,11 +391,12 @@ export function useEmbedChatSession(options: {
     stopResumePoll()
     const deadline = Date.now() + 30 * 60 * 1000
     const poll = async () => {
-      if (options.sessionId.value !== sid) return
+      if (unmounted || options.sessionId.value !== sid) return
       try {
-        const res = await getEmbedMessageList(
-          options.channelId, options.token.value, sid, limit.value, undefined, options.sessionSig.value,
-        )
+        const token = await getCurrentEmbedToken()
+        if (unmounted || options.sessionId.value !== sid) return
+        const res = await getEmbedMessageList(options.channelId, token, sid, limit.value, undefined, sessionSig)
+        if (unmounted || options.sessionId.value !== sid) return
         const latest = (res?.data as Record<string, unknown>[] | undefined)?.find((m) => m.id === messageId)
         if (!latest || latest.is_completed || latest.run_state === 'awaiting_input' || Date.now() > deadline) {
           resetAndLoad(sid)
@@ -387,7 +405,7 @@ export function useEmbedChatSession(options: {
       } catch (err) {
         console.error('Failed to poll resumed run:', err)
       }
-      resumePoll = setTimeout(poll, 2000)
+      if (!unmounted && options.sessionId.value === sid) resumePoll = setTimeout(poll, 2000)
     }
     resumePoll = setTimeout(poll, 1000)
   }
@@ -440,6 +458,8 @@ export function useEmbedChatSession(options: {
   )
 
   onUnmounted(() => {
+    unmounted = true
+    sendAttempt++
     stopResumePoll()
     stopStream()
     fullContent.value = ''

@@ -202,12 +202,16 @@ export async function refreshAccessTokenShared(
  * redirected; a second 401 after a successful refresh is surfaced to the
  * caller without wiping the newly minted session (axios does the same).
  *
+ * For an embed visitor, pass the rejected token to the credential provider so
+ * it can reuse a replacement acquired by another request.
+ *
  * Returns undefined when a newer send or an abort superseded the replay.
  */
 export async function runStreamWithAuthRetry<T>(options: {
   run: (token: string) => Promise<T>
   initialToken: string
   isEmbed: boolean
+  renewEmbedToken?: (rejectedToken: string) => Promise<string>
   isCurrent: () => boolean
   refreshAccessToken: () => Promise<string>
   reloginMessage: string
@@ -215,7 +219,23 @@ export async function runStreamWithAuthRetry<T>(options: {
   try {
     return await options.run(options.initialToken)
   } catch (err) {
-    if (!isStreamAuthError(err) || options.isEmbed) throw err
+    if (!isStreamAuthError(err)) throw err
+
+    if (options.isEmbed) {
+      // No renewal path means this widget cannot recover on its own (e.g. a
+      // host-supplied session token in secure mode, where the host refreshes).
+      // Surface the 401 exactly as before.
+      if (!options.renewEmbedToken) throw err
+      if (!options.isCurrent()) return undefined
+      let renewed: string
+      try {
+        renewed = await options.renewEmbedToken(options.initialToken)
+      } catch {
+        throw err
+      }
+      if (!options.isCurrent()) return undefined
+      return await options.run(renewed)
+    }
 
     let refreshedToken: string
     try {

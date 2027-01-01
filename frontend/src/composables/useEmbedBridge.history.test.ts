@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import test, { type TestContext } from 'node:test'
 import * as vue from 'vue'
 import { fixture, flush } from '../test-utils/vueFixture'
+import { createEmbedTokenRefresher } from '../utils/embedTokenRefresh'
 import type { useEmbedBridge } from './useEmbedBridge'
 import type { useEmbedChatSession } from './useEmbedChatSession'
 
@@ -13,14 +14,17 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-function setup(t: TestContext, framed = false) {
+function setup(t: TestContext, framed = false, hash = '') {
   const f = fixture(t)
   const values = new Map<string, string>()
   const storage = { getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => { values.set(key, value) }, removeItem: (key: string) => { values.delete(key) } }
   const parent = framed ? {} : f.window
-  Object.assign(f.window, { localStorage: storage, parent })
-  const api = f.evaluate(readFileSync(new URL('../api/embed/index.ts', import.meta.url), 'utf8'), {
+  Object.assign(f.window, {
+    localStorage: storage, parent, location: new URL(`https://widget.example/embed/channel${hash}`), URLSearchParams,
+  })
+  const apiSource = readFileSync(new URL('../api/embed/index.ts', import.meta.url), 'utf8')
+  const api = f.evaluate(`const URLSearchParams = window.URLSearchParams\n${apiSource}`, {
     '@/utils/request': {}, '@/utils/embedBaseUrl': {},
   })
   const provideToken = (token: string, channel_id = 'channel', origin = 'https://host.example', source = parent, epoch?: number) => {
@@ -56,19 +60,27 @@ function setup(t: TestContext, framed = false) {
   let config: (id: string, token: string) => Promise<any> = async () => ({ success: true, data: { agent_id: 'agent' } })
   let listSessions: (id: string, token: string, limit?: number) => Promise<any> = async () => ({ success: true, data: { sessions: [] } })
   const loads: any[][] = []
+  const exchanges: Array<[string, string]> = []
+  let elapsed = 0
   const source = readFileSync(new URL('./useEmbedBridge.ts', import.meta.url), 'utf8')
     .replaceAll('import.meta.env.DEV', 'false')
   const exports = f.evaluate(source, {
     vue, 'vue-i18n': { useI18n: () => ({ locale: vue.ref('en-US'), t: (key: string) => key }) },
     'vue-router': { useRoute: () => ({ query: framed ? {} : { token: 'ems_test' } }) },
     '@/utils/embedSessionHistory': history,
+    '@/utils/embedTokenRefresh': {
+      createEmbedTokenRefresher: (options: Parameters<typeof createEmbedTokenRefresher>[0]) =>
+        createEmbedTokenRefresher({ ...options, now: () => Date.now() + elapsed }),
+    },
     '@/i18n/embed': { readEmbedLocaleFromUrl: () => '', syncEmbedLocaleFromUrl() {}, applyEmbedLocale() {} },
     '@/api/embed': {
       embedChatSessionStorageKey: (id: string) => `current:${id}`,
       createEmbedSession: (_id: string, tok: string) => create(tok),
-      exchangeEmbedSession: async (_id: string, token: string) => {
-        assert.equal(token, 'publish_static', 'must not exchange a session token')
-        return { data: { session_token: 'ems_exchanged' } }
+      exchangeEmbedSession: async (id: string, token: string) => {
+        assert.equal(token, 'em_static', 'must not exchange a session token')
+        exchanges.push([id, token])
+        const sessionToken = exchanges.length === 1 ? 'ems_exchanged' : `ems_exchanged_${exchanges.length}`
+        return { data: { session_token: sessionToken, expires_in: 30 * 60 } }
       },
       getEmbedConfig: (id: string, tok: string) => config(id, tok),
       listEmbedSessions: (id: string, tok: string, limit?: number) => listSessions(id, tok, limit),
@@ -80,7 +92,7 @@ function setup(t: TestContext, framed = false) {
       onEmbedHostCancelPendingQueries: api.onEmbedHostCancelPendingQueries,
       onEmbedHostResetIdentity: api.onEmbedHostResetIdentity,
       onEmbedHostToken: api.onEmbedHostToken,
-      parseEmbedTokenFromLocation: () => '',
+      parseEmbedTokenFromLocation: api.parseEmbedTokenFromLocation,
       postEmbedBootstrapRequest() {},
       postEmbedReady(id: string, epoch?: number, opts?: { visitorSwitched?: boolean }) {
         readyCalls.push({ id, epoch, ...(opts?.visitorSwitched ? { visitorSwitched: true } : {}) })
@@ -93,6 +105,11 @@ function setup(t: TestContext, framed = false) {
   const mounted = f.mount(vue.defineComponent({ setup() { bridge = exports.useEmbedBridge(channel); return {} } }))
   return { bridge: () => bridge, api, storage, values, loads, readyCalls, unloadingCalls, channel, close: mounted.close, history,
     window: f.window, provideToken, resetIdentity, setContext, openWithQuery, cancelPendingQueries,
+    exchanges,
+    advanceTime(ms: number) {
+      elapsed += ms
+      t.mock.timers.tick(ms)
+    },
     fixture: f,
     create: (fn: typeof create) => { create = fn },
     load: (fn: typeof load) => { load = fn },
@@ -146,6 +163,46 @@ test('a secure widget can rotate its token without replacing the signed chat', a
   assert.equal(b.visitorId.value, 'visitor')
 })
 
+test('a bare iframe refreshes from its URL publish token only on demand and keeps the signed chat', async t => {
+  const f = setup(t, true, '#token=em_static')
+  await flush()
+  const b = f.bridge()
+  assert.equal(b.token.value, 'ems_exchanged')
+  assert.equal(await b.getEmbedToken(), 'ems_exchanged')
+  assert.deepEqual(f.exchanges, [['channel', 'em_static']])
+
+  f.advanceTime(31 * 60 * 1000)
+  await flush()
+  assert.equal(f.exchanges.length, 1, 'idle time does not make an exchange request')
+  assert.equal(await b.getEmbedToken(), 'ems_exchanged_2')
+  assert.equal(await b.getEmbedToken('ems_exchanged'), 'ems_exchanged_2', 'a stale 401 reuses the replacement')
+  assert.deepEqual(f.exchanges, [['channel', 'em_static'], ['channel', 'em_static']])
+  assert.equal(b.token.value, 'ems_exchanged_2')
+  assert.equal(b.sessionId.value, 'new-1')
+  assert.equal(b.sessionSig.value, 'new-signature')
+})
+
+test('a bare iframe refreshes an expired token before validating a history session', async t => {
+  const f = setup(t, true, '#token=em_static')
+  await flush()
+  const b = f.bridge()
+  f.advanceTime(31 * 60 * 1000)
+
+  assert.equal(await b.switchHistorySession('old'), true)
+  assert.deepEqual(f.loads, [['channel', 'ems_exchanged_2', 'old', 1, undefined, 'old-signature']])
+  assert.equal(b.sessionId.value, 'old')
+  assert.equal(b.sessionSig.value, 'old-signature')
+})
+
+test('a host-supplied token is used as-is and cannot be renewed by the iframe after a 401', async t => {
+  const f = setup(t, true)
+  f.provideToken('ems_initial')
+  await flush()
+  assert.equal(await f.bridge().getEmbedToken(), 'ems_initial')
+  await assert.rejects(() => f.bridge().getEmbedToken('ems_initial'), /unavailable/)
+  assert.deepEqual(f.exchanges, [], 'secure mode refreshes in the host loader, not here')
+})
+
 test('invalid, out-of-order and unmounted rotations cannot replace a working token', async t => {
   const f = setup(t, true)
   f.provideToken('ems_first')
@@ -177,7 +234,7 @@ test('invalid, out-of-order and unmounted rotations cannot replace a working tok
 
 test('session token handoffs do not switch a publish-token widget into secure mode', async t => {
   const f = setup(t, true)
-  f.provideToken('publish_static')
+  f.provideToken('em_static')
   await flush()
   f.provideToken('ems_other')
   await flush()
@@ -256,6 +313,8 @@ test('navigation is serialized and late responses cannot activate a session afte
   const next = deferred<any>()
   f.load(() => next.promise)
   const disposed = b.switchHistorySession('old')
+  await flush()
+  assert.equal(f.loads.length, 2)
   f.close()
   next.resolve({ success: true, data: [] })
   assert.equal(await disposed, false)
@@ -376,6 +435,8 @@ for (const deliverEvent of [false, true]) {
     const pending = deferred<any>()
     f.load(() => pending.promise)
     const switching = b.switchHistorySession('old')
+    await flush()
+    assert.equal(f.loads.at(-1)?.[2], 'old')
     const scope = { channelId: 'channel', agentId: 'agent', visitorId: 'visitor' }
     f.history.clearEmbedHistory(scope)
     if (deliverEvent) {
@@ -413,6 +474,8 @@ test('a late denial cannot write a stale history list after another tab clears i
   const pending = deferred<any>()
   f.load(() => pending.promise)
   const switching = b.switchHistorySession('old')
+  await flush()
+  assert.equal(f.loads.at(-1)?.[2], 'old')
   const scope = { channelId: 'channel', agentId: 'agent', visitorId: 'visitor' }
   f.history.clearEmbedHistory(scope)
   pending.reject({ $httpStatus: 403 })

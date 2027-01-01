@@ -385,6 +385,91 @@ test('embed visitors are not refreshed or redirected', async () => {
   assert.equal(refreshed, 0)
 })
 
+test('an embed handshake 401 renews the session token and replays once', async () => {
+  const tokens: string[] = []
+  let renewals = 0
+  const result = await runStreamWithAuthRetry({
+    initialToken: 'ems_expired',
+    isEmbed: true,
+    isCurrent: () => true,
+    renewEmbedToken: async () => {
+      renewals += 1
+      return 'ems_renewed'
+    },
+    refreshAccessToken: async () => 'nope',
+    reloginMessage: 'please-relogin',
+    run: async (token) => {
+      tokens.push(token)
+      if (token === 'ems_expired') throw new StreamAuthError(401)
+      return `ok:${token}`
+    },
+  })
+  assert.deepEqual(tokens, ['ems_expired', 'ems_renewed'])
+  assert.equal(renewals, 1)
+  assert.equal(result, 'ok:ems_renewed')
+})
+
+test('an embed 401 is surfaced when the session token cannot be renewed', async () => {
+  await assert.rejects(
+    () => runStreamWithAuthRetry({
+      initialToken: 'ems_expired',
+      isEmbed: true,
+      isCurrent: () => true,
+      renewEmbedToken: async () => {
+        throw new Error('exchange failed')
+      },
+      refreshAccessToken: async () => 'nope',
+      reloginMessage: 'please-relogin',
+      run: async () => {
+        throw new StreamAuthError(401)
+      },
+    }),
+    (err: unknown) => err instanceof StreamAuthError,
+  )
+})
+
+test('an embed renewal superseded by a newer send does not replay', async () => {
+  let attempts = 0
+  let current = true
+  const result = await runStreamWithAuthRetry({
+    initialToken: 'ems_expired',
+    isEmbed: true,
+    isCurrent: () => current,
+    renewEmbedToken: async () => {
+      current = false
+      return 'ems_renewed'
+    },
+    refreshAccessToken: async () => 'nope',
+    reloginMessage: 'please-relogin',
+    run: async () => {
+      attempts += 1
+      throw new StreamAuthError(401)
+    },
+  })
+  assert.equal(result, undefined)
+  assert.equal(attempts, 1)
+})
+
+test('a second embed 401 after renewal is not retried again', async () => {
+  let attempts = 0
+  await assert.rejects(
+    () => runStreamWithAuthRetry({
+      initialToken: 'ems_expired',
+      isEmbed: true,
+      isCurrent: () => true,
+      renewEmbedToken: async () => 'ems_renewed',
+      refreshAccessToken: async () => 'nope',
+      reloginMessage: 'please-relogin',
+      run: async () => {
+        attempts += 1
+        throw new StreamAuthError(401)
+      },
+    }),
+    (err: unknown) => err instanceof StreamAuthError,
+  )
+  assert.equal(attempts, 2)
+})
+
 test('a second handshake 401 after a successful refresh does not wipe tokens', async () => {
   const { store, location } = installBrowser()
   store.weknora_token = 'expired'

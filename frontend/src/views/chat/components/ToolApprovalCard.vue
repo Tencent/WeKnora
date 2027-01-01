@@ -101,6 +101,7 @@ import { resolveToolApproval } from '@/api/mcp-service'
 import { resolveEmbedToolApproval } from '@/api/embed'
 import { resumeSuspendedRunKey } from '@/utils/suspendedRun'
 import { usePromptCountdown } from '@/composables/usePromptCountdown'
+import { embedRequestToken, useEmbedTokenResolver } from '@/composables/useEmbedRequestToken'
 import { markPromptSubmitted, promptSubmission, usePromptDock } from '@/composables/usePromptDock'
 import { isSubmitKey } from '@/utils/promptKeys'
 
@@ -149,6 +150,7 @@ const useEmbedApproval = () =>
 
 const { t } = useI18n()
 const resumeSuspendedRun = inject(resumeSuspendedRunKey, undefined)
+const embedTokenResolver = useEmbedTokenResolver()
 const dock = usePromptDock()
 
 function formatJson(raw: string): string {
@@ -389,10 +391,13 @@ const submit = async (decision: 'approve' | 'reject') => {
         return
       }
     }
+    const token = useEmbedApproval()
+      ? await embedRequestToken(embedTokenResolver, props.embedToken)
+      : props.embedToken!
     const { resumed } = await (useEmbedApproval()
       ? resolveEmbedToolApproval(
         props.embedChannelId!,
-        props.embedToken!,
+        token,
         props.embedSessionId!,
         props.embedSessionSig!,
         props.embedVisitorId!,

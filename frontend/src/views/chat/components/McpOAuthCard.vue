@@ -60,6 +60,7 @@ import {
   resolveEmbedMCPOAuth,
 } from '@/api/embed'
 import { markPromptSubmitted, promptSubmission, usePromptDock } from '@/composables/usePromptDock'
+import { embedRequestToken, useEmbedTokenResolver } from '@/composables/useEmbedRequestToken'
 import { isSubmitKey } from '@/utils/promptKeys'
 import { getApiBaseUrl } from '@/utils/api-base'
 
@@ -95,6 +96,8 @@ const useEmbedOAuth = () =>
 
 const { t } = useI18n()
 const dock = usePromptDock()
+const embedTokenResolver = useEmbedTokenResolver()
+const resolveEmbedToken = () => embedRequestToken(embedTokenResolver, props.embedToken)
 
 const submission = computed(() => promptSubmission(props.pendingId))
 const open = computed(() => !props.resolved && !submission.value)
@@ -176,9 +179,10 @@ const skip = async () => {
   canceling.value = true
   try {
     if (useEmbedOAuth()) {
+      const token = await resolveEmbedToken()
       await cancelEmbedMCPOAuth(
         props.embedChannelId!,
-        props.embedToken!,
+        token,
         props.embedSessionId!,
         props.embedSessionSig!,
         props.embedVisitorId!,
@@ -206,20 +210,24 @@ const authorize = async () => {
     const frontendRedirect = useEmbedOAuth()
       ? window.location.pathname + window.location.search
       : `${getApiBaseUrl()}/`
-    const authorization = useEmbedOAuth()
-      ? await getEmbedMCPOAuthAuthorizeURL(
+    let authorization: { authorizationUrl: string; authorizationAttempt: string }
+    if (useEmbedOAuth()) {
+      const token = await resolveEmbedToken()
+      authorization = await getEmbedMCPOAuthAuthorizeURL(
         props.embedChannelId!,
-        props.embedToken!,
+        token,
         props.embedSessionId!,
         props.embedSessionSig!,
         props.embedVisitorId!,
         props.serviceId,
         { redirect_uri: redirectUri, frontend_redirect: frontendRedirect },
       )
-      : await getMCPOAuthAuthorizeURL(props.serviceId, {
+    } else {
+      authorization = await getMCPOAuthAuthorizeURL(props.serviceId, {
         redirect_uri: redirectUri,
         frontend_redirect: frontendRedirect,
       })
+    }
     if (!authorization.authorizationUrl || !authorization.authorizationAttempt) {
       MessagePlugin.error(t('agentStream.mcpOAuth.startFailed'))
       authorizing.value = false
@@ -230,17 +238,20 @@ const authorize = async () => {
       const closed = !popup || popup.closed
       let ok = false
       try {
-        ok = useEmbedOAuth()
-          ? await getEmbedMCPOAuthStatus(
+        if (useEmbedOAuth()) {
+          const token = await resolveEmbedToken()
+          ok = await getEmbedMCPOAuthStatus(
             props.embedChannelId!,
-            props.embedToken!,
+            token,
             props.embedSessionId!,
             props.embedSessionSig!,
             props.embedVisitorId!,
             props.serviceId,
             authorization.authorizationAttempt,
           )
-          : await getMCPOAuthStatus(props.serviceId, authorization.authorizationAttempt)
+        } else {
+          ok = await getMCPOAuthStatus(props.serviceId, authorization.authorizationAttempt)
+        }
       } catch {
         /* transient; keep polling */
       }
@@ -249,9 +260,10 @@ const authorize = async () => {
         try { popup?.close() } catch { /* cross-origin close may throw */ }
         try {
           if (useEmbedOAuth()) {
+            const token = await resolveEmbedToken()
             await resolveEmbedMCPOAuth(
               props.embedChannelId!,
-              props.embedToken!,
+              token,
               props.embedSessionId!,
               props.embedSessionSig!,
               props.embedVisitorId!,
