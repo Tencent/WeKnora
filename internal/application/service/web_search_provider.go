@@ -122,6 +122,7 @@ func isValidProviderType(provider types.WebSearchProviderType) bool {
 		types.WebSearchProviderTypeGoogle,
 		types.WebSearchProviderTypeDuckDuckGo,
 		types.WebSearchProviderTypeTavily,
+		types.WebSearchProviderTypeContext,
 		types.WebSearchProviderTypeOllama,
 		types.WebSearchProviderTypeBaidu,
 		types.WebSearchProviderTypeSearxng,
@@ -149,6 +150,10 @@ func validateProviderParameters(provider types.WebSearchProviderType, params typ
 	case types.WebSearchProviderTypeSerply:
 		if strings.TrimSpace(params.APIKey) == "" {
 			return fmt.Errorf("API key is required for Serply provider")
+		}
+	case types.WebSearchProviderTypeContext:
+		if strings.TrimSpace(params.APIKey) == "" {
+			return fmt.Errorf("API key is required for Context.dev provider")
 		}
 	case types.WebSearchProviderTypeSearchAPI:
 		if strings.TrimSpace(params.APIKey) == "" {
