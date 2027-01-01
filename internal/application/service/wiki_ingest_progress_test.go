@@ -294,6 +294,24 @@ func loadWikiIngestProgress(
 	return state
 }
 
+func TestWikiCustomTaxonomyDoesNotFreezeMissingFolder(t *testing.T) {
+	forWikiIngestProgressDBs(t, func(t *testing.T, db *gorm.DB) {
+		svc := newWikiIngestProgressService(t, db)
+		enqueueWikiIngestProgressDoc(t, svc, db, "doc")
+		ops, _, batch := claimWikiIngestProgress(t, svc, 1)
+		u := wikiPageRetryUpdates()[0]
+		u.KnowledgeID = "doc"
+		group := map[string][]SlugUpdate{u.Slug: {u}}
+		freezeCustomTaxonomy(group, nil)
+		pending, _, _, err := batch.prepare(t.Context(), svc, ops, nil, nil, group, nil, &WikiBatchContext{})
+		require.ErrorContains(t, err, "configured taxonomy folder unavailable")
+		require.Empty(t, pending)
+		require.Equal(t, ops, batch.prepareFailed)
+		state := loadWikiIngestProgress(t, svc, batch.claims[ops[0].dbID])
+		require.True(t, state == nil || state.Plan == nil)
+	})
+}
+
 func TestWikiIngestProgressRestartRestoresFrozenPlan(t *testing.T) {
 	forWikiIngestProgressDBs(t, func(t *testing.T, db *gorm.DB) {
 		svc := newWikiIngestProgressService(t, db)
@@ -301,12 +319,15 @@ func TestWikiIngestProgressRestartRestoresFrozenPlan(t *testing.T) {
 		ops, _, batch := claimWikiIngestProgress(t, svc, 1)
 		first, second := wikiIngestProgressUpdate(
 			"doc", "summary/first",
-		), wikiIngestProgressUpdate("doc", "summary/second")
+		), wikiIngestProgressUpdate("doc", "entity/second")
+		second.Type = types.WikiPageTypeEntity
 		grouped := map[string][]SlugUpdate{first.Slug: {first}, second.Slug: {second}}
 		folders := &WikiBatchContext{PlannedFolderID: map[string]string{second.Slug: "original-folder"}}
+		freezeCustomTaxonomy(grouped, folders.PlannedFolderID)
+		second = grouped[second.Slug][0]
 		docs := []*docIngestResult{{
 			KnowledgeID: "doc", DocTitle: "original title", Summary: "original summary",
-			Pages: []wikiIngestPageRef{{Slug: first.Slug, Title: "first"}, {Slug: second.Slug, Title: "second"}},
+			Pages: []wikiIngestPageRef{{Slug: second.Slug, Title: "second"}, {Slug: first.Slug, Title: "first"}},
 		}}
 		pending, _, _, err := batch.prepare(context.Background(), svc, ops, nil, docs, grouped, nil, folders)
 		require.NoError(t, err)

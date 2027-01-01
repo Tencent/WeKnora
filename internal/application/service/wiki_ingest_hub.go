@@ -135,7 +135,7 @@ func (s *wikiIngestService) writeWikiSourceSections(
 	if exists {
 		return s.wikiService.UpdatePageMeta(ctx, page)
 	}
-	if batch != nil {
+	if batch != nil && page.FolderID == "" {
 		page.FolderID = batch.PlannedFolderID[page.Slug]
 	}
 	if page.Title == "" {
