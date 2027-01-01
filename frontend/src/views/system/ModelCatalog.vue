@@ -49,7 +49,7 @@
     <div v-if="loadError && !state" class="catalog-state">
       <t-alert theme="error" :message="loadError">
         <template #operation>
-          <t-button size="small" @click="load">{{ t('common.retry') }}</t-button>
+          <t-button size="small" @click="reloadCatalog">{{ t('common.retry') }}</t-button>
         </template>
       </t-alert>
     </div>
@@ -72,8 +72,8 @@
         </t-checkbox>
         <div class="catalog-toolbar__meta">
           <span>{{ t('modelCatalog.summary', { count: filteredRows.length, version: state.version }) }}</span>
-          <button type="button" class="catalog-refresh" :disabled="loading" :title="t('common.refresh')"
-            :aria-label="t('common.refresh')" @click="load">
+          <button type="button" class="catalog-refresh" :disabled="loading || saving" :title="t('common.refresh')"
+            :aria-label="t('common.refresh')" @click="reloadCatalog">
             <t-icon :name="loading ? 'loading' : 'refresh'" :class="{ 'catalog-refresh--spin': loading }" />
           </button>
         </div>
@@ -84,7 +84,7 @@
         <t-table row-key="key" :data="pageRows" :columns="columns" :pagination="pagination" disable-data-page
           size="medium" hover
           :row-class-name="rowClassName" @row-click="({ row }: { row: CatalogRow }) => openEdit(row)"
-          @page-change="(info: { current: number }) => { page = info.current }">
+          @page-change="onPageChange">
           <template #model="{ row }">
             <div class="catalog-model">
               <div class="catalog-model__id">
@@ -140,7 +140,7 @@
       :description="selected ? t('modelCatalog.editDescription', { provider: providerLabel(selected.provider), type: typeLabel(selected.model.type) }) : ''"
       icon="layers" width="560px" storage-key="setting-drawer:width:model-catalog-edit"
       :hide-footer="!selected?.model.id" :confirm-text="t('modelCatalog.save')" :confirm-loading="saving"
-      :confirm-disabled="!editDirty" @update:visible="editVisible = $event" @confirm="saveEdit">
+      :confirm-disabled="!editDirty || saving" @update:visible="editVisible = $event" @confirm="saveEdit">
       <template v-if="selected">
         <section v-if="!selected.model.id" class="setting-drawer__section">
           <t-alert theme="info" :message="t('modelCatalog.ruleNotice')" />
@@ -222,7 +222,7 @@
     <!-- 添加目录模型 -->
     <SettingDrawer :visible="addVisible" :title="t('modelCatalog.add')" :description="t('modelCatalog.addDescription')"
       icon="add" width="520px" storage-key="setting-drawer:width:model-catalog-add" :close-on-overlay-click="false"
-      :confirm-text="t('modelCatalog.save')" :confirm-loading="saving" @update:visible="addVisible = $event"
+      :confirm-text="t('modelCatalog.save')" :confirm-loading="saving" :confirm-disabled="saving" @update:visible="addVisible = $event"
       @confirm="saveAdd">
       <section class="setting-drawer__section">
         <div class="drawer-field">
@@ -258,7 +258,7 @@
       :description="t('modelCatalog.jsonDescription')" icon="code" width="720px" :max-width="1200" maximizable
       storage-key="setting-drawer:width:model-catalog-json" :close-on-overlay-click="false"
       :confirm-text="jsonPreview ? t('modelCatalog.jsonPublish', { count: jsonChanges.length }) : t('modelCatalog.jsonCheck')"
-      :confirm-loading="saving" :confirm-disabled="!!jsonPreview && jsonChanges.length === 0"
+      :confirm-loading="saving" :confirm-disabled="saving || (!!jsonPreview && jsonChanges.length === 0)"
       @update:visible="jsonVisible = $event" @confirm="confirmJson">
       <section class="setting-drawer__section">
         <p class="drawer-hint">{{ t('modelCatalog.jsonHint') }}</p>
@@ -331,13 +331,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin, type TableProps } from 'tdesign-vue-next'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import { levelLabelKey } from '@/utils/reasoningEffort'
 import FieldControl from './ModelCatalogFieldControl.vue'
-import { getModelCatalog, previewModelCatalog, publishModelCatalog, type CatalogModel, type CatalogOverlay, type CatalogPreview, type CatalogState } from '@/api/system/modelCatalog'
+import {
+  getModelCatalog, previewModelCatalog, publishModelCatalog,
+  type CatalogModel, type CatalogOverlay, type CatalogPreview, type CatalogState, type CatalogUpdate,
+} from '@/api/system/modelCatalog'
 import { useModelProvidersStore } from '@/stores/modelProviders'
 import { useChatResourcesStore } from '@/stores/chatResources'
 import {
@@ -350,8 +353,11 @@ type Layer = 'builtin' | 'deployment' | 'effective'
 type FieldKey = 'name' | 'context_window' | 'max_output_tokens' | 'dimension' | 'input' | 'reasoning' | 'thinking_levels' | 'deprecated'
 // `types` limits a field to the model types that use it; omitted means all.
 interface FieldDef { key: FieldKey; kind: FieldKind; label: string; desc: string; types?: string[] }
+type CatalogBase = Pick<CatalogUpdate, 'version' | 'baseline'>
 
 const PAGE_SIZE = 20
+const CATALOG_CONFLICT = 409
+const MAX_JSON_IMPORT_BYTES = 1024 * 1024
 const TYPE_LABEL_KEYS: Record<string, string> = {
   KnowledgeQA: 'chat', Embedding: 'embedding', Rerank: 'rerank', VLLM: 'vllm', ASR: 'asr',
 }
@@ -366,6 +372,20 @@ const loading = ref(false)
 const loadError = ref('')
 const saving = ref(false)
 const fileInput = ref<HTMLInputElement>()
+
+let isUnmounted = false
+let loadSeq = 0
+let savingSeq = 0
+let previewReqSeq = 0
+let importSeq = 0
+let draftSeq = 0
+let filterVersion = 0
+let editGen = 0
+let addGen = 0
+let jsonGen = 0
+let historyGen = 0
+let editBaseSnapshot: CatalogUpdate | null = null
+let jsonPreviewMeta: CatalogUpdate | null = null
 
 const search = ref('')
 const providerFilter = ref<string>()
@@ -396,7 +416,17 @@ const filteredRows = computed(() => {
     && (!onlyModified.value || sourceOf(row) === 'console')
     && (!keyword || `${row.model.id} ${row.model.match || ''} ${row.model.name || ''}`.toLowerCase().includes(keyword)))
 })
-watch([search, providerFilter, typeFilter, onlyModified], () => { page.value = 1 })
+watch([search, providerFilter, typeFilter, onlyModified], () => {
+  ++filterVersion
+  page.value = 1
+}, { flush: 'sync' })
+
+function onPageChange(info: { current: number }) {
+  if (isUnmounted) return
+  ++filterVersion
+  page.value = info.current
+}
+
 // Slice pages here instead of relying on t-table's local paging, which keeps
 // showing stale rows when the pagination prop toggles off after filtering.
 const pageRows = computed(() => filteredRows.value.slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE))
@@ -432,46 +462,71 @@ const columns = computed<TableProps['columns']>(() => [
 
 // ---------- 加载与发布 ----------
 
-async function load() {
+async function load(force = false) {
+  if (isUnmounted || (!force && saving.value)) return false
+  const seq = ++loadSeq
   loading.value = true
   try {
-    state.value = await getModelCatalog()
+    const nextState = await getModelCatalog()
+    if (isUnmounted || seq !== loadSeq) return false
+    state.value = nextState
     loadError.value = ''
+    return true
   } catch (e: any) {
+    if (isUnmounted || seq !== loadSeq) return false
     loadError.value = e?.message || t('modelCatalog.loadFailed')
     if (state.value) MessagePlugin.error(loadError.value)
+    return false
   } finally {
-    loading.value = false
+    if (!isUnmounted && seq === loadSeq) loading.value = false
   }
 }
 
-async function handleError(e: any) {
-  if (e?.status === 409) {
-    MessagePlugin.warning(t('modelCatalog.conflict'))
-    await load()
-    return
-  }
-  MessagePlugin.error(e?.message || String(e))
+const reloadCatalog = () => void load()
+
+function matchesCatalogBase(base: CatalogBase) {
+  return state.value?.version === base.version && state.value?.baseline === base.baseline
+}
+
+function warnConflict(error: { message?: string }, refreshed: boolean) {
+  MessagePlugin.warning(refreshed && !isUnmounted
+    ? t('modelCatalog.conflict')
+    : error.message || t('common.operationFailed'))
 }
 
 // Every edit publishes a whole overlay against the version it was based on;
 // a concurrent publish returns 409 and the page reloads instead of merging.
-async function commit(overlay: CatalogOverlay, message = t('modelCatalog.published')) {
-  if (!state.value) return false
+async function commit(overlay: CatalogOverlay, message = t('modelCatalog.published'), baseOverride?: CatalogBase) {
+  if (isUnmounted || saving.value || !state.value) return false
+  const { version, baseline } = baseOverride ?? state.value
+  const opSeq = ++savingSeq
   saving.value = true
+  ++loadSeq
+  loading.value = false
   try {
-    state.value = await publishModelCatalog({ version: state.value.version, baseline: state.value.baseline, overlay })
+    const nextState = await publishModelCatalog({ version, baseline, overlay })
     providersStore.reset()
     // Model responses contain resolved catalog capabilities as well. The
     // chat input only loads models on mount, so refetch the snapshot now.
     void chatResources.ensureModels(true).catch(() => {})
     MessagePlugin.success(message)
+    if (!isUnmounted) {
+      ++loadSeq
+      loading.value = false
+      state.value = nextState
+      loadError.value = ''
+    }
     return true
   } catch (e: any) {
-    await handleError(e)
+    if (e?.status === CATALOG_CONFLICT) {
+      const refreshed = !isUnmounted && await load(true)
+      warnConflict(e, refreshed)
+    } else {
+      MessagePlugin.error(e?.message || String(e))
+    }
     return false
   } finally {
-    saving.value = false
+    if (!isUnmounted && opSeq === savingSeq) saving.value = false
   }
 }
 
@@ -498,6 +553,12 @@ const form = reactive<Record<FieldKey, any>>({
   name: '', context_window: undefined, max_output_tokens: undefined, dimension: undefined,
   input: [], reasoning: false, thinking_levels: [], deprecated: false,
 })
+watch(editVisible, visible => {
+  if (!visible) {
+    ++editGen
+    editBaseSnapshot = null
+  }
+}, { flush: 'sync' })
 
 // Values the model falls back to without an administrator override. Models
 // added from this page have no lower layer, so there is nothing to restore.
@@ -547,15 +608,35 @@ const editDirty = computed(() => {
 })
 
 function openEdit(row: CatalogRow) {
+  if (isUnmounted) return
+  ++editGen
+  editBaseSnapshot = state.value
+    ? { version: state.value.version, baseline: state.value.baseline, overlay: state.value.overlay }
+    : null
   selected.value = row
   for (const { key, kind } of fieldDefs.value) form[key] = fieldValue('effective', row, key) ?? normalize(kind, undefined)
   form.name = form.name || ''
   editVisible.value = true
 }
 
+// The form and selected row belong to the catalog seen when the drawer opened.
+// An intervening refresh can change the values used to compute a patch.
+function currentEditBase() {
+  const base = editBaseSnapshot
+  if (!base) return null
+  if (!matchesCatalogBase(base)) {
+    MessagePlugin.warning(t('modelCatalog.conflict'))
+    return null
+  }
+  return base
+}
+
 async function saveEdit() {
   const row = selected.value
-  if (!row || !state.value || !editDirty.value) return
+  if (isUnmounted || saving.value || !row?.model.id) return
+  const gen = editGen
+  const base = currentEditBase()
+  if (!base || !editDirty.value) return
   const inherited = !!selectedInherited.value
   const vendor = providerIn('effective', row.provider)
   const patch: Record<string, unknown> = {}
@@ -578,14 +659,19 @@ async function saveEdit() {
     }
     patch[key] = key === 'input' ? composeInput(row.model.input as string[] | undefined, value as string[]) : value
   }
-  if (await commit(patchCatalogModel(state.value.overlay, row.provider, row.model, patch))) editVisible.value = false
+  const overlay = patchCatalogModel(base.overlay, row.provider, row.model, patch)
+  if (await commit(overlay, undefined, base) && !isUnmounted && gen === editGen) editVisible.value = false
 }
 
 async function restoreSelected() {
   const row = selected.value
-  if (!row || !state.value) return
+  if (isUnmounted || saving.value || !row?.model.id) return
+  const gen = editGen
+  const base = currentEditBase()
+  if (!base) return
   const message = t(selectedInherited.value ? 'modelCatalog.restored' : 'modelCatalog.removed')
-  if (await commit(removeCatalogModelOverride(state.value.overlay, row.provider, row.model), message)) editVisible.value = false
+  const overlay = removeCatalogModelOverride(base.overlay, row.provider, row.model)
+  if (await commit(overlay, message, base) && !isUnmounted && gen === editGen) editVisible.value = false
 }
 
 function displayField(kind: FieldKind, value: unknown) {
@@ -610,6 +696,9 @@ function layerValue(layer: Layer, field: FieldDef) {
 // ---------- 添加模型 ----------
 
 const addVisible = ref(false)
+watch(addVisible, visible => {
+  if (!visible) ++addGen
+}, { flush: 'sync' })
 const emptyAddForm = () => ({
   provider: providerFilter.value || '', type: typeFilter.value || 'KnowledgeQA', id: '', name: '',
   context_window: undefined, max_output_tokens: undefined, dimension: undefined, input: [] as string[], reasoning: false,
@@ -629,18 +718,25 @@ watch(() => addForm.provider, () => {
 })
 
 function openAdd() {
+  if (isUnmounted) return
+  ++addGen
   Object.assign(addForm, emptyAddForm())
   addVisible.value = true
 }
 
 async function saveAdd() {
-  const id = addForm.id.trim()
-  if (!state.value || !addForm.provider || !id) {
+  if (isUnmounted || saving.value || !state.value) return
+  const gen = addGen
+  const targetProvider = addForm.provider
+  const targetType = addForm.type
+  const targetId = addForm.id.trim()
+  const fVer = filterVersion
+  if (!targetProvider || !targetId) {
     MessagePlugin.warning(t('modelCatalog.required'))
     return
   }
-  const key = `${addForm.provider}:${addForm.type}:`
-  if (allRows.value.some(row => row.key.toLowerCase() === (key + id).toLowerCase())) {
+  const key = `${targetProvider}:${targetType}:${targetId}`.toLowerCase()
+  if (allRows.value.some(row => row.key.toLowerCase() === key)) {
     MessagePlugin.warning(t('modelCatalog.exists'))
     return
   }
@@ -649,11 +745,13 @@ async function saveAdd() {
     const value = normalize(kind, addForm[key])
     fields[key] = key === 'input' ? ((value as string[]).length ? composeInput(undefined, value as string[]) : undefined) : value
   }
-  const overlay = patchCatalogModel(state.value.overlay, addForm.provider, { id, type: addForm.type }, fields)
-  if (await commit(overlay)) {
-    addVisible.value = false
-    providerFilter.value = addForm.provider
-    search.value = id
+  const overlay = patchCatalogModel(state.value.overlay, targetProvider, { id: targetId, type: targetType }, fields)
+  const saved = await commit(overlay)
+  if (!saved || isUnmounted) return
+  if (gen === addGen) addVisible.value = false
+  if (fVer === filterVersion) {
+    providerFilter.value = targetProvider
+    search.value = targetId
   }
 }
 
@@ -665,9 +763,34 @@ const jsonError = ref('')
 const jsonPreview = ref<CatalogPreview>()
 const jsonChanges = computed<CatalogChangeSummary[]>(() => jsonPreview.value
   ? summarizeChanges(catalogChanges(state.value?.effective || [], jsonPreview.value.effective)) : [])
-watch(draft, () => { jsonPreview.value = undefined; jsonError.value = '' })
+
+function invalidateJsonPreview() {
+  ++previewReqSeq
+  jsonPreview.value = undefined
+  jsonPreviewMeta = null
+}
+
+// Synchronous invalidation records edits and close/reopen even in the same tick.
+watch(jsonVisible, visible => {
+  if (!visible) {
+    ++jsonGen
+    invalidateJsonPreview()
+    jsonError.value = ''
+  }
+}, { flush: 'sync' })
+watch(draft, () => {
+  ++draftSeq
+  invalidateJsonPreview()
+  jsonError.value = ''
+}, { flush: 'sync' })
+watch([() => state.value?.version, () => state.value?.baseline], invalidateJsonPreview, { flush: 'sync' })
 
 function openJson(text?: string) {
+  if (isUnmounted) return
+  ++jsonGen
+  ++draftSeq
+  invalidateJsonPreview()
+  jsonError.value = ''
   draft.value = text ?? stableJSON(state.value?.overlay || { providers: {} })
   jsonVisible.value = true
 }
@@ -683,9 +806,12 @@ function parseDraft(): CatalogOverlay {
 // First click validates on the server and lists the resulting changes; the
 // second click publishes exactly the overlay that was checked.
 async function confirmJson() {
-  if (!state.value) return
-  if (jsonPreview.value) {
-    if (await commit(jsonPreview.value.overlay)) jsonVisible.value = false
+  if (isUnmounted || saving.value || !state.value || !jsonVisible.value) return
+  const gen = jsonGen
+  const preview = jsonPreviewMeta
+  if (jsonPreview.value && preview && matchesCatalogBase(preview)) {
+    if (!jsonChanges.value.length) return
+    if (await commit(preview.overlay, undefined, preview) && !isUnmounted && gen === jsonGen) jsonVisible.value = false
     return
   }
   let overlay: CatalogOverlay
@@ -695,16 +821,31 @@ async function confirmJson() {
     jsonError.value = e?.message || String(e)
     return
   }
-  const text = draft.value
+  const dSeq = draftSeq
+  const pSeq = ++previewReqSeq
+  const opSeq = ++savingSeq
+  const { version, baseline } = state.value
+  const base = { version, baseline }
+  const isCurrentDraft = () => !isUnmounted && jsonVisible.value && gen === jsonGen && dSeq === draftSeq
+  const isValidPreview = () => isCurrentDraft() && pSeq === previewReqSeq && matchesCatalogBase(base)
+  jsonError.value = ''
   saving.value = true
   try {
-    const candidate = await previewModelCatalog({ version: state.value.version, baseline: state.value.baseline, overlay })
-    if (draft.value === text) jsonPreview.value = candidate
+    const candidate = await previewModelCatalog({ ...base, overlay })
+    if (isValidPreview()) {
+      jsonPreviewMeta = { ...base, overlay: candidate.overlay }
+      jsonPreview.value = candidate
+    }
   } catch (e: any) {
-    if (e?.status === 409) await handleError(e)
-    else jsonError.value = e?.message || String(e)
+    if (!isValidPreview()) return
+    if (e?.status === CATALOG_CONFLICT) {
+      const refreshed = await load(true)
+      if (isCurrentDraft()) warnConflict(e, refreshed)
+    } else {
+      jsonError.value = e?.message || String(e)
+    }
   } finally {
-    saving.value = false
+    if (!isUnmounted && opSeq === savingSeq) saving.value = false
   }
 }
 
@@ -719,15 +860,22 @@ async function importOverlay(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file) return
-  if (file.size > 1024 * 1024) {
+  if (isUnmounted || !file) return
+  const seq = ++importSeq
+  if (file.size > MAX_JSON_IMPORT_BYTES) {
     MessagePlugin.warning(t('modelCatalog.tooLarge'))
     return
   }
+  const fromJsonDrawer = jsonVisible.value
+  const gen = jsonGen
+  const dSeq = draftSeq
+  const isCurrentImport = () => !isUnmounted && seq === importSeq && gen === jsonGen && dSeq === draftSeq
+    && (!fromJsonDrawer || jsonVisible.value)
   try {
-    openJson(stableJSON(JSON.parse(await file.text())))
+    const text = await file.text()
+    if (isCurrentImport()) openJson(stableJSON(JSON.parse(text)))
   } catch (e: any) {
-    MessagePlugin.error(e?.message || String(e))
+    if (isCurrentImport()) MessagePlugin.error(e?.message || String(e))
   }
 }
 
@@ -743,6 +891,9 @@ function exportOverlay() {
 // ---------- 版本历史 ----------
 
 const historyVisible = ref(false)
+watch(historyVisible, visible => {
+  if (!visible) ++historyGen
+}, { flush: 'sync' })
 
 const overrideSummary = (overlay: CatalogOverlay) => {
   const count = Object.values(overlay?.providers || {}).reduce((sum, p: any) =>
@@ -758,7 +909,8 @@ function formatDate(value?: string) {
 }
 
 async function restoreRevision(overlay: CatalogOverlay) {
-  if (await commit(overlay, t('modelCatalog.restored'))) historyVisible.value = false
+  const gen = historyGen
+  if (await commit(overlay, t('modelCatalog.restored')) && !isUnmounted && gen === historyGen) historyVisible.value = false
 }
 
 // ---------- 更多菜单 ----------
@@ -771,13 +923,29 @@ const moreOptions = computed(() => [
 ])
 
 function onMore(data: { value?: string | number }) {
+  if (isUnmounted) return
   if (data.value === 'json') openJson()
-  else if (data.value === 'history') historyVisible.value = true
-  else if (data.value === 'import') fileInput.value?.click()
+  else if (data.value === 'history') {
+    ++historyGen
+    historyVisible.value = true
+  } else if (data.value === 'import') fileInput.value?.click()
   else if (data.value === 'export') exportOverlay()
 }
 
-onMounted(load)
+onMounted(reloadCatalog)
+onBeforeUnmount(() => {
+  isUnmounted = true
+  ++loadSeq
+  ++savingSeq
+  ++previewReqSeq
+  ++importSeq
+  ++draftSeq
+  ++filterVersion
+  ++editGen
+  ++addGen
+  ++jsonGen
+  ++historyGen
+})
 </script>
 
 <style lang="less" scoped>
