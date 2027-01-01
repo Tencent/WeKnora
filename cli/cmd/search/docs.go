@@ -131,7 +131,8 @@ func runDocsSearch(ctx context.Context, opts *DocsSearchOptions, fopts *cmdutil.
 		return cmdutil.NewError(cmdutil.CodeInputInvalidArgument,
 			fmt.Sprintf("--page-size must be in 1..%d, got %d", docsMaxPageSize, opts.PageSize))
 	}
-	filter := sdk.KnowledgeListFilter{Keyword: opts.Query}
+	// Request recency order before pagination so --limit selects the newest matches.
+	filter := sdk.KnowledgeListFilter{Keyword: opts.Query, SortBy: "updated_at"}
 	var matches []sdk.Knowledge
 
 	// Page through the KB until limit matches found or pagination exhausted.
@@ -162,6 +163,7 @@ func runDocsSearch(ctx context.Context, opts *DocsSearchOptions, fopts *cmdutil.
 		}
 	}
 done:
+	// Older servers may ignore sort_by. Keep fetched results in recency order.
 	sortKnowledgeByRecency(matches)
 	truncated := opts.Limit > 0 && len(matches) > opts.Limit
 	if truncated {
@@ -197,7 +199,7 @@ done:
 
 // sortKnowledgeByRecency sorts in place by UpdatedAt desc.
 func sortKnowledgeByRecency(items []sdk.Knowledge) {
-	sort.Slice(items, func(i, j int) bool {
+	sort.SliceStable(items, func(i, j int) bool {
 		return items[i].UpdatedAt.After(items[j].UpdatedAt)
 	})
 }

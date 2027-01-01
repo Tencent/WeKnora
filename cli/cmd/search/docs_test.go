@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -96,6 +98,37 @@ func TestDocsSearch_StopsAtLimit(t *testing.T) {
 	require.NoError(t, runDocsSearch(context.Background(), &DocsSearchOptions{Query: "needle", KBID: "kb1", Limit: 3, PageSize: docsPageSize, AllPages: true}, &cmdutil.FormatOptions{Mode: cmdutil.FormatText}, svc))
 	// Must not request page 2 because limit was hit mid-page.
 	assert.Equal(t, []int{1}, svc.calls)
+}
+
+func TestDocsSearch_LimitUsesRecencyAcrossPages(t *testing.T) {
+	out, _ := iostreams.SetForTest(t)
+	older := sdk.Knowledge{ID: "new-upload", Title: "needle", UpdatedAt: mustTime(t, "2026-05-10T00:00:00Z")}
+	newest := sdk.Knowledge{ID: "old-upload-new-edit", Title: "needle", UpdatedAt: mustTime(t, "2026-05-12T00:00:00Z")}
+	other := sdk.Knowledge{ID: "next-upload", Title: "needle", UpdatedAt: mustTime(t, "2026-05-11T00:00:00Z")}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		items := []sdk.Knowledge{older, other}
+		if query.Get("page") == "2" {
+			items = []sdk.Knowledge{newest}
+		}
+		if query.Get("sort_by") == "updated_at" {
+			items = []sdk.Knowledge{newest, other}
+			if query.Get("page") == "2" {
+				items = []sdk.Knowledge{older}
+			}
+		}
+		assert.Equal(t, "needle", query.Get("keyword"))
+		assert.Equal(t, "2", query.Get("page_size"))
+		w.Header().Set("Content-Type", "application/json")
+		assert.NoError(t, json.NewEncoder(w).Encode(sdk.KnowledgeListResponse{Success: true, Total: 3, Data: items}))
+	}))
+	defer server.Close()
+
+	require.NoError(t, runDocsSearch(context.Background(),
+		&DocsSearchOptions{Query: "needle", KBID: "kb1", Limit: 1, PageSize: 2, AllPages: true},
+		&cmdutil.FormatOptions{Mode: cmdutil.FormatText}, sdk.NewClient(server.URL)))
+	assert.Contains(t, out.String(), newest.ID)
+	assert.NotContains(t, out.String(), other.ID)
 }
 
 func TestDocsSearch_JSON(t *testing.T) {
