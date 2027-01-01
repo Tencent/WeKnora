@@ -573,11 +573,11 @@ func (c *ArtifactCollector) hashStoredArtifact(ctx context.Context, art types.Me
 		return ""
 	}
 	defer file.Close()
-	data, err := io.ReadAll(file)
-	if err != nil {
+	hash := sha256.New()
+	if _, err := io.Copy(hash, file); err != nil {
 		return ""
 	}
-	return artifactContentHash(data)
+	return hex.EncodeToString(hash.Sum(nil))
 }
 
 // bindArtifactResource records that the freshly-persisted artifact resource
