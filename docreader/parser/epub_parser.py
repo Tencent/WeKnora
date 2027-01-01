@@ -267,12 +267,18 @@ class EPUBParser(BaseParser):
             html_content = epub.EpubItem.get_content(html_item)
             soup = BeautifulSoup(html_content, "lxml")
             title_tag = soup.find(["h1", "h2"])
-            if title_tag and any(
-                text.strip() and not text.find_parent("head")
-                for text in title_tag.find_all_previous(string=True)
+            if title_tag and (
+                any(
+                    text.strip() and not text.find_parent("head")
+                    for text in title_tag.find_all_previous(string=True)
+                )
+                or any(
+                    image.get("src") and image.find_parent("body")
+                    for image in title_tag.find_all_previous("img")
+                )
             ):
-                # Text comes before the first heading. Lifting the heading to
-                # the top would put that text under it, so keep the order.
+                # Keep introductory content before the first heading instead of
+                # moving the heading ahead of the text or illustrations.
                 title_tag.name = "h2"
                 return self._html_to_markdown(
                     str(soup.body),
