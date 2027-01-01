@@ -1852,6 +1852,11 @@ func hashQuestion(question string) string {
 	return hex.EncodeToString(h[:4])
 }
 
+// faqSimilarQuestionSourceID uses the same normalized key for full and incremental builds.
+func faqSimilarQuestionSourceID(chunkID, normalizedQuestion string) string {
+	return fmt.Sprintf("%s-%s", chunkID, hashQuestion(normalizedQuestion))
+}
+
 // resolveTagID resolves tag ID (UUID) from payload, prioritizing tag_id (seq_id) over tag_name
 // If no tag is specified, creates or finds the "未分类" tag
 // Returns the internal UUID of the tag
@@ -2005,7 +2010,7 @@ func (s *knowledgeService) buildFAQIndexInfoList(
 	})
 
 	// 每个相似问创建一个索引项
-	for i, similarQ := range meta.SimilarQuestions {
+	for _, similarQ := range meta.SimilarQuestions {
 		similarContent := similarQ
 		if indexMode == types.FAQIndexModeQuestionAnswer && len(meta.Answers) > 0 {
 			var builder strings.Builder
@@ -2016,7 +2021,7 @@ func (s *knowledgeService) buildFAQIndexInfoList(
 			}
 			similarContent = builder.String()
 		}
-		sourceID := fmt.Sprintf("%s-%d", chunk.ID, i)
+		sourceID := faqSimilarQuestionSourceID(chunk.ID, types.NormalizeQuestion(similarQ))
 		indexInfoList = append(indexInfoList, &types.IndexInfo{
 			Content:         similarContent,
 			SourceID:        sourceID,

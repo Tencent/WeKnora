@@ -1927,7 +1927,7 @@ func runningFAQImportInfoMatches(info *runningFAQImportInfo, taskID, instanceID 
 }
 
 // incrementalIndexFAQEntry 增量更新FAQ条目的索引
-// 只对内容变化的部分进行embedding计算和索引更新，跳过未变化的部分
+// 删除相似问或修改参与索引的答案时替换整个条目，其余编辑只更新变化的行。
 func (s *knowledgeService) incrementalIndexFAQEntry(
 	ctx context.Context,
 	kb *types.KnowledgeBase,
@@ -1943,30 +1943,43 @@ func (s *knowledgeService) incrementalIndexFAQEntry(
 	logger.Debugf(ctx, "incrementalIndexFAQEntry: starting for chunk=%s, oldSimilarQuestions=%d, newSimilarQuestions=%d",
 		chunk.ID, len(oldSimilarQuestions), len(newMeta.SimilarQuestions))
 
-	retrieveEngine, err := retriever.CreateRetrieveEngineForKB(
-		ctx, s.retrieveEngine, s.ownership, types.MustTenantIDFromContext(ctx), kb.VectorStoreID)
-	if err != nil {
-		return err
-	}
-
 	indexMode := types.FAQIndexModeQuestionAnswer
 	if kb.FAQConfig != nil && kb.FAQConfig.IndexMode != "" {
 		indexMode = kb.FAQConfig.IndexMode
 	}
 
-	// 对新旧数据进行归一化处理，确保与 buildFAQIndexInfoList 的行为一致
-	// 旧数据归一化
-	oldStandardQuestion = types.NormalizeQuestion(oldStandardQuestion)
-	normalizedOldSimilarQuestions := make([]string, 0, len(oldSimilarQuestions))
-	for _, q := range oldSimilarQuestions {
-		if nq := types.NormalizeQuestion(q); nq != "" {
-			normalizedOldSimilarQuestions = append(normalizedOldSimilarQuestions, nq)
-		}
-	}
-	oldSimilarQuestions = normalizedOldSimilarQuestions
-	oldAnswers = types.SanitizeStrings(oldAnswers)
-	// 新数据归一化
+	oldMeta := (&types.FAQChunkMetadata{
+		StandardQuestion: oldStandardQuestion,
+		SimilarQuestions: oldSimilarQuestions,
+		Answers:          oldAnswers,
+	}).Normalize()
 	normalizedNewMeta := newMeta.Normalize()
+
+	// 旧索引可能混用位置 ID 和哈希 ID，删除后的位置也可能已经错位。
+	// 按 chunk 替换能清理两种旧行，且 faqIndexUpdate 会先算好向量再删除。
+	addedQuestions := make(map[string]struct{}, len(normalizedNewMeta.SimilarQuestions))
+	for _, q := range normalizedNewMeta.SimilarQuestions {
+		addedQuestions[q] = struct{}{}
+	}
+	answersChanged := indexMode == types.FAQIndexModeQuestionAnswer &&
+		!slices.Equal(oldMeta.Answers, normalizedNewMeta.Answers)
+	removed := false
+	for _, q := range oldMeta.SimilarQuestions {
+		if _, exists := addedQuestions[q]; !exists {
+			removed = true
+			break
+		}
+		delete(addedQuestions, q)
+	}
+	if removed || answersChanged {
+		return s.indexFAQChunks(ctx, kb, knowledge, []*types.Chunk{chunk}, embeddingModel, faqIndexUpdate)
+	}
+
+	retrieveEngine, err := retriever.CreateRetrieveEngineForKB(
+		ctx, s.retrieveEngine, s.ownership, types.MustTenantIDFromContext(ctx), kb.VectorStoreID)
+	if err != nil {
+		return err
+	}
 
 	// 构建索引内容
 	buildContent := func(question string, answers []string) string {
@@ -1982,16 +1995,11 @@ func (s *knowledgeService) incrementalIndexFAQEntry(
 		return question
 	}
 
-	// 检查答案是否变化（仅在 QuestionAnswer 模式下才影响索引）
-	answersChanged := indexMode == types.FAQIndexModeQuestionAnswer && !slices.Equal(oldAnswers, normalizedNewMeta.Answers)
-	logger.Debugf(ctx, "incrementalIndexFAQEntry: answersChanged=%v (indexMode=%s), oldAnswers=%d, newAnswers=%d",
-		answersChanged, indexMode, len(oldAnswers), len(normalizedNewMeta.Answers))
-
 	// 收集需要更新的索引项
 	var indexInfoToUpdate []*types.IndexInfo
 
 	// 1. 检查标准问是否需要更新
-	oldStdContent := buildContent(oldStandardQuestion, oldAnswers)
+	oldStdContent := buildContent(oldMeta.StandardQuestion, oldMeta.Answers)
 	newStdContent := buildContent(normalizedNewMeta.StandardQuestion, normalizedNewMeta.Answers)
 	stdQuestionChanged := oldStdContent != newStdContent
 	if stdQuestionChanged {
@@ -2010,73 +2018,26 @@ func (s *knowledgeService) incrementalIndexFAQEntry(
 		})
 	}
 
-	// 2. 基于内容哈希处理相似问的增删改
-	// 构建旧问题集合 (问题 -> 是否存在)
-	oldQuestionsSet := make(map[string]struct{}, len(oldSimilarQuestions))
-	for _, q := range oldSimilarQuestions {
-		oldQuestionsSet[q] = struct{}{}
+	// 2. 只索引新增的相似问
+	for newQ := range addedQuestions {
+		indexInfoToUpdate = append(indexInfoToUpdate, &types.IndexInfo{
+			Content:         buildContent(newQ, normalizedNewMeta.Answers),
+			SourceID:        faqSimilarQuestionSourceID(chunk.ID, newQ),
+			SourceType:      types.ChunkSourceType,
+			ChunkID:         chunk.ID,
+			KnowledgeID:     chunk.KnowledgeID,
+			KnowledgeBaseID: chunk.KnowledgeBaseID,
+			KnowledgeType:   types.KnowledgeTypeFAQ,
+			TagID:           chunk.TagID,
+			IsEnabled:       chunk.IsEnabled,
+			IsRecommended:   chunk.Flags.HasFlag(types.ChunkFlagRecommended),
+		})
 	}
 
-	// 构建新问题集合
-	newQuestionsSet := make(map[string]struct{}, len(normalizedNewMeta.SimilarQuestions))
-	for _, q := range normalizedNewMeta.SimilarQuestions {
-		newQuestionsSet[q] = struct{}{}
-	}
-
-	// 找出需要删除的问题（在旧集合中但不在新集合中）
-	var sourceIDsToDelete []string
-	var deletedQuestions []string
-	for oldQ := range oldQuestionsSet {
-		if _, exists := newQuestionsSet[oldQ]; !exists {
-			sourceID := fmt.Sprintf("%s-%s", chunk.ID, hashQuestion(oldQ))
-			sourceIDsToDelete = append(sourceIDsToDelete, sourceID)
-			deletedQuestions = append(deletedQuestions, oldQ)
-		}
-	}
-
-	// 找出需要新增或更新的问题
-	var addedQuestions, updatedQuestions []string
-	for newQ := range newQuestionsSet {
-		_, existedBefore := oldQuestionsSet[newQ]
-		// 需要更新的条件：
-		// 1. 新问题（之前不存在）
-		// 2. 答案变化（需要重新embedding）
-		if !existedBefore || answersChanged {
-			sourceID := fmt.Sprintf("%s-%s", chunk.ID, hashQuestion(newQ))
-			indexInfoToUpdate = append(indexInfoToUpdate, &types.IndexInfo{
-				Content:         buildContent(newQ, normalizedNewMeta.Answers),
-				SourceID:        sourceID,
-				SourceType:      types.ChunkSourceType,
-				ChunkID:         chunk.ID,
-				KnowledgeID:     chunk.KnowledgeID,
-				KnowledgeBaseID: chunk.KnowledgeBaseID,
-				KnowledgeType:   types.KnowledgeTypeFAQ,
-				TagID:           chunk.TagID,
-				IsEnabled:       chunk.IsEnabled,
-				IsRecommended:   chunk.Flags.HasFlag(types.ChunkFlagRecommended),
-			})
-			if !existedBefore {
-				addedQuestions = append(addedQuestions, newQ)
-			} else {
-				updatedQuestions = append(updatedQuestions, newQ)
-			}
-		}
-	}
-
-	// 输出详细的变化日志
-	if len(deletedQuestions) > 0 {
-		logger.Debugf(ctx, "incrementalIndexFAQEntry: deleted similar questions: %v", deletedQuestions)
-	}
-	if len(addedQuestions) > 0 {
-		logger.Debugf(ctx, "incrementalIndexFAQEntry: added similar questions: %v", addedQuestions)
-	}
-	if len(updatedQuestions) > 0 {
-		logger.Debugf(ctx, "incrementalIndexFAQEntry: updated similar questions (answers changed): %v", updatedQuestions)
-	}
-
-	// 3. 删除不再存在的相似问索引，以及即将重建的旧索引。
+	// 3. 删除即将重建的旧索引。
 	// 不能依赖 BatchIndex 覆盖同一 SourceID：ES v8、Qdrant 等引擎每次写入
 	// 生成新文档 ID，不先删会留下内容过期的重复条目。
+	sourceIDsToDelete := make([]string, 0, len(indexInfoToUpdate))
 	for _, info := range indexInfoToUpdate {
 		sourceIDsToDelete = append(sourceIDsToDelete, info.SourceID)
 	}
