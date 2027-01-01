@@ -4,6 +4,7 @@ Parses MIME HTML web archives into markdown text and optional embedded images.
 """
 
 import base64
+import codecs
 import email
 import html
 import logging
@@ -12,7 +13,7 @@ from email.header import decode_header
 from email.message import Message
 from urllib.parse import unquote, urljoin, urlparse
 import uuid
-from typing import Dict
+from typing import Dict, Optional
 
 from bs4 import BeautifulSoup, NavigableString, UnicodeDammit
 
@@ -31,6 +32,27 @@ _AD_DOMAINS = (
 )
 
 _UNKNOWN_8BIT = frozenset({"unknown-8bit", "unknown"})
+
+# Browsers decode these legacy charset labels with a superset (WHATWG Encoding
+# Standard), and pages saved under them rely on it: a "gb2312" page routinely
+# contains GBK-only characters such as 镕, a "big5" page HKSCS ones. Python's
+# codecs for the labels themselves are strict subsets, so decoding stops or
+# loses sync at the first such character.
+_BROWSER_SUPERSET_CODECS = {
+    "gb2312": "gb18030",
+    "gbk": "gb18030",
+    "big5": "big5hkscs",
+    "shift_jis": "cp932",
+    "euc_kr": "cp949",
+}
+
+
+def browser_superset_codec(label: str) -> Optional[str]:
+    """Return the superset codec browsers use for a legacy charset label, if any."""
+    try:
+        return _BROWSER_SUPERSET_CODECS.get(codecs.lookup(label).name)
+    except LookupError:
+        return None
 
 # Inline elements that markdownify renders as "" when their text is only
 # whitespace, taking that whitespace with them.
@@ -131,7 +153,9 @@ class MHTMLParser(BaseParser):
                 charset = part.get_content_charset()
                 if charset:
                     try:
-                        html_text = payload.decode(charset, errors="ignore")
+                        html_text = payload.decode(
+                            browser_superset_codec(charset) or charset, errors="ignore"
+                        )
                     except LookupError:
                         # An unknown MIME label is no better than no label:
                         # let the document's own declaration decide.

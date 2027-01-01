@@ -62,6 +62,24 @@ class HTMLParserTest(unittest.TestCase):
 
         self.assertIn("# R\u00e9sum\u00e9 \u201cquoted\u201d \u20ac", document.content)
 
+    def test_parse_decodes_legacy_cjk_labels_as_browsers_do(self):
+        # Each page declares the legacy label but contains a character only the
+        # superset browsers actually use has (GBK, Big5-HKSCS, Windows-31J).
+        for label, text, encoding in (
+            ("gb2312", "朱镕基", "gbk"),
+            ("big5", "香港堃", "big5hkscs"),
+            ("shift_jis", "①髙橋", "cp932"),
+        ):
+            with self.subTest(label=label):
+                html = (
+                    f'<html><head><meta charset="{label}"></head><body>'
+                    f"<p>Start.</p><p>{text}</p><p>End.</p></body></html>"
+                ).encode(encoding)
+
+                document = HTMLParser(file_name="legacy.html", file_type="html").parse(html)
+
+                self.assertEqual(f"Start.\n\n{text}\n\nEnd.", document.content)
+
     def test_parse_honors_utf16_bom(self):
         html = "<html><body><h1>UTF-16 title</h1></body></html>".encode("utf-16")
 
