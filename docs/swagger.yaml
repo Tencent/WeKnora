@@ -8073,6 +8073,10 @@ definitions:
     properties:
       rerank:
         $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.RerankDiagnostics'
+      search:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.SearchDiagnostics'
+        description: Search is omitted when no knowledge bases were skipped.
     type: object
   github_com_Tencent_WeKnora_internal_types.RetrievalMetrics:
     properties:
@@ -8358,6 +8362,13 @@ definitions:
           $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.E2BHostRule'
         type: array
     type: object
+  github_com_Tencent_WeKnora_internal_types.SearchDiagnostics:
+    properties:
+      skipped_targets:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.SkippedTarget'
+        type: array
+    type: object
   github_com_Tencent_WeKnora_internal_types.SearchParams:
     properties:
       disable_keywords_match:
@@ -8550,6 +8561,14 @@ definitions:
           type: string
         type: array
     type: object
+  github_com_Tencent_WeKnora_internal_types.SearchSkipReason:
+    enum:
+    - image_embedding_unsupported
+    - image_embedding_failed
+    type: string
+    x-enum-varnames:
+    - SearchSkipImageEmbeddingUnsupported
+    - SearchSkipImageEmbeddingFailed
   github_com_Tencent_WeKnora_internal_types.SearchableOrganizationItem:
     properties:
       agent_share_count:
@@ -8897,6 +8916,17 @@ definitions:
         description: SnapshotID is the currently effective snapshot; empty = base
           template.
         type: string
+    type: object
+  github_com_Tencent_WeKnora_internal_types.SkippedTarget:
+    properties:
+      knowledge_base_id:
+        type: string
+      reason:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.SearchSkipReason'
+        description: |-
+          image_embedding_unsupported means the model cannot accept images.
+          image_embedding_failed means the image embedding attempt failed.
     type: object
   github_com_Tencent_WeKnora_internal_types.SourceLocator:
     properties:

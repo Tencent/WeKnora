@@ -44,6 +44,7 @@ func TestGetQueryImageEmbeddingTextOnlyModelIsBadRequest(t *testing.T) {
 
 	_, err := svc.GetQueryImageEmbedding(ctxWithTenant(1), "kb-text", []byte("png-bytes"))
 
+	require.ErrorIs(t, err, embedding.ErrImagesUnsupported)
 	var appErr *apperrors.AppError
 	require.ErrorAs(t, err, &appErr)
 	require.Equal(t, http.StatusBadRequest, appErr.HTTPCode)

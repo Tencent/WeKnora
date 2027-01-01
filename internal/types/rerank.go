@@ -112,6 +112,30 @@ type RerankDiagnostics struct {
 // results.
 type RetrievalMeta struct {
 	Rerank *RerankDiagnostics `json:"rerank,omitempty"`
+	// Search is omitted when no knowledge bases were skipped.
+	Search *SearchDiagnostics `json:"search,omitempty"`
+}
+
+// SearchDiagnostics reports gaps in partial image search results.
+type SearchDiagnostics struct {
+	SkippedTargets []SkippedTarget `json:"skipped_targets,omitempty"`
+}
+
+// SearchSkipReason is a public reason code. Provider error text stays out of the response.
+type SearchSkipReason string
+
+// Reasons returned for knowledge bases skipped during image embedding.
+const (
+	SearchSkipImageEmbeddingUnsupported SearchSkipReason = "image_embedding_unsupported"
+	SearchSkipImageEmbeddingFailed      SearchSkipReason = "image_embedding_failed"
+)
+
+// SkippedTarget identifies a knowledge base whose query image could not be embedded.
+type SkippedTarget struct {
+	KnowledgeBaseID string `json:"knowledge_base_id"`
+	// image_embedding_unsupported means the model cannot accept images.
+	// image_embedding_failed means the image embedding attempt failed.
+	Reason SearchSkipReason `json:"reason"`
 }
 
 // RetrievalResult is a retrieval API result with its diagnostics.

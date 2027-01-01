@@ -77,10 +77,11 @@ func (s *knowledgeBaseService) GetQueryImageEmbedding(
 		// text query is the only recall it supports. Request-level: the
 		// caller picked a KB that cannot serve this query, so the typed 400
 		// survives the pipeline's error wrapping to the API client.
-		return nil, apperrors.NewBadRequestError(fmt.Sprintf(
+		badRequest := apperrors.NewBadRequestError(fmt.Sprintf(
 			"embedding model %s cannot embed images; enable image vectors for this knowledge base or search with text",
 			embeddingModel.GetModelName(),
 		))
+		return nil, fmt.Errorf("%w: %w", badRequest, embedding.ErrImagesUnsupported)
 	}
 	prepared, err := imageprep.Prepare(img, imageModel.ImageLimits())
 	if err != nil {

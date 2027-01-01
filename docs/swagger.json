@@ -36475,6 +36475,14 @@
             "properties": {
                 "rerank": {
                     "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.RerankDiagnostics"
+                },
+                "search": {
+                    "description": "Search is omitted when no knowledge bases were skipped.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.SearchDiagnostics"
+                        }
+                    ]
                 }
             }
         },
@@ -36848,6 +36856,17 @@
                 }
             }
         },
+        "github_com_Tencent_WeKnora_internal_types.SearchDiagnostics": {
+            "type": "object",
+            "properties": {
+                "skipped_targets": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.SkippedTarget"
+                    }
+                }
+            }
+        },
         "github_com_Tencent_WeKnora_internal_types.SearchParams": {
             "type": "object",
             "properties": {
@@ -37071,6 +37090,17 @@
                     }
                 }
             }
+        },
+        "github_com_Tencent_WeKnora_internal_types.SearchSkipReason": {
+            "type": "string",
+            "enum": [
+                "image_embedding_unsupported",
+                "image_embedding_failed"
+            ],
+            "x-enum-varnames": [
+                "SearchSkipImageEmbeddingUnsupported",
+                "SearchSkipImageEmbeddingFailed"
+            ]
         },
         "github_com_Tencent_WeKnora_internal_types.SearchableOrganizationItem": {
             "type": "object",
@@ -37435,6 +37465,22 @@
                 "snapshot_id": {
                     "description": "SnapshotID is the currently effective snapshot; empty = base template.",
                     "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_types.SkippedTarget": {
+            "type": "object",
+            "properties": {
+                "knowledge_base_id": {
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "image_embedding_unsupported means the model cannot accept images.\nimage_embedding_failed means the image embedding attempt failed.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.SearchSkipReason"
+                        }
+                    ]
                 }
             }
         },

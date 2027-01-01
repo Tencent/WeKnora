@@ -2,12 +2,14 @@ package chatpipeline
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
 
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/models/embedding"
 	"github.com/Tencent/WeKnora/internal/searchutil"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -411,7 +413,7 @@ func (p *PluginSearch) queryVector(
 	}
 	imageEmbedder, ok := p.knowledgeBaseService.(imageQueryEmbedder)
 	if !ok {
-		return nil, fmt.Errorf("this deployment cannot embed a query image")
+		return nil, fmt.Errorf("this deployment cannot embed a query image: %w", embedding.ErrImagesUnsupported)
 	}
 	return imageEmbedder.GetQueryImageEmbedding(ctx, kbID, queryImage)
 }
@@ -494,6 +496,24 @@ func (p *PluginSearch) searchByTargets(
 			errOnce.Do(func() { firstErr = err })
 		}
 	}
+	// Keep the wrapped error for a failed search. Partial results expose only
+	// stable codes, since an embedding error can contain a provider response body.
+	var skipped map[string]types.SearchSkipReason
+	recordImageFailure := func(err error, targets ...*types.SearchTarget) {
+		recordError(fmt.Errorf("knowledge base %s cannot embed the query image: %w", targets[0].KnowledgeBaseID, err))
+		reason := types.SearchSkipImageEmbeddingFailed
+		if errors.Is(err, embedding.ErrImagesUnsupported) {
+			reason = types.SearchSkipImageEmbeddingUnsupported
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if skipped == nil {
+			skipped = make(map[string]types.SearchSkipReason)
+		}
+		for _, target := range targets {
+			skipped[target.KnowledgeBaseID] = reason
+		}
+	}
 
 	for modelKey, targets := range groups {
 		wg.Add(1)
@@ -512,10 +532,7 @@ func (p *PluginSearch) searchByTargets(
 						defer innerWg.Done()
 						emb, err := p.queryVector(ctx, t.KnowledgeBaseID, queryText, chatManage.QueryImage)
 						if err != nil {
-							recordError(fmt.Errorf(
-								"knowledge base %s cannot embed the query image: %w",
-								t.KnowledgeBaseID, err,
-							))
+							recordImageFailure(err, t)
 							return
 						}
 						recordError(p.searchSingleTarget(
@@ -539,12 +556,7 @@ func (p *PluginSearch) searchByTargets(
 				emb, err := p.queryVector(ctx, targets[0].KnowledgeBaseID, queryText, chatManage.QueryImage)
 				if err != nil {
 					if len(chatManage.QueryImage) > 0 {
-						for _, target := range targets {
-							recordError(fmt.Errorf(
-								"knowledge base %s cannot embed the query image: %w",
-								target.KnowledgeBaseID, err,
-							))
-						}
+						recordImageFailure(err, targets...)
 						pipelineWarn(ctx, "Search", "group_image_embed_failed", map[string]interface{}{
 							"model_key":      modelKey,
 							"kb_id":          targets[0].KnowledgeBaseID,
@@ -664,6 +676,22 @@ func (p *PluginSearch) searchByTargets(
 	}
 
 	wg.Wait()
+
+	// Report each KB once, in request order regardless of which worker finished first.
+	if len(skipped) > 0 {
+		diag := &types.SearchDiagnostics{}
+		for _, target := range chatManage.SearchTargets {
+			id := target.KnowledgeBaseID
+			if reason, ok := skipped[id]; ok {
+				diag.SkippedTargets = append(diag.SkippedTargets, types.SkippedTarget{
+					KnowledgeBaseID: id,
+					Reason:          reason,
+				})
+				delete(skipped, id)
+			}
+		}
+		chatManage.SearchDiagnostics = diag
+	}
 
 	pipelineInfo(ctx, "Search", "kb_result_summary", map[string]interface{}{
 		"total_hits": len(results),
