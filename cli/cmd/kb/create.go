@@ -60,6 +60,9 @@ func NewCmdCreate(f *cmdutil.Factory) *cobra.Command {
 			}
 			fopts.ResolveDefault(iostreams.IO.IsStdoutTTY())
 			opts.Name = args[0]
+			if err := validateCreateName(opts.Name); err != nil {
+				return err
+			}
 			// Validate --storage-provider enum before the dry-run gate so
 			// --dry-run rejects identically to the live path. ValidateEnum
 			// returns input.invalid_argument (exit 5) and normalizes to the
@@ -120,11 +123,16 @@ func NewCmdCreate(f *cmdutil.Factory) *cobra.Command {
 	return cmd
 }
 
-func runCreate(ctx context.Context, opts *CreateOptions, fopts *cmdutil.FormatOptions, svc CreateService) error {
-	// Trim defensively in case a caller invokes runCreate directly with
-	// whitespace; the cobra layer enforces a non-empty positional from the CLI.
-	if strings.TrimSpace(opts.Name) == "" {
+func validateCreateName(name string) error {
+	if strings.TrimSpace(name) == "" {
 		return cmdutil.NewError(cmdutil.CodeInputInvalidArgument, "knowledge base name is required")
+	}
+	return nil
+}
+
+func runCreate(ctx context.Context, opts *CreateOptions, fopts *cmdutil.FormatOptions, svc CreateService) error {
+	if err := validateCreateName(opts.Name); err != nil {
+		return err
 	}
 
 	req := &sdk.KnowledgeBase{
