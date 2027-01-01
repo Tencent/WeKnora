@@ -219,7 +219,7 @@ func buildContentSignature(content string) string {
 //
 // Two thresholds are used:
 //   - Substring containment: if the normalized short text is a literal substring
-//     of the normalized long text, the shorter chunk is removed.
+//     of the normalized long text, it is a candidate for removal.
 //   - Token overlap coefficient >= 0.85, and only when the shorter text's
 //     tokens are almost a subset of the longer text's (shorter-only fraction
 //     at most maxShorterOnlyFraction). Overlap alone is not enough: shared
@@ -228,6 +228,9 @@ func buildContentSignature(content string) string {
 //     sets are within maxOverlapSizeRatio of each other: near-duplicates are
 //     of similar size, while a long web page or parent chunk shares most
 //     words with any short chunk on its topic.
+//
+// Before dropping a passage, check that its numbers and negation agree
+// with the survivor. Identical token sets also need the same word order.
 //
 // Each text is tokenized once; tokenizing both sides of every pair ran jieba
 // O(n²) times over parent- and page-sized texts before the first token of
@@ -251,21 +254,9 @@ func removePartialOverlaps(ctx context.Context, results []*types.SearchResult) [
 		return results
 	}
 
-	type normEntry struct {
-		norm   string
-		result *types.SearchResult
-		tokens map[string]struct{} // built on first use
-	}
-	tokensOf := func(e *normEntry) map[string]struct{} {
-		if e.tokens == nil {
-			e.tokens = searchutil.TokenizeSimple(e.result.Content)
-		}
-		return e.tokens
-	}
-
-	entries := make([]normEntry, 0, len(results))
+	entries := make([]overlapEntry, 0, len(results))
 	for _, r := range results {
-		entries = append(entries, normEntry{
+		entries = append(entries, overlapEntry{
 			norm:   searchutil.NormalizeContent(r.Content),
 			result: r,
 		})
@@ -282,7 +273,7 @@ func removePartialOverlaps(ctx context.Context, results []*types.SearchResult) [
 				continue
 			}
 
-			a, b := entries[i], entries[j]
+			a, b := &entries[i], &entries[j]
 
 			shortIdx, longIdx := i, j
 			if len(a.norm) > len(b.norm) {
@@ -294,7 +285,7 @@ func removePartialOverlaps(ctx context.Context, results []*types.SearchResult) [
 			)
 
 			if !contained {
-				shortTokens, longTokens := tokensOf(&entries[shortIdx]), tokensOf(&entries[longIdx])
+				shortTokens, longTokens := entries[shortIdx].tokenSet(), entries[longIdx].tokenSet()
 				small, large := min(len(shortTokens), len(longTokens)), max(len(shortTokens), len(longTokens))
 				if small*maxOverlapSizeRatio < large ||
 					searchutil.TokenOverlapRatio(shortTokens, longTokens) < overlapThreshold {
@@ -302,25 +293,28 @@ func removePartialOverlaps(ctx context.Context, results []*types.SearchResult) [
 				}
 				// Drop only when the longer chunk actually carries the shorter
 				// one's tokens. A pair where each side has its own tokens is kept.
-				if shorterOnlyFraction(shortTokens, longTokens) > maxShorterOnlyFraction {
+				only := shorterOnlyFraction(shortTokens, longTokens)
+				if only > maxShorterOnlyFraction {
+					continue
+				}
+				if only == 0 && small == large && a.orderedWording() != b.orderedWording() {
 					continue
 				}
 			}
 
-			victim := shortIdx
+			victim, keptIdx := shortIdx, longIdx
 			if entries[shortIdx].result.Score > entries[longIdx].result.Score {
-				victim = longIdx
+				victim, keptIdx = longIdx, shortIdx
+			}
+			kept, dropped := &entries[keptIdx], &entries[victim]
+			if !kept.coversFacts(dropped, contained && victim == shortIdx) {
+				continue
 			}
 			removed[victim] = true
-
-			keptIdx := i
-			if victim == i {
-				keptIdx = j
-			}
-			searchutil.InheritImageEvidence(entries[keptIdx].result, entries[victim].result)
+			searchutil.InheritImageEvidence(kept.result, dropped.result)
 			pipelineInfo(ctx, "Merge", "partial_overlap_drop", map[string]interface{}{
-				"kept_id":    entries[keptIdx].result.ID,
-				"dropped_id": entries[victim].result.ID,
+				"kept_id":    kept.result.ID,
+				"dropped_id": dropped.result.ID,
 				"contained":  contained,
 			})
 			if victim == i {
