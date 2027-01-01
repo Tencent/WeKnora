@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/types"
 )
@@ -112,8 +113,8 @@ func NormalizeContent(s string) string {
 }
 
 // IsContentContained reports whether the normalized form of short is a
-// substring of the normalized form of long. Both inputs must already be
-// normalized via NormalizeContent.
+// substring of the normalized form of long without cutting through a run
+// of digits. Both inputs must already be normalized via NormalizeContent.
 func IsContentContained(normalizedShort, normalizedLong string) bool {
 	if normalizedShort == "" || normalizedLong == "" {
 		return false
@@ -121,7 +122,28 @@ func IsContentContained(normalizedShort, normalizedLong string) bool {
 	if len(normalizedShort) > len(normalizedLong) {
 		return false
 	}
-	return strings.Contains(normalizedLong, normalizedShort)
+	first, _ := utf8.DecodeRuneInString(normalizedShort)
+	last, _ := utf8.DecodeLastRuneInString(normalizedShort)
+	startsWithDigit, endsWithDigit := unicode.IsDigit(first), unicode.IsDigit(last)
+	if !startsWithDigit && !endsWithDigit {
+		return strings.Contains(normalizedLong, normalizedShort)
+	}
+	for offset := 0; ; {
+		i := strings.Index(normalizedLong[offset:], normalizedShort)
+		if i < 0 {
+			return false
+		}
+		i += offset
+		before, _ := utf8.DecodeLastRuneInString(normalizedLong[:i])
+		after, _ := utf8.DecodeRuneInString(normalizedLong[i+len(normalizedShort):])
+		splitStart := startsWithDigit && unicode.IsDigit(before)
+		splitEnd := endsWithDigit && unicode.IsDigit(after)
+		if !splitStart && !splitEnd {
+			return true
+		}
+		_, size := utf8.DecodeRuneInString(normalizedLong[i:])
+		offset = i + size
+	}
 }
 
 // ContentOverlapRatio estimates how much of a's content overlaps with b by
