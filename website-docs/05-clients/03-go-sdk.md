@@ -442,7 +442,13 @@ if errors.As(err, &apiErr) {
 
 ### 流层：`SSEStreamError`（`client/stream_errors.go`）
 
-当服务端在 SSE 流上发出终止错误帧（`response_type=error, done=true`）时，SDK 会**先把该帧交给回调**，然后返回 `*SSEStreamError`：
+当服务端在 SSE 流上发出 `response_type=error, done=true` 时，SDK 会**先把该帧交给回调**。若 `data.stage=message_persistence`，表示最终保存失败，SDK 立即返回 `*SSEStreamError`。其他错误会先记录下来，继续把后续事件交给回调；收到 `complete` 或正常 EOF 后，仍返回记录的第一个 `*SSEStreamError`，不会把发生过错误的调用当作成功。
+
+这样调用方既能获知错误，也能拿到服务端随后发送的已保存答案（`data.final_content`）、附件（`data.artifacts`）和用量（`usage`）。回调自身返回错误时，仍立即以该错误结束读取。
+
+旧服务端若只发送缺少 `stage` 的错误帧后关闭连接，SDK 仍会在 EOF 返回 `*SSEStreamError`；若旧服务端一直保持连接且不发送完成事件，请使用有截止时间的 `context` 或显式设置 `WithTimeout` 来限制等待。
+
+错误类型保持不变：
 
 ```go
 type SSEStreamError struct {

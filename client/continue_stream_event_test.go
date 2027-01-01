@@ -46,7 +46,11 @@ func TestContinueStreamDefaultMessageErrors(t *testing.T) {
 		payload     string
 		callbackErr error
 	}{
-		{"terminal error", `{"response_type":"error","content":"model failed","done":true}`, nil},
+		{
+			"terminal error",
+			`{"response_type":"error","content":"model failed","done":true,"data":{"stage":"message_persistence"}}`,
+			nil,
+		},
 		{"callback error", `{"response_type":"answer","content":"hello"}`, callbackErr},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

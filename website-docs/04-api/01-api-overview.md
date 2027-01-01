@@ -205,7 +205,11 @@ X-Accel-Buffering: no
 
 取值为 0 的数值字段会省略。合并后的检索结果携带所合并分块位置的并集。
 
-流以 `response_type:"complete"`（`done:true`）终止；出错时以 `response_type:"error"`（`done:true`）终止。工具执行失败以 `tool_result`（`data.success=false`）返回，`error` 只表示整轮失败；回答因输出上限被截断时，`answer` 事件带 `data.truncated=true`。`continue-stream` 采用重放 + 100ms 轮询追增量的续传语义（`?message_id=` 必填）。
+聊天流以 `response_type:"complete"`（`done:true`）结束。`error` 事件的 `done:true` 表示该错误事件结束，不能据此提前断开连接：执行或检索报错后，服务端仍可能发送标题和已保存的 `complete` 数据，包括 `data.final_content`、`data.artifacts` 与 `usage`。后续完成数据不代表之前的错误已消失。
+
+只有 `response_type:"error"`、`done:true` 且 `data.stage:"message_persistence"` 的最终保存失败，才保证不会再有已保存的完成结果，客户端可在收到该帧后立即结束读取。其他错误（包括缺少 `stage` 的事件）应继续读取至 `complete`、EOF 或调用方取消。
+
+工具执行失败以 `tool_result`（`data.success=false`）返回；回答因输出上限被截断时，`answer` 事件带 `data.truncated=true`。`continue-stream` 采用重放 + 100ms 轮询追增量的续传语义（`?message_id=` 必填）。
 
 ## 文件引用形式（resource_urls）
 
