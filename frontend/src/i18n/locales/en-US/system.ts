@@ -181,7 +181,11 @@ export default {
           active: 'Active',
           pending: 'Pending',
           retry: 'Retrying',
-          archived: 'Failed (stopped)'
+          archived: 'Failed (stopped)',
+          scheduled: 'Scheduled',
+          processed: 'Processed today',
+          failed: 'Failed today',
+          size: 'To process'
         },
         columns: {
           queue: 'Queue',
@@ -191,6 +195,7 @@ export default {
           retry: 'Retry',
           archived: 'Failed',
           completed: 'Completed',
+          processed: 'Processed today',
           latency: 'Oldest wait',
           status: 'Status'
         },
@@ -250,6 +255,12 @@ export default {
           purgeArchivedConfirm: 'Remove all {count} failed records from this queue at once. This only clears failed tasks in the queue — it does not affect running or pending tasks, nor does it roll back the business status of documents that already failed. Clear them?',
           purgeArchivedSuccess: 'Cleared {count} failed tasks',
           purgeArchivedError: 'Failed to clear failed tasks',
+          batchRerun: 'Retry selected ({count})',
+          batchRerunAll: 'Retry all ({count})',
+          batchRerunRunning: 'Retrying {current}/{total}',
+          batchRerunSuccess: 'Retried {ok} tasks',
+          batchRerunPartial: 'Retried {ok} tasks, {fail} failed',
+          batchRerunError: 'Batch retry failed',
           stateFilter: 'Filter by task state',
           states: {
             active: 'Active',

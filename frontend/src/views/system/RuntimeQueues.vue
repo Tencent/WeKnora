@@ -109,6 +109,18 @@
             <span class="rq-metric-label">{{ t('system.globalSettings.runtime.summary.archived') }}</span>
             <strong class="rq-metric-value">{{ totalArchived }}</strong>
           </div>
+          <div class="rq-metric">
+            <span class="rq-metric-label">{{ t('system.globalSettings.runtime.summary.processed') }}</span>
+            <strong class="rq-metric-value">{{ totalProcessed }}</strong>
+          </div>
+          <div class="rq-metric" :class="{ 'rq-metric--danger': totalFailed > 0 }">
+            <span class="rq-metric-label">{{ t('system.globalSettings.runtime.summary.failed') }}</span>
+            <strong class="rq-metric-value">{{ totalFailed }}</strong>
+          </div>
+          <div class="rq-metric">
+            <span class="rq-metric-label">{{ t('system.globalSettings.runtime.summary.size') }}</span>
+            <strong class="rq-metric-value">{{ totalSize }}</strong>
+          </div>
         </div>
       </section>
 
@@ -245,14 +257,7 @@
               <span v-else class="rq-number">0</span>
             </template>
             <template #completed="{ row }">
-              <t-button
-                v-if="row.completed > 0"
-                variant="text"
-                size="small"
-                class="rq-task-count rq-task-count--completed"
-                @click="openRuntimeTasks(row, 'completed')"
-              >{{ row.completed }}<t-icon name="chevron-right" /></t-button>
-              <span v-else class="rq-number">0</span>
+              <span>{{ row.processed }}</span>
             </template>
             <template #latency_ms="{ row }">
               <span class="rq-latency">{{ formatLatency(row.latency_ms) }}</span>
@@ -351,10 +356,38 @@
 
       <section class="setting-drawer__section">
         <div class="rq-failed-section-head">
-          <h4 class="setting-drawer__section-title">
-            {{ t('system.globalSettings.runtime.tasks.listTitle', { state: taskStateLabel(taskState) }) }}
-          </h4>
+          <div class="rq-failed-title-row">
+            <t-checkbox
+              v-if="taskState === 'archived' && rerunnableTasks.length > 0"
+              :checked="allSelected"
+              :indeterminate="selectedTaskIDs.size > 0 && !allSelected"
+              @change="toggleSelectAll"
+            />
+            <h4 class="setting-drawer__section-title">
+              {{ t('system.globalSettings.runtime.tasks.listTitle', { state: taskStateLabel(taskState) }) }}
+            </h4>
+          </div>
           <div class="rq-failed-section-actions">
+            <t-button
+              v-if="taskState === 'archived' && rerunnableTasks.length > 0"
+              variant="text"
+              size="small"
+              theme="primary"
+              :loading="batchRerunning"
+              @click="batchRerunAll"
+            >
+              <template #icon><t-icon name="refresh" /></template>
+              {{ batchRerunning
+                ? t('system.globalSettings.runtime.tasks.batchRerunRunning', { current: batchProgress, total: selectedTaskIDs.size })
+                : t('system.globalSettings.runtime.tasks.batchRerunAll', { count: rerunnableTasks.length }) }}
+            </t-button>
+            <t-button
+              v-if="taskState === 'archived' && selectedTaskIDs.size > 0"
+              variant="text"
+              size="small"
+              :disabled="batchRerunning"
+              @click="batchRerunSelected"
+            >{{ t('system.globalSettings.runtime.tasks.batchRerun', { count: selectedTaskIDs.size }) }}</t-button>
             <t-popconfirm
               v-if="taskState === 'archived' && tasks.length > 0"
               theme="danger"
@@ -404,6 +437,11 @@
             :key="task.id"
             class="rq-failed-row"
           >
+            <t-checkbox
+              v-if="task.allowed_actions.includes('run_now')"
+              :checked="selectedTaskIDs.has(task.id)"
+              @change="toggleTaskSelection(task.id, $event)"
+            />
             <div class="rq-failed-row-content">
               <div class="rq-failed-row-summary">
                 <span class="rq-failed-row-type">{{ runtimeTaskTypeLabel(task.type) }}</span>
@@ -575,6 +613,11 @@ const tasksCursor = ref('')
 const tasksHasMore = ref(false)
 const tasksSentinelRef = ref<HTMLElement | null>(null)
 const taskActionID = ref('')
+const selectedTaskIDs = ref<Set<string>>(new Set())
+const batchRerunning = ref(false)
+const batchProgress = ref(0)
+const rerunnableTasks = computed(() => tasks.value.filter((t) => t.allowed_actions.includes('run_now')))
+const allSelected = computed(() => rerunnableTasks.value.length > 0 && rerunnableTasks.value.every((t) => selectedTaskIDs.value.has(t.id)))
 const taskAction = ref<RuntimeTaskAction | ''>('')
 const purging = ref(false)
 
@@ -612,7 +655,7 @@ const columns = computed(() => [
   { colKey: 'pending', title: t('system.globalSettings.runtime.columns.pending'), width: 84, align: 'center' as const },
   { colKey: 'retry', title: t('system.globalSettings.runtime.columns.retry'), width: 68, align: 'center' as const },
   { colKey: 'archived', title: t('system.globalSettings.runtime.columns.archived'), width: 96, align: 'center' as const },
-  { colKey: 'completed', title: t('system.globalSettings.runtime.columns.completed'), width: 84, align: 'center' as const },
+  { colKey: 'completed', title: t('system.globalSettings.runtime.columns.processed'), width: 84, align: 'center' as const },
   { colKey: 'latency_ms', title: t('system.globalSettings.runtime.columns.latency'), width: 104, align: 'center' as const },
   { colKey: 'status', title: t('system.globalSettings.runtime.columns.status'), width: 96 },
 ])
@@ -639,6 +682,10 @@ const totalActive = computed(() => queues.value.reduce((s, q) => s + q.active, 0
 const totalPending = computed(() => queues.value.reduce((s, q) => s + q.pending, 0))
 const totalRetry = computed(() => queues.value.reduce((s, q) => s + q.retry, 0))
 const totalArchived = computed(() => queues.value.reduce((s, q) => s + q.archived, 0))
+const totalProcessed = computed(() => queues.value.reduce((s, q) => s + q.processed, 0))
+const totalFailed = computed(() => queues.value.reduce((s, q) => s + q.failed, 0))
+// archived 是历史累计，不能算进当前待处理量
+const totalSize = computed(() => queues.value.reduce((s, q) => s + q.pending + q.active + q.retry, 0))
 const taskQueueLabel = computed(() => taskQueue.value ? queueLabel(taskQueue.value.name) : '')
 const taskStateGuide = computed(() => t(`system.globalSettings.runtime.tasks.guides.${taskState.value}`))
 
@@ -904,6 +951,49 @@ async function runTaskAction(task: RuntimeTask, action: RuntimeTaskAction) {
     taskActionID.value = ''
     taskAction.value = ''
   }
+}
+
+function toggleSelectAll(checked: boolean) {
+  selectedTaskIDs.value = checked ? new Set(rerunnableTasks.value.map((t) => t.id)) : new Set()
+}
+
+function toggleTaskSelection(id: string, checked: boolean) {
+  const next = new Set(selectedTaskIDs.value)
+  if (checked) next.add(id)
+  else next.delete(id)
+  selectedTaskIDs.value = next
+}
+
+async function batchRerunAll() {
+  selectedTaskIDs.value = new Set(rerunnableTasks.value.map((t) => t.id))
+  await batchRerunSelected()
+}
+
+async function batchRerunSelected() {
+  const queue = taskQueue.value.name
+  if (batchRerunning.value || selectedTaskIDs.value.size === 0) return
+  const ids = Array.from(selectedTaskIDs.value)
+  batchRerunning.value = true
+  let ok = 0
+  let failed = 0
+  // 单条失败不影响其余任务，按批收集结果
+  for (let i = 0; i < ids.length; i += 8) {
+    const results = await Promise.allSettled(
+      ids.slice(i, i + 8).map((id) => mutateRuntimeTask(queue, id, 'run_now')),
+    )
+    for (const r of results) {
+      if (r.status === 'fulfilled') ok++
+      else failed++
+    }
+    batchProgress.value = Math.min(i + 8, ids.length)
+  }
+  batchRerunning.value = false
+  batchProgress.value = 0
+  selectedTaskIDs.value = new Set()
+  MessagePlugin.success(failed
+    ? t('system.globalSettings.runtime.tasks.batchRerunPartial', { ok, fail: failed })
+    : t('system.globalSettings.runtime.tasks.batchRerunSuccess', { ok }))
+  await Promise.all([reloadRuntimeTasks(), load(false)])
 }
 
 async function purgeArchivedTasks() {
@@ -1243,9 +1333,9 @@ onUnmounted(() => {
 
 .rq-overview-metrics {
   display: grid;
-  grid-template-columns: repeat(4, minmax(64px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
   align-items: stretch;
-  gap: 24px;
+  gap: 18px;
   flex: 1;
 }
 
@@ -1546,6 +1636,12 @@ onUnmounted(() => {
     color: var(--td-brand-color);
     font-weight: 600;
   }
+}
+
+.rq-failed-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .rq-failed-section-head {
