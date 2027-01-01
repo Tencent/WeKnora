@@ -84,11 +84,14 @@ For full metadata (config / pinned / tenant), use 'weknora kb view <id>'.`,
 }
 
 // runStatus is the testable core: fetch KB metadata and return a StatusResult.
-// Never returns an error for "kb not reachable" (Reachable=false carries
-// that signal).
+// An unreachable KB is reported in the result. An interrupted probe instead
+// returns the corresponding operation error.
 func runStatus(ctx context.Context, svc StatusService, id string) (*StatusResult, error) {
 	kb, err := svc.GetKnowledgeBase(ctx, id)
 	if err != nil {
+		if interruption := kbProbeInterruption(err, id); interruption != nil {
+			return nil, interruption
+		}
 		return &StatusResult{ID: id, Reachable: false}, nil
 	}
 	return &StatusResult{
@@ -101,6 +104,14 @@ func runStatus(ctx context.Context, svc StatusService, id string) (*StatusResult
 		IsProcessing:    kb.IsProcessing,
 		ProcessingCount: kb.ProcessingCount,
 	}, nil
+}
+
+func kbProbeInterruption(err error, id string) error {
+	code := cmdutil.ClassifyContextErr(err)
+	if code == cmdutil.CodeOperationFailed {
+		return nil
+	}
+	return cmdutil.Wrapf(code, err, "probe knowledge base %s", id)
 }
 
 // emitStatus renders res using --format options. Mirrors emitWaitResult

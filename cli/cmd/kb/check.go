@@ -87,11 +87,14 @@ verification including failed-doc aggregation.`,
 }
 
 // runCheck is the testable core: status fields + failed-doc aggregation.
-// Never returns an error for "kb not reachable" (Reachable=false carries
-// the signal).
+// An unreachable KB is reported in the result. An interrupted probe instead
+// returns the corresponding operation error.
 func runCheck(ctx context.Context, svc CheckService, id string) (*CheckResult, error) {
 	kb, err := svc.GetKnowledgeBase(ctx, id)
 	if err != nil {
+		if interruption := kbProbeInterruption(err, id); interruption != nil {
+			return nil, interruption
+		}
 		return &CheckResult{ID: id, Reachable: false}, nil
 	}
 	res := &CheckResult{
@@ -106,6 +109,9 @@ func runCheck(ctx context.Context, svc CheckService, id string) (*CheckResult, e
 	}
 	failed, err := aggregateFailedCount(ctx, svc, id)
 	if err != nil {
+		if interruption := kbProbeInterruption(err, id); interruption != nil {
+			return res, interruption
+		}
 		return res, fmt.Errorf("aggregate failed_count: %w", err)
 	}
 	res.FailedCount = failed
