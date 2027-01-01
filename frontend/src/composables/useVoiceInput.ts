@@ -128,6 +128,24 @@ export function useVoiceInput(options: {
     }
   };
 
+  const failRecording = (error: unknown) => {
+    if (recorder) {
+      // Error events are followed by dataavailable/stop. Do not transcribe
+      // their partial audio or let them reset a subsequent recording.
+      recorder.onstart = null;
+      recorder.ondataavailable = null;
+      recorder.onstop = null;
+      recorder.onerror = null;
+    }
+    recorder = null;
+    startedAt = null;
+    chunks = [];
+    clearRecordingTimers();
+    releaseStream();
+    state.value = 'idle';
+    options.onError('device', error);
+  };
+
   const start = async () => {
     if (disposed || state.value !== 'idle') return;
     if (typeof window !== 'undefined' && !window.isSecureContext) {
@@ -162,8 +180,15 @@ export function useVoiceInput(options: {
     }
 
     chunks = [];
-    const active = new MediaRecorder(stream!);
+    let active: MediaRecorder;
+    try {
+      active = new MediaRecorder(stream!);
+    } catch (err) {
+      failRecording(err);
+      return;
+    }
     recorder = active;
+    active.onerror = failRecording;
     active.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
     active.onstart = () => {
       const begin = Date.now();
@@ -188,7 +213,11 @@ export function useVoiceInput(options: {
       }
       void transcribe(new Blob(chunks, { type }), durationMs);
     };
-    active.start();
+    try {
+      active.start();
+    } catch (err) {
+      failRecording(err);
+    }
   };
 
   const stop = () => {
