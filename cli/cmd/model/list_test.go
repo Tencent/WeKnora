@@ -172,3 +172,30 @@ func TestModelList_BadLimit_Rejected(t *testing.T) {
 		t.Errorf("want input.invalid_argument, got %v", err)
 	}
 }
+
+func TestModelList_RejectsInvalidFiltersBeforeClient(t *testing.T) {
+	for _, flag := range []string{"--type", "--source"} {
+		t.Run(flag, func(t *testing.T) {
+			iostreams.SetForTest(t)
+			f := &cmdutil.Factory{
+				Client: func() (*sdk.Client, error) {
+					t.Fatal("invalid model filter reached the client")
+					return nil, nil
+				},
+			}
+			cmd := NewCmdList(f)
+			cmd.SilenceErrors = true
+			cmd.SilenceUsage = true
+			cmd.SetArgs([]string{flag, "unknown"})
+
+			var typed *cmdutil.Error
+			err := cmd.Execute()
+			if !errors.As(err, &typed) || typed.Code != cmdutil.CodeInputInvalidArgument {
+				t.Fatalf("expected invalid argument, got %v", err)
+			}
+			if !strings.Contains(typed.Message, flag) {
+				t.Fatalf("error does not identify %s: %s", flag, typed.Message)
+			}
+		})
+	}
+}
