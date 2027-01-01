@@ -1,18 +1,259 @@
-<view class="page">
-  <view class="card">
-    <view class="title">{{chatTitle}}</view>
-    <view class="muted">{{chatSubtitle}}</view>
-
-    <view class="field">
-      <text class="label">{{questionLabel}}</text>
-      <textarea value="{{query}}" placeholder="{{questionPlaceholder}}" bindinput="onQueryInput" />
+<view class="page chat-page">
+  <view class="history-drawer {{historyOpen ? 'open' : ''}}">
+    <view class="drawer-top">
+      <view class="new-chat-btn" bindtap="newChat">
+        <view class="icon icon-plus"></view>
+        <text class="new-chat-label">{{newChatEntry}}</text>
+      </view>
     </view>
-
-    <button bindtap="ask" loading="{{loading}}" disabled="{{!query}}">{{askText}}</button>
+    <scroll-view class="history-scroll" scroll-y enhanced show-scrollbar="{{false}}" scroll-into-view="{{historyScrollIntoView}}" scroll-with-animation>
+      <view wx:if="{{!sessionGroups.length}}" class="history-empty">{{sessionsEmpty}}</view>
+      <block wx:for="{{sessionGroups}}" wx:key="key" class="history-group">
+        <view class="history-group-title">{{item.label}}</view>
+        <view wx:for="{{item.items}}" wx:for-item="session" wx:key="id" id="hist-{{session.id}}" class="history-item {{session.selected ? 'selected' : ''}} {{session.id === sessionId ? 'active' : ''}}">
+          <view wx:if="{{batchMode}}" class="history-checkbox {{session.selected ? 'checked' : ''}}" catchtap="toggleBatchSelect" data-id="{{session.id}}">
+            <text wx:if="{{session.selected}}" class="checkbox-check">✓</text>
+          </view>
+          <view class="history-main" catchtap="onHistoryItemTap" data-id="{{session.id}}">
+            <view wx:if="{{!batchMode}}" class="icon icon-chat"></view>
+            <text class="history-title">{{session.title}}</text>
+            <view wx:if="{{session.running}}" class="history-status history-running" aria-label="正在生成"></view>
+            <view wx:elif="{{session.unread}}" class="history-status history-unread" aria-label="有新回答"></view>
+          </view>
+          <view wx:if="{{!batchMode}}" class="history-more" catchtap="onToggleMenu" data-id="{{session.id}}">
+            <view class="icon icon-more"></view>
+          </view>
+          <view wx:if="{{!batchMode && activeMenuId === session.id}}" class="history-menu {{menuUp ? 'menu-up' : ''}}" style="{{menuStyle}}" catchtap="noop">
+            <view class="menu-item" catchtap="onMenuAction" data-id="{{session.id}}" data-action="{{session.isPinned ? 'unpin' : 'pin'}}">
+              <view class="icon {{session.isPinned ? 'icon-pin-on' : 'icon-pin'}}"></view>
+              <text class="menu-label">{{session.isPinned ? unpin : pin}}</text>
+            </view>
+            <view class="menu-item" catchtap="onMenuAction" data-id="{{session.id}}" data-action="rename">
+              <view class="icon icon-pencil"></view>
+              <text class="menu-label">{{renameSession}}</text>
+            </view>
+            <view class="menu-item" catchtap="onMenuAction" data-id="{{session.id}}" data-action="clearMessages">
+              <view class="icon icon-clear"></view>
+              <text class="menu-label">{{clearMessages}}</text>
+            </view>
+            <view class="menu-item" catchtap="onMenuAction" data-id="{{session.id}}" data-action="batchManage">
+              <view class="icon icon-queue"></view>
+              <text class="menu-label">{{batchManage}}</text>
+            </view>
+            <view class="menu-item danger" catchtap="onMenuAction" data-id="{{session.id}}" data-action="delete">
+              <view class="icon icon-trash"></view>
+              <text class="menu-label">{{deleteRecord}}</text>
+            </view>
+          </view>
+        </view>
+      </block>
+    </scroll-view>
+    <view wx:if="{{batchMode}}" class="batch-bar">
+      <view class="batch-bar-left" catchtap="toggleSelectAll">
+        <view class="history-checkbox {{batchSelected.length === sessions.length && sessions.length > 0 ? 'checked' : ''}}">
+          <text wx:if="{{batchSelected.length === sessions.length && sessions.length > 0}}" class="checkbox-check">✓</text>
+        </view>
+        <text class="batch-bar-label">{{batchSelectAll}}</text>
+      </view>
+      <view class="batch-bar-right">
+        <view class="batch-cancel" catchtap="exitBatchMode">{{batchCancel}}</view>
+        <view class="batch-delete" catchtap="batchDelete">{{batchDelete}}({{batchSelected.length}})</view>
+      </view>
+    </view>
   </view>
 
-  <view class="card answer-card" wx:if="{{displayAnswer}}">
-    <view class="label">{{answerLabel}}</view>
-    <view class="answer">{{displayAnswer}}</view>
+  <view class="chat-main {{historyOpen ? 'pushed' : ''}}">
+    <view class="chat-header">
+      <view class="hamburger-btn" bindtap="toggleHistory">
+        <view class="icon icon-menu"></view>
+      </view>
+      <view class="header-title">{{currentTitle}}</view>
+    </view>
+
+  <scroll-view
+    class="message-scroll"
+    scroll-y
+    enhanced
+    show-scrollbar="{{false}}"
+    scroll-top="{{scrollTop}}"
+    scroll-with-animation
+    bindscroll="onMessageScroll"
+  >
+    <view wx:if="{{!messages.length && !loading && !loadingHistory}}" class="empty">{{noMessages}}</view>
+
+    <view
+      wx:for="{{messages}}"
+      wx:key="id"
+      id="{{item.id}}"
+      class="message-row {{item.isUser ? 'user' : 'assistant'}}"
+    >
+      <view class="bubble {{item.isUser ? 'user-bubble' : 'assistant-bubble'}} {{item.error ? 'error-bubble' : ''}}">
+        <rich-text
+          wx:if="{{!item.isUser && item.html}}"
+          class="message-content markdown-body"
+          nodes="{{item.html}}"
+          user-select="{{true}}"
+        ></rich-text>
+        <view wx:else class="message-content">
+          <text wx:if="{{item.content}}" user-select="{{true}}">{{item.content}}</text>
+          <view wx:elif="{{item.pending}}" class="loading-wrap">
+            <view class="loading-spinner"></view>
+            <text class="loading-text">{{generatingText}}</text>
+          </view>
+        </view>
+        <view
+          wx:if="{{item.imageList && item.imageList.length}}"
+          class="message-images"
+        >
+          <block wx:for="{{item.imageList}}" wx:for-item="img" wx:for-index="imgIdx" wx:key="index">
+            <image
+              wx:if="{{img.localPath && !img.failed}}"
+              class="message-img"
+              src="{{img.localPath}}"
+              mode="aspectFit"
+              bindtap="onPreviewImage"
+              binderror="onImageError"
+              data-url="{{img.localPath}}"
+              data-list="{{item.imageList}}"
+              data-row="{{index}}"
+              data-id="{{item.id}}"
+              data-idx="{{imgIdx}}"
+            />
+            <view wx:elif="{{img.failed}}" class="message-img-placeholder img-placeholder-failed">
+              <text class="img-failed-mark">×</text>
+            </view>
+            <view wx:else class="message-img-placeholder">
+              <view class="img-placeholder-spinner"></view>
+            </view>
+          </block>
+        </view>
+      </view>
+      <view
+        class="copy-row {{item.isUser ? 'copy-row-right' : 'copy-row-left'}}"
+      >
+        <text wx:if="{{item.isUser && item.timeText}}" class="message-time">{{item.timeText}}</text>
+        <view class="action-btn" catchtap="copyMessage" data-id="{{item.id}}">
+          <view class="copy-icon"></view>
+        </view>
+        <view
+          wx:if="{{!item.isUser}}"
+          class="action-btn resend-btn"
+          catchtap="resendMessage"
+          data-id="{{item.id}}"
+        >
+          <view class="resend-icon"></view>
+        </view>
+        <text wx:if="{{!item.isUser && item.timeText}}" class="message-time">{{item.timeText}}</text>
+      </view>
+    </view>
+  </scroll-view>
+
+  <view class="composer {{keyboardOpen ? 'kb-open' : ''}} {{streaming ? 'is-streaming' : ''}}">
+    <!-- AI 回答中：底部整体收成一个红色圆形停止按钮，仅保留图形 -->
+    <view wx:if="{{streaming}}" class="stop-bar" hover-class="stop-bar-active" hover-stay-time="80" bindtap="onSendOrStop" aria-label="{{stopText}}">
+      <view class="stop-bar-icon"></view>
+    </view>
+    <block wx:else>
+    <view wx:if="{{voiceMode}}" class="composer-box is-pill is-voice">
+      <view class="composer-icon composer-kb" bindtap="onSwitchToKeyboard" aria-label="{{voiceKeyboardLabel}}">
+        <view class="kb-icon"></view>
+      </view>
+      <view
+        class="voice-hold {{recording ? 'is-recording' : ''}} {{transcribing ? 'is-transcribing' : ''}}"
+        bindtouchstart="onVoicePressStart"
+        bindtouchmove="onVoicePressMove"
+        bindtouchend="onVoicePressEnd"
+        bindtouchcancel="onVoicePressCancel"
+      >
+        <text class="voice-hold-text">{{transcribing ? voiceTranscribing : (recording ? voiceReleaseToEnd : voiceHoldToTalk)}}</text>
+      </view>
+      <view class="composer-icon composer-plus" bindtap="onChooseImage" aria-label="添加图片">
+        <view class="plus-icon"></view>
+      </view>
+    </view>
+
+    <view wx:else class="composer-box {{inputActive ? 'is-card' : 'is-pill'}}">
+      <textarea
+        wx:if="{{inputActive}}"
+        class="question-input"
+        value="{{query}}"
+        placeholder="{{questionPlaceholderActive}}"
+        placeholder-style="color:#999999;font-size:32rpx;"
+        bindinput="onQueryInput"
+        bindfocus="onInputFocus"
+        bindblur="onInputBlur"
+        bindkeyboardheightchange="onKeyboardHeightChange"
+        focus="{{inputFocus}}"
+        auto-height
+        show-confirm-bar="{{false}}"
+        adjust-position="{{true}}"
+        cursor-spacing="{{88}}"
+        maxlength="2000"
+      />
+      <view wx:else class="pill-input" bindtap="onInputTap">
+        <text class="pill-placeholder">{{questionPlaceholder}}</text>
+      </view>
+      <view wx:if="{{!inputActive}}" class="composer-icon composer-voice" bindtap="onVoiceTap" aria-label="{{voiceInputLabel}}">
+        <view class="voice-icon"></view>
+      </view>
+      <view wx:if="{{!inputActive}}" class="composer-icon composer-plus" bindtap="onChooseImage" aria-label="添加图片">
+        <view class="plus-icon"></view>
+      </view>
+      <view wx:if="{{inputActive}}" class="composer-toolbar">
+        <view class="composer-icon composer-voice" bindtap="onVoiceTap" aria-label="{{voiceInputLabel}}">
+          <view class="voice-icon"></view>
+        </view>
+        <view wx:if="{{images.length}}" class="composer-thumbs">
+          <view wx:for="{{images}}" wx:key="index" class="composer-thumb">
+            <image src="{{item.data}}" mode="aspectFill" class="composer-thumb-img" />
+            <view class="thumb-remove" catchtap="removeImage" data-index="{{index}}">×</view>
+          </view>
+        </view>
+        <view class="composer-spacer"></view>
+        <view class="composer-icon composer-plus" bindtap="onChooseImage" aria-label="添加图片">
+          <view class="plus-icon"></view>
+        </view>
+        <view
+          class="send-button {{!canSend || loading || loadingHistory ? 'disabled-button' : ''}}"
+          bindtap="onSendOrStop"
+          aria-label="{{askText}}"
+        >
+          <view class="send-icon"></view>
+        </view>
+      </view>
+    </view>
+    </block>
+  </view>
+  </view>
+
+  <view wx:if="{{historyOpen}}" class="push-mask" bindtap="closeHistory"></view>
+
+  <!-- 按住说话全屏录音界面：滑动到取消/编辑按钮松手选择，原地松手直接发送 -->
+  <view wx:if="{{recording || transcribing}}" class="voice-overlay {{transcribing ? 'is-transcribing' : ''}}" catchtouchmove="noop">
+    <view class="voice-overlay-caption">
+      <view class="voice-caption-title">{{transcribing ? voiceTranscribing : voicePrompt}}</view>
+      <view wx:if="{{recording}}" class="voice-caption-timer">
+        <text>{{voiceRemainPrefix}}</text>
+        <text class="voice-caption-num {{voiceRemainSeconds <= 10 ? 'is-warn' : ''}}">{{voiceRemainSeconds}}</text>
+        <text>{{voiceRemainSuffix}}</text>
+      </view>
+    </view>
+    <view class="voice-overlay-spacer"></view>
+    <block wx:if="{{!transcribing}}">
+      <view class="voice-overlay-tip">{{voiceAction === 'cancel' ? voiceReleaseToCancel : (voiceAction === 'edit' ? voiceReleaseToEdit : voiceReleaseToSend)}}</view>
+      <view class="voice-overlay-actions">
+        <view id="voiceCancelBtn" class="voice-action voice-action-cancel {{voiceAction === 'cancel' ? 'is-active' : ''}}">
+          <text>{{voiceCancelAction}}</text>
+        </view>
+        <view id="voiceEditBtn" class="voice-action voice-action-edit {{voiceAction === 'edit' ? 'is-active' : ''}}">
+          <text>{{voiceEditAction}}</text>
+        </view>
+      </view>
+    </block>
+    <view class="voice-wave-panel">
+      <view class="voice-wave">
+        <view wx:for="{{waveBars}}" wx:key="*this" class="voice-wave-bar" style="animation-delay:{{item * 55}}ms;"></view>
+      </view>
+    </view>
   </view>
 </view>
