@@ -3,7 +3,9 @@ package vlm
 import (
 	"context"
 
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
+	"github.com/Tencent/WeKnora/internal/types"
 )
 
 // langfuseVLM wraps a VLM and reports each Predict call as a Langfuse
@@ -49,21 +51,42 @@ func (l *langfuseVLM) PredictWithOptions(
 		},
 	})
 
-	result, err := l.inner.PredictWithOptions(genCtx, imgBytes, prompt, opts)
+	observer := &vlmUsageObserver{parent: genCtx}
+	result, err := l.inner.PredictWithOptions(api.WithUsageObserver(genCtx, observer), imgBytes, prompt, opts)
 
-	// VLMs don't return token usage; approximate prompt tokens for cost
-	// tracking in Langfuse (users can configure per-model pricing in the UI).
-	promptTokens := len([]rune(prompt))/4 + 1
-	outputTokens := len([]rune(result)) / 4
-	usage := &langfuse.TokenUsage{
-		Input:  promptTokens,
-		Output: outputTokens,
-		Total:  promptTokens + outputTokens,
-		Unit:   "TOKENS",
+	// Keep the text estimate local to Langfuse when the provider omits usage.
+	u := observer.usage
+	if u.PromptTokens == 0 && u.CompletionTokens == 0 && u.TotalTokens == 0 {
+		u.PromptTokens = len([]rune(prompt))/4 + 1
+		u.CompletionTokens = len([]rune(result)) / 4
+		u.TotalTokens = u.PromptTokens + u.CompletionTokens
 	}
-
-	gen.Finish(result, usage, err)
+	gen.Finish(result, &langfuse.TokenUsage{
+		Input:      u.PromptTokens,
+		Output:     u.CompletionTokens,
+		Total:      u.TotalTokens,
+		CacheRead:  u.CacheReadTokens,
+		CacheWrite: u.CacheWriteTokens,
+		CacheMiss:  u.CacheMissTokens,
+		Unit:       "TOKENS",
+	}, err)
 	return result, err
+}
+
+// WithUsageObserver replaces the outer observer. Forward each report and
+// retry decision to the original meter while tracing this prediction.
+type vlmUsageObserver struct {
+	parent context.Context
+	usage  types.TokenUsage
+}
+
+func (o *vlmUsageObserver) Observe(u types.TokenUsage) {
+	o.usage.Accumulate(u)
+	api.ObserveUsage(o.parent, u)
+}
+
+func (o *vlmUsageObserver) Retry(err error) error {
+	return api.BeforeRetry(o.parent, err)
 }
 
 // wrapVLMLangfuse applies the Langfuse decorator when the manager is enabled.
