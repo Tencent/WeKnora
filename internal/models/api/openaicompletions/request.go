@@ -378,6 +378,9 @@ func (c *Client) applyThinking(body map[string]any, opts *api.Options, stream bo
 	budget := 0
 	if enabled && opts != nil && s.ThinkingBudgetField != "" {
 		budget = opts.ThinkingBudgetTokens
+		if budget <= 0 && !s.SupportsReasoningEffort && level.Graded() {
+			budget = s.ThinkingBudgets[level]
+		}
 	}
 	if effort != "" && s.ThinkingBudgetExcludesEffort {
 		// The two fields are mutually exclusive on this vendor and sending

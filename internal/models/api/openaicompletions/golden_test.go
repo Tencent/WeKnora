@@ -209,6 +209,57 @@ func TestGolden(t *testing.T) {
 			want:   map[string]any{"enable_thinking": true, "thinking_budget": float64(4096)},
 		},
 		{
+			name: "qwen4: graded level maps to thinking_budget",
+			mutate: func(c *Config) {
+				c.Settings.ThinkingFormat = api.ThinkingFormatEnableThinking
+				c.Settings.ThinkingBudgetField = "thinking_budget"
+				c.Settings.ThinkingBudgets = map[api.ReasoningEffort]int{
+					api.ReasoningMinimal: 512,
+					api.ReasoningLow:     1024,
+					api.ReasoningMedium:  2048,
+					api.ReasoningHigh:    4096,
+				}
+			},
+			opts:   &api.Options{ReasoningEffort: api.ReasoningMedium},
+			stream: true,
+			want: map[string]any{
+				"enable_thinking":  true,
+				"thinking_budget":  float64(2048),
+				"reasoning_effort": nil,
+			},
+		},
+		{
+			name: "qwen4: explicit thinking budget overrides the level mapping",
+			mutate: func(c *Config) {
+				c.Settings.ThinkingFormat = api.ThinkingFormatEnableThinking
+				c.Settings.ThinkingBudgetField = "thinking_budget"
+				c.Settings.ThinkingBudgets = map[api.ReasoningEffort]int{api.ReasoningHigh: 4096}
+			},
+			opts: &api.Options{
+				ReasoningEffort:      api.ReasoningHigh,
+				ThinkingBudgetTokens: 777,
+			},
+			stream: true,
+			want: map[string]any{
+				"enable_thinking": true,
+				"thinking_budget": float64(777),
+			},
+		},
+		{
+			name: "qwen4: off disables thinking without a budget",
+			mutate: func(c *Config) {
+				c.Settings.ThinkingFormat = api.ThinkingFormatEnableThinking
+				c.Settings.ThinkingBudgetField = "thinking_budget"
+				c.Settings.ThinkingBudgets = map[api.ReasoningEffort]int{api.ReasoningHigh: 4096}
+			},
+			opts:   &api.Options{ReasoningEffort: api.ReasoningOff},
+			stream: true,
+			want: map[string]any{
+				"enable_thinking": false,
+				"thinking_budget": nil,
+			},
+		},
+		{
 			name: "dashscope: no preference still pins enable_thinking false",
 			mutate: func(c *Config) {
 				c.Settings.ThinkingFormat = api.ThinkingFormatEnableThinking

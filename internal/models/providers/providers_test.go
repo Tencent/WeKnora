@@ -446,6 +446,34 @@ func TestFamilyExpectations(t *testing.T) {
 	if r := resolve(t, "aliyun", "qwen3-max"); r.OpenAICompletions.ThinkingBudgetExcludesEffort {
 		t.Error("aliyun/qwen3-max has no effort to conflict with and should keep the budget")
 	}
+	qwen4 := resolve(t, "aliyun", "qwen4-35b-a3b")
+	if !qwen4.Cataloged || !qwen4.Spec.Reasoning {
+		t.Fatal("aliyun/qwen4-35b-a3b should be a cataloged reasoning model")
+	}
+	if qwen4.OpenAICompletions.ThinkingFormat != api.ThinkingFormatEnableThinking ||
+		qwen4.OpenAICompletions.ThinkingBudgetField != "thinking_budget" ||
+		qwen4.OpenAICompletions.SupportsReasoningEffort {
+		t.Errorf("aliyun/qwen4-35b-a3b should use enable_thinking with a budget, got %+v", qwen4.OpenAICompletions)
+	}
+	wantBudgets := map[api.ReasoningEffort]int{
+		api.ReasoningMinimal: 512,
+		api.ReasoningLow:     1024,
+		api.ReasoningMedium:  2048,
+		api.ReasoningHigh:    4096,
+	}
+	for level, want := range wantBudgets {
+		if got := qwen4.OpenAICompletions.ThinkingBudgets[level]; got != want {
+			t.Errorf("aliyun/qwen4-35b-a3b %s budget = %d, want %d", level, got, want)
+		}
+	}
+	for _, level := range []api.ReasoningEffort{
+		api.ReasoningOff, api.ReasoningAuto, api.ReasoningMinimal,
+		api.ReasoningLow, api.ReasoningMedium, api.ReasoningHigh,
+	} {
+		if !qwen4.ThinkingLevels.Supports(level) {
+			t.Errorf("aliyun/qwen4-35b-a3b should support %s", level)
+		}
+	}
 }
 
 func TestHooks(t *testing.T) {
