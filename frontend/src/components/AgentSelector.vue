@@ -304,8 +304,9 @@ const activeDetailNotReadyLabels = computed(() => {
 const canShowDetailHeaderAction = computed(() => {
   const detail = activeDetail.value;
   if (!detail) return false;
-  if (canLocallyConfigureAgent(detail.sourceTenantId)) return true;
-  return activeDetailNotReadyLabels.value.length === 0;
+  // Shared agents belong to another tenant and are read-only here, so never
+  // expose a settings entry for them (even when they are fully ready).
+  return canLocallyConfigureAgent(detail.sourceTenantId);
 });
 
 const getKbCapability = (agent: CustomAgent): string => {
@@ -520,7 +521,7 @@ const selectSharedAgent = (shared: SharedAgentSelection) => {
 };
 
 const goToSettings = (agent: CustomAgent, sourceTenantId?: string) => {
-  if (!canLocallyConfigureAgent(sourceTenantId) && getAgentNotReadyLabels(agent, sourceTenantId).length > 0) {
+  if (!canLocallyConfigureAgent(sourceTenantId)) {
     return;
   }
   const reasonKeys = getAgentNotReadyReasonKeysFor(agent, sourceTenantId);
