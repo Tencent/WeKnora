@@ -51,6 +51,11 @@ func TestJSONFeedContentFormats(t *testing.T) {
 		article string
 	}{
 		{"plain text", map[string]string{"content_text": plain}, plain, ""},
+		{
+			"blank HTML falls back to text",
+			map[string]string{"content_html": " \n\t", "content_text": plain, "summary": "short summary"},
+			plain, "",
+		},
 		{"multiline text", map[string]string{"content_text": multiline}, multiline, ""},
 		{"article failure fallback", map[string]string{"content_text": plain}, plain, "failed"},
 		{"full article preferred", map[string]string{"content_text": plain}, "", "success"},
