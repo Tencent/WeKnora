@@ -160,3 +160,52 @@ func TestFetch_KBResolutionFailure_Propagates(t *testing.T) {
 		&FetchOptions{URL: "https://example.com/doc.pdf"}, &cmdutil.FormatOptions{Mode: cmdutil.FormatText}, svc, "")
 	require.Error(t, err)
 }
+
+func TestFetch_DryRunReportsIngestionOptions(t *testing.T) {
+	const url = "https://example.com/no-ext"
+	const kb = "00000000-0000-0000-0000-000000000001"
+
+	for _, tc := range []struct {
+		name  string
+		flags []string
+		want  string
+	}{
+		{
+			name: "explicit options",
+			flags: []string{
+				"--name", "report.pdf", "--title", "Q3 report", "--file-type", "pdf",
+				"--tag-id", "tag_q3", "--channel", "browser_extension", "--enable-multimodel=false",
+			},
+			want: `{
+				"url":"https://example.com/no-ext",
+				"kb":"00000000-0000-0000-0000-000000000001",
+				"name":"report.pdf",
+				"title":"Q3 report",
+				"file_type":"pdf",
+				"tag_id":"tag_q3",
+				"channel":"browser_extension",
+				"enable_multimodel":false
+			}`,
+		},
+		{
+			name: "defaults",
+			want: `{"url":"https://example.com/no-ext","kb":"00000000-0000-0000-0000-000000000001","channel":"api"}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, _ := iostreams.SetForTest(t)
+			root := withRootHarnessDoc(NewCmdFetch(docDryRunFactory(t)),
+				append([]string{url, "--kb", kb, "--dry-run", "--format", "json"}, tc.flags...)...)
+			require.NoError(t, root.Execute())
+			var envelope struct {
+				Meta struct {
+					Plan struct {
+						Args json.RawMessage `json:"args"`
+					} `json:"plan"`
+				} `json:"meta"`
+			}
+			require.NoError(t, json.Unmarshal(out.Bytes(), &envelope))
+			assert.JSONEq(t, tc.want, string(envelope.Meta.Plan.Args))
+		})
+	}
+}
