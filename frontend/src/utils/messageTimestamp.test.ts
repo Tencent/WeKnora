@@ -108,6 +108,19 @@ test('bindServerTurnTimestamps replaces local fallbacks with persisted server ti
   assert.equal(assistant.created_at, '2026-01-02T03:05:01.000Z')
 })
 
+test('a replayed turn updates its identified user message, not the newest one', () => {
+  const original = '2026-01-02T03:04:05Z'
+  const later = '2026-01-02T04:00:00Z'
+  const stored = '2026-01-02T03:04:06Z'
+  const first = { id: 'user-1', role: 'user', created_at: original }
+  const second = { id: 'user-2', role: 'user', created_at: later }
+
+  bindServerTurnTimestamps([first, second], { user_message_id: first.id, user_created_at: stored })
+
+  assert.equal(first.created_at, stored)
+  assert.equal(second.created_at, later)
+})
+
 test('bindServerTurnTimestamps ignores junk and keeps existing user ids', () => {
   const user = { id: 'existing-user', role: 'user', created_at: '2026-01-02T03:04:05.000Z' }
   const assistant = { role: 'assistant', created_at: '2026-01-02T03:04:06.000Z' }
