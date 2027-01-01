@@ -40,7 +40,7 @@ export function normalizeHeadingText(value: string): string {
     .trim()
     .replace(/^(?:【[^】]*】|\[[^\]]*\]|\([^)]*\))\s*/, '')
     .replace(/^#+\s*/, '')
-    .replace(/\s*#+$/, '')
+    .replace(/\s+#+$/, '')
     .trim()
     .toLowerCase();
 }
@@ -85,7 +85,7 @@ export function stripDuplicateLeadingH1(
   if (firstContent >= lines.length) return markdown;
 
   // 只认 ATX 一级标题（`#` + 空格），`##` 及以下保持不动。
-  const heading = lines[firstContent].match(/^[ \t]{0,3}#(?:[ \t]+(.*))?$/);
+  const heading = lines[firstContent].match(/^ {0,3}#(?:[ \t]+(.*))?$/);
   if (!heading) return markdown;
   if (!candidates.has(normalizeHeadingText(heading[1] ?? ''))) return markdown;
 
