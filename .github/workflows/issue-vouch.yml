@@ -1,0 +1,143 @@
+name: Issue Vouch
+
+# Labels issues from vouched or denounced accounts in .github/VOUCHED.td and
+# automatically closes newly opened issues from denounced accounts.
+
+on:
+  issues:
+    types: [opened, reopened]
+  push:
+    branches:
+      - main
+    paths:
+      - .github/VOUCHED.td
+      - .github/TRIAGE_EXEMPTIONS.td
+      - .github/workflows/issue-vouch.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: issue-vouch-${{ github.event.issue.number || 'all' }}
+  cancel-in-progress: true
+
+jobs:
+  label:
+    name: Label and enforce issue author trust
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout trusted lists and parser
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: |
+            .github/scripts/vouch-list.cjs
+            .github/VOUCHED.td
+            .github/TRIAGE_EXEMPTIONS.td
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Apply issue vouch labels and ban enforcement
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const path = require('node:path');
+            const { loadTrustLists } = require(
+              path.resolve(process.env.GITHUB_WORKSPACE, '.github/scripts/vouch-list.cjs'),
+            );
+
+            const { owner, repo } = context.repo;
+            const defaultBranch = context.payload.repository?.default_branch || 'main';
+            const { vouched, denounced, exemptions } = loadTrustLists(
+              path.resolve(process.env.GITHUB_WORKSPACE, '.github'),
+            );
+            const TRUSTED_ASSOC = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+            const managedNames = new Set(['vouch:trusted', 'vouch:unvouched', 'vouch:denounced']);
+
+            const issues =
+              context.eventName === 'issues'
+                ? [context.payload.issue]
+                : (
+                    await github.paginate(github.rest.issues.listForRepo, {
+                      owner,
+                      repo,
+                      state: 'open',
+                      per_page: 100,
+                    })
+                  ).filter((issue) => !issue.pull_request);
+
+            for (const issue of issues) {
+              const login = (issue.user?.login || '').toLowerCase();
+              const isMaintainer =
+                issue.user?.type === 'Bot' ||
+                TRUSTED_ASSOC.has(issue.author_association) ||
+                exemptions.has(login);
+
+              // Only explicitly listed accounts get a label on issues so hundreds of
+              // normal user issues stay uncluttered.
+              let nextLabel = null;
+              if (!isMaintainer) {
+                if (vouched.has(login)) nextLabel = 'vouch:trusted';
+                else if (denounced.has(login)) nextLabel = 'vouch:denounced';
+              }
+
+              const current = (issue.labels || [])
+                .map((l) => l.name)
+                .filter((name) => managedNames.has(name));
+
+              for (const name of current) {
+                if (name === nextLabel) continue;
+                try {
+                  await github.rest.issues.removeLabel({ owner, repo, issue_number: issue.number, name });
+                } catch (err) {
+                  if (err.status !== 404) throw err;
+                }
+              }
+
+              if (nextLabel && !current.includes(nextLabel)) {
+                await github.rest.issues.addLabels({
+                  owner,
+                  repo,
+                  issue_number: issue.number,
+                  labels: [nextLabel],
+                });
+                core.info(`Issue #${issue.number} (@${issue.user.login}) -> ${nextLabel}`);
+              }
+
+              const reopenedByOther =
+                context.payload.action === 'reopened' &&
+                (context.payload.sender?.login || '').toLowerCase() !== login;
+
+              if (
+                nextLabel === 'vouch:denounced' &&
+                context.eventName === 'issues' &&
+                !reopenedByOther &&
+                !isMaintainer
+              ) {
+                const bansUrl = `https://github.com/${owner}/${repo}/blob/${defaultBranch}/CONTRIBUTING.md#bans`;
+                await github.rest.issues.update({
+                  owner,
+                  repo,
+                  issue_number: issue.number,
+                  state: 'closed',
+                  state_reason: 'not_planned',
+                });
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number: issue.number,
+                  body: [
+                    `Closing: @${issue.user.login} is currently blocked from contributing here, so this issue will not be triaged. See [bans](${bansUrl}).`,
+                    '',
+                    '---',
+                    '',
+                    `自动关闭：@${issue.user.login} 当前已被限制向本仓库提交贡献，本 Issue 将不会被分诊。详见 [CONTRIBUTING.md](${bansUrl})。`,
+                  ].join('\n'),
+                });
+                core.info(`Closed Issue #${issue.number}: @${issue.user.login} is denounced.`);
+              }
+            }

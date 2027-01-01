@@ -1,0 +1,66 @@
+name: PR Cleanup Sweep
+
+# Enforces two automated PR lifecycle windows from CONTRIBUTING.md:
+#   1. Conflict window (`needs-rebase`): non-trusted PRs conflicting with base
+#      branch get a rebase reminder and auto-close after 7 idle days.
+#   2. Triage closing window (`triage:closing`): PRs that received a triage
+#      closure notice auto-close after 72 idle hours; any reply or push clears
+#      the label and returns the PR to triage.
+#
+# Safe rollout: nothing is labeled, commented on, or closed until repository
+# variable `PR_CLEANUP_ENFORCE` is set to `"true"`. Until then every scheduled
+# run operates in dry-run mode and logs planned actions.
+
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Log planned actions without labeling, commenting, or closing.
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-cleanup-sweep
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    name: Enforce PR conflict and triage-closing windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Checkout trusted governance scripts and lists
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: |
+            .github/scripts
+            .github/VOUCHED.td
+            .github/TRIAGE_EXEMPTIONS.td
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Run PR cleanup sweep
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          DRY_RUN: ${{ vars.PR_CLEANUP_ENFORCE != 'true' || (github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        with:
+          script: |
+            const path = require('node:path');
+            const { sweep } = require(
+              path.resolve(process.env.GITHUB_WORKSPACE, '.github/scripts/pr-cleanup.cjs'),
+            );
+            await sweep({
+              github,
+              context,
+              core,
+              dryRun: process.env.DRY_RUN === 'true',
+            });

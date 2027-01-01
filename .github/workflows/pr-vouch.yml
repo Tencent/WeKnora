@@ -1,0 +1,157 @@
+name: PR Vouch
+
+# Syncs trust labels (`vouch:trusted`, `vouch:unvouched`, `vouch:denounced`) on
+# pull requests based on repository permissions, .github/TRIAGE_EXEMPTIONS.td,
+# and .github/VOUCHED.td from the trusted default branch.
+
+on:
+  pull_request_target:
+    types: [opened, reopened, ready_for_review, converted_to_draft]
+  issue_comment:
+    types: [created]
+  push:
+    branches:
+      - main
+    paths:
+      - .github/VOUCHED.td
+      - .github/TRIAGE_EXEMPTIONS.td
+      - .github/workflows/pr-vouch.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: >-
+    ${{ (github.event_name == 'pull_request_target' ||
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '/recheck-vouch')))
+      && format('pr-vouch-{0}', github.event.pull_request.number || github.event.issue.number)
+      || format('pr-vouch-run-{0}', github.run_id) }}
+  cancel-in-progress: true
+
+jobs:
+  label:
+    name: Label PR author trust
+    if: >-
+      github.event_name != 'issue_comment' ||
+      (github.event.issue.pull_request && contains(github.event.comment.body, '/recheck-vouch'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Checkout trusted lists and parser
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: |
+            .github/scripts/vouch-list.cjs
+            .github/VOUCHED.td
+            .github/TRIAGE_EXEMPTIONS.td
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Sync vouch labels on PRs
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const path = require('node:path');
+            const { loadTrustLists } = require(
+              path.resolve(process.env.GITHUB_WORKSPACE, '.github/scripts/vouch-list.cjs'),
+            );
+
+            const { owner, repo } = context.repo;
+            const { vouched, denounced, exemptions } = loadTrustLists(
+              path.resolve(process.env.GITHUB_WORKSPACE, '.github'),
+            );
+            const TRUSTED_ASSOC = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+            const TRUSTED_BOTS = new Set([
+              'dependabot[bot]',
+              'dependabot-preview[bot]',
+              'renovate[bot]',
+              'github-actions[bot]',
+            ]);
+            const MANAGED_LABELS = [
+              {
+                name: 'vouch:trusted',
+                color: '1f883d',
+                description: 'Author is trusted by repo permissions or .github/VOUCHED.td',
+              },
+              {
+                name: 'vouch:unvouched',
+                color: 'fbca04',
+                description: 'External author not yet listed in .github/VOUCHED.td',
+              },
+              {
+                name: 'vouch:denounced',
+                color: 'd1242f',
+                description: 'Author is explicitly blocked by .github/VOUCHED.td',
+              },
+            ];
+            const managedNames = new Set(MANAGED_LABELS.map((l) => l.name));
+
+            for (const label of MANAGED_LABELS) {
+              try {
+                await github.rest.issues.createLabel({ owner, repo, ...label });
+              } catch (err) {
+                if (err.status !== 422) throw err;
+              }
+            }
+
+            let targets = [];
+            if (context.eventName === 'pull_request_target') {
+              const pr = context.payload.pull_request;
+              targets = [{ number: pr.number, user: pr.user.login, association: pr.author_association, labels: pr.labels }];
+            } else if (context.eventName === 'issue_comment') {
+              const issue = context.payload.issue;
+              targets = [{ number: issue.number, user: issue.user.login, association: issue.author_association, labels: issue.labels }];
+            } else {
+              const pulls = await github.paginate(github.rest.pulls.list, {
+                owner,
+                repo,
+                state: 'open',
+                per_page: 100,
+              });
+              targets = pulls.map((pr) => ({
+                number: pr.number,
+                user: pr.user.login,
+                association: pr.author_association,
+                labels: pr.labels,
+              }));
+            }
+
+            for (const target of targets) {
+              const login = (target.user || '').toLowerCase();
+              let nextLabel = 'vouch:unvouched';
+              if (
+                TRUSTED_ASSOC.has(target.association) ||
+                TRUSTED_BOTS.has(login) ||
+                exemptions.has(login) ||
+                vouched.has(login)
+              ) {
+                nextLabel = 'vouch:trusted';
+              } else if (denounced.has(login)) {
+                nextLabel = 'vouch:denounced';
+              }
+
+              const current = (target.labels || []).map((l) => l.name);
+              for (const name of current) {
+                if (!managedNames.has(name) || name === nextLabel) continue;
+                try {
+                  await github.rest.issues.removeLabel({ owner, repo, issue_number: target.number, name });
+                } catch (err) {
+                  if (err.status !== 404) throw err;
+                }
+              }
+
+              if (!current.includes(nextLabel)) {
+                await github.rest.issues.addLabels({
+                  owner,
+                  repo,
+                  issue_number: target.number,
+                  labels: [nextLabel],
+                });
+                core.info(`PR #${target.number} (@${target.user}) -> ${nextLabel}`);
+              }
+            }

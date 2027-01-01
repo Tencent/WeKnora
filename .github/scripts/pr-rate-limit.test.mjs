@@ -206,7 +206,7 @@ test('maintainers and trusted bots are exempt from both limits', async () => {
 
 test('allows first 3 PRs in 24h and closes the 4th with bilingual comment and label', async () => {
   const items = [
-    makePr(101, 'alice', BASE_NOW - 5 * HOUR_MS),
+    makePr(101, 'alice', BASE_NOW - 5 * HOUR_MS, { state: 'closed' }),
     makePr(102, 'alice', BASE_NOW - 3 * HOUR_MS),
     makePr(103, 'alice', BASE_NOW - 1 * HOUR_MS),
   ];
@@ -267,10 +267,10 @@ test('anchors 24h submission window at PR created_at so runner queue delay canno
   assert.deepEqual(resDelayed.closed, [154]);
 
   // A genuinely later PR submitted 24h01m after #151 (when #151 is outside the 24h window) is allowed
-  // if only 3 PRs exist in its 24h window.
+  // if only 3 PRs exist in its 24h window and <= 3 open PRs.
   const sim2 = createFakeGitHub({
     items: [
-      makePr(161, 'on-time-user', BASE_NOW - 24 * HOUR_MS - MINUTE_MS),
+      makePr(161, 'on-time-user', BASE_NOW - 24 * HOUR_MS - MINUTE_MS, { state: 'closed' }),
       makePr(162, 'on-time-user', BASE_NOW - 20 * HOUR_MS),
       makePr(163, 'on-time-user', BASE_NOW - 10 * HOUR_MS),
       makePr(164, 'on-time-user', BASE_NOW),
@@ -333,11 +333,10 @@ test('allows normal user to reopen their own valid PR or an older PR within open
     makePr(300, 'bob', BASE_NOW - 72 * HOUR_MS, { state: 'open' }), // reopened old PR from 3 days ago
     makePr(301, 'bob', BASE_NOW - 3 * HOUR_MS, { state: 'open' }),
     makePr(302, 'bob', BASE_NOW - 2 * HOUR_MS, { state: 'open' }),
-    makePr(303, 'bob', BASE_NOW - 1 * HOUR_MS, { state: 'open' }),
   ];
   const sim = createFakeGitHub({ items });
 
-  // Reopening #302 (rank 2 <= 3 in 24h) is allowed
+  // Reopening #302 (rank 2 <= 3 in 24h, total open = 3 <= 3) is allowed
   const res1 = await enforcePrRateLimit({
     github: sim.github,
     context: sim.makeContext(302, { action: 'reopened', sender: 'bob' }),
@@ -346,7 +345,7 @@ test('allows normal user to reopen their own valid PR or an older PR within open
   });
   assert.equal(res1.status, 'allowed');
 
-  // Reopening old #300 (created 3 days ago, outside 24h window) is allowed when open PRs <= 20
+  // Reopening old #300 (created 3 days ago, outside 24h window) is allowed when open PRs <= 3
   const res2 = await enforcePrRateLimit({
     github: sim.github,
     context: sim.makeContext(300, { action: 'reopened', sender: 'bob' }),
@@ -356,7 +355,29 @@ test('allows normal user to reopen their own valid PR or an older PR within open
   assert.equal(res2.status, 'allowed');
 });
 
-test('enforces max 20 open PRs across paginated issues and closes only the reopened PR when over cap', async () => {
+test('enforces default max 3 open PRs and closes the 4th open PR even outside 24h window', async () => {
+  const items = [
+    makePr(351, 'frank', BASE_NOW - 100 * HOUR_MS),
+    makePr(352, 'frank', BASE_NOW - 80 * HOUR_MS),
+    makePr(353, 'frank', BASE_NOW - 60 * HOUR_MS),
+    makePr(354, 'frank', BASE_NOW),
+  ];
+  const sim = createFakeGitHub({ items });
+
+  const res = await enforcePrRateLimit({
+    github: sim.github,
+    context: sim.makeContext(354, { action: 'opened' }),
+    core: sim.core,
+    now: BASE_NOW,
+  });
+
+  assert.equal(res.status, 'rate_limited');
+  assert.deepEqual(res.closed, [354]);
+  assert.match(sim.comments[0].body, /limit: \*\*3\*\*/);
+});
+
+test('enforces custom MAX_OPEN_PRS across paginated issues and closes only the reopened PR when over cap', async () => {
+  const env = { MAX_OPEN_PRS: '20' };
   const items = [];
   // Add 30 plain issues to force multi-page pagination (pageSize=10) and ensure issues are ignored.
   for (let i = 1; i <= 30; i += 1) {
@@ -374,6 +395,7 @@ test('enforces max 20 open PRs across paginated issues and closes only the reope
     github: sim.github,
     context: sim.makeContext(121, { action: 'opened' }),
     core: sim.core,
+    env,
     now: BASE_NOW,
   });
 
@@ -398,6 +420,7 @@ test('enforces max 20 open PRs across paginated issues and closes only the reope
     github: sim.github,
     context: sim.makeContext(50, { action: 'reopened', sender: 'carol' }),
     core: sim.core,
+    env,
     now: BASE_NOW,
   });
 
@@ -409,6 +432,7 @@ test('enforces max 20 open PRs across paginated issues and closes only the reope
 });
 
 test('interleaved 20th opened PR and subsequent reopen of an old PR keeps the valid 20th PR open', async () => {
+  const env = { MAX_OPEN_PRS: '20' };
   // Author has 19 existing open PRs (#1..#19), opens valid #20 at T=0, then reopens old #5 at T+2s.
   // Even when #20's workflow runs while #5 is already open, #20 must stay open and #5 must be closed.
   const openTimeMs = BASE_NOW;
@@ -439,6 +463,7 @@ test('interleaved 20th opened PR and subsequent reopen of an old PR keeps the va
     github: sim.github,
     context: sim.makeContext(200, { action: 'opened' }),
     core: sim.core,
+    env,
     now: reopenTimeMs + SECOND_MS,
   });
   assert.equal(resOpened.status, 'allowed');
@@ -450,6 +475,7 @@ test('interleaved 20th opened PR and subsequent reopen of an old PR keeps the va
     github: sim.github,
     context: sim.makeContext(50, { action: 'reopened', sender: 'erin' }),
     core: sim.core,
+    env,
     now: reopenTimeMs + 5 * SECOND_MS,
   });
   assert.equal(resReopened.status, 'rate_limited');
@@ -512,4 +538,75 @@ test('skips PR that was already closed before the job ran', async () => {
   assert.equal(res.status, 'skipped');
   assert.equal(res.reason, 'already_closed');
   assert.equal(sim.comments.length, 0);
+});
+
+test('honors VOUCHED.td vouched exemptions, TRIAGE_EXEMPTIONS.td, triage:keep-open, and denounced bans', async () => {
+  const trustLists = {
+    vouched: new Set(['trusted-ext']),
+    denounced: new Map([['banned-bot', 'Opened 100 spam PRs']]),
+    exemptions: new Set(['core-ext']),
+  };
+
+  // 1. Vouched contributor is exempt even with 5 open PRs
+  const vouchedItems = Array.from({ length: 5 }, (_, i) =>
+    makePr(601 + i, 'trusted-ext', BASE_NOW - (5 - i) * MINUTE_MS),
+  );
+  const simVouched = createFakeGitHub({ items: vouchedItems });
+  const resVouched = await enforcePrRateLimit({
+    github: simVouched.github,
+    context: simVouched.makeContext(605),
+    core: simVouched.core,
+    trustLists,
+    now: BASE_NOW,
+  });
+  assert.equal(resVouched.status, 'exempt');
+  assert.equal(resVouched.reason, 'vouched');
+
+  // 2. TRIAGE_EXEMPTIONS.td contributor is exempt
+  const exemptItems = Array.from({ length: 5 }, (_, i) =>
+    makePr(701 + i, 'core-ext', BASE_NOW - (5 - i) * MINUTE_MS),
+  );
+  const simExempt = createFakeGitHub({ items: exemptItems });
+  const resExempt = await enforcePrRateLimit({
+    github: simExempt.github,
+    context: simExempt.makeContext(705),
+    core: simExempt.core,
+    trustLists,
+    now: BASE_NOW,
+  });
+  assert.equal(resExempt.status, 'exempt');
+  assert.equal(resExempt.reason, 'triage_exemption');
+
+  // 3. Denounced user is immediately closed on first PR with vouch:denounced label
+  const simBanned = createFakeGitHub({ items: [makePr(801, 'banned-bot', BASE_NOW)] });
+  const resBanned = await enforcePrRateLimit({
+    github: simBanned.github,
+    context: simBanned.makeContext(801),
+    core: simBanned.core,
+    trustLists,
+    now: BASE_NOW,
+  });
+  assert.equal(resBanned.status, 'denounced');
+  assert.deepEqual(resBanned.closed, [801]);
+  assert.equal(simBanned.store.find((p) => p.number === 801).state, 'closed');
+  assert.ok(simBanned.store.find((p) => p.number === 801).labels.some((l) => l.name === 'vouch:denounced'));
+  assert.match(simBanned.comments[0].body, /CONTRIBUTING\.md#bans/);
+
+  // 4. triage:keep-open overrides rate limits
+  const keepOpenItems = [
+    makePr(901, 'gary', BASE_NOW - 3 * HOUR_MS),
+    makePr(902, 'gary', BASE_NOW - 2 * HOUR_MS),
+    makePr(903, 'gary', BASE_NOW - 1 * HOUR_MS),
+    makePr(904, 'gary', BASE_NOW, { labels: ['triage:keep-open'] }),
+  ];
+  const simKeep = createFakeGitHub({ items: keepOpenItems });
+  const resKeep = await enforcePrRateLimit({
+    github: simKeep.github,
+    context: simKeep.makeContext(904),
+    core: simKeep.core,
+    trustLists,
+    now: BASE_NOW,
+  });
+  assert.equal(resKeep.status, 'exempt');
+  assert.equal(resKeep.reason, 'keep_open');
 });
