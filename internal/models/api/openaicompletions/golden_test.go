@@ -466,6 +466,25 @@ func TestCacheControlBreakpoints(t *testing.T) {
 	assert.NotContains(t, string(data), "cache_control")
 }
 
+func TestCacheControlPreservesToolSchemaNumbers(t *testing.T) {
+	c := newClient(t, func(c *Config) { c.Settings.CacheControlFormat = "anthropic" })
+	schema := json.RawMessage(`{"type":"object","properties":{"id":{"type":"integer","maximum":9223372036854775807}}}`)
+	msgs := []api.Message{{Role: "user", Content: "Look up item 42."}}
+	for _, retention := range []api.CacheRetention{api.CacheRetentionNone, api.CacheRetentionShort} {
+		t.Run(string(retention), func(t *testing.T) {
+			opts := &api.Options{
+				CacheRetention: retention,
+				Tools: []api.Tool{{Type: "function", Function: api.FunctionDef{
+					Name: "lookup", Parameters: schema,
+				}}},
+			}
+			body, err := c.BuildRequestBody(msgs, opts, false)
+			require.NoError(t, err)
+			assert.Contains(t, mustJSON(t, body), `"maximum":9223372036854775807`)
+		})
+	}
+}
+
 func TestChat_NonStreamDecoding(t *testing.T) {
 	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
 	var captured http.Header
