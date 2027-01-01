@@ -70,6 +70,7 @@ func TestRerankProtocolAssignment(t *testing.T) {
 		"siliconflow":     api.RerankCohere,
 		"qianfan":         api.RerankCohere,
 		"gpustack":        api.RerankCohere,
+		"rapidmlx":        api.RerankCohere,
 		"generic":         api.RerankCohere,
 		"weknoracloud":    api.RerankCohere,
 		"novita":          api.RerankCohere,
@@ -244,12 +245,12 @@ func TestTruncatePromptTokensOnlyReachesVLLMClassVendors(t *testing.T) {
 		})
 	}
 
-	for _, id := range []string{"jina", "zhipu", "siliconflow", "qianfan", "weknoracloud", "aliyun", "nvidia"} {
+	for _, id := range []string{"jina", "zhipu", "siliconflow", "qianfan", "weknoracloud", "aliyun", "nvidia", "rapidmlx"} {
 		t.Run(id+" rejects it", func(t *testing.T) {
 			_, err := modelruntime.Resolve(modelruntime.Ref{
 				Provider: id, Model: "m", ModelType: types.ModelTypeRerank, Extra: optIn,
 			})
-			require.Error(t, err, "a managed vendor must not silently accept a vLLM extension")
+			require.Error(t, err, "%s does not implement the vLLM extension", id)
 			assert.Contains(t, err.Error(), "vLLM extension")
 		})
 	}

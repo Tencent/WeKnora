@@ -266,6 +266,12 @@ func TestRerankWireFormatPerVendor(t *testing.T) {
 			wantBody: cohere("bge-reranker-v2-m3", three, map[string]any{"truncate_prompt_tokens": float64(256)}),
 		},
 		{
+			name: "rapidmlx returns probabilities and omits truncation", provider: "rapidmlx",
+			model: "local-reranker", base: "/v1",
+			wantPath: "/v1/rerank", wantAuth: [2]string{"Authorization", "Bearer k"},
+			wantBody: cohere("local-reranker", three, nil),
+		},
+		{
 			name: "generic", provider: "generic", model: "bge-reranker-v2-m3", base: "/v1",
 			wantPath: "/v1/rerank", wantAuth: [2]string{"Authorization", "Bearer k"},
 			wantBody: cohere("bge-reranker-v2-m3", three, nil),
