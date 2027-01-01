@@ -166,7 +166,8 @@ type rawUsage struct {
 	OutputTokens       int `json:"output_tokens"`
 	TotalTokens        int `json:"total_tokens"`
 	InputTokensDetails *struct {
-		CachedTokens int `json:"cached_tokens"`
+		CachedTokens     int `json:"cached_tokens"`
+		CacheWriteTokens int `json:"cache_write_tokens"`
 	} `json:"input_tokens_details,omitempty"`
 }
 
@@ -181,7 +182,7 @@ func (u rawUsage) toTokenUsage() types.TokenUsage {
 	}
 	if u.InputTokensDetails != nil {
 		cached := u.InputTokensDetails.CachedTokens
-		out.SetPromptCacheUsage(cached, 0, max(0, u.InputTokens-cached), true)
+		out.SetPromptCacheUsage(cached, u.InputTokensDetails.CacheWriteTokens, max(0, u.InputTokens-cached), true)
 	} else {
 		out.SetPromptCacheUsage(0, 0, 0, false)
 	}
