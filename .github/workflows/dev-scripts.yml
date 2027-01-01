@@ -1,0 +1,33 @@
+name: Development scripts
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/dev.sh"
+      - "scripts/test_dev.py"
+      - ".github/workflows/dev-scripts.yml"
+  pull_request:
+    paths:
+      - "scripts/dev.sh"
+      - "scripts/test_dev.py"
+      - ".github/workflows/dev-scripts.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: bash -n scripts/dev.sh
+      - run: python3 scripts/test_dev.py
