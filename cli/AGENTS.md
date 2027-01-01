@@ -509,7 +509,7 @@ The dry-run path is **offline** — no SDK calls, no Factory.Client() init, no R
 | `--dry-run` + `api -X GET` (or default GET) | FlagError exit 2: "--dry-run requires explicit -X POST/PUT/PATCH/DELETE; default GET is read-only with no side effect to preview" |
 | `--dry-run` + `--jq <expr>` | jq applied to envelope output normally |
 | `--dry-run` + `kb edit my-kb` | plan.args contains user raw input (NOT ResolveKB-resolved); agent verifies kb name correctness |
-| `--dry-run` + fetch-then-update (`kb edit / agent edit`) | plan.args contains user-explicit fields ONLY; agent infers server-side fetch-then-update preserves unmentioned fields |
+| `--dry-run` + partial edits (`kb update / agent update`) | plan.args contains only fields explicitly set by the user; the live command preserves omitted fields |
 | `--dry-run` + body containing secrets (`--input` payload) | **plan.body echoes the full body to stdout** so the agent can verify what would be sent; avoid piping secret-bearing bodies through dry-run for inspection |
 
 ### Streaming commands explicitly excluded
