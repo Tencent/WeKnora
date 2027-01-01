@@ -368,9 +368,11 @@ func imageContentType(header string, body []byte) (string, bool) {
 
 func (c *client) ping(ctx context.Context) error {
 	if c.cfg.cloud() {
-		return c.get(ctx, "/api/v2/spaces?limit=1", nil)
+		var response spaceList
+		return c.get(ctx, "/api/v2/spaces?limit=1", &response)
 	}
-	return c.get(ctx, "/rest/api/space?limit=1", nil)
+	var response serverSpaceList
+	return c.get(ctx, "/rest/api/space?limit=1", &response)
 }
 
 func (c *client) spaces(ctx context.Context) ([]space, error) {
