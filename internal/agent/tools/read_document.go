@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -160,6 +161,9 @@ func (t *ReadDocumentTool) Execute(ctx context.Context, args json.RawMessage) (*
 	knowledge, chunk, err := t.resolveTarget(ctx, id)
 	if err != nil {
 		return &types.ToolResult{Success: false, Error: err.Error()}, err
+	}
+	if !knowledge.IsValidAt(time.Now()) {
+		return &types.ToolResult{Success: false, Error: "Document is outside its validity window"}, nil
 	}
 
 	var matchers []*regexp.Regexp

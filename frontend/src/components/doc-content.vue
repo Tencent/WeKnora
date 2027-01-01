@@ -9,7 +9,7 @@ import { onMounted, ref, nextTick, onUnmounted, watch, computed } from "vue";
 import {
   downKnowledgeDetails, deleteGeneratedQuestion, getChunkByIdOnly, previewKnowledgeFile,
   updateDocumentChunk, listChunkRevisions, revertDocumentChunk, updateKnowledgeMetadata,
-  updateKnowledgeSummary, regenerateKnowledgeSummary, upsertGeneratedQuestion, regenerateGeneratedQuestions, getKnowledgeDetails,
+  updateKnowledgeSummary, updateKnowledgeValidity, regenerateKnowledgeSummary, upsertGeneratedQuestion, regenerateGeneratedQuestions, getKnowledgeDetails,
   KNOWLEDGE_CHUNK_PAGE_SIZE,
 } from "@/api/knowledge-base/index";
 import { MessagePlugin } from "tdesign-vue-next";
@@ -30,7 +30,7 @@ import KnowledgeProcessingTimeline from '@/components/knowledge-processing-timel
 import { resolveKnowledgeDownloadFileName } from '@/views/knowledge/knowledgeDownloadFileName';
 import { isKnownPreviewableExt, resolveFilePreviewExt } from '@/utils/filePreview';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const authStore = useAuthStore();
 
 // canDeleteGeneratedQuestion 对应后端 DELETE /chunks/by-id/:id/questions
@@ -43,6 +43,48 @@ const canDeleteGeneratedQuestion = computed(() => {
   return authStore.hasRole('admin');
 });
 const canEditContent = canDeleteGeneratedQuestion;
+
+const validityEditing = ref(false);
+const validitySaving = ref(false);
+const validFromDraft = ref<number | null>(null);
+const validUntilDraft = ref<number | null>(null);
+
+const startValidityEdit = () => {
+  validFromDraft.value = props.details.valid_from ? Date.parse(props.details.valid_from) : null;
+  validUntilDraft.value = props.details.valid_until ? Date.parse(props.details.valid_until) : null;
+  validityEditing.value = true;
+};
+
+const formatValidityTime = (value: string | null) => value
+  ? new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+  : t('knowledgeBase.validityNoLimit');
+
+const saveValidity = async () => {
+  const id = props.details.id;
+  const from = validFromDraft.value;
+  const until = validUntilDraft.value;
+  if (typeof from === 'number' && typeof until === 'number' && from >= until) {
+    MessagePlugin.error(t('knowledgeBase.validityInvalidRange'));
+    return;
+  }
+  validitySaving.value = true;
+  try {
+    const validity = {
+      valid_from: typeof from === 'number' ? new Date(from).toISOString() : null,
+      valid_until: typeof until === 'number' ? new Date(until).toISOString() : null,
+    };
+    const result: any = await updateKnowledgeValidity(id, validity);
+    if (props.details.id !== id) return;
+    props.details.valid_from = result?.data?.valid_from ?? validity.valid_from;
+    props.details.valid_until = result?.data?.valid_until ?? validity.valid_until;
+    validityEditing.value = false;
+    MessagePlugin.success(t('common.saveSuccess'));
+  } catch (error: any) {
+    MessagePlugin.error(error?.message || t('common.saveFailed'));
+  } finally {
+    validitySaving.value = false;
+  }
+};
 
 type MetadataValueType = 'text' | 'number' | 'boolean' | 'null';
 interface MetadataDraftRow {
@@ -292,6 +334,7 @@ watch(
   { immediate: true },
 );
 watch(() => props.details?.id, syncMetadataDraft, { immediate: true });
+watch(() => props.details?.id, () => { validityEditing.value = false; });
 
 const hasTimelineSpans = ref(false);
 const timelineDrawerVisible = ref(false);
@@ -1649,6 +1692,49 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                   <span class="tag-text">{{ tag.name }}</span>
                 </t-tag>
               </span>
+            </div>
+          </div>
+        </section>
+
+        <section v-if="details.id && (canEditContent || details.valid_from || details.valid_until)" class="setting-drawer__section">
+          <div class="section-title-actions">
+            <h4 class="setting-drawer__section-title">{{ $t('knowledgeBase.documentValidity') }}</h4>
+            <t-tooltip v-if="canEditContent && !validityEditing" :content="$t('common.edit')" placement="top">
+              <t-button class="icon-action-btn" size="small" variant="text" shape="square"
+                :aria-label="$t('knowledgeBase.editDocumentValidity')" @click="startValidityEdit">
+                <template #icon><t-icon name="edit" size="15px" /></template>
+              </t-button>
+            </t-tooltip>
+          </div>
+          <div v-if="!validityEditing" class="doc-detail-rows">
+            <div class="doc-detail-row">
+              <span class="doc-detail-label">{{ $t('knowledgeBase.validFrom') }}</span>
+              <span class="doc-detail-value">{{ formatValidityTime(details.valid_from) }}</span>
+            </div>
+            <div class="doc-detail-row">
+              <span class="doc-detail-label">{{ $t('knowledgeBase.validUntil') }}</span>
+              <span class="doc-detail-value">{{ formatValidityTime(details.valid_until) }}</span>
+            </div>
+          </div>
+          <div v-else class="doc-detail-rows">
+            <label class="doc-detail-row">
+              <span class="doc-detail-label">{{ $t('knowledgeBase.validFrom') }}</span>
+              <t-date-picker v-model="validFromDraft" enable-time-picker clearable value-type="time-stamp"
+                format="YYYY-MM-DD HH:mm:ss" :placeholder="$t('knowledgeBase.validityNoLimit')" />
+            </label>
+            <label class="doc-detail-row">
+              <span class="doc-detail-label">{{ $t('knowledgeBase.validUntil') }}</span>
+              <t-date-picker v-model="validUntilDraft" enable-time-picker clearable value-type="time-stamp"
+                format="YYYY-MM-DD HH:mm:ss" :placeholder="$t('knowledgeBase.validityNoLimit')" />
+            </label>
+            <p class="metadata-empty">{{ $t('knowledgeBase.validityHint') }}</p>
+            <div class="metadata-actions">
+              <t-button size="small" variant="outline" :disabled="validitySaving" @click="validityEditing = false">
+                {{ $t('common.cancel') }}
+              </t-button>
+              <t-button size="small" theme="primary" :loading="validitySaving" @click="saveValidity">
+                {{ $t('common.save') }}
+              </t-button>
             </div>
           </div>
         </section>

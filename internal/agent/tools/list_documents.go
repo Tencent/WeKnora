@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -210,8 +211,10 @@ func (t *ListDocumentsTool) listScoped(
 	if tenantID != 0 {
 		listCtx = context.WithValue(ctx, types.TenantIDContextKey, tenantID)
 	}
+	at := time.Now()
 	listPage := func(filter types.KnowledgeListFilter, p, size int) ([]*types.Knowledge, int64, error) {
 		filter.Keyword = keyword
+		filter.ValidAt = at
 		result, err := t.knowledgeService.ListPagedKnowledgeByKnowledgeBaseID(
 			listCtx, kbID, &types.Pagination{Page: p, PageSize: size}, filter,
 		)
@@ -252,7 +255,7 @@ func (t *ListDocumentsTool) listScoped(
 		return nil, 0, err
 	}
 	for _, k := range explicit {
-		if k != nil && k.KnowledgeBaseID == kbID && knowledgeMatchesKeyword(k, keyword) {
+		if k != nil && k.KnowledgeBaseID == kbID && k.IsValidAt(at) && knowledgeMatchesKeyword(k, keyword) {
 			union[k.ID] = k
 		}
 	}

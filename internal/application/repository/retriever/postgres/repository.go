@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -39,6 +40,9 @@ type pgRepository struct {
 // retired rows before either top-K limit so they cannot displace live hits.
 const liveChunkPredicate = `EXISTS (SELECT 1 FROM chunks live
 	WHERE live.id = embeddings.chunk_id AND live.deleted_at IS NULL)`
+
+// Encode the exclusion set as one parameter even for large libraries.
+const excludeKnowledgeIDsPredicate = "knowledge_id NOT IN (SELECT jsonb_array_elements_text(%s::jsonb))"
 
 // NewPostgresRetrieveEngineRepository creates a new PostgreSQL retriever repository
 func NewPostgresRetrieveEngineRepository(db *gorm.DB) interfaces.RetrieveEngineRepository {
@@ -275,6 +279,13 @@ func (g *pgRepository) KeywordsRetrieve(ctx context.Context,
 			Values: common.ToInterfaceSlice(params.KnowledgeIDs),
 		})
 	}
+	if len(params.ExcludeKnowledgeIDs) > 0 {
+		ids, _ := json.Marshal(params.ExcludeKnowledgeIDs)
+		conds = append(conds, clause.Expr{
+			SQL:  fmt.Sprintf(excludeKnowledgeIDsPredicate, "?"),
+			Vars: []interface{}{string(ids)},
+		})
+	}
 	// Filter by tag IDs if specified
 	if len(params.TagIDs) > 0 {
 		logger.GetLogger(ctx).Debugf("[Postgres] Filtering by tag IDs: %v", params.TagIDs)
@@ -411,6 +422,11 @@ func (g *pgRepository) VectorRetrieve(ctx context.Context,
 		}
 		whereParts = append(whereParts, fmt.Sprintf("knowledge_id IN (%s)",
 			strings.Join(placeholders, ", ")))
+	}
+	if len(params.ExcludeKnowledgeIDs) > 0 {
+		ids, _ := json.Marshal(params.ExcludeKnowledgeIDs)
+		whereParts = append(whereParts, fmt.Sprintf(excludeKnowledgeIDsPredicate, fmt.Sprintf("$%d", len(allVars)+1)))
+		allVars = append(allVars, string(ids))
 	}
 	// Filter by tag IDs if specified
 	if len(params.TagIDs) > 0 {

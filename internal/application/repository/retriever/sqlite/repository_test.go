@@ -84,6 +84,13 @@ func TestVectorRetrieveFiltersBeforeTopK(t *testing.T) {
 			},
 		},
 		{
+			name:    "excluded document",
+			blocker: sqliteTestIndex("blocker", "kb-target", "knowledge-inactive", "tag-target", true),
+			configure: func(params *types.RetrieveParams) {
+				params.ExcludeKnowledgeIDs = []string{"knowledge-inactive"}
+			},
+		},
+		{
 			name:      "enabled status",
 			blocker:   sqliteTestIndex("blocker", "kb-target", "knowledge-target", "tag-target", false),
 			configure: func(_ *types.RetrieveParams) {},

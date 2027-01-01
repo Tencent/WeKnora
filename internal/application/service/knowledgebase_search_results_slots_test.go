@@ -3,6 +3,7 @@ package service
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -62,6 +63,40 @@ func TestSearchResultsFillSlotsAfterChunkHydration(t *testing.T) {
 				require.InDelta(t, 0.8, results[0].Score, 0.0001)
 			})
 		}
+	}
+}
+
+func TestSearchResultsSkipInactiveDocumentsBeforeFillingSlots(t *testing.T) {
+	svc, db := newKnowledgeSharedAccessService(t, nil)
+	require.NoError(t, db.AutoMigrate(&types.Chunk{}))
+	search := &knowledgeBaseService{kgRepo: svc.repo, chunkRepo: repository.NewChunkRepository(db)}
+	now := time.Now()
+	past, future := now.Add(-time.Hour), now.Add(time.Hour)
+	var hits []*types.IndexWithScore
+	for i, tc := range []struct {
+		id       string
+		validity types.KnowledgeValidity
+	}{
+		{"expired", types.KnowledgeValidity{ValidUntil: &past}},
+		{"scheduled", types.KnowledgeValidity{ValidFrom: &future}},
+		{"active", types.KnowledgeValidity{ValidFrom: &past, ValidUntil: &future}},
+	} {
+		seedKnowledge(t, db, &types.Knowledge{
+			ID: tc.id, TenantID: 1, KnowledgeBaseID: "kb", Type: "file",
+			ParseStatus: types.ParseStatusCompleted, KnowledgeValidity: tc.validity,
+		})
+		chunk := &types.Chunk{
+			ID: "chunk-" + tc.id, TenantID: 1, KnowledgeBaseID: "kb", KnowledgeID: tc.id,
+			Content: tc.id, ChunkType: types.ChunkTypeText, IsEnabled: true, IndexStatus: "ready",
+		}
+		require.NoError(t, db.Create(chunk).Error)
+		hits = append(hits, &types.IndexWithScore{ChunkID: chunk.ID, KnowledgeID: tc.id, Score: 1 - float64(i)*0.1})
+	}
+	for _, skip := range []bool{true, false} {
+		results, err := search.processSearchResults(newSharedAccessContext(), hits, 1, skip)
+		require.NoError(t, err)
+		require.Len(t, results, 1)
+		require.Equal(t, "chunk-active", results[0].ID)
 	}
 }
 

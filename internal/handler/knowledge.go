@@ -2410,11 +2410,13 @@ type UpdateKnowledgeRequest struct {
 	// New summary; omit to keep it, empty clears it.
 	Description    *string         `json:"description" extensions:"x-agent"`
 	CustomMetadata json.RawMessage `json:"custom_metadata"`
+	// When supplied, replace both validity bounds. A null or omitted bound has no limit.
+	Validity *types.KnowledgeValidity `json:"validity"`
 }
 
 // UpdateKnowledge godoc
 // @Summary      更新知识
-// @Description  部分更新知识条目（标题/描述/自定义元数据）；未传字段保持不变，显式传空 description 可清空摘要
+// @Description  部分更新知识条目。validity 替换整个有效期，包含起点，不包含终点。
 // @Tags         知识管理
 // @Accept       json
 // @Produce      json
@@ -2456,6 +2458,10 @@ func (h *KnowledgeHandler) UpdateKnowledge(c *gin.Context) {
 	if req.Description != nil {
 		knowledge.Description = *req.Description
 		knowledge.DescriptionSpecified = true
+	}
+	if req.Validity != nil {
+		knowledge.KnowledgeValidity = *req.Validity
+		knowledge.ValiditySpecified = true
 	}
 
 	if err := h.kgService.UpdateKnowledge(effCtx, &knowledge); err != nil {

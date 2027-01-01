@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -890,6 +891,13 @@ func buildFilterWhere(params types.RetrieveParams, tableAlias string) []whereCla
 		parts = append(parts, whereClause{
 			clause: tableAlias + ".knowledge_id IN (" + placeholders(len(params.KnowledgeIDs)) + ")",
 			args:   toInterfaceSlice(params.KnowledgeIDs),
+		})
+	}
+	if len(params.ExcludeKnowledgeIDs) > 0 {
+		ids, _ := json.Marshal(params.ExcludeKnowledgeIDs)
+		parts = append(parts, whereClause{
+			clause: tableAlias + ".knowledge_id NOT IN (SELECT value FROM json_each(?))",
+			args:   []interface{}{string(ids)},
 		})
 	}
 	if len(params.TagIDs) > 0 {

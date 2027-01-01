@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/common"
@@ -89,6 +90,9 @@ func (p *PluginDataAnalysis) OnEvent(
 	knowledge, err := p.knowledgeService.GetKnowledgeByID(ctx, targetFile.KnowledgeID)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to get knowledge %s: %v", targetFile.KnowledgeID, err)
+		return next()
+	}
+	if knowledge == nil || !knowledge.IsValidAt(time.Now()) {
 		return next()
 	}
 

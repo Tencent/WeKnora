@@ -10,15 +10,18 @@ import (
 
 type PluginLoadHistory struct {
 	messageService interfaces.MessageService
+	knowledgeRepo  interfaces.KnowledgeRepository
 	config         *config.Config
 }
 
 func NewPluginLoadHistory(eventManager *EventManager,
 	messageService interfaces.MessageService,
+	knowledgeRepo interfaces.KnowledgeRepository,
 	config *config.Config,
 ) *PluginLoadHistory {
 	res := &PluginLoadHistory{
 		messageService: messageService,
+		knowledgeRepo:  knowledgeRepo,
 		config:         config,
 	}
 	eventManager.Register(res)
@@ -51,7 +54,9 @@ func (p *PluginLoadHistory) OnEvent(ctx context.Context,
 		"max_rounds": maxRounds,
 	})
 
-	historyList, err := loadAndProcessHistory(ctx, p.messageService, chatManage.SessionID, maxRounds, maxRounds*2+10)
+	historyList, err := loadAndProcessHistory(
+		ctx, p.messageService, p.knowledgeRepo, chatManage.SessionID, maxRounds, maxRounds*2+10,
+	)
 	if err != nil {
 		pipelineWarn(ctx, "LoadHistory", "history_fetch", map[string]interface{}{
 			"session_id": chatManage.SessionID,

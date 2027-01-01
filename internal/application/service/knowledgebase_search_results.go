@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/searchutil"
@@ -61,9 +62,11 @@ func (s *knowledgeBaseService) processSearchResultsAtRevisions(
 	// those hits before they can take a result slot or supply enrichment.
 	candidates := make([]*types.IndexWithScore, 0, len(chunks))
 	chunkIDs := make([]string, 0, len(chunks))
+	// A validity window can change during retrieval. Recheck all hits at the same instant.
+	at := time.Now()
 	for _, chunk := range chunks {
 		knowledge := knowledgeMap[chunk.KnowledgeID]
-		if knowledge == nil || knowledge.ParseStatus == types.ParseStatusCancelled {
+		if knowledge == nil || knowledge.ParseStatus == types.ParseStatusCancelled || !knowledge.IsValidAt(at) {
 			continue
 		}
 		candidates = append(candidates, chunk)

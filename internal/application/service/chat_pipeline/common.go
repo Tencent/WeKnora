@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -132,6 +133,7 @@ func AppendHistoryMessages(messages []chat.Message, history []*types.History) []
 func loadAndProcessHistory(
 	ctx context.Context,
 	messageService interfaces.MessageService,
+	knowledgeRepo interfaces.KnowledgeRepository,
 	sessionID string,
 	maxRounds int,
 	fetchCount int,
@@ -172,10 +174,37 @@ func loadAndProcessHistory(
 	}
 
 	historyList := make([]*types.History, 0, len(historyMap))
+	var documentIDs []string
 	for _, h := range historyMap {
 		if h.Answer != "" && h.Query != "" {
 			historyList = append(historyList, h)
+			for _, ref := range h.KnowledgeReferences {
+				if ref != nil && ref.KnowledgeID != "" {
+					documentIDs = append(documentIDs, ref.KnowledgeID)
+				}
+			}
 		}
+	}
+	if knowledgeRepo != nil && len(documentIDs) > 0 {
+		slices.Sort(documentIDs)
+		knowledges, err := knowledgeRepo.GetKnowledgeBatchByIDOnly(ctx, slices.Compact(documentIDs))
+		if err != nil {
+			return nil, err
+		}
+		at := time.Now()
+		inactive := make(map[string]bool)
+		for _, knowledge := range knowledges {
+			if knowledge != nil && !knowledge.IsValidAt(at) {
+				inactive[knowledge.ID] = true
+			}
+		}
+		// An answer may paraphrase an expired source even after removing its
+		// citations. Leave that turn out of the model context, not the UI history.
+		historyList = slices.DeleteFunc(historyList, func(h *types.History) bool {
+			return slices.ContainsFunc(h.KnowledgeReferences, func(ref *types.SearchResult) bool {
+				return ref != nil && inactive[ref.KnowledgeID]
+			})
+		})
 	}
 
 	sort.Slice(historyList, func(i, j int) bool {

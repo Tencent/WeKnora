@@ -47,6 +47,7 @@ func (s *knowledgeService) persistKnowledgeForCreation(ctx context.Context, know
 		return err
 	}
 	knowledge.Metadata = metadata
+	knowledge.KnowledgeValidity = replacement.previous.KnowledgeValidity
 	if err := s.repo.ReplaceKnowledge(ctx, replacement.previous, knowledge, replacement.tagIDs); err != nil {
 		// A commit can succeed while its acknowledgement is lost. Only discard
 		// the staged file when a read confirms the previous row is still live.

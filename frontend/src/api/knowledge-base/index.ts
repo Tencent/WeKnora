@@ -711,6 +711,13 @@ export function updateKnowledgeSummary(knowledgeId: string, description: string)
   return put(`/api/v1/knowledge/${knowledgeId}`, { description });
 }
 
+export function updateKnowledgeValidity(knowledgeId: string, validity: {
+  valid_from: string | null;
+  valid_until: string | null;
+}) {
+  return put(`/api/v1/knowledge/${knowledgeId}`, { validity });
+}
+
 export function regenerateKnowledgeSummary(knowledgeId: string) {
   return post(`/api/v1/knowledge/${knowledgeId}/regenerate-summary`, {});
 }
