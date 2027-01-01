@@ -340,9 +340,14 @@ type SyncTaskParams struct {
 // Used in Lite mode instead of RunAsynqServer.
 func RegisterSyncHandlers(params SyncTaskParams) {
 	// Same callback the asynq dead-letter middleware runs in standard mode.
-	if failer := newDeadLetterKnowledgeFailer(params.KnowledgeService, params.SpanTracker); failer != nil {
-		params.Executor.SetFinalFailureHook(failer)
-	}
+	failKnowledge := newDeadLetterKnowledgeFailer(params.KnowledgeService, params.SpanTracker)
+	params.Executor.SetFinalFailureHook(func(ctx context.Context, task *asynq.Task, err error) {
+		if task.Type() == types.TypeTemporaryDocumentProcess {
+			params.TemporaryDocument.HandleError(ctx, task, err)
+		} else if failKnowledge != nil {
+			failKnowledge(ctx, task, err)
+		}
+	})
 	params.Executor.RegisterHandler(types.TypeChunkExtract, params.ChunkExtractor.Handle)
 	params.Executor.RegisterHandler(types.TypeDataTableSummary, params.DataTableSummary.Handle)
 	params.Executor.RegisterHandler(types.TypeDocumentProcess, params.KnowledgeService.ProcessDocument)

@@ -73,16 +73,38 @@ func envPositiveInt(key string, def int) int {
 // estimation ignores image-only content (e.g. scanned PDFs).
 var markdownImagePattern = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)`)
 
-func (s *temporaryDocumentService) Process(ctx context.Context, task *asynq.Task) error {
+// HandleError also covers worker deadlines and recovered panics outside Process.
+func (s *temporaryDocumentService) HandleError(ctx context.Context, task *asynq.Task, err error) {
+	if task == nil || task.Type() != types.TypeTemporaryDocumentProcess || err == nil {
+		return
+	}
+	// A reader can time out while the worker still has retries left.
+	if ctx.Err() == nil && !isFinalAsynqAttempt(ctx) && !errors.Is(err, asynq.SkipRetry) {
+		return
+	}
+	var payload types.TemporaryDocumentTaskPayload
+	if json.Unmarshal(task.Payload(), &payload) != nil || payload.TenantID == 0 || payload.DocumentID == "" {
+		return
+	}
+	_ = s.markFailed(ctx, payload.TenantID, payload.DocumentID, "document processing failed")
+}
+
+func (s *temporaryDocumentService) Process(ctx context.Context, task *asynq.Task) (err error) {
 	var payload types.TemporaryDocumentTaskPayload
 	if err := json.Unmarshal(task.Payload(), &payload); err != nil {
 		return fmt.Errorf("decode temporary document task: %w", err)
 	}
+	// Cancellation can interrupt any database call, including the first read.
+	defer func() {
+		if err != nil && ctx.Err() != nil {
+			err = errors.Join(err, s.markFailed(ctx, payload.TenantID, payload.DocumentID, ctx.Err().Error()))
+		}
+	}()
 	document, err := s.repo.GetByID(ctx, payload.TenantID, payload.DocumentID)
 	if err != nil || document == nil {
 		return err
 	}
-	if document.Status == types.TemporaryDocumentStatusReady {
+	if document.Status == types.TemporaryDocumentStatusReady || document.Status == types.TemporaryDocumentStatusFailed {
 		return nil
 	}
 	startedAt := time.Now()
@@ -101,11 +123,14 @@ func (s *temporaryDocumentService) Process(ctx context.Context, task *asynq.Task
 		ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenant)
 	}
 	content, images, metadata, parseErr := s.parse(ctx, document)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if parseErr != nil {
-		retryCount, hasRetryCount := asynq.GetRetryCount(ctx)
-		maxRetry, hasMaxRetry := asynq.GetMaxRetry(ctx)
+		retryCount, maxRetry := taskRetryState(ctx)
 		permanent := errors.Is(parseErr, docparser.ErrCSVMarkdownTooLarge)
-		if !permanent && hasRetryCount && hasMaxRetry && retryCount < maxRetry {
+		skipRetry := errors.Is(parseErr, asynq.SkipRetry)
+		if !permanent && !skipRetry && retryCount < maxRetry {
 			logger.Warnf(ctx, "temporary document parse will retry: document_id=%s attempt=%d/%d err=%v",
 				payload.DocumentID, retryCount+1, maxRetry+1, parseErr)
 			return parseErr
@@ -114,16 +139,14 @@ func (s *temporaryDocumentService) Process(ctx context.Context, task *asynq.Task
 		if len(message) > 2000 {
 			message = common.TruncateUTF8Bytes(message, 2000)
 		}
-		if err := s.repo.MarkFailed(ctx, payload.TenantID, payload.DocumentID, message); err != nil {
-			return fmt.Errorf("mark temporary document failed: %w", err)
+		if err := s.markFailed(ctx, payload.TenantID, payload.DocumentID, message); err != nil {
+			return err
 		}
 		logger.Errorf(ctx, "temporary document parse failed: document_id=%s err=%v", payload.DocumentID, parseErr)
-		if !permanent && hasRetryCount && hasMaxRetry {
+		if !permanent && (isFinalAsynqAttempt(ctx) || skipRetry) {
 			return parseErr
 		}
 		// A permanent rejection is complete once its failed state is saved.
-		// Lite mode also lacks Asynq retry metadata, so surface a terminal state
-		// there instead of leaving the UI spinning.
 		return nil
 	}
 	content = common.CleanInvalidUTF8(content)

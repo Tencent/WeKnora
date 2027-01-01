@@ -85,6 +85,16 @@ func temporaryDocumentTTL() time.Duration {
 	return temporaryDocumentDefaultTTL
 }
 
+func (s *temporaryDocumentService) markFailed(ctx context.Context, tenantID uint64, id, message string) error {
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := s.repo.MarkFailed(writeCtx, tenantID, id, message); err != nil {
+		logger.Errorf(writeCtx, "mark temporary document failed: document_id=%s err=%v", id, err)
+		return fmt.Errorf("mark temporary document failed: %w", err)
+	}
+	return nil
+}
+
 func (s *temporaryDocumentService) Create(
 	ctx context.Context,
 	tenantID uint64,
@@ -159,9 +169,9 @@ func (s *temporaryDocumentService) Create(
 		asynq.NewTask(types.TypeTemporaryDocumentProcess, payload),
 		asynq.Queue(queue), asynq.MaxRetry(2), asynq.Timeout(10*time.Minute),
 	); err != nil {
-		_ = s.repo.MarkFailed(ctx, tenantID, document.ID, "failed to schedule document parsing")
 		document.Status = types.TemporaryDocumentStatusFailed
 		document.ErrorMessage = "failed to schedule document parsing"
+		_ = s.markFailed(ctx, tenantID, document.ID, document.ErrorMessage)
 		return document, fmt.Errorf("schedule attachment parsing: %w", err)
 	}
 	return document, nil

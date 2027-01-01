@@ -53,12 +53,19 @@ func (r *temporaryDocumentRepository) ListScoped(ctx context.Context, tenantID u
 	return documents, err
 }
 
+// Match the current state in the UPDATE so a late worker cannot reopen
+// or overwrite a document another worker has already finalized.
+func (r *temporaryDocumentRepository) unfinished(ctx context.Context, tenantID uint64, documentID string) *gorm.DB {
+	return r.db.WithContext(ctx).Model(&types.TemporaryDocument{}).
+		Where("tenant_id = ? AND id = ? AND status IN ?", tenantID, documentID,
+			[]string{types.TemporaryDocumentStatusUploaded, types.TemporaryDocumentStatusProcessing})
+}
+
 func (r *temporaryDocumentRepository) MarkProcessing(ctx context.Context, tenantID uint64, documentID string, startedAt time.Time) error {
 	if dialect.IsSQLite(r.db) {
 		startedAt = normalizeTimeUTC(startedAt)
 	}
-	return r.db.WithContext(ctx).Model(&types.TemporaryDocument{}).
-		Where("tenant_id = ? AND id = ?", tenantID, documentID).
+	return r.unfinished(ctx, tenantID, documentID).
 		Updates(map[string]interface{}{
 			"status": types.TemporaryDocumentStatusProcessing, "started_at": startedAt, "error_message": "",
 		}).Error
@@ -68,8 +75,7 @@ func (r *temporaryDocumentRepository) MarkReady(ctx context.Context, tenantID ui
 	if dialect.IsSQLite(r.db) {
 		readyAt = normalizeTimeUTC(readyAt)
 	}
-	return r.db.WithContext(ctx).Model(&types.TemporaryDocument{}).
-		Where("tenant_id = ? AND id = ?", tenantID, documentID).
+	return r.unfinished(ctx, tenantID, documentID).
 		Updates(map[string]interface{}{
 			"status": types.TemporaryDocumentStatusReady, "content": content, "chunks": chunks,
 			"image_refs": imageRefs, "metadata": metadata, "token_count": tokenCount,
@@ -78,8 +84,7 @@ func (r *temporaryDocumentRepository) MarkReady(ctx context.Context, tenantID ui
 }
 
 func (r *temporaryDocumentRepository) MarkFailed(ctx context.Context, tenantID uint64, documentID, message string) error {
-	return r.db.WithContext(ctx).Model(&types.TemporaryDocument{}).
-		Where("tenant_id = ? AND id = ?", tenantID, documentID).
+	return r.unfinished(ctx, tenantID, documentID).
 		Updates(map[string]interface{}{"status": types.TemporaryDocumentStatusFailed, "error_message": message}).Error
 }
 
