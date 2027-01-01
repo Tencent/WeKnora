@@ -27,6 +27,9 @@ type MemorySettings struct {
 
 // MemoryItem is one long-term memory row as returned by the API.
 type MemoryItem struct {
+	// ReplacesID identifies the existing memory a pending item would replace.
+	ReplacesID      string     `json:"replaces_id,omitempty"`
+	NormalizedKey   string     `json:"normalized_key"`
 	ID              string     `json:"id"`
 	Kind            string     `json:"kind"`
 	Content         string     `json:"content"`
