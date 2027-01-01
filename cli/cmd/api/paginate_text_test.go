@@ -35,6 +35,7 @@ func TestAPI_PaginateFormats(t *testing.T) {
 	precise := []string{`{"data":` + preciseData + `,"total":2,"page_size":2}`}
 	preciseMerged := `{"data":` + preciseData + `,"total":2}`
 
+	offsetResult := `{"success":true,"data":[{"id":"first"}],"total":3,"has_more":true}`
 	cases := []struct {
 		name     string
 		bodies   []string
@@ -61,6 +62,19 @@ func TestAPI_PaginateFormats(t *testing.T) {
 		{
 			name: "json flag overrides text environment", bodies: pages, env: "text",
 			flags: []string{"--format", "json"}, json: envelope,
+		},
+		{
+			name: "offset result keeps has_more", bodies: []string{offsetResult},
+			flags: []string{"--format", "json"}, json: `{"ok":true,"data":` + offsetResult + `}`,
+		},
+		{
+			name: "offset result text", bodies: []string{offsetResult},
+			flags: []string{"--format", "text"}, raw: offsetResult + "\n",
+		},
+		{
+			name:   "page number without size",
+			bodies: []string{`{"data":[1],"total":2,"page":1}`, `{"data":[2],"total":2,"page":2}`},
+			flags:  []string{"--format", "json"}, json: `{"ok":true,"data":{"data":[1,2],"total":2}}`,
 		},
 		{name: "default pipe", bodies: pages, json: envelope},
 		{name: "default tty", bodies: pages, tty: true, json: envelope},

@@ -68,8 +68,10 @@ active profile. In --format text the raw server response body is written
 to stdout. In --format json (default) the parsed server response is placed directly
 under envelope.data — drill in with --jq '.data...' at the server's own depth
 (e.g. '.data.data[]' for a list endpoint). Only -X DELETE is confirmation-gated.
-With --paginate, text mode writes the merged {data, total} JSON object with a
-trailing newline and no envelope.
+With --paginate, the CLI follows page/page_size responses and merges them
+into {data, total}. Text mode writes this JSON object with a trailing newline.
+When a response has neither page nor page_size, the CLI returns it once.
+For offset/limit endpoints, advance offset explicitly.
 
 Examples:
   weknora api /api/v1/knowledge-bases                                  # GET
@@ -154,7 +156,8 @@ Examples:
 	cmd.Flags().StringVarP(&opts.Data, "data", "d", "", "Inline JSON request body (e.g. -d '{\"name\":\"x\"}'). Mutually exclusive with --input.")
 	cmd.Flags().StringVar(&opts.Input, "input", "", "Read JSON request body from file (use `-` for stdin). Mutually exclusive with -d/--data.")
 	cmd.Flags().StringArrayVarP(&opts.Fields, "field", "F", nil, "Add a key=value to a JSON object body (repeatable; e.g. -F name=foo -F enabled=true). true/false/null and numbers are typed; everything else is a string. Flat keys only. Mutually exclusive with -d/--input.")
-	cmd.Flags().Bool("paginate", false, "Follow offset-based pagination (?page=N&page_size=M), merging all pages into a single {data, total} JSON response.")
+	cmd.Flags().Bool("paginate", false,
+		"Merge page/page_size results into {data, total}. Responses without page metadata pass through once.")
 	cmdutil.AddFormatFlag(cmd, apiFields...)
 	cmdutil.AddDryRunFlag(cmd, &opts.DryRun)
 	cmdutil.SetAgentHelp(cmd, cmdutil.AgentHelp{
@@ -171,8 +174,9 @@ Examples:
 			"json mode (default): the parsed server response is placed directly under envelope.data - " +
 			"project with --jq '.data...' at the server's own depth " +
 			"(e.g. '.data.data[]' for a list endpoint, '.data.data.id' for a created object). " +
-			"With --paginate, envelope.data is the merged {data, total}; " +
-			"text mode writes that merged JSON object with a trailing newline and no envelope.",
+			"With --paginate, responses without page metadata pass through once. " +
+			"For paged results, envelope.data is the merged {data, total}. " +
+			"Text mode writes that merged JSON object with a trailing newline and no envelope.",
 		Warnings: []string{
 			"-X DELETE is destructive-gated and -X PUT/PATCH are write-gated (exit 10 / input.confirmation_required unless -y), matching typed delete/update. -X POST (create-shaped) and GET are unguarded — you own the safety of creates made through this escape hatch.",
 			"Raw passthrough: the typed error envelope does NOT fully apply. The server's own response goes under envelope.data at its native depth; a non-2xx HTTP status surfaces via the exit code, not a typed error.type/retry_argv. Do not rely on error.type/retryable for `api` the way you do for typed subcommands.",
@@ -341,9 +345,9 @@ func apiRetryArgv(opts *Options, method, path string) []string {
 // and uppercasing it; runAPI guards against unsupported values like
 // `-X PATCH-INVALID` reaching the wire.
 //
-// When paginate is true and method is GET, all offset-based pages are
+// When paginate is true and method is GET, all numbered pages are
 // fetched and merged into a single {data, total} JSON response. For
-// non-GET methods paginate is silently ignored (no offset semantic).
+// non-GET methods paginate is silently ignored (no page semantics).
 func runAPI(ctx context.Context, opts *Options, fopts *cmdutil.FormatOptions, svc Service, method, path string, paginate bool) error {
 	if paginate && method == http.MethodGet {
 		return runAPIPaginated(ctx, opts, fopts, svc, path)
@@ -432,11 +436,8 @@ func emitRawBody(body []byte, fopts *cmdutil.FormatOptions) error {
 	return nil
 }
 
-// runAPIPaginated fetches all offset-based pages for a GET request and writes
-// a single merged {data, total} JSON object to stdout. If the first page
-// response does not carry pagination metadata (total + page_size), the raw
-// response is passed through via passThroughFallback which respects the
-// --format envelope contract (same shape as runAPISingle's fallback path).
+// runAPIPaginated merges numbered pages. For other response shapes, use
+// the same output path as a single request.
 func runAPIPaginated(ctx context.Context, opts *Options, fopts *cmdutil.FormatOptions, svc Service, path string) error {
 	if fopts.Mode == cmdutil.FormatText && fopts.JQ != "" {
 		return cmdutil.NewFlagError(fmt.Errorf("--jq requires --format json|ndjson"))
@@ -486,9 +487,10 @@ func runAPIPaginated(ctx context.Context, opts *Options, fopts *cmdutil.FormatOp
 				fmt.Sprintf("--paginate: page %d response not in expected shape: %v", page, err))
 		}
 
-		// Heuristic: if the first page lacks pagination metadata, treat the
-		// response as non-paginated and fall back through the envelope.
-		if page == 1 && pageResp.Total == 0 && pageResp.PageSize == 0 {
+		// A total alone also appears on offset/limit endpoints such as
+		// knowledge search. Advancing page there would repeat the first slice.
+		numbered := pageResp.PageSize > 0 || (pageResp.Page > 0 && pageResp.Total > 0)
+		if page == 1 && !numbered {
 			return emitRawBody(body, fopts)
 		}
 
