@@ -129,6 +129,7 @@ func isValidProviderType(provider types.WebSearchProviderType) bool {
 		types.WebSearchProviderTypeMetaso,
 		types.WebSearchProviderTypeZhipu,
 		types.WebSearchProviderTypeExa,
+		types.WebSearchProviderTypeDesearch,
 		types.WebSearchProviderTypeBocha,
 		types.WebSearchProviderTypeSerply,
 		types.WebSearchProviderTypeDeepSeek,
@@ -180,6 +181,10 @@ func validateProviderParameters(provider types.WebSearchProviderType, params typ
 	case types.WebSearchProviderTypeExa:
 		if params.APIKey == "" {
 			return fmt.Errorf("API key is required for Exa provider")
+		}
+	case types.WebSearchProviderTypeDesearch:
+		if strings.TrimSpace(params.APIKey) == "" {
+			return fmt.Errorf("API key is required for Desearch provider")
 		}
 	case types.WebSearchProviderTypeZhipu:
 		if err := infra_web_search.ValidateZhipuParameters(params); err != nil {
