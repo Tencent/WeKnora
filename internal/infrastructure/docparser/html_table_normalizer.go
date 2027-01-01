@@ -8,6 +8,9 @@ import (
 	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/base"
 	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/commonmark"
 	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/table"
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/text"
 	"golang.org/x/net/html"
 )
 
@@ -15,10 +18,6 @@ var (
 	// htmlTableBlockPattern matches a single (non-nested) <table>...</table>
 	// block, the form OCR/layout engines such as PaddleOCR-VL emit tables in.
 	htmlTableBlockPattern = regexp.MustCompile(`(?is)<table\b[^>]*>.*?</table>`)
-
-	// fencedCodeBlockPattern matches CommonMark fenced code blocks so HTML
-	// <table> examples inside them are left untouched.
-	fencedCodeBlockPattern = regexp.MustCompile("(?s)(?:```|~~~)[^\\n]*\\n.*?(?:```|~~~)")
 
 	// htmlSpanAttrPattern detects rowspan/colspan values greater than 1, which
 	// Markdown tables cannot represent; such tables keep their HTML form
@@ -54,7 +53,7 @@ func NormalizeHTMLTables(md string) string {
 		return md
 	}
 
-	locs := htmlTableBlockPattern.FindAllStringIndex(md, -1)
+	locs := findHTMLTablesOutsideFences(md)
 	if len(locs) == 0 {
 		return md
 	}
@@ -66,18 +65,11 @@ func NormalizeHTMLTables(md string) string {
 			table.NewTablePlugin(),
 		),
 	)
-	fences := fencedCodeBlockPattern.FindAllStringIndex(md, -1)
-
 	var b strings.Builder
 	last := 0
 	for _, loc := range locs {
 		b.WriteString(md[last:loc[0]])
 		block := md[loc[0]:loc[1]]
-		if indexInsideSpans(loc[0], fences) {
-			b.WriteString(block)
-			last = loc[1]
-			continue
-		}
 		// Isolate the rewritten table with blank lines without stacking pads
 		// on repeated NormalizeHTMLTables calls.
 		out := strings.TrimRight(b.String(), "\n")
@@ -113,13 +105,39 @@ func normalizeOneHTMLTable(conv *converter.Converter, block string) string {
 	return converted
 }
 
-func indexInsideSpans(pos int, spans [][]int) bool {
-	for _, s := range spans {
-		if pos >= s[0] && pos < s[1] {
-			return true
+func findHTMLTablesOutsideFences(md string) [][]int {
+	if !strings.Contains(md, "```") && !strings.Contains(md, "~~~") {
+		return htmlTableBlockPattern.FindAllStringIndex(md, -1)
+	}
+	var matches [][]int
+	start := 0
+	appendMatches := func(end int) {
+		for _, loc := range htmlTableBlockPattern.FindAllStringIndex(md[start:end], -1) {
+			loc[0] += start
+			loc[1] += start
+			matches = append(matches, loc)
 		}
 	}
-	return false
+	doc := goldmark.DefaultParser().Parse(text.NewReader([]byte(md)))
+	_ = ast.Walk(doc, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
+		fence, ok := node.(*ast.FencedCodeBlock)
+		if !entering || !ok {
+			return ast.WalkContinue, nil
+		}
+		// Search separate source regions so a literal <table> cannot consume
+		// the closing tag of a real table that follows the code block.
+		if fence.Info != nil {
+			appendMatches(fence.Info.Segment.Start)
+			start = fence.Info.Segment.Stop
+		}
+		if lines := fence.Lines(); lines.Len() > 0 {
+			appendMatches(lines.At(0).Start)
+			start = lines.At(lines.Len() - 1).Stop
+		}
+		return ast.WalkSkipChildren, nil
+	})
+	appendMatches(len(md))
+	return matches
 }
 
 // stripHTMLLayoutAttrs removes presentational attributes from an HTML fragment
