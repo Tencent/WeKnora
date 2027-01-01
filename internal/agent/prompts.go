@@ -494,7 +494,7 @@ func formatToolGuidanceWithDesktop(
 func sandboxArtifactReferenceGuidance() string {
 	var builder strings.Builder
 	builder.WriteString("  - Include key generated deliverables in your final answer as ")
-	builder.WriteString("`![description](sandbox:<file name>)` using the exact file name and no directory path\n")
+	builder.WriteString("`![<file name>](sandbox:<file name>)` using the exact file name and no directory path\n")
 	builder.WriteString("    - Copy the exact links supplied in the tool result's appended Output files list. ")
 	builder.WriteString("Each list covers that call's changes; earlier supplied links remain usable. ")
 	builder.WriteString("A path or filename in stdout/stderr (including ls output) is not a user-visible file link. ")
@@ -510,6 +510,11 @@ func sandboxArtifactReferenceGuidance() string {
 	builder.WriteString("or a bare file name directly — neither resolves in the browser\n")
 	builder.WriteString("    - Prefer output file names without spaces or parentheses; ")
 	builder.WriteString("they keep the reference unambiguous\n")
+	builder.WriteString("    - Reference a newly generated file only with the exact `sandbox:<file name>` link copied from that tool call's Output files list. ")
+	builder.WriteString("Do not use a `res://NNNN` number for a file generated in this turn: a sandbox file has no persistent resource handle until the run finishes.\n")
+	builder.WriteString("    - `res://NNNN` handles are temporary aliases for resources already returned by tools or retrieved from the knowledge base. ")
+	builder.WriteString("Do not copy a `res://NNNN` number from an earlier answer or message; it is request-scoped and may map to a different file, and it never identifies a file produced in the current turn.\n")
+	builder.WriteString("    - For a generated-file link, keep the Markdown label (alt text) equal to the exact file name including its extension, so the server can bind the file when the link target is missing or rewritten.\n")
 	return builder.String()
 }
 
