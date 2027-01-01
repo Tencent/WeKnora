@@ -90,9 +90,13 @@ var sensitiveQueryFields = map[string]struct{}{
 	"access_token":          {},
 	"authorization_attempt": {},
 	"code":                  {},
-	"id_token":              {},
-	"refresh_token":         {},
-	"state":                 {},
+	// hub.verify_token is the shared secret of the Meta (WhatsApp) webhook
+	// handshake; it arrives as a query parameter on the callback GET.
+	"hub.verify_token": {},
+	"hub_verify_token": {},
+	"id_token":         {},
+	"refresh_token":    {},
+	"state":            {},
 	// ticket is the sandbox terminal's WebSocket handshake credential. A
 	// browser cannot set Authorization on an upgrade, so it travels in the
 	// query string; anyone holding it for its 2-minute TTL can open a shell
