@@ -818,6 +818,8 @@ export default {
         add_documentDesc: 'Markdown テキストまたは URL からドキュメントを追加します',
         update_document: 'ドキュメント更新',
         update_documentDesc: 'Markdown ドキュメントの内容やタイトルを置き換えます',
+        move_document: 'ドキュメント移動',
+        move_documentDesc: '再解析せずにドキュメントを別のフォルダーへ移動します',
         delete_document: 'ドキュメント削除',
         delete_documentDesc: 'ドキュメントとインデックスを完全に削除します'
       },

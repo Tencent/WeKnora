@@ -30,6 +30,7 @@ const (
 	MCPEndpointToolWikiIndex          = "wiki_index"
 	MCPEndpointToolAddDocument        = "add_document"
 	MCPEndpointToolUpdateDocument     = "update_document"
+	MCPEndpointToolMoveDocument       = "move_document"
 	MCPEndpointToolDeleteDocument     = "delete_document"
 )
 
@@ -57,6 +58,7 @@ var mcpEndpointToolCatalog = []MCPEndpointToolDefinition{
 	{Name: MCPEndpointToolWikiIndex, Group: MCPEndpointToolGroupWiki},
 	{Name: MCPEndpointToolAddDocument, Group: MCPEndpointToolGroupIngest, Destructive: true},
 	{Name: MCPEndpointToolUpdateDocument, Group: MCPEndpointToolGroupIngest, Destructive: true},
+	{Name: MCPEndpointToolMoveDocument, Group: MCPEndpointToolGroupIngest, Destructive: true},
 	{Name: MCPEndpointToolDeleteDocument, Group: MCPEndpointToolGroupIngest, Destructive: true},
 }
 

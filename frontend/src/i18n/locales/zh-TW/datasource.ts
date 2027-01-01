@@ -562,6 +562,8 @@ export default {
         add_documentDesc: '用 Markdown 文字或 URL 向知識庫新增文件',
         update_document: '更新文件',
         update_documentDesc: '取代 Markdown 文件的內容或標題',
+        move_document: '移動文件',
+        move_documentDesc: '將文件移動到其他資料夾，不重新解析',
         delete_document: '刪除文件',
         delete_documentDesc: '永久刪除文件及其索引資料'
       },
