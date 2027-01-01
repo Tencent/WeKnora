@@ -99,6 +99,10 @@ silently treated as NDJSON.`,
 			if err != nil {
 				return err
 			}
+			if fopts.JQ != "" {
+				return cmdutil.NewError(cmdutil.CodeInputInvalidArgument, "--jq is not supported by session resume").
+					WithHint("pipe the NDJSON output to jq instead")
+			}
 			fopts.ResolveDefault(iostreams.IO.IsStdoutTTY())
 			cli, err := f.Client()
 			if err != nil {

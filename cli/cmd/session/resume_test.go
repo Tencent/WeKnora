@@ -106,6 +106,26 @@ func TestContinueStream_PassesSessionAndMessageIDToSDK(t *testing.T) {
 }
 
 // TestContinueStream_EmptySessionID_Rejected guards the direct-test entry
+func TestResume_RejectsJQBeforeClient(t *testing.T) {
+	iostreams.SetForTest(t)
+	f := &cmdutil.Factory{
+		Client: func() (*sdk.Client, error) {
+			t.Fatal("unsupported projection reached the client")
+			return nil, nil
+		},
+	}
+	cmd := NewCmdResume(f)
+	cmd.Flags().String("jq", "", "")
+	cmd.SilenceErrors = true
+	cmd.SilenceUsage = true
+	cmd.SetArgs([]string{"sess_example", "--message", "msg_example", "--jq", ".content"})
+
+	var typed *cmdutil.Error
+	require.ErrorAs(t, cmd.Execute(), &typed)
+	assert.Equal(t, cmdutil.CodeInputInvalidArgument, typed.Code)
+	assert.Contains(t, typed.Message, "--jq")
+}
+
 // point (cobra blocks empty positional via ExactArgs(1), but the runtime
 // core must also refuse empty strings).
 func TestContinueStream_EmptySessionID_Rejected(t *testing.T) {
