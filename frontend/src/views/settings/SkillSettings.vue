@@ -496,8 +496,14 @@ const {
   },
 })
 
+const CATALOG_POLL_INTERVAL_MS = 2500
+const CATALOG_FOCUS_DURATION_MS = 2400
 let pollTimer: number | null = null
 let focusTimer: number | null = null
+let isUnmounted = false
+let catalogRequestSeq = 0
+let catalogRequestInFlight = 0
+let loadRequestSeq = 0
 
 const skillConfigs = computed(() =>
   hostOnly.value
@@ -978,12 +984,14 @@ function defaultAddTargets(): string[] {
 }
 
 function revealCatalog(id: string) {
+  if (isUnmounted) return
   focusedCatalogId.value = id
   if (focusTimer != null) window.clearTimeout(focusTimer)
   focusTimer = window.setTimeout(() => {
+    if (isUnmounted) return
     if (focusedCatalogId.value === id) focusedCatalogId.value = ''
     focusTimer = null
-  }, 2400)
+  }, CATALOG_FOCUS_DURATION_MS)
 }
 
 function resetAddWizard() {
@@ -998,8 +1006,10 @@ function resetAddWizard() {
 }
 
 async function openAdd() {
+  if (isUnmounted) return
   resetAddWizard()
   await loadInstallerModel()
+  if (isUnmounted) return
   showAdd.value = true
 }
 
@@ -1052,6 +1062,7 @@ function openManage(item: SkillCatalogItem, inst: SkillCatalogInstall) {
 }
 
 function onPanelUpdated(record: SandboxConfigRecord) {
+  if (isUnmounted) return
   records.value = records.value.map((item) => (item.id === record.id ? { ...item, ...record } : item))
 }
 
@@ -1104,45 +1115,51 @@ function skillRegisterErrorMessage(err: any, fromFile: boolean): string {
 }
 
 async function registerThenAdvance() {
+  if (isUnmounted) return
   if (registeredCatalog.value) {
     addTargetIds.value = defaultAddTargets()
     addStep.value = 1
     return
   }
+  const file = pendingFile.value
   const source = sourceInput.value.trim()
-  if (!pendingFile.value && !source) return
+  if (!file && !source) return
 
   try {
     let registered: SkillCatalogRegisterResult | null = null
-    if (pendingFile.value) {
+    if (file) {
       uploading.value = true
       uploadPercent.value = 0
-      const res = await registerSkillCatalogFromFile(pendingFile.value, (percent) => {
-        uploadPercent.value = percent
+      const res = await registerSkillCatalogFromFile(file, (percent) => {
+        if (!isUnmounted) uploadPercent.value = percent
       })
-      registered = catalogFromRegister(res?.data, pendingFile.value.name)
+      registered = catalogFromRegister(res?.data, file.name)
     } else {
       addingFromSource.value = true
       const res = await registerSkillCatalogFromSource(source)
       registered = catalogFromRegister(res?.data, source)
     }
-    if (!registered) {
-      await loadCatalog()
-      return
+    if (registered) {
+      if (!isUnmounted) {
+        registeredCatalog.value = registered
+        addTargetIds.value = defaultAddTargets()
+        addStep.value = 1
+      }
+      MessagePlugin.success(t('settings.skills.registerAccepted'))
     }
-    registeredCatalog.value = registered
-    addTargetIds.value = defaultAddTargets()
-    addStep.value = 1
-    MessagePlugin.success(t('settings.skills.registerAccepted'))
-    await loadCatalog()
-    syncRegisteredFromCatalog()
+    if (!isUnmounted) {
+      await loadCatalog()
+      if (!isUnmounted && registered) syncRegisteredFromCatalog()
+    }
   } catch (e: any) {
-    MessagePlugin.error(skillRegisterErrorMessage(e, Boolean(pendingFile.value)))
+    MessagePlugin.error(skillRegisterErrorMessage(e, Boolean(file)))
   } finally {
-    uploading.value = false
-    addingFromSource.value = false
-    uploadPercent.value = 0
-    if (fileInputRef.value) fileInputRef.value.value = ''
+    if (!isUnmounted) {
+      uploading.value = false
+      addingFromSource.value = false
+      uploadPercent.value = 0
+      if (fileInputRef.value) fileInputRef.value.value = ''
+    }
   }
 }
 
@@ -1151,7 +1168,7 @@ function catalogInstallFailedCount(res: { data?: { errors?: Record<string, strin
 }
 
 async function handleAddPrimary() {
-  if (addPrimaryLoading.value || addPrimaryDisabled.value) return
+  if (isUnmounted || addPrimaryLoading.value || addPrimaryDisabled.value) return
   if (addStep.value === 0) {
     await registerThenAdvance()
     return
@@ -1175,13 +1192,15 @@ async function handleAddPrimary() {
     } else {
       MessagePlugin.success(t(upgrading ? 'settings.skills.upgradeAccepted' : 'settings.skills.installAccepted'))
     }
-    rememberSession(addSessionIds, targets)
-    await loadCatalog()
-    prunePicks(addTargetIds, addPickRows.value)
+    if (!isUnmounted) {
+      rememberSession(addSessionIds, targets)
+      await loadCatalog()
+      if (!isUnmounted) prunePicks(addTargetIds, addPickRows.value)
+    }
   } catch (e: any) {
     MessagePlugin.error(e?.message || t('settings.sandbox.skillUploadFailed'))
   } finally {
-    installing.value = false
+    if (!isUnmounted) installing.value = false
   }
 }
 
@@ -1206,6 +1225,7 @@ function onInstallDrawerConfirm() {
 }
 
 async function confirmInstall() {
+  if (isUnmounted) return
   const item = installCatalog.value
   const targets = [...installTargetIds.value]
   if (!item || targets.length === 0) return
@@ -1220,13 +1240,15 @@ async function confirmInstall() {
     } else {
       MessagePlugin.success(t(upgrading ? 'settings.skills.upgradeAccepted' : 'settings.skills.installAccepted'))
     }
-    rememberSession(installSessionIds, targets)
-    await loadCatalog()
-    prunePicks(installTargetIds, installPickRows.value)
+    if (!isUnmounted) {
+      rememberSession(installSessionIds, targets)
+      await loadCatalog()
+      if (!isUnmounted) prunePicks(installTargetIds, installPickRows.value)
+    }
   } catch (e: any) {
     MessagePlugin.error(e?.message || t('settings.sandbox.skillUploadFailed'))
   } finally {
-    installing.value = false
+    if (!isUnmounted) installing.value = false
   }
 }
 
@@ -1235,15 +1257,16 @@ async function removeCatalog(item: SkillCatalogItem) {
     MessagePlugin.warning(t('settings.skills.deleteCatalogBlocked'))
     return
   }
-  deletingId.value = item.id
+  // The global confirmation dialog can outlive this settings view.
+  if (!isUnmounted) deletingId.value = item.id
   try {
     await deleteSkillCatalog(item.id)
     MessagePlugin.success(t('settings.skills.deleteSuccess'))
-    await loadCatalog()
+    if (!isUnmounted) await loadCatalog()
   } catch (e: any) {
     MessagePlugin.error(e?.message || t('common.deleteFailed'))
   } finally {
-    deletingId.value = ''
+    if (!isUnmounted) deletingId.value = ''
   }
 }
 
@@ -1261,57 +1284,71 @@ function stopPoll() {
 }
 
 function ensurePoll() {
-  if (!catalogBusy()) {
+  if (isUnmounted || !catalogBusy()) {
     stopPoll()
     return
   }
   if (pollTimer != null) return
   pollTimer = window.setInterval(() => {
+    if (isUnmounted || catalogRequestInFlight > 0) return
     void loadCatalog(true)
-  }, 2500)
+  }, CATALOG_POLL_INTERVAL_MS)
 }
 
 async function loadCatalog(silent = false) {
+  if (isUnmounted) return
+  const seq = ++catalogRequestSeq
+  catalogRequestInFlight += 1
   try {
     const res = await listSkillCatalog()
+    if (isUnmounted || seq !== catalogRequestSeq) return
     catalog.value = res?.data || []
     emit('count', catalog.value.length)
   } catch (e: any) {
+    if (isUnmounted || seq !== catalogRequestSeq) return
     if (!silent) MessagePlugin.error(e?.message || t('settings.skills.loadFailed'))
   } finally {
-    ensurePoll()
+    catalogRequestInFlight = Math.max(0, catalogRequestInFlight - 1)
+    if (!isUnmounted && seq === catalogRequestSeq) ensurePoll()
   }
 }
 
 async function load() {
+  if (isUnmounted) return
+  const seq = ++loadRequestSeq
   loading.value = true
   try {
     await deploymentCapabilities.ensureLoaded()
+    if (isUnmounted || seq !== loadRequestSeq) return
     // Lite lists no configs but still reports the workspace script policy.
     const [configRes] = await Promise.all([listSandboxConfigs(), loadCatalog()])
+    if (isUnmounted || seq !== loadRequestSeq) return
     records.value = hostOnly.value ? [] : configRes?.data || []
     scriptsDisabled.value = configRes?.workspace_scripts_disabled === true
   } catch (e: any) {
+    if (isUnmounted || seq !== loadRequestSeq) return
     MessagePlugin.error(e?.message || t('settings.skills.loadFailed'))
   } finally {
-    loading.value = false
+    if (!isUnmounted && seq === loadRequestSeq) loading.value = false
   }
 }
 
 async function enableScripts() {
+  if (isUnmounted) return
   policySaving.value = true
   try {
     const res = await setSandboxWorkspacePolicy(false)
-    scriptsDisabled.value = res?.workspace_scripts_disabled === true
+    if (!isUnmounted) scriptsDisabled.value = res?.workspace_scripts_disabled === true
     MessagePlugin.success(t('settings.sandbox.scriptsEnabled'))
   } catch (e: any) {
     MessagePlugin.error(e?.message || t('settings.sandbox.policySaveFailed'))
   } finally {
-    policySaving.value = false
+    if (!isUnmounted) policySaving.value = false
   }
 }
 
 watch(showManage, (open) => {
+  if (isUnmounted) return
   if (!open) {
     void loadCatalog()
     manageSkillId.value = ''
@@ -1331,6 +1368,7 @@ watch(showInstall, (open) => {
 })
 
 watch(showAdd, (open) => {
+  if (isUnmounted) return
   if (open) {
     openPanelId.value = ''
     return
@@ -1363,13 +1401,21 @@ watch(busyPickTargets, (targets) => {
 }, { immediate: true })
 
 onMounted(load)
-useAssistantDataChange(() => { void loadCatalog(true) }, { areas: ['skill'] })
+useAssistantDataChange(() => {
+  if (!isUnmounted) void loadCatalog(true)
+}, { areas: ['skill'] })
 
 defineExpose({ openAdd })
 onUnmounted(() => {
+  isUnmounted = true
+  catalogRequestSeq += 1
+  loadRequestSeq += 1
   stopPoll()
   stopInstallProgress()
-  if (focusTimer != null) window.clearTimeout(focusTimer)
+  if (focusTimer != null) {
+    window.clearTimeout(focusTimer)
+    focusTimer = null
+  }
 })
 </script>
 
