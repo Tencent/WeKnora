@@ -40,6 +40,16 @@ class SourceCombiningMarksTests(unittest.TestCase):
         self.assertEqual(locate_lines("Cafe\u0301 evidence", ["Café evidence"]), [0])
         self.assertEqual(locate_lines("Cafe\u0301 evidence", ["Cafe evidence"]), [None])
 
+    def test_plain_line_does_not_match_part_of_a_final_accented_letter(self):
+        plain = "Sales at Cafe"
+        for accented in ("Sales at Café", "Sales at Cafe\u0301"):
+            with self.subTest(accented=accented):
+                self.assertEqual(locate_lines(accented, [plain]), [None])
+                page = accented + "\n" + plain
+                self.assertEqual(
+                    locate_lines(page, [accented, plain]), [0, len(accented) + 1]
+                )
+
     def test_repeated_lines_keep_distinct_offsets(self):
         page = "Cafe\u0301 original evidence\nCafe\u0301 original evidence"
         hits = locate_lines(page, ["Café original evidence"] * 2)

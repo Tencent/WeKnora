@@ -138,7 +138,9 @@ def _numeric_safe_matches(
             and (after.isdigit() or after in ".,:/%‰")
             and "\n" not in page_text[positions[end - 1]:positions[end]]
         )
-        if not left and not right:
+        # NFKD can leave a trailing accent just beyond the matched base letter.
+        partial_letter = after and unicodedata.combining(after)
+        if not left and not right and not partial_letter:
             out.append(at)
         start = at + 1
     return out
@@ -165,6 +167,29 @@ def locate_lines(
     cursor = 0
     counts = Counter(normalize(line) for line in line_texts)
     occurrences = {key: _numeric_safe_matches(norm, key, pos, page_text) for key in counts}
+
+    def whole_line(at: int, size: int) -> bool:
+        end = at + size
+        return (
+            (at == 0 or "\n" in page_text[pos[at - 1] : pos[at]])
+            and (end == len(norm) or "\n" in page_text[pos[end - 1] : pos[end]])
+            and "\n" not in page_text[pos[at] : pos[end - 1]]
+        )
+
+    # A heading such as "Total" can also start "Total assets". Discount
+    # a prefix hit only when a longer visual line uniquely accounts for it.
+    known_lines = {
+        matches[0]: len(key)
+        for key, matches in occurrences.items()
+        if counts[key] == 1 and len(matches) == 1 and whole_line(matches[0], len(key))
+    }
+    for key, matches in occurrences.items():
+        if counts[key] != 1 or len(matches) < 2:
+            continue
+        remaining = [at for at in matches if known_lines.get(at, 0) <= len(key)]
+        if len(remaining) == 1 and whole_line(remaining[0], len(key)):
+            occurrences[key] = remaining
+
     for idx, line in enumerate(line_texts):
         key = normalize(line)
         if len(unicodedata.normalize("NFC", key)) < _MIN_KEY_CHARS or len(occurrences[key]) != counts[key] or (

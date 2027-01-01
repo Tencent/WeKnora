@@ -33,6 +33,17 @@ class NativePDFSourceTest(unittest.TestCase):
         self.assertFalse(doc.metadata.get("scanned_page_count"))
         return doc
 
+    def test_heading_keeps_its_box_when_body_starts_with_the_same_words(self):
+        lines = [
+            ("CASH EQUIVALENTS", 60, 700),
+            ("Cash equivalents are short-term investments.", 60, 400),
+        ]
+        doc = self.parse([{"lines": lines}])
+        at = doc.content.index("CASH EQUIVALENTS")
+        (block,) = [b for b in doc.source_blocks if b["start"] <= at < b["end"]]
+        self.assertIn("bbox", block["locator"])
+        self.assertLess(block["locator"]["bbox"][3], 0.2)
+
     def test_page_and_region_survive_actual_parser_and_wire(self):
         doc = self.parse([
             {"lines": [("First page has independent original evidence.", 60, 700)]},
