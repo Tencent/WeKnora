@@ -265,32 +265,29 @@ func (c *Client) reasoningText(m rawMessage) string {
 // OpenAI numbers the calls of a response with "index". Some compatible servers
 // (Gemini's OpenAI endpoint among them) leave it out and send each parallel
 // call whole in its own chunk, which would put every call at the position it
-// has inside its chunk, index 0, and merge them into one. Without an index a
-// fragment that carries an id different from the previous call's starts a new
-// call; one without an id, or repeating the id, continues the previous call.
+// has inside its chunk, index 0, and merge them into one. Remember each ID
+// for this stream so parallel calls can continue in interleaved chunks.
+// A fragment without either an index or an ID continues the last call.
 type streamToolIndex struct {
-	started bool
-	lastID  string
-	last    int
-	next    int
+	byID map[string]int
+	last int
+	next int
 }
 
 func (s *streamToolIndex) resolve(explicit *int, id string) int {
 	if explicit != nil {
-		s.started, s.last = true, *explicit
-		if id != "" {
-			s.lastID = id
-		}
-		s.next = max(s.next, *explicit+1)
-		return *explicit
-	}
-	if !s.started || (id != "" && id != s.lastID) {
-		s.started = true
+		s.last = *explicit
+	} else if index, ok := s.byID[id]; ok {
+		s.last = index
+	} else if id != "" || s.next == 0 {
 		s.last = s.next
-		s.next++
 	}
+	s.next = max(s.next, s.last+1)
 	if id != "" {
-		s.lastID = id
+		if s.byID == nil {
+			s.byID = make(map[string]int)
+		}
+		s.byID[id] = s.last
 	}
 	return s.last
 }
