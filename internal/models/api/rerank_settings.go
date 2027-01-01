@@ -81,13 +81,31 @@ type RerankSettings struct {
 	ImageInput
 }
 
+// DefaultRerankMaxDocuments is the conservative per-request cap applied
+// when a rerank vendor declares no MaxDocuments and no MaxRequestChars.
+// Without it the whole candidate set goes out in one request (Tencent/WeKnora#3559):
+// the vendor's single-request ceiling is hit with an HTTP 400 and the rerank
+// is silently skipped, and whether that happens depends only on whether the
+// catalog row happened to carry a number. 100 is the Cohere per-search unit
+// and sits below the declared ceilings of the first-party vendors that do
+// state one (128-512), so it bounds the blast radius without pretending to
+// be a vendor fact. Jina and SiliconFlow stay undeclared on purpose: neither
+// publishes a per-request document cap (Jina batches internally by tokens;
+// SiliconFlow's reference states no maximum), so inventing a number for them
+// would be worse than the conservative default.
+const DefaultRerankMaxDocuments = 100
+
 // BatchLimits renders the documented ceilings for SplitBatches.
 func (s RerankSettings) BatchLimits() BatchLimits {
-	return BatchLimits{
+	limits := BatchLimits{
 		MaxItems:      s.MaxDocuments,
 		MaxItemRunes:  s.MaxDocumentChars,
 		MaxTotalRunes: s.MaxRequestChars,
 	}
+	if limits.MaxItems <= 0 && limits.MaxTotalRunes <= 0 {
+		limits.MaxItems = DefaultRerankMaxDocuments
+	}
+	return limits
 }
 
 // DefaultRerank is the protocol baseline: ask for every document, expect a
