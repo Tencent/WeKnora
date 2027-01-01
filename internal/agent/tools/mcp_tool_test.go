@@ -263,7 +263,7 @@ func TestToolRegistryFunctionDefinitions(t *testing.T) {
 func TestExtractContentText(t *testing.T) {
 	t.Run("empty content", func(t *testing.T) {
 		result := extractContentText(nil)
-		assert.Equal(t, "Tool executed successfully (no text output)", result)
+		assert.Equal(t, "Tool execution failed (no text output)", result)
 	})
 
 	t.Run("single text", func(t *testing.T) {

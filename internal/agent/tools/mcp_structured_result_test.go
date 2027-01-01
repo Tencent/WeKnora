@@ -79,6 +79,11 @@ func TestMCPStructuredResultThroughCatalog(t *testing.T) {
 			name: "legacy_text", result: sdkmcp.NewToolResultText("legacy result"), wantText: "legacy result",
 		},
 		{
+			name:     "empty_error",
+			result:   &sdkmcp.CallToolResult{Content: []sdkmcp.Content{}, IsError: true},
+			wantText: "Tool execution failed (no text output)",
+		},
+		{
 			name: "structured_error",
 			result: &sdkmcp.CallToolResult{
 				Content: []sdkmcp.Content{},
