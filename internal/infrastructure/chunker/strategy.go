@@ -23,6 +23,19 @@ const (
 	StrategyLegacy    = "legacy"
 )
 
+// betterOversizeCandidate reports whether a non-legacy tier that failed
+// validation solely on the 2x size check should replace the best oversize
+// candidate seen so far. Ties keep the earlier (higher-priority) tier so a
+// document with an indivisible atomic block (code fence, LaTeX math, wide
+// table) keeps its heading or heuristic structure when legacy cannot split it
+// any smaller either.
+func betterOversizeCandidate(tier StrategyTier, v ValidationResult, hasBest bool, bestMaxLen int) bool {
+	if tier == TierLegacy || v.Reason != reasonChunkExceeds2x {
+		return false
+	}
+	return !hasBest || v.maxLen < bestMaxLen
+}
+
 // Split chunks text using the strategy configured in cfg. When cfg.Strategy
 // is empty or "auto" the document profiler picks the tier. The function
 // always returns a non-nil result: on tier failure the chain falls through
@@ -41,6 +54,9 @@ func Split(text string, cfg SplitterConfig) []Chunk {
 	budget := tokenRuneBudget(cfg)
 
 	var lastOut []Chunk
+	var lastMaxLen int
+	var bestOversizeOut []Chunk
+	var bestOversizeMaxLen int
 	for i, tier := range chain {
 		out := runTier(tier, text, cfg, profile)
 		if budget > 0 {
@@ -50,10 +66,18 @@ func Split(text string, cfg SplitterConfig) []Chunk {
 			return out
 		} else {
 			logger.Debugf(context.Background(), "chunker: tier %s rejected: %s", tier, v.Reason)
+			if betterOversizeCandidate(tier, v, bestOversizeOut != nil, bestOversizeMaxLen) {
+				bestOversizeOut = out
+				bestOversizeMaxLen = v.maxLen
+			}
+			if tier == TierLegacy && i == len(chain)-1 {
+				lastOut = out
+				lastMaxLen = v.maxLen
+			}
 		}
-		if tier == TierLegacy && i == len(chain)-1 {
-			lastOut = out
-		}
+	}
+	if bestOversizeOut != nil && lastOut != nil && bestOversizeMaxLen <= lastMaxLen {
+		return bestOversizeOut
 	}
 	if lastOut != nil {
 		return lastOut
@@ -105,6 +129,10 @@ func SplitWithDiagnostics(text string, cfg SplitterConfig) ([]Chunk, *Diagnostic
 
 	var lastOut []Chunk
 	var lastTier StrategyTier
+	var lastMaxLen int
+	var bestOversizeOut []Chunk
+	var bestOversizeTier StrategyTier
+	var bestOversizeMaxLen int
 	for i, tier := range chain {
 		out := runTier(tier, text, cfg, profile)
 		if budget > 0 {
@@ -117,10 +145,20 @@ func SplitWithDiagnostics(text string, cfg SplitterConfig) ([]Chunk, *Diagnostic
 		}
 		diag.Rejected = append(diag.Rejected, TierRejection{Tier: tier, Reason: v.Reason})
 		logger.Debugf(context.Background(), "chunker: tier %s rejected: %s", tier, v.Reason)
+		if betterOversizeCandidate(tier, v, bestOversizeOut != nil, bestOversizeMaxLen) {
+			bestOversizeOut = out
+			bestOversizeTier = tier
+			bestOversizeMaxLen = v.maxLen
+		}
 		if tier == TierLegacy && i == len(chain)-1 {
 			lastOut = out
 			lastTier = tier
+			lastMaxLen = v.maxLen
 		}
+	}
+	if bestOversizeOut != nil && lastOut != nil && bestOversizeMaxLen <= lastMaxLen {
+		diag.SelectedTier = bestOversizeTier
+		return bestOversizeOut, diag
 	}
 	if lastOut != nil {
 		diag.SelectedTier = lastTier
