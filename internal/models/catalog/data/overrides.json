@@ -784,6 +784,110 @@
         }
       }
     ],
+    "bullmodel": [
+      {
+        "match": "gpt-5*",
+        "compat": {
+          "max_tokens_field": "max_completion_tokens",
+          "supports_temperature": false,
+          "thinking_format": "openai",
+          "supports_reasoning_effort": true
+        }
+      },
+      {
+        "id": "gpt-5",
+        "reasoning": true,
+        "source": "https://platform.openai.com/docs/guides/reasoning",
+        "compat": {
+          "max_tokens_field": "max_completion_tokens",
+          "supports_temperature": false,
+          "thinking_format": "openai",
+          "supports_reasoning_effort": true
+        },
+        "thinking_levels": {
+          "off": null,
+          "xhigh": "high",
+          "max": "high"
+        }
+      },
+      {
+        "id": "gpt-5-mini",
+        "reasoning": true,
+        "source": "https://platform.openai.com/docs/guides/reasoning",
+        "compat": {
+          "max_tokens_field": "max_completion_tokens",
+          "supports_temperature": false,
+          "thinking_format": "openai",
+          "supports_reasoning_effort": true
+        },
+        "thinking_levels": {
+          "off": null,
+          "xhigh": "high",
+          "max": "high"
+        }
+      },
+      {
+        "id": "gpt-5-nano",
+        "reasoning": true,
+        "source": "https://platform.openai.com/docs/guides/reasoning",
+        "compat": {
+          "max_tokens_field": "max_completion_tokens",
+          "supports_temperature": false,
+          "thinking_format": "openai",
+          "supports_reasoning_effort": true
+        },
+        "thinking_levels": {
+          "off": null,
+          "xhigh": "high",
+          "max": "high"
+        }
+      },
+      {
+        "match": "o1*",
+        "compat": {
+          "max_tokens_field": "max_completion_tokens",
+          "supports_temperature": false,
+          "thinking_format": "openai",
+          "supports_reasoning_effort": true
+        },
+        "thinking_levels": {
+          "off": null,
+          "minimal": "low",
+          "xhigh": "high",
+          "max": "high"
+        }
+      },
+      {
+        "match": "o3*",
+        "compat": {
+          "max_tokens_field": "max_completion_tokens",
+          "supports_temperature": false,
+          "thinking_format": "openai",
+          "supports_reasoning_effort": true
+        },
+        "thinking_levels": {
+          "off": null,
+          "minimal": "low",
+          "xhigh": "high",
+          "max": "high"
+        }
+      },
+      {
+        "match": "o4*",
+        "compat": {
+          "max_tokens_field": "max_completion_tokens",
+          "supports_temperature": false,
+          "thinking_format": "openai",
+          "supports_reasoning_effort": true
+        },
+        "thinking_levels": {
+          "off": null,
+          "minimal": "low",
+          "xhigh": "high",
+          "max": "high"
+        }
+      }
+    ],
     "deepseek": [
       {
         "id": "deepseek-v4-pro",
