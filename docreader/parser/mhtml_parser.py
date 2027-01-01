@@ -31,6 +31,7 @@ _AD_DOMAINS = (
 )
 
 _UNKNOWN_8BIT = frozenset({"unknown-8bit", "unknown"})
+_HTML_CONTENT_TYPES = frozenset({"text/html", "application/xhtml+xml"})
 
 # Inline elements that markdownify renders as "" when their text is only
 # whitespace, taking that whitespace with them.
@@ -123,7 +124,7 @@ class MHTMLParser(BaseParser):
             content_type = part.get_content_type()
             location = _header_str(part.get("Content-Location", ""))
 
-            if content_type == "text/html":
+            if content_type in _HTML_CONTENT_TYPES:
                 payload = part.get_payload(decode=True)
                 if not payload and part is not explicit_root:
                     continue
@@ -238,13 +239,13 @@ class MHTMLParser(BaseParser):
             )
             if part is None:
                 return None
-        if part.get_content_type() == "text/html":
+        if part.get_content_type() in _HTML_CONTENT_TYPES:
             return part
         if part.get_content_type() == "multipart/alternative" and part.is_multipart():
             # MIME alternatives are ordered from least to most faithful.
             return next(
                 (alternative for alternative in reversed(part.get_payload())
-                 if alternative.get_content_type() == "text/html"),
+                 if alternative.get_content_type() in _HTML_CONTENT_TYPES),
                 None,
             )
         return None

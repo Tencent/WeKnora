@@ -5,7 +5,7 @@ from docreader.parser.mhtml_parser import MHTMLParser
 from docreader.parser.parser import Parser
 
 
-def _archive(*, start="<root@local>", root_first=False, alternative=False):
+def _archive(*, start="<root@local>", root_first=False, alternative=False, xhtml=False):
     archive = EmailMessage()
     archive.make_related()
     archive.set_param("type", "text/html")
@@ -14,9 +14,14 @@ def _archive(*, start="<root@local>", root_first=False, alternative=False):
 
     root = EmailMessage()
     root.set_content(
-        '<h1>Selected article</h1><img src="figure.png" alt="figure">',
+        '<html xmlns="http://www.w3.org/1999/xhtml"><body>'
+        '<h1>Selected article</h1><img src="figure.png" alt="figure" />'
+        "</body></html>",
         subtype="html",
     )
+    if xhtml:
+        root.set_type("application/xhtml+xml")
+        archive.set_param("type", "application/xhtml+xml")
     root["Content-Location"] = "https://example.com/article/index.html"
     if alternative:
         container = EmailMessage()
@@ -62,6 +67,13 @@ class MHTMLRootTest(unittest.TestCase):
 
     def test_start_selects_html_inside_alternative_root(self):
         self.assert_article(_parse(_archive(alternative=True)))
+
+    def test_xhtml_root_keeps_article_and_images(self):
+        for options in ({}, {"start": None, "root_first": True}, {"alternative": True}):
+            with self.subTest(options=options):
+                archive = _archive(xhtml=True, **options)
+                document = Parser().parse_file("saved.mhtml", "mhtml", archive.as_bytes())
+                self.assert_article(document)
 
     def test_alternative_root_uses_last_supported_html_part(self):
         archive = _archive(alternative=True)
