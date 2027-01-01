@@ -537,6 +537,12 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 			ChunkType:       types.ChunkTypeText,
 			SourceLocators:  chunkData.SourceLocators,
 		}
+		if chunkData.PrimaryLevel > 0 {
+			meta := &types.DocumentChunkMetadata{PrimaryLevel: chunkData.PrimaryLevel}
+			if err := textChunk.SetDocumentMetadata(meta); err != nil {
+				return fmt.Errorf("encode heading level for chunk %d: %w", chunkData.Seq, err)
+			}
+		}
 
 		// Wire up ParentChunkID for child chunks
 		if hasParentChild && chunkData.ParentIndex >= 0 && chunkData.ParentIndex < len(parentDBChunks) {
@@ -2055,6 +2061,7 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 			chunks[i] = types.ParsedChunk{
 				Content:        c.Content,
 				ContextHeader:  c.ContextHeader,
+				PrimaryLevel:   c.PrimaryLevel,
 				Seq:            c.Seq,
 				Start:          c.Start,
 				End:            c.End,
@@ -2079,6 +2086,7 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 			chunks[i] = types.ParsedChunk{
 				Content:        c.Content,
 				ContextHeader:  c.ContextHeader,
+				PrimaryLevel:   c.PrimaryLevel,
 				Seq:            c.Seq,
 				Start:          c.Start,
 				End:            c.End,

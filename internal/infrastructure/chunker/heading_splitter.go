@@ -89,6 +89,7 @@ func splitByHeadingsImpl(text string, cfg SplitterConfig, profile *DocProfile) [
 			out = append(out, Chunk{
 				Content:       sectionContent,
 				ContextHeader: breadcrumb,
+				PrimaryLevel:  primaryLevel,
 				Seq:           seq,
 				Start:         b.runeStart,
 				End:           endRune,
@@ -109,6 +110,7 @@ func splitByHeadingsImpl(text string, cfg SplitterConfig, profile *DocProfile) [
 			out = append(out, Chunk{
 				Content:       sub.Content,
 				ContextHeader: breadcrumbAtOffset(subBreadcrumbs, sub.Start, breadcrumb),
+				PrimaryLevel:  primaryLevel,
 				Seq:           seq,
 				Start:         b.runeStart + sub.Start,
 				End:           b.runeStart + sub.End,

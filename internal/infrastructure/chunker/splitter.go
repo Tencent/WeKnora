@@ -28,6 +28,7 @@ import (
 type Chunk struct {
 	Content       string
 	ContextHeader string
+	PrimaryLevel  int `json:"-"` // Document-wide heading split level, zero when unavailable.
 	Seq           int
 	Start         int
 	End           int

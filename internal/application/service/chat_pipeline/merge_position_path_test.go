@@ -1,11 +1,13 @@
 package chatpipeline
 
 import (
+	"bytes"
 	"context"
 	"strings"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -112,6 +114,218 @@ func TestGroupAndMerge_TrustedAdjacentJoinsSeamlessly(t *testing.T) {
 	require.Len(t, results, 1)
 	assert.Equal(t, rangeText('a', 100)+rangeText('b', 100), results[0].Content)
 	assert.Equal(t, 200, results[0].EndAt)
+}
+
+func TestGroupAndMerge_KeepsAdjacentModelRecordsSeparate(t *testing.T) {
+	for _, tt := range []struct {
+		name, firstBody, secondBody, firstHeader, secondHeader string
+	}{
+		{
+			name:        "different heading breadcrumbs",
+			firstBody:   "M680dn uses cartridge RD-680.\n",
+			secondBody:  "M681dh uses cartridge BL-681.\n",
+			firstHeader: "# Catalog\n## M680dn", secondHeader: "# Catalog\n## M681dh",
+		},
+		{
+			name:       "legacy chunks with Markdown headings",
+			firstBody:  "## M680dn\nM680dn uses cartridge RD-680.\n",
+			secondBody: "## M681dh\nM681dh uses cartridge BL-681.\n",
+		},
+		{
+			name:         "identical plain breadcrumbs do not hide a new body heading",
+			firstHeader:  "file.pdf > Chapter 2",
+			secondHeader: "file.pdf > Chapter 2",
+			firstBody:    "M680dn uses cartridge RD-680.\n",
+			secondBody:   "\n## M681dh\nM681dh uses cartridge BL-681.\n",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			boundary := runeLen(tt.firstBody)
+			first := trustedResult("m680dn", 0, 0, boundary, tt.firstBody)
+			first.ContextHeader, first.Score = tt.firstHeader, 0.6
+			second := trustedResult("m681dh", 1, boundary, boundary+runeLen(tt.secondBody), tt.secondBody)
+			second.ContextHeader, second.Score = tt.secondHeader, 0.99
+
+			results := mergeGrouped(docChunks(first, second))
+
+			require.Len(t, results, 2)
+			assert.Equal(t, "m681dh", results[0].ID)
+			assert.Equal(t, tt.secondBody, results[0].Content)
+			assert.Equal(t, 0.99, results[0].Score)
+			assert.Equal(t, "m680dn", results[1].ID)
+			assert.Equal(t, tt.firstBody, results[1].Content)
+			assert.Equal(t, 0.6, results[1].Score)
+		})
+	}
+}
+
+func TestGroupAndMerge_ModelSubsections(t *testing.T) {
+	const firstBody = "## M680dn\n### Specs\nPrint speed 40 ppm.\n"
+	const secondBody = "### Cartridge\nCartridge RD-680.\n"
+	for _, tt := range []struct {
+		name, firstHeader, secondHeader string
+		metadata                        types.JSON
+		wantGroups                      int
+	}{
+		{
+			name:         "same model with different subsections",
+			firstHeader:  "# Catalog\n## M680dn\n### Specs",
+			secondHeader: "# Catalog\n## M680dn\n### Cartridge",
+			wantGroups:   1,
+		},
+		{name: "legacy body headings", wantGroups: 1},
+		{
+			name:         "plain breadcrumbs with a subsection in the body",
+			firstHeader:  "file.pdf > M680dn > Specs",
+			secondHeader: "file.pdf > M680dn > Cartridge",
+			wantGroups:   1,
+		},
+		{
+			name:         "only one Markdown breadcrumb",
+			firstHeader:  "# Catalog\n## M680dn",
+			secondHeader: "Cartridge",
+			wantGroups:   1,
+		},
+		{
+			name:         "plain title inside a breadcrumb",
+			firstHeader:  "# Catalog\nSpecs",
+			secondHeader: "# Catalog\nCartridge",
+			wantGroups:   1,
+		},
+		{
+			name:         "same model in different catalogs",
+			firstHeader:  "# Catalog A\n## M680dn\n### Specs",
+			secondHeader: "# Catalog B\n## M680dn\n### Cartridge",
+			wantGroups:   2,
+		},
+		{
+			name:         "third level records",
+			firstHeader:  "# Catalog\n## M680dn\n### Specs",
+			secondHeader: "# Catalog\n## M680dn\n### Cartridge",
+			metadata:     types.JSON(`{"primary_heading_level":3}`),
+			wantGroups:   2,
+		},
+		{
+			name:       "third level records with body headings only",
+			metadata:   types.JSON(`{"primary_heading_level":3}`),
+			wantGroups: 2,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			boundary := runeLen(firstBody)
+			first := trustedResult("specs", 0, 0, boundary, firstBody)
+			second := trustedResult("cartridge", 1, boundary, boundary+runeLen(secondBody), secondBody)
+			first.ContextHeader, second.ContextHeader = tt.firstHeader, tt.secondHeader
+			first.ChunkMetadata, second.ChunkMetadata = tt.metadata, tt.metadata
+
+			results := mergeGrouped(docChunks(first, second))
+			require.Len(t, results, tt.wantGroups)
+			if tt.wantGroups == 1 {
+				assert.Equal(t, firstBody+secondBody, results[0].Content)
+				assert.Equal(t, []string{"cartridge"}, results[0].SubChunkID)
+			}
+		})
+	}
+}
+
+func TestGroupAndMerge_MixedHeadingLevels(t *testing.T) {
+	h2 := types.JSON(`{"primary_heading_level":2}`)
+	h3 := types.JSON(`{"primary_heading_level":3}`)
+	for _, tt := range []struct {
+		name           string
+		previous, next types.JSON
+		wantGroups     int
+	}{
+		{"only previous has a level", h3, nil, 2},
+		{"only next has a level", nil, h3, 2},
+		{"next takes priority", h3, h2, 1},
+		{"invalid next uses previous", h3, types.JSON(`{"primary_heading_level":7}`), 2},
+		{"both legacy assume H2", nil, nil, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			const a, b = "### M680dn\nRD-680\n", "### M681dh\nBL-681"
+			first := trustedResult("m680dn", 0, 0, len(a), a)
+			second := trustedResult("m681dh", 1, len(a), len(a+b), b)
+			first.ChunkMetadata, second.ChunkMetadata = tt.previous, tt.next
+			require.Len(t, mergeGrouped(docChunks(first, second)), tt.wantGroups)
+		})
+	}
+}
+
+func TestGroupAndMerge_PreservesMiddleHeadingLevelAcrossPasses(t *testing.T) {
+	const a, b, c = "### M680dn\nSpecs\n", "#### Cartridge\nRD-680\n", "### M681dh\nBL-681"
+	first := trustedResult("specs", 0, 0, len(a), a)
+	middle := trustedResult("cartridge", 1, len(a), len(a+b), b)
+	next := trustedResult("m681dh", 2, len(a+b), len(a+b+c), c)
+	middle.ChunkMetadata = types.JSON(`{"primary_heading_level":3}`)
+
+	results := docChunks(first, middle, next)
+	for range 2 {
+		results = mergeGrouped(results)
+		require.Len(t, results, 2)
+		require.Equal(t, a+b, results[0].Content)
+		require.Equal(t, []string{middle.ID}, results[0].SubChunkID)
+		require.Equal(t, c, results[1].Content)
+	}
+}
+
+func TestGroupAndMerge_UsesFacingHeadingsAcrossPasses(t *testing.T) {
+	t.Run("a merged tail cannot override the next group's first heading", func(t *testing.T) {
+		const a, b, c = "### M680dn\nRD-680\n", "### M681dh\nBL-681\n", "#### Specs\n50 ppm"
+		first := trustedResult("m680dn", 0, 0, len(a), a)
+		second := trustedResult("m681dh", 1, len(a), len(a+b), b)
+		specs := trustedResult("specs", 2, len(a+b), len(a+b+c), c)
+		first.ChunkMetadata = types.JSON(`{"primary_heading_level":3}`)
+		specs.ChunkMetadata = types.JSON(`{"primary_heading_level":2}`)
+
+		results := mergeGrouped(mergeGrouped(docChunks(first, second, specs)))
+		require.Len(t, results, 2)
+		require.Equal(t, a, results[0].Content)
+		require.Equal(t, b+c, results[1].Content)
+	})
+	t.Run("a plain first header cannot hide a later Markdown boundary", func(t *testing.T) {
+		const a, b, c = "M680dn\n", "RD-680\n", "BL-681"
+		first := trustedResult("m680dn", 0, 0, len(a), a)
+		part := trustedResult("part", 1, len(a), len(a+b), b)
+		next := trustedResult("m681dh", 2, len(a+b), len(a+b+c), c)
+		first.ContextHeader = "file.pdf > Chapter 2"
+		part.ContextHeader, next.ContextHeader = "## M680dn", "## M681dh"
+
+		results := mergeGrouped(mergeGrouped(docChunks(first, part, next)))
+		require.Len(t, results, 2)
+		require.Equal(t, a+b, results[0].Content)
+		require.Equal(t, c, results[1].Content)
+	})
+}
+
+func TestMerge_LogsLegacyHeadingFallbackOncePerRun(t *testing.T) {
+	var logs bytes.Buffer
+	log := logrus.New()
+	log.SetLevel(logrus.DebugLevel)
+	log.SetOutput(&logs)
+	ctx := context.WithValue(t.Context(), types.LoggerContextKey, logrus.NewEntry(log))
+	plugin := &PluginMerge{}
+	for _, test := range []struct {
+		metadata types.JSON
+		wantLogs int
+	}{
+		{nil, 1},
+		{types.JSON(`{"primary_heading_level":3}`), 0},
+		{nil, 1},
+	} {
+		logs.Reset()
+		manage := &types.ChatManage{}
+		for _, doc := range []string{"one", "two"} {
+			for i, model := range []string{"M680dn", "M681dh"} {
+				manage.RerankResult = append(manage.RerankResult, &types.SearchResult{
+					ID: doc + model, KnowledgeID: doc, ChunkIndex: i, ChunkType: "text",
+					Content: "## " + model + "\n" + doc, ChunkMetadata: test.metadata,
+				})
+			}
+		}
+		require.Nil(t, plugin.OnEvent(ctx, types.CHUNK_MERGE, manage, func() *PluginError { return nil }))
+		require.Equal(t, test.wantLogs, strings.Count(logs.String(), "assuming H2 records"))
+	}
 }
 
 func TestGroupAndMerge_TrustedGapStartsNewGroup(t *testing.T) {

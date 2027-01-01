@@ -184,7 +184,7 @@ func TestProcessChunksIndexesEveryTextChild(t *testing.T) {
 		IndexingStrategy: types.IndexingStrategy{VectorEnabled: true},
 	}
 	chunks := []types.ParsedChunk{
-		{Content: "linked child", Seq: 0, Start: 0, End: 12, ParentIndex: 0},
+		{Content: "linked child", Seq: 0, Start: 0, End: 12, ParentIndex: 0, PrimaryLevel: 3},
 		{Content: "standalone child", Seq: 1, Start: 12, End: 28, ParentIndex: -1},
 	}
 
@@ -197,6 +197,7 @@ func TestProcessChunksIndexesEveryTextChild(t *testing.T) {
 	var textChunkIDs []string
 	for _, chunk := range chunkService.created {
 		if chunk.ChunkType == types.ChunkTypeText {
+			require.Equal(t, chunks[chunk.ChunkIndex].PrimaryLevel, types.PrimaryHeadingLevel(chunk.Metadata))
 			textChunkIDs = append(textChunkIDs, chunk.ID)
 		}
 	}

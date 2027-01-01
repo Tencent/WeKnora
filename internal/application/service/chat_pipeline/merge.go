@@ -3,6 +3,7 @@ package chatpipeline
 import (
 	"context"
 	"sort"
+	"sync"
 
 	"github.com/Tencent/WeKnora/internal/searchutil"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -75,6 +76,9 @@ func (p *PluginMerge) OnEvent(ctx context.Context,
 
 	// Step 4: Resolve parent chunks
 	searchResult = p.resolveParentChunks(ctx, chatManage, searchResult)
+
+	// Parallel groups, neighbor expansion and the second merge share one diagnostic.
+	ctx = context.WithValue(ctx, headingFallbackLogKey{}, &sync.Once{})
 
 	// Step 5: Group by knowledge/chunkType and merge overlapping ranges
 	mergedChunks := p.groupAndMergeCurrentContent(ctx, searchResult)

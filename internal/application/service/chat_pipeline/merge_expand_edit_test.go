@@ -7,6 +7,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/stretchr/testify/require"
 )
 
 type expandChunkRepo struct {
@@ -83,6 +84,136 @@ func TestExpandShortContextKeepsSourceCoordinates(t *testing.T) {
 		if !strings.Contains(got[0].Content, want) {
 			t.Fatalf("expanded content missing %q: %q", want, got[0].Content)
 		}
+	}
+}
+
+func TestExpandShortContextStopsAtModelRecordBoundary(t *testing.T) {
+	first := &types.Chunk{
+		ID: "m680dn", KnowledgeID: "doc", ChunkType: types.ChunkTypeText,
+		Content:     "## M680dn\nM680dn uses cartridge RD-680.",
+		NextChunkID: "m681dh",
+	}
+	second := &types.Chunk{
+		ID: "m681dh", KnowledgeID: "doc", ChunkType: types.ChunkTypeText,
+		Content:    "## M681dh\nM681dh uses cartridge BL-681.",
+		PreChunkID: "m680dn", NextChunkID: "m681dh-continuation",
+	}
+	continuation := &types.Chunk{
+		ID: "m681dh-continuation", KnowledgeID: "doc", ChunkType: types.ChunkTypeText,
+		Content: "The BL-681 cartridge fits in tray two.", PreChunkID: "m681dh",
+	}
+	plugin := &PluginMerge{chunkRepo: &expandChunkRepo{chunks: map[string]*types.Chunk{
+		first.ID: first, second.ID: second, continuation.ID: continuation,
+	}}}
+
+	for _, matched := range []*types.Chunk{first, second, continuation} {
+		t.Run(matched.ID, func(t *testing.T) {
+			result := &types.SearchResult{
+				ID: matched.ID, KnowledgeID: matched.KnowledgeID, ChunkType: string(matched.ChunkType),
+				Content: matched.Content,
+			}
+			got := plugin.expandShortContextWithNeighbors(t.Context(), []*types.SearchResult{result})
+			require.Len(t, got, 1)
+			if matched == first {
+				require.Equal(t, first.Content, got[0].Content)
+				return
+			}
+			require.Contains(t, got[0].Content, second.Content)
+			require.Contains(t, got[0].Content, continuation.Content)
+			require.NotContains(t, got[0].Content, "RD-680")
+			require.NotContains(t, got[0].SubChunkID, first.ID)
+		})
+	}
+}
+
+func TestExpandShortContextIncludesModelSubsections(t *testing.T) {
+	for _, tt := range []struct {
+		name, specsHeader, cartridgeHeader, otherHeader string
+		metadata                                        types.JSON
+	}{
+		{
+			name:            "heading paths",
+			specsHeader:     "# Catalog\n## M680dn\n### Specs",
+			cartridgeHeader: "# Catalog\n## M680dn\n### Cartridge",
+			otherHeader:     "# Catalog\n## M681dh\n### Specs",
+		},
+		{name: "legacy body headings"},
+		{
+			name:            "plain breadcrumbs use body headings on both hops",
+			specsHeader:     "file.pdf > Chapter 2 > Specs",
+			cartridgeHeader: "file.pdf > Chapter 2 > Cartridge",
+			otherHeader:     "file.pdf > Chapter 2 > Cartridge",
+		},
+		{
+			name:            "third level records",
+			specsHeader:     "# Catalog\n## Printers\n### M680dn\n#### Specs",
+			cartridgeHeader: "# Catalog\n## Printers\n### M680dn\n#### Cartridge",
+			otherHeader:     "# Catalog\n## Printers\n### M681dh\n#### Specs",
+			metadata:        types.JSON(`{"primary_heading_level":3}`),
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			specs := &types.Chunk{
+				ID: "specs", KnowledgeID: "doc", ChunkType: types.ChunkTypeText,
+				ContextHeader: tt.specsHeader, Content: "Print speed 40 ppm.",
+				NextChunkID: "cartridge", Metadata: tt.metadata,
+			}
+			cartridge := &types.Chunk{
+				ID: "cartridge", KnowledgeID: "doc", ChunkType: types.ChunkTypeText,
+				ContextHeader: tt.cartridgeHeader, Content: "Cartridge RD-680.",
+				PreChunkID: "specs", NextChunkID: "other", Metadata: tt.metadata,
+			}
+			other := &types.Chunk{
+				ID: "other", KnowledgeID: "doc", ChunkType: types.ChunkTypeText,
+				ContextHeader: tt.otherHeader, Content: "M681dh prints 50 ppm.",
+				PreChunkID: "cartridge", Metadata: tt.metadata,
+			}
+			if !strings.HasPrefix(tt.specsHeader, "#") {
+				specs.Content = "## M680dn\n### Specs\n" + specs.Content
+				cartridge.Content = "### Cartridge\n" + cartridge.Content
+				other.Content = "## M681dh\n### Specs\n" + other.Content
+			}
+			plugin := &PluginMerge{chunkRepo: &expandChunkRepo{chunks: map[string]*types.Chunk{
+				specs.ID: specs, cartridge.ID: cartridge, other.ID: other,
+			}}}
+			for _, hit := range []*types.Chunk{specs, cartridge} {
+				result := &types.SearchResult{
+					ID: hit.ID, KnowledgeID: hit.KnowledgeID, ChunkType: hit.ChunkType, Content: hit.Content,
+				}
+				got := plugin.expandShortContextWithNeighbors(t.Context(), []*types.SearchResult{result})
+				require.Len(t, got, 1)
+				require.Contains(t, got[0].Content, specs.Content)
+				require.Contains(t, got[0].Content, cartridge.Content)
+				require.NotContains(t, got[0].Content, "M681dh")
+				require.NotContains(t, got[0].SubChunkID, other.ID)
+			}
+		})
+	}
+}
+
+func TestExpandShortContextMixedHeadingLevels(t *testing.T) {
+	first := &types.Chunk{
+		ID: "a", KnowledgeID: "doc", ChunkType: types.ChunkTypeText,
+		Content: "### M680dn\nRD-680", NextChunkID: "b",
+	}
+	second := &types.Chunk{
+		ID: "b", KnowledgeID: "doc", ChunkType: types.ChunkTypeText,
+		Content: "### M681dh\nBL-681", PreChunkID: "a",
+	}
+	plugin := &PluginMerge{chunkRepo: &expandChunkRepo{chunks: map[string]*types.Chunk{
+		first.ID: first, second.ID: second,
+	}}}
+	for _, parsed := range []*types.Chunk{first, second} {
+		parsed.Metadata = types.JSON(`{"primary_heading_level":3}`)
+		for _, hit := range []*types.Chunk{first, second} {
+			result := &types.SearchResult{
+				ID: hit.ID, KnowledgeID: hit.KnowledgeID, ChunkType: string(hit.ChunkType), Content: hit.Content,
+			}
+			got := plugin.expandShortContextWithNeighbors(t.Context(), []*types.SearchResult{result})
+			require.Equal(t, hit.Content, got[0].Content, "parsed=%s hit=%s", parsed.ID, hit.ID)
+			require.Empty(t, got[0].SubChunkID)
+		}
+		parsed.Metadata = nil
 	}
 }
 

@@ -135,24 +135,27 @@ func (p *PluginMerge) expandShortContextWithNeighbors(
 
 		prevCursor := baseChunk.PreChunkID
 		nextCursor := baseChunk.NextChunkID
+		prevEdge, nextEdge := baseChunk, baseChunk
 
 		p.fetchChunksIfMissing(ctx, chunkMap, prevCursor, nextCursor)
 
 		if prevCursor != "" {
-			if prevChunk := chunkMap[prevCursor]; prevChunk != nil && prevChunk.KnowledgeID == baseChunk.KnowledgeID {
+			if prevChunk := chunkMap[prevCursor]; canExpandAcross(ctx, prevChunk, prevEdge) {
 				prevContent = prevChunk.Content
 				prevIDs = append(prevIDs, prevChunk.ID)
 				prevCursor = prevChunk.PreChunkID
+				prevEdge = prevChunk
 			} else {
 				prevCursor = ""
 			}
 		}
 
 		if nextCursor != "" {
-			if nextChunk := chunkMap[nextCursor]; nextChunk != nil && nextChunk.KnowledgeID == baseChunk.KnowledgeID {
+			if nextChunk := chunkMap[nextCursor]; canExpandAcross(ctx, nextEdge, nextChunk) {
 				nextContent = nextChunk.Content
 				nextIDs = append(nextIDs, nextChunk.ID)
 				nextCursor = nextChunk.NextChunkID
+				nextEdge = nextChunk
 			} else {
 				nextCursor = ""
 			}
@@ -174,11 +177,11 @@ func (p *PluginMerge) expandShortContextWithNeighbors(
 			expanded := false
 			if prevCursor != "" {
 				p.fetchChunksIfMissing(ctx, chunkMap, prevCursor)
-				if prevChunk := chunkMap[prevCursor]; prevChunk != nil &&
-					prevChunk.KnowledgeID == baseChunk.KnowledgeID {
+				if prevChunk := chunkMap[prevCursor]; canExpandAcross(ctx, prevChunk, prevEdge) {
 					prevContent = searchutil.JoinChunkContent(prevChunk.Content, prevContent, "\n\n")
 					prevIDs = append([]string{prevChunk.ID}, prevIDs...)
 					prevCursor = prevChunk.PreChunkID
+					prevEdge = prevChunk
 					expanded = true
 				} else {
 					prevCursor = ""
@@ -192,11 +195,11 @@ func (p *PluginMerge) expandShortContextWithNeighbors(
 
 			if nextCursor != "" {
 				p.fetchChunksIfMissing(ctx, chunkMap, nextCursor)
-				if nextChunk := chunkMap[nextCursor]; nextChunk != nil &&
-					nextChunk.KnowledgeID == baseChunk.KnowledgeID {
+				if nextChunk := chunkMap[nextCursor]; canExpandAcross(ctx, nextEdge, nextChunk) {
 					nextContent = searchutil.JoinChunkContent(nextContent, nextChunk.Content, "\n\n")
 					nextIDs = append(nextIDs, nextChunk.ID)
 					nextCursor = nextChunk.NextChunkID
+					nextEdge = nextChunk
 					expanded = true
 				} else {
 					nextCursor = ""
@@ -208,7 +211,7 @@ func (p *PluginMerge) expandShortContextWithNeighbors(
 			}
 		}
 
-		if merged == "" {
+		if merged == "" || len(prevIDs)+len(nextIDs) == 0 {
 			continue
 		}
 
@@ -242,6 +245,14 @@ func (p *PluginMerge) expandShortContextWithNeighbors(
 	}
 
 	return results
+}
+
+// canExpandAcross compares the two outermost chunks as expansion moves in
+// document order. This also stops at a heading reached on a later hop.
+func canExpandAcross(ctx context.Context, previous, next *types.Chunk) bool {
+	return previous != nil && next != nil && previous.KnowledgeID == next.KnowledgeID &&
+		!crossesRecordBoundary(ctx, chunkHeading(previous.ContextHeader, previous.Metadata),
+			chunkHeading(next.ContextHeader, next.Metadata), next.Content)
 }
 
 // runeLen returns the length of a string in runes

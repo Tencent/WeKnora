@@ -158,6 +158,27 @@ func TestSplitParentChild_AutoStrategyEnrichesChildBreadcrumbs(t *testing.T) {
 	}
 }
 
+func TestSplitParentChild_PreservesDocumentHeadingLevel(t *testing.T) {
+	body := strings.Repeat("Print speed 40 ppm. ", 14)
+	sections := "\n### Specs\n" + body + "\n### Cartridge\n" + body + "\n### Accessories\n" + body
+	doc := "# Catalog\n## A" + sections + "\n## B" + sections + "\n## C" + sections
+	parent := SplitterConfig{Strategy: StrategyHeading, ChunkSize: 1000}
+	child := SplitterConfig{Strategy: StrategyHeading, ChunkSize: 350}
+	result := SplitParentChild(doc, parent, child)
+	sawSubsection := false
+	for _, c := range result.Children {
+		if c.PrimaryLevel != 2 {
+			t.Fatalf("child %q has split level %d, want document level 2", c.ContextHeader, c.PrimaryLevel)
+		}
+		if strings.Contains(c.ContextHeader, "### Cartridge") {
+			sawSubsection = true
+		}
+	}
+	if !sawSubsection {
+		t.Fatal("expected child breadcrumbs to retain the subsection")
+	}
+}
+
 func firstHeader(cs []ChildChunk) string {
 	if len(cs) == 0 {
 		return ""

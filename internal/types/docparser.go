@@ -88,6 +88,7 @@ type ParsedChunk struct {
 	// part of the stored Content. Lets retrieval pipelines see section
 	// context without breaking End-Start == len(Content) invariants.
 	ContextHeader string
+	PrimaryLevel  int `json:"-"`
 	Seq           int
 	Start         int
 	End           int

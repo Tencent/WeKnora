@@ -1,10 +1,15 @@
 package chatpipeline
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"sort"
+	"strings"
+	"sync"
 
+	"github.com/Tencent/WeKnora/internal/infrastructure/chunker"
+	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/searchutil"
 	"github.com/Tencent/WeKnora/internal/sourceloc"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -34,7 +39,13 @@ func (p *PluginMerge) mergeSequentialChunks(
 		last := &groups[len(groups)-1]
 		lastChunk := last.result
 
-		switch classifyMerge(lastChunk, last.lastIndex, current) {
+		previous := tailHeading(lastChunk)
+		next := chunkHeading(current.ContextHeader, current.ChunkMetadata)
+		situation := mergeSeparate
+		if !crossesRecordBoundary(ctx, previous, next, current.Content) {
+			situation = classifyMerge(lastChunk, last.lastIndex, current)
+		}
+		switch situation {
 		case mergeSeparate:
 			groups = append(groups, mergedGroup{result: current, lastIndex: current.ChunkIndex})
 			continue
@@ -52,6 +63,11 @@ func (p *PluginMerge) mergeSequentialChunks(
 			recordMergedChild(ctx, knowledgeID, lastChunk, current, "image_merge")
 		}
 
+		if current.MergeTailHeading != nil {
+			next = *current.MergeTailHeading
+		}
+		next.Level = cmp.Or(next.Level, previous.Level)
+		lastChunk.MergeTailHeading = &next
 		lastChunk.SourceLocators = sourceloc.MergeLocators(lastChunk.SourceLocators, current.SourceLocators)
 
 		// Extend the merged group's span and keep the higher score.
@@ -150,6 +166,74 @@ func classifyMerge(lastChunk *types.SearchResult, lastIndex int, current *types.
 		return mergeSeparate
 	}
 	return mergeJoinText
+}
+
+type headingFallbackLogKey struct{}
+
+func chunkHeading(header string, metadata types.JSON) types.ChunkHeading {
+	return types.ChunkHeading{Header: header, Level: types.PrimaryHeadingLevel(metadata)}
+}
+
+func tailHeading(result *types.SearchResult) types.ChunkHeading {
+	if result.MergeTailHeading != nil {
+		return *result.MergeTailHeading
+	}
+	return chunkHeading(result.ContextHeader, result.ChunkMetadata)
+}
+
+// Prefer the next chunk's level, since its heading may start a new record.
+func recordHeadingLevel(ctx context.Context, previous, next int) int {
+	if level := cmp.Or(next, previous); level != 0 {
+		return level
+	}
+	if once, ok := ctx.Value(headingFallbackLogKey{}).(*sync.Once); ok {
+		once.Do(func() {
+			logger.Debug(ctx, "[Merge] Missing primary_heading_level on both chunks, assuming H2 records. "+
+				"Re-parse documents with H3 records once.")
+		})
+	}
+	return 2
+}
+
+func crossesRecordBoundary(ctx context.Context, previous, next types.ChunkHeading, nextContent string) bool {
+	if previous.Header != "" && next.Header != "" {
+		level := recordHeadingLevel(ctx, previous.Level, next.Level)
+		previousPath, previousOK := recordHeadingPath(previous.Header, level)
+		nextPath, nextOK := recordHeadingPath(next.Header, level)
+		if previousOK && nextOK {
+			return previousPath != nextPath
+		}
+	}
+	// Missing or plain-text breadcrumbs leave only the leading body heading.
+	for nextContent != "" {
+		line, rest, _ := strings.Cut(nextContent, "\n")
+		if strings.TrimSpace(line) != "" {
+			heading := strings.TrimLeft(line, " ")
+			if len(line)-len(heading) > 3 {
+				return false
+			}
+			match := chunker.MarkdownHeadingPattern.FindStringSubmatch(heading)
+			return match != nil && len(match[1]) <= recordHeadingLevel(ctx, previous.Level, next.Level)
+		}
+		nextContent = rest
+	}
+	return false
+}
+
+// Only BreadcrumbWithHashes paths ("# Catalog\n## Model") encode heading
+// depth. Plain titles and "file.pdf > Chapter" paths have unknown depth.
+func recordHeadingPath(header string, level int) (string, bool) {
+	offset := 0
+	for line := range strings.SplitSeq(header, "\n") {
+		if !chunker.MarkdownHeadingPattern.MatchString(line) {
+			return "", false
+		}
+		if len(line)-len(strings.TrimLeft(line, "#")) > level {
+			return strings.TrimSuffix(header[:offset], "\n"), true
+		}
+		offset += len(line) + 1
+	}
+	return header, true
 }
 
 // recordMergedChild records a merged chunk on the group result: appends its ID
