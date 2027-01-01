@@ -112,6 +112,26 @@ func TestDocUpload_DryRun_RejectsMissingPositional(t *testing.T) {
 	require.Error(t, err, "dry-run must reject missing positional file path")
 }
 
+func TestDocUpload_RejectsGlobWithoutRecursive(t *testing.T) {
+	for _, mode := range []struct {
+		name string
+		args []string
+	}{
+		{name: "upload"},
+		{name: "dry run", args: []string{"--dry-run"}},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			iostreams.SetForTest(t)
+			args := []string{"report.txt", "--glob", "*.pdf", "--kb", "00000000-0000-0000-0000-000000000001"}
+			args = append(args, mode.args...)
+			root := withRootHarnessDoc(NewCmdUpload(docDryRunFactory(t)), args...)
+			err := root.Execute()
+			require.ErrorContains(t, err, "--glob requires --recursive")
+			assert.Equal(t, 5, cmdutil.ExitCode(err))
+		})
+	}
+}
+
 // TestDocUpload_DryRun_RejectsBadMetadata: --metadata key=value enforces
 // the `key=value` shape; --dry-run must reject malformed values too.
 func TestDocUpload_DryRun_RejectsBadMetadata(t *testing.T) {
