@@ -346,7 +346,8 @@ func TestMCPOAuthAuthorizeRejectsAnExternalFrontendRedirectWith400(t *testing.T)
 	})
 	router.POST("/mcp-services/:id/oauth/authorize-url", env.handler.AuthorizeURL)
 	w := mcpMutationRequest(t, router, http.MethodPost, "/mcp-services/svc-1/oauth/authorize-url",
-		`{"redirect_uri":"https://app.example/api/v1/mcp-oauth/callback","frontend_redirect":"https://other.example/settings"}`)
+		`{"redirect_uri":"https://app.example/api/v1/mcp-oauth/callback",`+
+			`"frontend_redirect":"https://other.example/settings"}`)
 	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 	require.Contains(t, decodeMCPError(t, w).Error.Message, "frontend_redirect")
 	require.NotContains(t, w.Body.String(), "authorization_attempt")

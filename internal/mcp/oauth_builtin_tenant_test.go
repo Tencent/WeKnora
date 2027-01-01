@@ -35,7 +35,9 @@ func TestBuiltinOAuthAuthorizationIsSharedAcrossWorkspaces(t *testing.T) {
 	alice := types.Principal{Type: types.PrincipalWebUser, ID: "alice"}
 	bob := types.Principal{Type: types.PrincipalWebUser, ID: "bob"}
 
-	_, aliceState, err := manager.StartAuthorization(ctx, service, 7, alice, "http://localhost"+oauthCallbackPath, "/", "proof")
+	_, aliceState, err := manager.StartAuthorization(
+		ctx, service, 7, alice, "http://localhost"+oauthCallbackPath, "/", "proof",
+	)
 	require.NoError(t, err)
 	require.Equal(t, 1, server.registrations)
 	registered, err := repo.GetClient(ctx, 0, service.ID)
@@ -58,7 +60,9 @@ func TestBuiltinOAuthAuthorizationIsSharedAcrossWorkspaces(t *testing.T) {
 	require.True(t, authorized)
 
 	// A second user in another workspace reuses the registration.
-	_, bobState, err := manager.StartAuthorization(ctx, service, 9, bob, "http://localhost"+oauthCallbackPath, "/", "proof")
+	_, bobState, err := manager.StartAuthorization(
+		ctx, service, 9, bob, "http://localhost"+oauthCallbackPath, "/", "proof",
+	)
 	require.NoError(t, err)
 	require.Equal(t, 1, server.registrations, "no second registration")
 	done, err := manager.IsAuthorizationAttemptComplete(ctx, 9, bob, service.ID, bobState)
@@ -89,7 +93,9 @@ func TestWorkspaceOAuthServiceKeepsCallerTenant(t *testing.T) {
 	ctx := context.Background()
 	alice := types.Principal{Type: types.PrincipalWebUser, ID: "alice"}
 
-	_, state, err := manager.StartAuthorization(ctx, service, 7, alice, "http://localhost"+oauthCallbackPath, "/", "proof")
+	_, state, err := manager.StartAuthorization(
+		ctx, service, 7, alice, "http://localhost"+oauthCallbackPath, "/", "proof",
+	)
 	require.NoError(t, err)
 	result, err := manager.CompleteAuthorization(ctx, state, "code", "proof", server.URL)
 	require.NoError(t, err)
@@ -128,13 +134,18 @@ func TestDynamicRegistrationRaceLoserUsesTheStoredClient(t *testing.T) {
 	service := builtinService(server)
 	repo := &racingOAuthRepo{
 		fakeOAuthRepo: newFakeOAuthRepo(),
-		winner:        &types.MCPOAuthClient{TenantID: 0, ServiceID: service.ID, ClientID: "winner-client", RedirectURI: "http://localhost" + oauthCallbackPath},
+		winner: &types.MCPOAuthClient{
+			TenantID: 0, ServiceID: service.ID, ClientID: "winner-client",
+			RedirectURI: "http://localhost" + oauthCallbackPath,
+		},
 	}
 	manager := NewOAuthManager(repo, fakeMCPServiceRepo{service: service}, nil)
 	ctx := context.Background()
 	alice := types.Principal{Type: types.PrincipalWebUser, ID: "alice"}
 
-	authURL, state, err := manager.StartAuthorization(ctx, service, 7, alice, "http://localhost"+oauthCallbackPath, "/", "proof")
+	authURL, state, err := manager.StartAuthorization(
+		ctx, service, 7, alice, "http://localhost"+oauthCallbackPath, "/", "proof",
+	)
 	require.NoError(t, err)
 	parsed, err := url.Parse(authURL)
 	require.NoError(t, err)
