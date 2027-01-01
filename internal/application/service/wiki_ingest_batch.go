@@ -261,6 +261,20 @@ func (s *wikiIngestService) newWikiBatchContext(
 	}
 }
 
+// wikiModelContext resolves a KB-scoped model under the knowledge base owner's
+// tenant rather than the tenant of the principal that triggered the batch.
+// Shared KBs can be processed by a caller from another tenant while their
+// synthesis model belongs to the KB owner (#6665).
+func wikiModelContext(ctx context.Context, kb *types.KnowledgeBase) context.Context {
+	if kb == nil || kb.TenantID == 0 {
+		return ctx
+	}
+	if tenantID, ok := types.TenantIDFromContext(ctx); ok && tenantID == kb.TenantID {
+		return ctx
+	}
+	return context.WithValue(ctx, types.TenantIDContextKey, kb.TenantID)
+}
+
 func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task) (retErr error) {
 	ctx = context.WithValue(ctx, wikiSkipSourceNotesKey{}, true)
 	taskStartedAt := time.Now()
@@ -457,7 +471,7 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 	if synthesisModelID == "" {
 		modelErr = ErrModelNotFound
 	} else {
-		chatModel, modelErr = s.modelService.GetChatModel(ctx, synthesisModelID)
+		chatModel, modelErr = s.modelService.GetChatModel(wikiModelContext(ctx, kb), synthesisModelID)
 	}
 	if modelErr != nil && s.progressRepo == nil {
 		exitStatus = "get_chat_model_failed"
@@ -599,8 +613,12 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 		if !errors.Is(modelErr, ErrModelNotFound) && !isFinalAsynqAttempt(ctx) {
 			return fmt.Errorf("wiki ingest: get chat model: %w", modelErr)
 		}
+		reason := "Wiki synthesis model unavailable. Check the knowledge base model settings"
+		if errors.Is(modelErr, ErrModelNotFound) {
+			reason = "Wiki synthesis model not found. Select a model in the knowledge base workspace and retry"
+		}
 		for _, op := range pendingOps {
-			progress.stop(op.dbID, "Wiki synthesis model unavailable. Check the knowledge base model settings")
+			progress.stop(op.dbID, reason)
 		}
 		if err := progress.retry(ctx, pendingOps); err != nil {
 			return err
@@ -1550,7 +1568,7 @@ func (s *wikiIngestService) ProcessWikiFinalize(ctx context.Context, t *asynq.Ta
 
 	indexRebuilt := false
 	if kb.IsWikiAutoGenerateEnabled() && changeDesc.Len() > 0 && synthesisModelID != "" {
-		chatModel, mErr := s.modelService.GetChatModel(ctx, synthesisModelID)
+		chatModel, mErr := s.modelService.GetChatModel(wikiModelContext(ctx, kb), synthesisModelID)
 		if mErr != nil {
 			logger.Warnf(ctx, "wiki finalize: get chat model failed: %v", mErr)
 		} else if err := s.rebuildIndexPage(ctx, chatModel, payload, changeDesc.String(), lang,
