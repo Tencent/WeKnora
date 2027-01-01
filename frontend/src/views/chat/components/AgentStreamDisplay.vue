@@ -1473,6 +1473,7 @@ const openReferencesDrawer = (
   referencesDrawer.open({
     references: refs,
     highlight: highlight || null,
+    query: props.userQuery || '',
     messageId: props.session?.id,
   })
   return true
