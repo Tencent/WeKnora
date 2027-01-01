@@ -71,8 +71,11 @@ func TestAPI_PaginateFormats(t *testing.T) {
 			flags: []string{"--format", "json", "--jq", ".data.data | length"}, json: "3",
 		},
 		{
+			// Same projection as the "json jq" case: --jq roots at the
+			// {ok,data,meta} envelope in both formats, so the expression is
+			// not format-dependent.
 			name: "ndjson jq", bodies: pages, env: "text",
-			flags: []string{"--format", "ndjson", "--jq", ".data | length"}, json: "3",
+			flags: []string{"--format", "ndjson", "--jq", ".data.data | length"}, json: "3",
 		},
 		{
 			name: "text environment jq rejected", bodies: pages, env: "text",

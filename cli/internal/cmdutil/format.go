@@ -116,11 +116,15 @@ func (o *FormatOptions) WantsJSON() bool {
 //
 // FormatJSON path: envelope is {ok:true, data:..., meta?:..., profile?:...}.
 // Indent is determined by o.TTY (populated by ResolveDefault).
-// When o.JQ is set, jq evaluates against the full envelope JSON, so users
-// project with ".data[]", ".meta.count", etc.
 //
-// FormatNDJSON path: emits one bare JSON object per line (no envelope).
-// Matches the NDJSON event-passthrough contract used by streaming commands.
+// FormatNDJSON path: without o.JQ, emits one bare JSON object per line (no
+// envelope). Matches the NDJSON event-passthrough contract used by streaming
+// commands.
+//
+// When o.JQ is set, jq evaluates against the full envelope JSON in either
+// mode, so users project with ".data[]", ".meta.count", etc. The root does
+// not depend on --format; writeJQ emits one line per result, which keeps the
+// NDJSON line-per-value shape.
 //
 // FormatText path returns an error so a missed dispatch surfaces loudly.
 func (o *FormatOptions) Emit(w io.Writer, data any, meta *output.Meta) error {
@@ -132,7 +136,11 @@ func (o *FormatOptions) Emit(w io.Writer, data any, meta *output.Meta) error {
 		return output.WriteEnvelope(w, data, meta, o.TTY, globalProfile)
 	case FormatNDJSON:
 		if o.JQ != "" {
-			return mapJQError(format.WriteJSONFiltered(w, data, nil, o.JQ))
+			// Same root as FormatJSON: --jq runs against the {ok,data,meta}
+			// envelope in both modes, so a documented `.data[]` projection
+			// selects the same value either way. writeJQ already emits one
+			// line per result, so the NDJSON line-per-value shape is kept.
+			return mapJQError(format.WriteJSONFiltered(w, output.NewEnvelope(data, meta, globalProfile), nil, o.JQ))
 		}
 		return format.WriteNDJSON(w, data)
 	case FormatText:

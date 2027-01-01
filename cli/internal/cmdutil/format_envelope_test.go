@@ -86,3 +86,39 @@ func TestEmit_PopulatesProfile(t *testing.T) {
 		t.Errorf("expected profile:staging in envelope; got %q", got)
 	}
 }
+
+// TestEmit_NDJSON_JQUsesEnvelopeRoot pins that --jq selects the same value
+// under --format json and --format ndjson. cli/README.md, the shared CLI
+// skill and the generated --help hint (AddFormatFlag) all document the
+// projection as ".data.<field>" / ".data[].<field>" without qualifying the
+// format, so an agent that switches format must not need a different
+// expression or receive exit 5 for a valid one.
+func TestEmit_NDJSON_JQUsesEnvelopeRoot(t *testing.T) {
+	count := 2
+	list := []map[string]any{{"id": "a"}, {"id": "b"}}
+	object := map[string]any{"id": "a", "name": "Eng"}
+
+	cases := []struct {
+		name string
+		data any
+		jq   string
+		want string
+	}{
+		{"list items", list, ".data[].id", "a\nb\n"},
+		{"list first item", list, ".data[0].id", "a\n"},
+		{"object field", object, ".data.id", "a\n"},
+		{"meta count", list, ".meta.count", "2\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			fopts := &cmdutil.FormatOptions{Mode: cmdutil.FormatNDJSON, JQ: tc.jq}
+			if err := fopts.Emit(&buf, tc.data, &output.Meta{Count: &count}); err != nil {
+				t.Fatalf("ndjson Emit: %v", err)
+			}
+			if buf.String() != tc.want {
+				t.Errorf("ndjson: got %q want %q", buf.String(), tc.want)
+			}
+		})
+	}
+}
