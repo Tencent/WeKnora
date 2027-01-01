@@ -329,8 +329,8 @@ func TestRetrieveFromStoresRefillsPastStaleImageVectors(t *testing.T) {
 				KBIDs: []string{"kb"}, Engine: buildBoundComposite(t, engine), TopK: 50,
 				ImageKBIDs: tc.imageKBs,
 				BaseParams: []types.RetrieveParams{
-					{RetrieverType: types.VectorRetrieverType},
-					{RetrieverType: types.KeywordsRetrieverType},
+					{RetrieverType: types.VectorRetrieverType, KnowledgeBaseIDs: []string{"kb"}},
+					{RetrieverType: types.KeywordsRetrieverType, KnowledgeBaseIDs: []string{"kb"}},
 				},
 			}
 			res, err := (&knowledgeBaseService{}).retrieveFromStores(
@@ -421,8 +421,8 @@ func TestRetrieveFromStoresRefillsPastKeywordImageRows(t *testing.T) {
 				KBIDs: []string{"kb"}, Engine: buildBoundComposite(t, engine), TopK: 50,
 				ImageKBIDs: tc.imageKBs,
 				BaseParams: []types.RetrieveParams{
-					{RetrieverType: types.VectorRetrieverType},
-					{RetrieverType: types.KeywordsRetrieverType},
+					{RetrieverType: types.VectorRetrieverType, KnowledgeBaseIDs: []string{"kb"}},
+					{RetrieverType: types.KeywordsRetrieverType, KnowledgeBaseIDs: []string{"kb"}},
 				},
 			}
 			res, err := (&knowledgeBaseService{}).retrieveFromStores(
@@ -516,8 +516,8 @@ func TestRetrieveFromStoresKeepsThePoolWhenARefillIsIncomplete(t *testing.T) {
 			g := &storeGroup{
 				KBIDs: []string{"kb"}, Engine: buildBoundComposite(t, engine), TopK: 50,
 				BaseParams: []types.RetrieveParams{
-					{RetrieverType: types.VectorRetrieverType},
-					{RetrieverType: types.KeywordsRetrieverType},
+					{RetrieverType: types.VectorRetrieverType, KnowledgeBaseIDs: []string{"kb"}},
+					{RetrieverType: types.KeywordsRetrieverType, KnowledgeBaseIDs: []string{"kb"}},
 				},
 			}
 			res, err := (&knowledgeBaseService{}).retrieveFromStores(
