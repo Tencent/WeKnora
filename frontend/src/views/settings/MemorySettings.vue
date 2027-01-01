@@ -55,7 +55,8 @@
         <div class="setting-control">
           <t-switch
             v-model="userEnabled"
-            :disabled="!settings || !settings.workspace_enabled"
+            :disabled="!settings || !settings.workspace_enabled || enabledSaving"
+            :loading="enabledSaving"
             @change="handleEnabledChange"
           />
         </div>
@@ -107,14 +108,20 @@
                   <t-button size="small" variant="outline" @click="addVisible = false">
                     {{ t('common.cancel') }}
                   </t-button>
-                  <t-button size="small" theme="primary" :disabled="!draftContent.trim()" @click="handleCreate">
+                  <t-button
+                    size="small"
+                    theme="primary"
+                    :loading="creating"
+                    :disabled="!draftContent.trim() || creating"
+                    @click="handleCreate"
+                  >
                     {{ t('memorySettings.add') }}
                   </t-button>
                 </div>
               </div>
             </template>
           </t-popup>
-          <t-button size="small" variant="text" @click="handleExport">
+          <t-button size="small" variant="text" :loading="exporting" :disabled="exporting" @click="handleExport">
             <template #icon><t-icon name="download" /></template>
             {{ t('memorySettings.export') }}
           </t-button>
@@ -129,7 +136,7 @@
               size="small"
               variant="text"
               :loading="consolidating"
-              :disabled="!canWrite || totalAll === 0"
+              :disabled="!canWrite || totalAll === 0 || consolidating"
             >
               <template #icon><t-icon name="swap" /></template>
               {{ t('memorySettings.consolidate') }}
@@ -143,7 +150,13 @@
             placement="left"
             @confirm="handleClear"
           >
-            <t-button size="small" theme="danger" variant="text" :disabled="totalAll === 0 && trackingCount === 0 && documentCount === 0">
+            <t-button
+              size="small"
+              theme="danger"
+              variant="text"
+              :loading="clearing"
+              :disabled="clearing || (totalAll === 0 && trackingCount === 0 && documentCount === 0)"
+            >
               <template #icon><t-icon name="delete" /></template>
               {{ t('memorySettings.clear') }}
             </t-button>
@@ -204,7 +217,13 @@
                 placement="left"
                 @confirm="handleStopTrackingDocument(doc)"
               >
-                <t-button size="small" theme="default" variant="text">
+                <t-button
+                  size="small"
+                  theme="default"
+                  variant="text"
+                  :loading="busyIds.has(doc.id)"
+                  :disabled="busyIds.has(doc.id)"
+                >
                   {{ t('memorySettings.stopTrackingDocument') }}
                 </t-button>
               </t-popconfirm>
@@ -236,7 +255,8 @@
                 size="small"
                 theme="primary"
                 variant="text"
-                :disabled="!canWrite"
+                :loading="busyIds.has(topic.id)"
+                :disabled="!canWrite || busyIds.has(topic.id)"
                 @click="handlePromoteTopic(topic)"
               >
                 <template #icon><t-icon name="star" /></template>
@@ -250,7 +270,13 @@
                 placement="left"
                 @confirm="handleDismissTopic(topic)"
               >
-                <t-button size="small" theme="default" variant="text">
+                <t-button
+                  size="small"
+                  theme="default"
+                  variant="text"
+                  :loading="busyIds.has(topic.id)"
+                  :disabled="busyIds.has(topic.id)"
+                >
                   {{ t('memorySettings.dismissTopic') }}
                 </t-button>
               </t-popconfirm>
@@ -282,13 +308,21 @@
                   size="small"
                   theme="primary"
                   variant="text"
-                  :disabled="!canWrite"
+                  :loading="busyIds.has(item.id)"
+                  :disabled="!canWrite || busyIds.has(item.id)"
                   @click="handleConfirm(item)"
                 >
                   <template #icon><t-icon name="check" /></template>
                   {{ t('memorySettings.confirmGuess') }}
                 </t-button>
-                <t-button size="small" theme="default" variant="text" @click="handleReject(item)">
+                <t-button
+                  size="small"
+                  theme="default"
+                  variant="text"
+                  :loading="busyIds.has(item.id)"
+                  :disabled="busyIds.has(item.id)"
+                  @click="handleReject(item)"
+                >
                   <template #icon><t-icon name="close" /></template>
                   {{ t('memorySettings.rejectGuess') }}
                 </t-button>
@@ -299,7 +333,7 @@
                 trigger="click"
                 placement="bottom-right"
                 destroy-on-close
-                @visible-change="(visible: boolean) => { if (visible) startEdit(item); else editingId = '' }"
+                @visible-change="(visible: boolean) => { if (visible) startEdit(item); else closeEdit(item.id) }"
               >
                 <t-button
                   size="small"
@@ -313,24 +347,28 @@
                   <template #icon><t-icon name="edit" /></template>
                 </t-button>
                 <template #content>
-                  <div class="memory-edit-popup" @click.stop @keydown.esc="editingId = ''">
+                  <div class="memory-edit-popup" @click.stop @keydown.esc="closeEdit(item.id)">
                     <div class="memory-edit-title">{{ t('common.edit') }}</div>
                     <t-textarea
                       v-model="editingContent"
                       :aria-label="t('memorySettings.addContentLabel')"
                       :autosize="{ minRows: 3, maxRows: 8 }"
                       autofocus
-                      @keydown.enter.ctrl.prevent="handleSaveEdit(item)"
-                      @keydown.enter.meta.prevent="handleSaveEdit(item)"
+                      @keydown="(_value: string, context: { e: KeyboardEvent }) => handleEditKeydown(context.e, item)"
                     />
                     <div class="memory-edit-footer">
                       <span class="memory-edit-kind">{{ kindLabel(item.kind) }}</span>
                       <div class="memory-edit-actions">
-                        <t-button size="small" theme="default" variant="text" @click="editingId = ''">
+                        <t-button size="small" theme="default" variant="text" @click="closeEdit(item.id)">
                           {{ t('common.cancel') }}
                         </t-button>
-                        <t-button size="small" theme="primary" :disabled="!editingContent.trim()"
-                          @click="handleSaveEdit(item)">
+                        <t-button
+                          size="small"
+                          theme="primary"
+                          :loading="savingEditId === item.id"
+                          :disabled="!editingContent.trim() || Boolean(savingEditId)"
+                          @click="handleSaveEdit(item)"
+                        >
                           {{ t('common.save') }}
                         </t-button>
                       </div>
@@ -354,6 +392,8 @@
                   theme="danger"
                   variant="text"
                   shape="square"
+                  :loading="busyIds.has(item.id)"
+                  :disabled="busyIds.has(item.id)"
                   :style="{ visibility: editingId === item.id ? 'hidden' : undefined }"
                   :title="t('common.delete')"
                 >
@@ -380,7 +420,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
@@ -420,6 +460,10 @@ const items = ref<MemoryItem[]>([])
 const topics = ref<MemoryTopic[]>([])
 const documents = ref<MemoryDoc[]>([])
 const total = ref(0)
+// Pagination totals belong to the current list request only. The tab badges
+// below are fed by loadCounts as well, so they must not drive the pager.
+const trackingTotal = ref(0)
+const documentTotal = ref(0)
 const trackingCount = ref(0)
 const documentCount = ref(0)
 const tab = ref<MemoryListTab>('active')
@@ -427,6 +471,28 @@ const loading = ref(false)
 const consolidating = ref(false)
 const page = ref(1)
 const pageSize = 20
+
+// Request ownership. Every read takes a sequence number when it starts and only
+// writes state while it is still the newest of its kind; unmount bumps all of
+// them so nothing that settles afterwards touches state or starts new work.
+// Committed mutations are the exception: their toast always shows, but local
+// state and follow-up refreshes only apply while the owner is still valid.
+let isUnmounted = false
+let listSeq = 0
+let countsSeq = 0
+let trackingCountSeq = 0
+let documentCountSeq = 0
+let settingsSeq = 0
+let navVersion = 0
+let editOpenSeq = 0
+let addOpenSeq = 0
+
+const enabledSaving = ref(false)
+const creating = ref(false)
+const clearing = ref(false)
+const exporting = ref(false)
+const savingEditId = ref('')
+const busyIds = ref(new Set<string>())
 
 const draftKind = ref<MemoryKind>('fact')
 const draftContent = ref('')
@@ -457,8 +523,8 @@ const isTracking = computed(() => tab.value === 'tracking')
 const isDocuments = computed(() => tab.value === 'documents')
 const isItems = computed(() => !isTracking.value && !isDocuments.value)
 const listTotal = computed(() => {
-  if (isTracking.value) return trackingCount.value
-  if (isDocuments.value) return documentCount.value
+  if (isTracking.value) return trackingTotal.value
+  if (isDocuments.value) return documentTotal.value
   return total.value
 })
 const listIsEmpty = computed(() => {
@@ -567,8 +633,14 @@ const topicProgressText = (topic: MemoryTopic) => {
 }
 
 const loadSettings = async () => {
+  if (isUnmounted) return
+  // A read that starts while the switch is saving is discarded on return and
+  // must not invalidate the save's own ownership token.
+  const wasSaving = enabledSaving.value
+  const sSeq = wasSaving ? settingsSeq : ++settingsSeq
   try {
     const response = await getMemorySettings()
+    if (isUnmounted || wasSaving || enabledSaving.value || sSeq !== settingsSeq) return
     settings.value = response.data
     userEnabled.value = response.data.user_enabled
   } catch (error: any) {
@@ -576,76 +648,94 @@ const loadSettings = async () => {
   }
 }
 
-const loadItems = async () => {
-  loading.value = true
+const loadItems = async (status: MemoryStatus, offset: number, isCurrentList: () => boolean) => {
   try {
-    const response = await listMemoryItems({
-      status: tab.value as MemoryStatus,
-      limit: pageSize,
-      offset: (page.value - 1) * pageSize,
-    })
+    const response = await listMemoryItems({ status, limit: pageSize, offset })
+    if (!isCurrentList()) return
     items.value = response.data || []
     total.value = response.total || 0
+    // A refresh that removed the row being edited leaves the popup pointing at
+    // nothing; the row that is mid-save is kept until its own save settles.
+    if (
+      isItems.value &&
+      editingId.value &&
+      editingId.value !== savingEditId.value &&
+      !items.value.some((item) => item.id === editingId.value)
+    ) {
+      editingId.value = ''
+    }
   } catch (error: any) {
+    if (!isCurrentList()) return
     console.error('Failed to load memories:', error)
     items.value = []
     total.value = 0
-  } finally {
-    loading.value = false
+    // The row is gone from view; a stale draft must not pop back open if the
+    // same row reappears after the next successful refresh.
+    if (editingId.value && editingId.value !== savingEditId.value) editingId.value = ''
   }
 }
 
-const loadTopics = async () => {
-  loading.value = true
+const loadTopics = async (offset: number, isCurrentList: () => boolean) => {
+  const tSeq = ++trackingCountSeq
   try {
-    const response = await listMemoryTopics({
-      limit: pageSize,
-      offset: (page.value - 1) * pageSize,
-    })
+    const response = await listMemoryTopics({ limit: pageSize, offset })
+    if (!isCurrentList()) return
     topics.value = response.data || []
-    trackingCount.value = response.total || 0
+    trackingTotal.value = response.total || 0
+    if (tSeq === trackingCountSeq) trackingCount.value = response.total || 0
   } catch (error: any) {
+    if (!isCurrentList()) return
     console.error('Failed to load topics:', error)
     topics.value = []
-    trackingCount.value = 0
-  } finally {
-    loading.value = false
+    trackingTotal.value = 0
+    if (tSeq === trackingCountSeq) trackingCount.value = 0
   }
 }
 
-const loadDocuments = async () => {
-  loading.value = true
+const loadDocuments = async (offset: number, isCurrentList: () => boolean) => {
+  const dSeq = ++documentCountSeq
   try {
-    const response = await listMemoryDocuments({
-      limit: pageSize,
-      offset: (page.value - 1) * pageSize,
-    })
+    const response = await listMemoryDocuments({ limit: pageSize, offset })
+    if (!isCurrentList()) return
     documents.value = response.data || []
-    documentCount.value = response.total || 0
+    documentTotal.value = response.total || 0
+    if (dSeq === documentCountSeq) documentCount.value = response.total || 0
   } catch (error: any) {
+    if (!isCurrentList()) return
     console.error('Failed to load documents:', error)
     documents.value = []
-    documentCount.value = 0
-  } finally {
-    loading.value = false
+    documentTotal.value = 0
+    if (dSeq === documentCountSeq) documentCount.value = 0
   }
 }
 
 const loadList = async () => {
-  if (isTracking.value) {
-    await loadTopics()
-    return
+  if (isUnmounted) return
+  const seq = ++listSeq
+  const isCurrentList = () => !isUnmounted && seq === listSeq
+  const currentTab = tab.value
+  const offset = (page.value - 1) * pageSize
+  loading.value = true
+  try {
+    if (currentTab === 'tracking') {
+      await loadTopics(offset, isCurrentList)
+    } else if (currentTab === 'documents') {
+      await loadDocuments(offset, isCurrentList)
+    } else {
+      await loadItems(currentTab, offset, isCurrentList)
+    }
+  } finally {
+    if (isCurrentList()) loading.value = false
   }
-  if (isDocuments.value) {
-    await loadDocuments()
-    return
-  }
-  await loadItems()
 }
 
 // Counts are loaded per status so every tab carries its own size, which is how
 // a user finds out an inference is waiting for them without switching tabs.
 const loadCounts = async () => {
+  if (isUnmounted) return
+  const cSeq = ++countsSeq
+  const tSeq = ++trackingCountSeq
+  const dSeq = ++documentCountSeq
   const [totals, topicResponse, documentResponse] = await Promise.all([
     Promise.all(
       statuses.map(async (value) => {
@@ -660,11 +750,14 @@ const loadCounts = async () => {
     listMemoryTopics({ limit: 1 }).catch(() => ({ total: 0 })),
     listMemoryDocuments({ limit: 1 }).catch(() => ({ total: 0 })),
   ])
-  statuses.forEach((value, index) => {
-    counts.value[value] = totals[index]
-  })
-  trackingCount.value = topicResponse.total || 0
-  documentCount.value = documentResponse.total || 0
+  if (isUnmounted) return
+  if (cSeq === countsSeq) {
+    statuses.forEach((value, index) => {
+      counts.value[value] = totals[index]
+    })
+  }
+  if (tSeq === trackingCountSeq) trackingCount.value = topicResponse.total || 0
+  if (dSeq === documentCountSeq) documentCount.value = documentResponse.total || 0
 }
 
 const reload = async () => {
@@ -672,24 +765,76 @@ const reload = async () => {
   await Promise.all([loadList(), loadCounts()])
 }
 
-const handlePromoteTopic = async (topic: MemoryTopic) => {
+// Refresh after a mutation has already been reported. Failures are logged only:
+// the write succeeded, so a failed refresh must never read as a failed save.
+const refreshAfterMutation = async (refresh: () => Promise<unknown>) => {
+  if (isUnmounted) return
   try {
-    await promoteMemoryTopic(topic.id)
-    MessagePlugin.success(t('memorySettings.promoteSuccess'))
-    tab.value = 'active'
-    await reload()
+    await refresh()
   } catch (error: any) {
-    MessagePlugin.error(error?.message || t('memorySettings.promoteFailed'))
+    console.error('Failed to refresh memories after change:', error)
+  }
+}
+
+const refreshCurrent = () => Promise.all([loadList(), loadCounts()])
+
+const lockRow = (id: string) => {
+  if (isUnmounted || busyIds.value.has(id)) return false
+  busyIds.value.add(id)
+  return true
+}
+
+const unlockRow = (id: string) => {
+  if (isUnmounted) return
+  busyIds.value.delete(id)
+}
+
+// Refresh after a write that succeeded. A user who navigated while the request
+// was in flight keeps the tab and page they chose: only the current view and
+// the counts are refreshed, at the offset they are looking at. Otherwise the
+// list restarts from page one, optionally on the tab the write's result lives in.
+const refreshAfterWrite = async (nav: number, targetTab?: MemoryListTab) => {
+  if (nav !== navVersion) {
+    await refreshCurrent()
+    return
+  }
+  if (targetTab) tab.value = targetTab
+  await reload()
+}
+
+const handlePromoteTopic = async (topic: MemoryTopic) => {
+  if (!lockRow(topic.id)) return
+  const nav = navVersion
+  try {
+    try {
+      await promoteMemoryTopic(topic.id)
+    } catch (error: any) {
+      MessagePlugin.error(error?.message || t('memorySettings.promoteFailed'))
+      return
+    }
+    MessagePlugin.success(t('memorySettings.promoteSuccess'))
+    // Only pull the user back to the interest list if they have not navigated
+    // away while the request was in flight.
+    await refreshAfterMutation(() => refreshAfterWrite(nav, 'active'))
+  } finally {
+    unlockRow(topic.id)
   }
 }
 
 const handleDismissTopic = async (topic: MemoryTopic) => {
+  if (!lockRow(topic.id)) return
+  const nav = navVersion
   try {
-    await deleteMemoryTopic(topic.id)
+    try {
+      await deleteMemoryTopic(topic.id)
+    } catch (error: any) {
+      MessagePlugin.error(error?.message || t('memorySettings.dismissFailed'))
+      return
+    }
     MessagePlugin.success(t('memorySettings.dismissSuccess'))
-    await reload()
-  } catch (error: any) {
-    MessagePlugin.error(error?.message || t('memorySettings.dismissFailed'))
+    await refreshAfterMutation(() => refreshAfterWrite(nav))
+  } finally {
+    unlockRow(topic.id)
   }
 }
 
@@ -706,117 +851,222 @@ const handleOpenDocument = (doc: MemoryDoc) => {
 }
 
 const handleStopTrackingDocument = async (doc: MemoryDoc) => {
+  if (!lockRow(doc.id)) return
+  const nav = navVersion
   try {
-    await deleteMemoryDocument(doc.id)
+    try {
+      await deleteMemoryDocument(doc.id)
+    } catch (error: any) {
+      MessagePlugin.error(error?.message || t('memorySettings.stopTrackingDocumentFailed'))
+      return
+    }
     MessagePlugin.success(t('memorySettings.stopTrackingDocumentSuccess'))
-    await reload()
-  } catch (error: any) {
-    MessagePlugin.error(error?.message || t('memorySettings.stopTrackingDocumentFailed'))
+    await refreshAfterMutation(() => refreshAfterWrite(nav))
+  } finally {
+    unlockRow(doc.id)
   }
 }
 
 const handleConfirm = async (item: MemoryItem) => {
+  if (!lockRow(item.id)) return
+  const nav = navVersion
   try {
-    await confirmMemoryItem(item.id)
+    try {
+      await confirmMemoryItem(item.id)
+    } catch (error: any) {
+      MessagePlugin.error(error?.message || t('memorySettings.confirmFailed'))
+      return
+    }
     MessagePlugin.success(t('memorySettings.confirmSuccess'))
-    await reload()
-  } catch (error: any) {
-    MessagePlugin.error(error?.message || t('memorySettings.confirmFailed'))
+    await refreshAfterMutation(() => refreshAfterWrite(nav))
+  } finally {
+    unlockRow(item.id)
   }
 }
 
 const handleReject = async (item: MemoryItem) => {
+  if (!lockRow(item.id)) return
+  const nav = navVersion
   try {
-    await rejectMemoryItem(item.id)
+    try {
+      await rejectMemoryItem(item.id)
+    } catch (error: any) {
+      MessagePlugin.error(error?.message || t('memorySettings.rejectFailed'))
+      return
+    }
     MessagePlugin.success(t('memorySettings.rejectSuccess'))
-    await reload()
-  } catch (error: any) {
-    MessagePlugin.error(error?.message || t('memorySettings.rejectFailed'))
+    await refreshAfterMutation(() => refreshAfterWrite(nav))
+  } finally {
+    unlockRow(item.id)
   }
 }
 
+// Leaving the current view invalidates an open edit popup: the row it pointed
+// at may not be on the next tab or page, and coming back must not re-open it.
 const handleTabChange = async (value: string | number) => {
+  if (isUnmounted) return
+  ++navVersion
+  editingId.value = ''
   tab.value = value as MemoryListTab
   await reload()
 }
 
 const handlePageChange = async (current: number) => {
+  if (isUnmounted) return
+  ++navVersion
+  editingId.value = ''
   page.value = current
   await loadList()
 }
 
 const handleEnabledChange = async (value: boolean) => {
+  if (isUnmounted || enabledSaving.value) return
+  enabledSaving.value = true
+  const sSeq = ++settingsSeq
   try {
     const response = await updateMemoryEnabled(value)
-    settings.value = response.data
-    userEnabled.value = response.data.user_enabled
     MessagePlugin.success(
       value ? t('memorySettings.toasts.enabled') : t('memorySettings.toasts.disabled'),
     )
+    if (!isUnmounted && sSeq === settingsSeq) {
+      settings.value = response.data
+      userEnabled.value = response.data.user_enabled
+    }
   } catch (error: any) {
-    userEnabled.value = !value
     MessagePlugin.error(t('memorySettings.toasts.saveFailed', { message: error?.message || '' }))
+    // Roll back to the last confirmed value, not to the negation of the
+    // request: another load may have changed what the server holds.
+    if (!isUnmounted && sSeq === settingsSeq) {
+      userEnabled.value = settings.value?.user_enabled ?? !value
+    }
+  } finally {
+    if (!isUnmounted && sSeq === settingsSeq) enabledSaving.value = false
   }
 }
 
 watch(addVisible, (visible) => {
-  if (visible) draftContent.value = ''
+  if (visible) {
+    ++addOpenSeq
+    draftContent.value = ''
+  }
 })
 
 const handleCreate = async () => {
+  if (isUnmounted || creating.value) return
   const content = draftContent.value.trim()
   if (!content) return
+  const nav = navVersion
+  const openSeq = addOpenSeq
+  creating.value = true
   try {
-    await createMemoryItem({ kind: draftKind.value, content })
-    draftContent.value = ''
-    addVisible.value = false
-    tab.value = 'active'
-    await reload()
-    await loadSettings()
+    try {
+      await createMemoryItem({ kind: draftKind.value, content })
+    } catch (error: any) {
+      MessagePlugin.error(t('memorySettings.toasts.saveFailed', { message: error?.message || '' }))
+      return
+    }
     MessagePlugin.success(t('memorySettings.toasts.added'))
-  } catch (error: any) {
-    MessagePlugin.error(t('memorySettings.toasts.saveFailed', { message: error?.message || '' }))
+    if (isUnmounted) return
+    // A popup that was closed and reopened belongs to a newer draft.
+    if (openSeq === addOpenSeq) {
+      draftContent.value = ''
+      addVisible.value = false
+    }
+    await refreshAfterMutation(async () => {
+      await refreshAfterWrite(nav, 'active')
+      await loadSettings()
+    })
+  } finally {
+    if (!isUnmounted) creating.value = false
   }
 }
 
 const startEdit = (item: MemoryItem) => {
+  ++editOpenSeq
   editingId.value = item.id
   editingContent.value = item.content
   editingImportance.value = item.importance
 }
 
+// Closing is keyed by row so a late close from a previous popup cannot dismiss
+// the one that replaced it. Only the row that is mid-save refuses to close
+// itself; another row's save must not block cancelling a newly opened popup.
+const closeEdit = (id: string) => {
+  if (editingId.value !== id || savingEditId.value === id) return
+  editingId.value = ''
+}
+
+// TDesign's textarea reports keydown as (value, { e }); the template unwraps the
+// event so there is one listener (a second modifier-bound one would turn the
+// prop into an array, which the component cannot call).
+const handleEditKeydown = (event: KeyboardEvent, item: MemoryItem) => {
+  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+    event.preventDefault()
+    void handleSaveEdit(item)
+  }
+}
+
 const handleSaveEdit = async (item: MemoryItem) => {
+  if (isUnmounted || savingEditId.value) return
   const content = editingContent.value.trim()
   if (!content) return
+  const openSeq = editOpenSeq
+  const importance = editingImportance.value
+  savingEditId.value = item.id
   try {
-    await updateMemoryItem(item.id, { content, importance: editingImportance.value })
-    editingId.value = ''
-    await Promise.all([loadItems(), loadCounts()])
+    try {
+      await updateMemoryItem(item.id, { content, importance })
+    } catch (error: any) {
+      MessagePlugin.error(t('memorySettings.toasts.saveFailed', { message: error?.message || '' }))
+      return
+    }
     MessagePlugin.success(t('memorySettings.toasts.updated'))
-  } catch (error: any) {
-    MessagePlugin.error(t('memorySettings.toasts.saveFailed', { message: error?.message || '' }))
+    if (isUnmounted) return
+    if (editingId.value === item.id && openSeq === editOpenSeq) editingId.value = ''
+    await refreshAfterMutation(refreshCurrent)
+  } finally {
+    if (!isUnmounted && savingEditId.value === item.id) savingEditId.value = ''
   }
 }
 
 const handleDelete = async (item: MemoryItem) => {
+  if (!lockRow(item.id)) return
   try {
-    await deleteMemoryItem(item.id)
-    await Promise.all([loadItems(), loadCounts()])
-    await loadSettings()
+    try {
+      await deleteMemoryItem(item.id)
+    } catch (error: any) {
+      MessagePlugin.error(t('memorySettings.toasts.saveFailed', { message: error?.message || '' }))
+      return
+    }
     MessagePlugin.success(t('memorySettings.toasts.deleted'))
-  } catch (error: any) {
-    MessagePlugin.error(t('memorySettings.toasts.saveFailed', { message: error?.message || '' }))
+    await refreshAfterMutation(async () => {
+      await refreshCurrent()
+      await loadSettings()
+    })
+  } finally {
+    unlockRow(item.id)
   }
 }
 
 const handleClear = async () => {
+  if (isUnmounted || clearing.value) return
+  clearing.value = true
+  const nav = navVersion
   try {
-    const response = await clearMemoryItems()
-    await reload()
-    await loadSettings()
+    let response: Awaited<ReturnType<typeof clearMemoryItems>>
+    try {
+      response = await clearMemoryItems()
+    } catch (error: any) {
+      MessagePlugin.error(t('memorySettings.toasts.saveFailed', { message: error?.message || '' }))
+      return
+    }
     MessagePlugin.success(t('memorySettings.toasts.cleared', { count: response.removed || 0 }))
-  } catch (error: any) {
-    MessagePlugin.error(t('memorySettings.toasts.saveFailed', { message: error?.message || '' }))
+    await refreshAfterMutation(async () => {
+      await refreshAfterWrite(nav)
+      await loadSettings()
+    })
+  } finally {
+    if (!isUnmounted) clearing.value = false
   }
 }
 
@@ -830,10 +1080,17 @@ const consolidateSkipMessage: Record<string, string> = {
 }
 
 const handleConsolidate = async () => {
-  if (consolidating.value) return
+  if (isUnmounted || consolidating.value) return
   consolidating.value = true
+  const nav = navVersion
   try {
-    const response = await consolidateMemory()
+    let response: Awaited<ReturnType<typeof consolidateMemory>>
+    try {
+      response = await consolidateMemory()
+    } catch (error: any) {
+      MessagePlugin.error(error?.message || t('memorySettings.consolidateFailed'))
+      return
+    }
     const result = response.data
     if (result?.merged || result?.demoted || result?.expired) {
       MessagePlugin.success(
@@ -850,17 +1107,18 @@ const handleConsolidate = async () => {
     } else {
       MessagePlugin.info(t(consolidateSkipMessage[result?.skipped ?? ''] ?? 'memorySettings.consolidateNothing'))
     }
-    await reload()
-  } catch (error: any) {
-    MessagePlugin.error(error?.message || t('memorySettings.consolidateFailed'))
+    await refreshAfterMutation(() => refreshAfterWrite(nav))
   } finally {
-    consolidating.value = false
+    if (!isUnmounted) consolidating.value = false
   }
 }
 
 const handleExport = async () => {
+  if (isUnmounted || exporting.value) return
+  exporting.value = true
   try {
     const response = await exportMemoryItems()
+    if (isUnmounted) return
     const blob = new Blob([JSON.stringify(response.data || [], null, 2)], {
       type: 'application/json',
     })
@@ -871,13 +1129,29 @@ const handleExport = async () => {
     link.click()
     URL.revokeObjectURL(url)
   } catch (error: any) {
+    if (isUnmounted) return
     MessagePlugin.error(t('memorySettings.toasts.saveFailed', { message: error?.message || '' }))
+  } finally {
+    if (!isUnmounted) exporting.value = false
   }
 }
 
 onMounted(async () => {
   await loadSettings()
+  if (isUnmounted) return
   await reload()
+})
+
+onBeforeUnmount(() => {
+  isUnmounted = true
+  ++listSeq
+  ++countsSeq
+  ++trackingCountSeq
+  ++documentCountSeq
+  ++settingsSeq
+  ++navVersion
+  ++editOpenSeq
+  ++addOpenSeq
 })
 </script>
 
