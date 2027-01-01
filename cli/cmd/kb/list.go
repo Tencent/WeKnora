@@ -114,10 +114,11 @@ func runList(ctx context.Context, opts *ListOptions, fopts *cmdutil.FormatOption
 		}
 		items = filtered
 	}
-	// Default sort by updated_at desc. Server return order is not
-	// guaranteed, so client-side sort makes output deterministic regardless
-	// of backend storage choices.
+	// Use the ID to break timestamp ties before applying the result limit.
 	sort.Slice(items, func(i, j int) bool {
+		if items[i].UpdatedAt.Equal(items[j].UpdatedAt) {
+			return items[i].ID < items[j].ID
+		}
 		return items[i].UpdatedAt.After(items[j].UpdatedAt)
 	})
 	// The KB list SDK is unpaginated — it returns every KB in one call —
