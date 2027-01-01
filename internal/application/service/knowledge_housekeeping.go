@@ -366,6 +366,9 @@ func (h *HousekeepingService) runSweep(ctx context.Context) {
 	}
 	// Sweep D: terminal rows still carrying open spans.
 	h.reapTerminalSpans(ctx)
+	if err := apprepo.ReapPreparedParses(ctx, h.db, time.Now()); err != nil {
+		logger.Warnf(ctx, "[Housekeeping] prepared parse checkpoint cleanup failed")
+	}
 }
 
 // wikiHoldLimit bounds how long a durable Wiki ingest op keeps its row out of

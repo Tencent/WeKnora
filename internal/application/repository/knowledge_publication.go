@@ -147,6 +147,9 @@ func (r *knowledgeRepository) BeginReparse(
 		if err := spans.CreateRoot(ctx, root, k); err != nil {
 			return err
 		}
+		if err := deletePreparedParse(tx, k); err != nil {
+			return err
+		}
 		if err := retireWikiIngest(ctx, tx, k); err != nil {
 			return err
 		}
@@ -202,6 +205,9 @@ func (r *knowledgeRepository) CancelParse(
 		if res.RowsAffected != 1 {
 			return errors.New("knowledge changed before cancellation")
 		}
+		if err := deletePreparedParse(tx, k); err != nil {
+			return err
+		}
 		return retireWikiIngest(ctx, tx, k)
 	})
 }
@@ -224,7 +230,13 @@ func (r *knowledgeRepository) FailExhaustedParse(
 			"parse_status": types.ParseStatusFailed, "error_message": common.CleanInvalidUTF8(message),
 		})
 		failed = res.RowsAffected == 1
-		return res.Error
+		if res.Error != nil {
+			return res.Error
+		}
+		if failed {
+			return deletePreparedParse(tx, k)
+		}
+		return nil
 	})
 	return failed && err == nil, err
 }
@@ -273,6 +285,9 @@ func (r *knowledgeRepository) InstallFileSource(
 			current.FolderPath != k.FolderPath || current.Title != k.Title ||
 			current.EmbeddingModelID != k.EmbeddingModelID || !bytes.Equal(current.Metadata, k.Metadata) {
 			return errors.New("source changed during file replacement")
+		}
+		if err := deletePreparedParse(tx, k); err != nil {
+			return err
 		}
 		values["storage_size"] = 0
 		values["description"] = ""
@@ -502,9 +517,15 @@ func (r *knowledgeRepository) SaveParseProgress(
 		}
 		res := tx.Model(current).Updates(values)
 		saved = res.RowsAffected == 1
-		return res.Error
+		if res.Error != nil {
+			return res.Error
+		}
+		if saved && k.ParseStatus == types.ParseStatusFailed {
+			return deletePreparedParse(tx, k)
+		}
+		return nil
 	})
-	return saved, err
+	return saved && err == nil, err
 }
 
 // PublishKnowledgeIndex switches from old to new UUIDs only after all windows
@@ -558,6 +579,9 @@ func (r *knowledgeRepository) PublishKnowledgeIndex(
 			k.FilePath = downloadedPath
 		}
 		if err := tx.Model(current).Updates(values).Error; err != nil {
+			return err
+		}
+		if err := deletePreparedParse(tx, k); err != nil {
 			return err
 		}
 		if pending != nil {
