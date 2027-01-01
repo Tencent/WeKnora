@@ -538,7 +538,8 @@ data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"argu
 
 data: {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}
 
-data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":7,"prompt_tokens_details":{"cached_tokens":4}}}
+data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":7,` +
+	`"prompt_tokens_details":{"cached_tokens":4,"cache_creation_input_tokens":6}}}
 
 data: [DONE]
 `
@@ -594,6 +595,7 @@ func TestChatStream_Sequence(t *testing.T) {
 	require.NotNil(t, last.Usage)
 	assert.Equal(t, 12, last.Usage.PromptTokens)
 	assert.Equal(t, 4, last.Usage.CacheReadTokens)
+	assert.Equal(t, 6, last.Usage.CacheWriteTokens)
 }
 
 func TestSplitThinkTags(t *testing.T) {

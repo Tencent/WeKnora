@@ -1,10 +1,15 @@
 package api
 
-import "github.com/Tencent/WeKnora/internal/types"
+import (
+	"cmp"
+
+	"github.com/Tencent/WeKnora/internal/types"
+)
 
 // OpenAIUsage is the superset of the usage shapes OpenAI-compatible
 // endpoints return. Vendors disagree on where cache counters live:
 //   - OpenAI / Azure / most gateways: prompt_tokens_details.cached_tokens
+//   - DashScope: prompt_tokens_details.cache_creation_input_tokens
 //   - DeepSeek: prompt_cache_hit_tokens / prompt_cache_miss_tokens
 //   - Kimi: top-level cached_tokens
 //   - Anthropic-through-OpenRouter: cache_read_input_tokens / cache_creation_input_tokens
@@ -20,8 +25,9 @@ type OpenAIUsage struct {
 	CacheReadInputTokens     *int `json:"cache_read_input_tokens"`
 	CacheCreationInputTokens *int `json:"cache_creation_input_tokens"`
 	PromptTokensDetails      *struct {
-		CachedTokens     *int `json:"cached_tokens"`
-		CacheWriteTokens *int `json:"cache_write_tokens"`
+		CachedTokens             *int `json:"cached_tokens"`
+		CacheWriteTokens         *int `json:"cache_write_tokens"`
+		CacheCreationInputTokens *int `json:"cache_creation_input_tokens"`
 	} `json:"prompt_tokens_details"`
 	CompletionTokensDetails *struct {
 		ReasoningTokens int `json:"reasoning_tokens"`
@@ -40,6 +46,7 @@ func (u OpenAIUsage) ToTokenUsage(cacheAccounting bool) types.TokenUsage {
 	if out.TotalTokens == 0 {
 		out.TotalTokens = out.PromptTokens + out.CompletionTokens
 	}
+	details := u.PromptTokensDetails
 	switch {
 	case u.PromptCacheHitTokens != nil || u.PromptCacheMissTokens != nil:
 		read := valueOrZero(u.PromptCacheHitTokens)
@@ -49,10 +56,10 @@ func (u OpenAIUsage) ToTokenUsage(cacheAccounting bool) types.TokenUsage {
 		read := valueOrZero(u.CacheReadInputTokens)
 		write := valueOrZero(u.CacheCreationInputTokens)
 		out.SetPromptCacheUsage(read, write, max(0, u.PromptTokens-read), true)
-	case u.PromptTokensDetails != nil &&
-		(u.PromptTokensDetails.CachedTokens != nil || u.PromptTokensDetails.CacheWriteTokens != nil):
-		read := valueOrZero(u.PromptTokensDetails.CachedTokens)
-		write := valueOrZero(u.PromptTokensDetails.CacheWriteTokens)
+	case details != nil &&
+		(details.CachedTokens != nil || details.CacheWriteTokens != nil || details.CacheCreationInputTokens != nil):
+		read := valueOrZero(details.CachedTokens)
+		write := valueOrZero(cmp.Or(details.CacheWriteTokens, details.CacheCreationInputTokens))
 		out.SetPromptCacheUsage(read, write, max(0, u.PromptTokens-read), true)
 	case u.CachedTokens != nil:
 		read := valueOrZero(u.CachedTokens)
