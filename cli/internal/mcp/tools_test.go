@@ -393,8 +393,34 @@ func TestTool_SearchChunks(t *testing.T) {
 	c, _ := newTestServer(t, svc)
 	var out searchChunksOutput
 	callTool(t, c, "search_chunks", map[string]any{"kb_id": "kb_x", "query": "what is RAG"}, &out)
+	require.NotNil(t, svc.calls.hybridParams)
+	assert.Equal(t, 10, svc.calls.hybridParams.MatchCount, "omitted limit should use the tool default")
 	if len(out.Results) != 1 || out.Results[0].KnowledgeID != "k1" {
 		t.Errorf("got %+v", out)
+	}
+}
+
+func TestTool_RetrievalRejectsNegativePagination(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		tool string
+		args map[string]any
+	}{
+		{"search limit", "search_chunks", map[string]any{"kb_id": "kb_x", "query": "x", "limit": -1}},
+		{"chunk limit", "chunk_list", map[string]any{"doc_id": "d", "limit": -1}},
+		{"document page", "doc_list", map[string]any{"kb_id": "kb_x", "page": -1}},
+		{"document page size", "doc_list", map[string]any{"kb_id": "kb_x", "page_size": -1}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			svc := &fakeSvc{}
+			c, _ := newTestServer(t, svc)
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			res, err := c.CallTool(ctx, &mcpsdk.CallToolParams{Name: tt.tool, Arguments: tt.args})
+			require.NoError(t, err)
+			require.True(t, res.IsError, "negative pagination should be rejected")
+			assert.Zero(t, svc.calls, "validation should not send a service request")
+		})
 	}
 }
 

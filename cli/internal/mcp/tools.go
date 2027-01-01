@@ -246,15 +246,18 @@ func addDocList(server *mcpsdk.Server, svc knowledgeService) {
 			return toolErrorResult(cmdutil.NewError(cmdutil.CodeKBIDRequired, "kb_id is required")), nil, nil
 		}
 		page := in.Page
-		if page < 1 {
+		if page < 0 {
+			return toolErrorResult(cmdutil.NewError(cmdutil.CodeInputInvalidArgument, "page must be >= 1")), nil, nil
+		}
+		if page == 0 {
 			page = 1
 		}
 		size := in.PageSize
-		if size < 1 {
-			size = 20
-		}
-		if size > 1000 {
+		if size < 0 || size > 1000 {
 			return toolErrorResult(cmdutil.NewError(cmdutil.CodeInputInvalidArgument, "page_size must be in 1..1000")), nil, nil
+		}
+		if size == 0 {
+			size = 20
 		}
 		filter := sdk.KnowledgeListFilter{
 			ParseStatus: in.Status,
@@ -420,11 +423,11 @@ func addSearchChunks(server *mcpsdk.Server, svc knowledgeService) {
 			return toolErrorResult(cmdutil.NewError(cmdutil.CodeInputMissingFlag, "query cannot be empty")), nil, nil
 		}
 		limit := in.Limit
-		if limit < 1 {
-			limit = 10
-		}
-		if limit > 1000 {
+		if limit < 0 || limit > 1000 {
 			return toolErrorResult(cmdutil.NewError(cmdutil.CodeInputInvalidArgument, "limit must be in 1..1000")), nil, nil
+		}
+		if limit == 0 {
+			limit = 10
 		}
 		results, err := svc.HybridSearch(ctx, in.KBID, &sdk.SearchParams{
 			QueryText:        in.Query,
@@ -667,15 +670,14 @@ func addChunkList(server *mcpsdk.Server, svc chunkListService) {
 		}
 		// `limit` is typed as int by chunkListInput, so the SDK rejects
 		// non-numeric values at schema validation (e.g. "limit":"50")
-		// before this handler runs. Default when unset; reject over-max
-		// (rather than silently clamping) so the agent's request is never
-		// quietly changed — matching search_chunks in this same file.
+		// before this handler runs. Apply the default for zero and reject
+		// out-of-range values, matching search_chunks.
 		limit := in.Limit
-		if limit < 1 {
-			limit = chunkListDefaultLimit
-		}
-		if limit > chunkListMaxLimit {
+		if limit < 0 || limit > chunkListMaxLimit {
 			return toolErrorResult(cmdutil.NewError(cmdutil.CodeInputInvalidArgument, fmt.Sprintf("limit must be in 1..%d", chunkListMaxLimit))), nil, nil
+		}
+		if limit == 0 {
+			limit = chunkListDefaultLimit
 		}
 		chunks, total, err := svc.ListKnowledgeChunks(ctx, in.DocID, 1, limit)
 		if err != nil {
