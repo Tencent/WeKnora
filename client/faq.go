@@ -38,7 +38,13 @@ type FAQEntry struct {
 
 // FAQEntryPayload is used to create or update a FAQ entry.
 type FAQEntryPayload struct {
-	// ID is optional, used for data migration to specify seq_id (must be less than auto-increment start value 100000000)
+	// ID is optional, used for data migration / export-reimport to specify seq_id.
+	// Preservation rules: an id below 100000000 (the chunks_seq_id_seq start
+	// value) that is not occupied yet is kept as-is; an id >= 100000000 on
+	// PostgreSQL, or one already occupied (including by soft-deleted rows), is
+	// reassigned — on PostgreSQL by the sequence, on SQLite by MAX(seq_id)+1.
+	// The resulting id may therefore differ from the requested one; read the
+	// stored seq_id back, and see seq_id_remapped_count in the import progress.
 	ID                *int64   `json:"id,omitempty"`
 	StandardQuestion  string   `json:"standard_question"`
 	SimilarQuestions  []string `json:"similar_questions,omitempty"`
