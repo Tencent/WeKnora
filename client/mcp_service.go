@@ -18,6 +18,9 @@ const (
 
 // MCPService represents an MCP service configuration
 type MCPService struct {
+	// Credentials is response-only metadata, omitted for builtin services.
+	Credentials map[string]CredentialFieldMetadata `json:"credentials,omitempty"`
+
 	ID                string             `json:"id"`
 	TenantID          uint64             `json:"tenant_id"`
 	Name              string             `json:"name"`
