@@ -14,6 +14,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/database/dialect"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -1605,6 +1606,14 @@ func (r *wikiPageRepository) ListRecentForSuggestions(
 	return pages, nil
 }
 
+type wikiSourceRemovalKey struct{}
+
+// WithWikiSourceRemoval scopes link preservation to last-source cleanup.
+// Explicit page deletes and renames keep their normal behavior.
+func WithWikiSourceRemoval(ctx context.Context, page *types.WikiPage) context.Context {
+	return context.WithValue(types.WithWikiPageWriteSnapshot(ctx, page), wikiSourceRemovalKey{}, true)
+}
+
 // Delete soft-deletes a wiki page by knowledge base ID and slug
 func (r *wikiPageRepository) Delete(ctx context.Context, kbID string, slug string) error {
 	remove := func(tx *gorm.DB) error {
@@ -1626,7 +1635,29 @@ func (r *wikiPageRepository) Delete(ctx context.Context, kbID string, slug strin
 			if err := checkWikiPageWriteSnapshot(tx, snapshot); err != nil {
 				return err
 			}
-			return remove(tx)
+			if ctx.Value(wikiSourceRemovalKey{}) != true {
+				return remove(tx)
+			}
+			// The snapshot check locks the row but deliberately ignores inbound
+			// links. Use the current links, including changes made since listing.
+			var live types.WikiPage
+			if err := tx.Select("in_links").Where("id = ?", snapshot.ID).Take(&live).Error; err != nil {
+				return err
+			}
+			if err := remove(tx); err != nil {
+				return err
+			}
+			if len(live.InLinks) == 0 {
+				return nil
+			}
+			// A new ID keeps old revisions, contributions and synced chunks
+			// unreachable. Insert in this transaction so the slug never goes dark.
+			return tx.Create(&types.WikiPage{
+				ID: uuid.NewString(), TenantID: snapshot.TenantID, KnowledgeBaseID: kbID,
+				Slug: slug, Title: slug, PageType: snapshot.PageType, Status: snapshot.Status,
+				WikiPath: snapshot.PageType + "/" + slug, InLinks: live.InLinks,
+				Content: "The source for this page is no longer available in this knowledge base.",
+			}).Error
 		})
 	}
 	return remove(db)
