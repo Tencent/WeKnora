@@ -1809,6 +1809,11 @@ func (s *Service) HandleMessage(ctx context.Context, msg *IncomingMessage, chann
 		return fmt.Errorf("resolve session: %w", err)
 	}
 
+	// In group mode all members share one session, so attribute each turn to
+	// its sender before it enters the QA pipeline and conversation history.
+	// Commands and routing already ran on the raw content above.
+	msg.Content = applyGroupSpeakerLabel(msg.Content, msg, channel.SessionMode)
+
 	// 3. Resolve custom agent (optional)
 	var customAgent *types.CustomAgent
 	if agentID != "" {
@@ -2263,9 +2268,53 @@ func (s *Service) resolveSession(ctx context.Context, msg *IncomingMessage, tena
 	switch SessionMode(sessionMode) {
 	case SessionModeThread:
 		return s.resolveThreadSession(ctx, msg, tenantID, agentID, imChannelID)
+	case SessionModeGroup:
+		return s.resolveGroupSession(ctx, msg, tenantID, agentID, imChannelID)
 	default: // SessionModeUser
 		return s.resolveUserSession(ctx, msg, tenantID, agentID, imChannelID)
 	}
+}
+
+// groupSessionUserSentinel is the fixed user_id stored on group-mode
+// ChannelSession rows. Real platform user IDs (open_id etc.) never equal it, so
+// group mappings share one row per chat without colliding with user-mode rows
+// under the partial unique index idx_channel_lookup
+// (platform, user_id, chat_id, tenant_id, agent_id) WHERE thread_id = ''.
+const groupSessionUserSentinel = "__group__"
+
+// buildGroupSessionTitle produces a user-neutral title for a group-mode session.
+// Because different members share one session, no individual's name is included.
+func buildGroupSessionTitle(msg *IncomingMessage) string {
+	var b strings.Builder
+	if msg.ChatID != "" {
+		fmt.Fprintf(&b, "group %s", shortID(msg.ChatID))
+	} else {
+		b.WriteString("group")
+	}
+	return b.String()
+}
+
+// groupSpeakerLabel returns a short display label for the sender of a message
+// in a shared group session, used to attribute history turns to their author.
+func groupSpeakerLabel(msg *IncomingMessage) string {
+	if name := strings.TrimSpace(msg.UserName); name != "" {
+		return name
+	}
+	if msg.UserID != "" {
+		return "user " + shortID(msg.UserID)
+	}
+	return "user"
+}
+
+// applyGroupSpeakerLabel prefixes the QA content with the sender's label when
+// the channel resolves group-shared sessions, so multi-user history stays
+// attributable. Non-group modes and direct messages are left untouched.
+// Commands and reply routing have already consumed the raw content above.
+func applyGroupSpeakerLabel(content string, msg *IncomingMessage, sessionMode string) string {
+	if SessionMode(sessionMode) != SessionModeGroup || msg.ChatType != ChatTypeGroup {
+		return content
+	}
+	return fmt.Sprintf("[%s] %s", groupSpeakerLabel(msg), content)
 }
 
 // buildUserSessionTitle produces a human-distinguishable title for a user-mode
@@ -2466,6 +2515,73 @@ func (s *Service) resolveThreadSession(ctx context.Context, msg *IncomingMessage
 
 	logger.Infof(ctx, "[IM] Created new thread session: platform=%s thread=%s chat=%s -> session=%s",
 		msg.Platform, threadID, msg.ChatID, createdSession.ID)
+	return &cs, nil
+}
+
+// resolveGroupSession finds or creates a ChannelSession keyed by
+// (platform, chat_id, tenant_id, agent_id) with a sentinel user_id, so every
+// member of the same group chat shares one WeKnora session and its history.
+// Direct messages have an empty ChatID and fall back to user-mode isolation so
+// private conversations never share context.
+//
+// Like resolveUserSession, this keeps one mapping per session (required by the
+// session-list JOIN) and recovers from concurrent creation via the unique
+// constraint fallback.
+func (s *Service) resolveGroupSession(ctx context.Context, msg *IncomingMessage, tenantID uint64, agentID string, imChannelID string) (*ChannelSession, error) {
+	if msg.ChatType != ChatTypeGroup || msg.ChatID == "" {
+		return s.resolveUserSession(ctx, msg, tenantID, agentID, imChannelID)
+	}
+
+	var cs ChannelSession
+	result := s.db.Where(
+		"platform = ? AND user_id = ? AND chat_id = ? AND tenant_id = ? "+
+			"AND agent_id = ? AND thread_id = '' AND deleted_at IS NULL",
+		string(msg.Platform), groupSessionUserSentinel, msg.ChatID, tenantID, agentID).
+		First(&cs)
+	if result.Error == nil {
+		return &cs, nil
+	}
+	if result.Error != gorm.ErrRecordNotFound {
+		return nil, fmt.Errorf("query group session: %w", result.Error)
+	}
+
+	title := buildGroupSessionTitle(msg)
+	newSession := &types.Session{
+		TenantID:    tenantID,
+		Title:       title,
+		Description: fmt.Sprintf("Auto-created from %s group IM integration", msg.Platform),
+	}
+	createdSession, err := s.sessionService.CreateSession(ctx, newSession)
+	if err != nil {
+		return nil, fmt.Errorf("create session: %w", err)
+	}
+
+	cs = ChannelSession{
+		Platform:    string(msg.Platform),
+		UserID:      groupSessionUserSentinel,
+		ChatID:      msg.ChatID,
+		SessionID:   createdSession.ID,
+		TenantID:    tenantID,
+		AgentID:     agentID,
+		IMChannelID: imChannelID,
+	}
+	if err := s.db.Create(&cs).Error; err != nil {
+		if delErr := s.db.Where("id = ?", createdSession.ID).Delete(createdSession).Error; delErr != nil {
+			logger.Warnf(ctx, "[IM] Failed to clean up orphaned session %s: %v", createdSession.ID, delErr)
+		}
+		var existing ChannelSession
+		if findErr := s.db.Where(
+			"platform = ? AND user_id = ? AND chat_id = ? AND tenant_id = ? "+
+				"AND agent_id = ? AND thread_id = '' AND deleted_at IS NULL",
+			string(msg.Platform), groupSessionUserSentinel, msg.ChatID, tenantID, agentID).
+			First(&existing).Error; findErr != nil {
+			return nil, fmt.Errorf("create group session: %w (lookup fallback: %v)", err, findErr)
+		}
+		return &existing, nil
+	}
+
+	logger.Infof(ctx, "[IM] Created new group session mapping: channel=%s/%s group=%s -> session=%s",
+		msg.Platform, groupSessionUserSentinel, msg.ChatID, createdSession.ID)
 	return &cs, nil
 }
 
