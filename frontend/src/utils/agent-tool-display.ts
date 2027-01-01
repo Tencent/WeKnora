@@ -28,23 +28,24 @@ function collectQueryStrings(value: unknown): string[] {
   return []
 }
 
-export function getQueryText(args: unknown): string {
-  if (!args) return ''
-
-  let parsedArgs = args
-  if (typeof parsedArgs === 'string') {
+function readToolArguments(args: unknown): Record<string, unknown> | undefined {
+  let parsed: unknown = args
+  if (typeof args === 'string') {
     try {
-      parsedArgs = JSON.parse(parsedArgs)
+      parsed = JSON.parse(args)
     } catch {
-      return ''
+      return
     }
   }
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    return parsed as Record<string, unknown>
+  }
+}
 
-  if (!parsedArgs || typeof parsedArgs !== 'object') return ''
-
+export function getQueryText(args: unknown): string {
+  const record = readToolArguments(args)
+  if (!record) return ''
   const queries: string[] = []
-  const record = parsedArgs as Record<string, unknown>
-
   queries.push(...collectQueryStrings(record.query))
   queries.push(...collectQueryStrings(record.queries))
 
@@ -52,20 +53,8 @@ export function getQueryText(args: unknown): string {
 }
 
 export function getWikiPageText(args: unknown): string {
-  if (!args) return ''
-
-  let parsedArgs = args
-  if (typeof parsedArgs === 'string') {
-    try {
-      parsedArgs = JSON.parse(parsedArgs)
-    } catch {
-      return ''
-    }
-  }
-
-  if (!parsedArgs || typeof parsedArgs !== 'object') return ''
-
-  const record = parsedArgs as Record<string, unknown>
+  const record = readToolArguments(args)
+  if (!record) return ''
   const slugs = [
     ...collectQueryStrings(record.slug),
     ...collectQueryStrings(record.slugs),
@@ -77,12 +66,7 @@ export function getRetrievalSearchSource(
   args: unknown,
   toolData?: Record<string, unknown> | null,
 ): RetrievalSearchSource {
-  const fromArgs =
-    args && typeof args === 'object'
-      ? String((args as Record<string, unknown>).search_source || '')
-      : ''
-  const fromData = toolData ? String(toolData.search_source || '') : ''
-  const source = (fromData || fromArgs).trim()
+  const source = String(toolData?.search_source || readToolArguments(args)?.search_source || '').trim()
   if (source === 'web' || source === 'mixed') {
     return source
   }
