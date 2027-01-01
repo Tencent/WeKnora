@@ -865,6 +865,10 @@ func (c *Connector) sync(
 	if err != nil {
 		return nil, nil, err
 	}
+	profiles, err := mentionProfiles(ctx, cfg.OperatorID)
+	if err != nil {
+		return nil, nil, err
+	}
 	selected := uniqueIDs(resourceIDs)
 	if len(selected) == 0 {
 		return nil, nil, errors.New("no DingTalk resources selected")
@@ -959,6 +963,11 @@ func (c *Connector) sync(
 			seenDocuments[document.ID] = struct{}{}
 			currentDocuments[document.ID] = struct{}{}
 			revision := document.revision()
+			profile := profiles[document.ID]
+			if document.isOnlineDocument() && profile != "" && revision != "" {
+				// Re-read a previously indexed document once when supplementation is toggled.
+				revision += ":mentions-v1"
+			}
 			oldRevision, existed := oldRevisions[document.ID]
 			if mode.skipUnchanged && revision != "" && existed && revision == oldRevision {
 				newRevisions[document.ID] = revision
@@ -970,7 +979,7 @@ func (c *Connector) sync(
 				scope.FolderPath, scanned.folders,
 			)
 			item, err := readDocument(
-				ctx, api, scope.ResourceID, scope.Reference.WorkspaceID, document, folders,
+				ctx, api, scope.ResourceID, scope.Reference.WorkspaceID, document, folders, profile,
 			)
 			if err != nil {
 				if isContextError(err) {
@@ -1392,12 +1401,18 @@ func readDocument(
 	workspaceID string,
 	document node,
 	folders []string,
+	profile string,
 ) (types.FetchedItem, error) {
 	switch {
 	case document.isOnlineDocument():
 		blocks, err := api.documentBlocks(ctx, document.ID)
 		if err != nil {
 			return types.FetchedItem{}, err
+		}
+		if profile != "" {
+			if err := supplementMentions(ctx, profile, document.ID, blocks); err != nil {
+				return types.FetchedItem{}, err
+			}
 		}
 		rendered := renderDocument(document.title(), blocks)
 		// The renderer stays context-free; the warning is emitted here, where
