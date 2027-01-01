@@ -5,9 +5,10 @@ This module provides functionality to parse Excel files (.xlsx, .xls) into
 structured Document objects with text content and chunks. It supports multiple
 sheets and handles various Excel formats using pandas.
 """
+import csv
 import logging
 import re
-from io import BytesIO
+from io import BytesIO, StringIO
 from typing import Any, List
 
 import pandas as pd
@@ -104,6 +105,8 @@ class ExcelParser(BaseParser):
         text: List[str] = []
         source_blocks: List[dict] = []
         start, end = 0, 0
+        row_buffer = StringIO(newline="")
+        row_writer = csv.writer(row_buffer, lineterminator="\r\n")
 
         with _open_excel_file(
             content,
@@ -133,8 +136,12 @@ class ExcelParser(BaseParser):
                     if not page_content:
                         continue
 
-                    # Format row as comma-separated key-value pairs
-                    content_row = ",".join(page_content) + "\n"
+                    # CSV quotes cell pairs containing commas, quotes or line
+                    # breaks. Keep the existing LF between worksheet rows.
+                    row_buffer.seek(0)
+                    row_buffer.truncate()
+                    row_writer.writerow(page_content)
+                    content_row = row_buffer.getvalue().removesuffix("\r\n") + "\n"
                     end += len(content_row)
                     text.append(content_row)
 

@@ -1,3 +1,4 @@
+import csv
 import io
 import os
 import shutil
@@ -535,6 +536,30 @@ class ExcelParserTest(unittest.TestCase):
         )
         for chunk in document.chunks:
             self.assertEqual(document.content[chunk.start:chunk.end], chunk.content)
+
+    def test_cell_boundaries_survive_commas_quotes_and_line_breaks(self):
+        rows = [
+            ["Client,B: West", "North"],
+            ["Client", "West,B: North"],
+            ['Said "hi"', "First\rSecond\nThird"],
+            ["Plain", 42],
+        ]
+        document = ExcelParser(file_name="notes.xlsx").parse(
+            self._workbook_bytes(rows)
+        )
+        expected_rows = [[f"A: {name}", f"B: {region}"] for name, region in rows]
+        self.assertNotEqual(document.chunks[0].content, document.chunks[1].content)
+        self.assertEqual(
+            list(csv.reader(io.StringIO(document.content, newline=""))),
+            expected_rows,
+        )
+        self.assertEqual(document.chunks[-1].content, "A: Plain,B: 42\n")
+        for row_number, (chunk, block) in enumerate(
+            zip(document.chunks, document.source_blocks, strict=True), start=1
+        ):
+            self.assertEqual(document.content[chunk.start:chunk.end], chunk.content)
+            self.assertEqual((block["start"], block["end"]), (chunk.start, chunk.end))
+            self.assertEqual(block["locator"]["row_start"], row_number)
 
     def test_integer_cells_are_not_coerced_by_a_decimal_column(self):
         document = ExcelParser(file_name="quantities.xlsx").parse_into_text(
