@@ -1003,7 +1003,7 @@ func (s *ImageMultimodalService) indexImageVector(
 		logger.Warnf(ctx, "[ImageMultimodal] Image %s not embeddable: %v", payload.ImageURL, err)
 		return "failed: " + err.Error()
 	}
-	vectors, err := imageModel.BatchEmbedImages(ctx, []embedding.Image{prepared})
+	vectors, err := retriever.EmbedImageWithBackoff(ctx, imageModel, prepared)
 	if err != nil {
 		logger.Warnf(ctx, "[ImageMultimodal] Image embedding failed for %s: %v", payload.ImageURL, err)
 		return "failed: " + err.Error()
