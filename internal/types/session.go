@@ -375,6 +375,7 @@ type SessionLastRequestState struct {
 	MentionedItems      MentionedItems `json:"mentioned_items,omitempty"`
 	LocalBrowserEnabled bool           `json:"local_browser_enabled"`
 	WebSearchEnabled    bool           `json:"web_search_enabled"`
+	RetrievalMode       string         `json:"retrieval_mode,omitempty"`
 }
 
 // Value implements driver.Valuer for SessionLastRequestState (JSONB).

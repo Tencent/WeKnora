@@ -84,6 +84,7 @@ export interface StreamStartParams {
   local_browser_enabled?: boolean
   summary_model_id?: string
   reasoning_effort?: string
+  retrieval_mode?: string
   mcp_service_ids?: string[]
   skill_names?: string[]
   mentioned_items?: StreamMentionedItem[]
@@ -114,6 +115,7 @@ interface StreamPostBody extends Record<string, unknown> {
   local_browser_enabled?: boolean
   summary_model_id?: string
   reasoning_effort?: string
+  retrieval_mode?: string
   mcp_service_ids?: string[]
   skill_names?: string[]
   tag_ids?: string[]
@@ -232,6 +234,10 @@ export function useStream() {
       // Omit inheritance so the agent's current default remains authoritative.
       if (params.reasoning_effort) {
         postBody.reasoning_effort = params.reasoning_effort;
+      }
+      // Retrieval-mode pick; empty means the agent's normal pipeline.
+      if (params.retrieval_mode) {
+        postBody.retrieval_mode = params.retrieval_mode;
       }
       // Include mcp_service_ids if provided (for Agent mode)
       if (params.mcp_service_ids !== undefined && params.mcp_service_ids.length > 0) {

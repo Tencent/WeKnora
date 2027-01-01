@@ -95,6 +95,8 @@ type CreateKnowledgeQARequest struct {
 
 	// ReasoningEffort overrides thinking for this request; empty inherits the agent configuration.
 	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	// RetrievalMode restricts this run to a single retrieval method; empty is the normal pipeline.
+	RetrievalMode string `json:"retrieval_mode,omitempty"`
 }
 
 // AttachmentUpload represents a file attachment upload from the client

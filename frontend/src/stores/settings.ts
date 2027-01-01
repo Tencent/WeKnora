@@ -27,6 +27,7 @@ interface Settings {
   conversationModels: ConversationModels;
   selectedAgentId: string;  // 当前选中的智能体ID
   selectedAgentSourceTenantId: string | null;  // 当使用共享智能体时，来源空间 ID（用于后端 model/KB/MCP 解析）
+  selectedRetrievalMode: string;  // 当前选中的检索模式（空字符串表示未启用，走智能体默认管线）
   autoCheckUpdate?: boolean; // 是否自动检查并下载更新
 }
 
@@ -108,6 +109,7 @@ const defaultSettings: Settings = {
   },
   selectedAgentId: BUILTIN_QUICK_ANSWER_ID,  // 默认选中快速问答模式
   selectedAgentSourceTenantId: null as string | null,  // 共享智能体来源空间 ID
+  selectedRetrievalMode: "",  // 默认不启用检索模式
   autoCheckUpdate: true,
 };
 
@@ -182,6 +184,8 @@ export const useSettingsStore = defineStore("settings", {
     selectedAgentId: (state) => state.settings.selectedAgentId || BUILTIN_QUICK_ANSWER_ID,
     // 共享智能体来源空间 ID（可选）
     selectedAgentSourceTenantId: (state) => state.settings.selectedAgentSourceTenantId ?? null,
+    // 当前选中的检索模式（空字符串表示未启用）
+    selectedRetrievalMode: (state) => state.settings.selectedRetrievalMode || '',
   },
 
   actions: {
@@ -490,6 +494,7 @@ export const useSettingsStore = defineStore("settings", {
     // 选择智能体（sourceTenantId 仅在使用共享智能体时传入）
     selectAgent(agentId: string, sourceTenantId?: string | null) {
       this.reasoningEffortOverride = '';
+      this.settings.selectedRetrievalMode = '';
       this.settings.selectedAgentId = agentId;
       this.settings.selectedAgentSourceTenantId = (sourceTenantId != null && sourceTenantId !== "") ? sourceTenantId : null;
       // 智能体配置只决定是否具备网络搜索能力，不替用户决定是否在本轮使用。
@@ -518,6 +523,12 @@ export const useSettingsStore = defineStore("settings", {
     // 获取选中的智能体ID
     getSelectedAgentId(): string {
       return this.settings.selectedAgentId || BUILTIN_QUICK_ANSWER_ID;
+    },
+
+    // 选择检索模式；空字符串表示清除，回到智能体默认管线
+    setRetrievalMode(mode: string) {
+      this.settings.selectedRetrievalMode = mode || '';
+      localStorage.setItem("WeKnora_settings", JSON.stringify(this.settings));
     },
 
     // —— 会话级输入态恢复 —— //
@@ -630,6 +641,8 @@ export const useSettingsStore = defineStore("settings", {
         if (typeof state.web_search_enabled === "boolean") {
           this.settings.webSearchEnabled = state.web_search_enabled;
         }
+        // 缺失表示该会话没有启用检索模式；保留现值会把其它会话的模式带进来。
+        this.settings.selectedRetrievalMode = typeof state.retrieval_mode === "string" ? state.retrieval_mode : "";
       } finally {
         // 复位必须延后到下一次 flush 之后：监听 selectedAgentId 的 watcher 默认
         // flush:'pre'，是异步执行的；若在此处同步复位，watcher 真正运行时标志早已
@@ -668,4 +681,5 @@ export interface SessionLastRequestStatePayload {
   }>;
   local_browser_enabled?: boolean;
   web_search_enabled?: boolean;
+  retrieval_mode?: string;
 }

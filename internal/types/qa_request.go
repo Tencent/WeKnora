@@ -221,6 +221,9 @@ type QARequest struct {
 	// RunNote is appended to the system prompt of this run only: how the
 	// run was started, for runs nobody is watching.
 	RunNote string
+	// RetrievalMode restricts this run to a single retrieval method; empty
+	// is the agent's normal pipeline.
+	RetrievalMode RetrievalMode
 }
 
 // AgentResume is what a resumed run continues from.
