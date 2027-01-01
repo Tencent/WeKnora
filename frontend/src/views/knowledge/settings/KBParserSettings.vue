@@ -293,15 +293,21 @@ function handleEngineChange(extensions: string[], engine: string) {
     }
   }
   if (engine) {
-    otherRules.push({
+    // The newly selected rule must come BEFORE the leftover rules from other
+    // engines: getEngineForGroup takes the first match, so a leftover rule
+    // (e.g. [doc] kept from a previous mineru_cloud choice) would otherwise
+    // shadow the user's new selection for the types the new engine covers.
+    const newRule = {
       file_types: covered,
       engine,
       ...(currentRule?.xlsx_first_row_as_header !== undefined
         ? { xlsx_first_row_as_header: currentRule.xlsx_first_row_as_header }
         : {}),
-    })
+    }
+    localEngineRules.value = [newRule, ...otherRules]
+  } else {
+    localEngineRules.value = otherRules
   }
-  localEngineRules.value = otherRules
   emit('update:parserEngineRules', buildCompleteRules())
 }
 

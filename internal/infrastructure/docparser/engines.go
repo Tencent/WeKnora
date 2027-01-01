@@ -31,6 +31,7 @@ const (
 
 func init() {
 	types.SetPreferParserEngine(preferAnydocWhenAvailable)
+	types.SetParserEngineSupportsType(engineDeclaresFileType)
 	RegisterEngine(&builtinEngine{})
 	RegisterEngine(&simpleEngine{})
 	RegisterEngine(&anydocEngine{})
@@ -61,6 +62,26 @@ func preferAnydocWhenAvailable(fileType string) string {
 		return AnydocEngineName
 	}
 	return ""
+}
+
+// engineDeclaresFileType reports whether a locally registered engine still
+// lists the file type among its declared inputs. Used by the types-layer
+// rule resolution to ignore saved rules that pin a type to an engine whose
+// capability list no longer includes it.
+func engineDeclaresFileType(engine, fileType string) bool {
+	registration, ok := lookupEngine(engine)
+	if !ok {
+		// Unknown (remote-only) engines stay authoritative for their own
+		// capabilities: keep the saved rule.
+		return true
+	}
+	ft := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(fileType), "."))
+	for _, declared := range registration.FileTypes(false) {
+		if strings.ToLower(strings.TrimPrefix(strings.TrimSpace(declared), ".")) == ft {
+			return true
+		}
+	}
+	return false
 }
 
 // ---------------------------------------------------------------------------
@@ -200,12 +221,15 @@ func (e *mineruEngine) Name() string { return MinerUEngineName }
 func (e *mineruEngine) Description() string { return "MinerU self-hosted service" }
 
 // FileTypes lists what a self-hosted MinerU can parse. xlsx is a native Office
-// input since MinerU 3.1.0, listed the same way as pptx. xls is deliberately
-// not listed: only the 4.x docs name it, and this engine cannot detect the
-// server version, so an older server would fail at parse time. mineru_cloud is
-// intentionally left unchanged.
+// input since MinerU 3.1.0, listed the same way as pptx. doc, ppt and xls are
+// deliberately not listed: the self-hosted API rejects them (they are absent
+// from SUPPORTED_UPLOAD_SUFFIXES in MinerU's fast_api.py, observed on 3.4.x),
+// only some 4.x docs name them, and this engine cannot detect the server
+// version, so binding them here would fail at parse time. The default routing
+// already covers .doc/.ppt with other engines. mineru_cloud is intentionally
+// left unchanged.
 func (e *mineruEngine) FileTypes(_ bool) []string {
-	return []string{"pdf", "jpg", "jpeg", "png", "bmp", "tiff", "doc", "docx", "ppt", "pptx", "xlsx"}
+	return []string{"pdf", "jpg", "jpeg", "png", "bmp", "tiff", "docx", "pptx", "xlsx"}
 }
 
 func (e *mineruEngine) CheckAvailable(_ bool, overrides map[string]string) (bool, string) {
