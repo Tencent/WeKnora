@@ -95,6 +95,10 @@ func (f *flowEmbedSvc) EmbedChunk(context.Context, *types.EmbedChannel, string) 
 	return nil, nil
 }
 
+func (f *flowEmbedSvc) EmbedWikiPage(context.Context, *types.EmbedChannel, string, string) (*types.WikiPage, error) {
+	return nil, nil
+}
+
 func (f *flowEmbedSvc) EmbedFileScope(context.Context, *types.EmbedChannel) types.EmbedFileScope {
 	return types.EmbedFileScope{}
 }
@@ -418,7 +422,7 @@ func TestPatchEmbedChatPayloadForwardsOnlyVisitorFields(t *testing.T) {
 func TestEmbedChannelPublishTokenVisibility(t *testing.T) {
 	ch := &types.EmbedChannel{ID: "channel", TenantID: 7, PublishToken: "test-token"}
 	repo := &updateEmbedChannelRepo{ch: ch}
-	h := &EmbedChannelHandler{embedSvc: service.NewEmbedChannelService(repo, nil, nil, nil)}
+	h := &EmbedChannelHandler{embedSvc: service.NewEmbedChannelService(repo, nil, nil, nil, nil)}
 	require.NotContains(t, embedChannelsResponse([]*types.EmbedChannel{ch})[0], "publish_token")
 	for _, tc := range []struct {
 		name string

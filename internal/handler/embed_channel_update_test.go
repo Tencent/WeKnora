@@ -39,7 +39,7 @@ func putEmbedChannel(t *testing.T, repo *updateEmbedChannelRepo, body string) *h
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(func(c *gin.Context) { c.Set(types.TenantIDContextKey.String(), uint64(42)) })
-	h := &EmbedChannelHandler{embedSvc: service.NewEmbedChannelService(repo, nil, nil, nil)}
+	h := &EmbedChannelHandler{embedSvc: service.NewEmbedChannelService(repo, nil, nil, nil, nil)}
 	r.PUT("/embed-channels/:channel_id", h.UpdateEmbedChannel)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPut, "/embed-channels/ch-1", strings.NewReader(body))
