@@ -531,7 +531,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 
 	logger.Debugf(ctx, "[Container] Registering task enqueuer...")
 	must(container.Provide(router.NewAsynqController))
-	redisAvailable := os.Getenv("REDIS_ADDR") != ""
+	redisAvailable := common.RedisConfigured()
 	if redisAvailable {
 		must(container.Provide(router.NewAsynqSigningKey))
 		must(container.Provide(router.NewAsyncqClient, dig.As(new(interfaces.TaskEnqueuer))))
@@ -1009,23 +1009,20 @@ func registerLiteModelConcurrencyLimiter(ss interfaces.SystemSettingService) {
 }
 
 func initRedisClient() (*redis.Client, error) {
-	redisAddr := os.Getenv("REDIS_ADDR")
-	if redisAddr == "" {
-		logger.Infof(context.Background(), "[Redis] No REDIS_ADDR configured, Redis disabled (Lite mode)")
+	if !common.RedisConfigured() {
+		logger.Infof(context.Background(), "[Redis] No Redis configuration found, Redis disabled (Lite mode)")
 		return nil, nil
 	}
-	db, err := strconv.Atoi(os.Getenv("REDIS_DB"))
-	if err != nil {
-		db = 0
-	}
 
-	client := redis.NewClient(&redis.Options{
-		Addr:      redisAddr,
-		Username:  os.Getenv("REDIS_USERNAME"),
-		Password:  os.Getenv("REDIS_PASSWORD"),
-		DB:        db,
-		TLSConfig: common.RedisTLSConfig(),
-	})
+	client, err := common.NewRedisClient(
+		os.Getenv("REDIS_ADDR"),
+		os.Getenv("REDIS_USERNAME"),
+		os.Getenv("REDIS_PASSWORD"),
+		common.RedisDB(),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("初始化Redis失败: %w", err)
+	}
 
 	_, err = client.Ping(context.Background()).Result()
 	if err != nil {

@@ -155,6 +155,26 @@ func TestResetPendingTasks_KnowledgeFreshInDistributedMode(t *testing.T) {
 	assert.Equal(t, types.ParseStatusProcessing, status)
 }
 
+func TestResetPendingTasks_KnowledgeFreshInDistributedSentinelMode(t *testing.T) {
+	db := setupResetPendingDB(t)
+	fresh := time.Now().Add(-5 * time.Minute)
+	require.NoError(t, db.Exec(
+		`INSERT INTO knowledges (id, parse_status, updated_at) VALUES (?, ?, ?)`,
+		"k-fresh-sentinel", types.ParseStatusProcessing, fresh,
+	).Error)
+
+	t.Setenv("REDIS_ADDR", "")
+	t.Setenv("REDIS_SENTINEL_ADDRS", "sentinel:26379")
+	t.Setenv("REDIS_MASTER_NAME", "mymaster")
+	resetPendingTasks(db)
+
+	var status string
+	require.NoError(t, db.Raw(
+		`SELECT parse_status FROM knowledges WHERE id = ?`, "k-fresh-sentinel",
+	).Row().Scan(&status))
+	assert.Equal(t, types.ParseStatusProcessing, status)
+}
+
 func TestResetPendingTasks_DistributedModePreservesEveryStage(t *testing.T) {
 	cases := []struct {
 		name        string

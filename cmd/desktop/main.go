@@ -27,6 +27,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/mac"
 
+	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/container"
 	"github.com/Tencent/WeKnora/internal/handler"
@@ -205,9 +206,10 @@ func main() {
 		panic(err)
 	}
 	// wails dev picks up the repo .env, which may ask for Redis streams
-	// without REDIS_ADDR. go-redis then dials localhost:6379 and aborts
-	// startup. Lite has no Redis; keep the in-memory stream manager.
-	if strings.TrimSpace(os.Getenv("REDIS_ADDR")) == "" &&
+	// without REDIS_ADDR or Sentinel configuration. go-redis then dials
+	// localhost:6379 and aborts startup. Lite has no Redis; keep the
+	// in-memory stream manager.
+	if !common.RedisConfigured() &&
 		strings.EqualFold(strings.TrimSpace(os.Getenv("STREAM_MANAGER_TYPE")), stream.TypeRedis) {
 		_ = os.Setenv("STREAM_MANAGER_TYPE", stream.TypeMemory)
 	}

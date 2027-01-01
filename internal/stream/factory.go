@@ -3,10 +3,10 @@ package stream
 import (
 	"context"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/redis/go-redis/v9"
@@ -25,8 +25,9 @@ const (
 
 // NewStreamManager creates a StreamManager from environment variables.
 // When STREAM_MANAGER_TYPE is unset, Redis is automatically selected whenever
-// REDIS_ADDR is configured so multi-replica deployments do not silently fall
-// back to process-local memory streams.
+// REDIS_ADDR or Redis Sentinel (REDIS_SENTINEL_ADDRS + REDIS_MASTER_NAME) is
+// configured so multi-replica deployments do not silently fall back to
+// process-local memory streams.
 func NewStreamManager() (interfaces.StreamManager, error) {
 	return NewStreamManagerWithRedis(nil)
 }
@@ -36,16 +37,16 @@ func NewStreamManager() (interfaces.StreamManager, error) {
 // always selects the in-memory manager (e.g. Lite / single-process tests).
 func NewStreamManagerWithRedis(redisClient *redis.Client) (interfaces.StreamManager, error) {
 	mode := strings.ToLower(strings.TrimSpace(os.Getenv("STREAM_MANAGER_TYPE")))
-	redisAddr := strings.TrimSpace(os.Getenv("REDIS_ADDR"))
+	redisConfigured := common.RedisConfigured()
 
 	switch mode {
 	case TypeMemory:
 		return NewMemoryStreamManager(), nil
 	case TypeRedis:
-		return newRedisStreamManager(redisClient, redisAddr)
+		return newRedisStreamManager(redisClient)
 	case "":
-		if redisClient != nil || redisAddr != "" {
-			return newRedisStreamManager(redisClient, redisAddr)
+		if redisClient != nil || redisConfigured {
+			return newRedisStreamManager(redisClient)
 		}
 		return NewMemoryStreamManager(), nil
 	default:
@@ -58,20 +59,16 @@ func NewStreamManagerWithRedis(redisClient *redis.Client) (interfaces.StreamMana
 	}
 }
 
-func newRedisStreamManager(redisClient *redis.Client, redisAddr string) (interfaces.StreamManager, error) {
+func newRedisStreamManager(redisClient *redis.Client) (interfaces.StreamManager, error) {
 	prefix := os.Getenv("REDIS_PREFIX")
 	if redisClient != nil {
 		return NewRedisStreamManagerWithClient(redisClient, prefix, defaultStreamTTL)
 	}
-	db, err := strconv.Atoi(os.Getenv("REDIS_DB"))
-	if err != nil {
-		db = 0
-	}
 	return NewRedisStreamManager(
-		redisAddr,
+		os.Getenv("REDIS_ADDR"),
 		os.Getenv("REDIS_USERNAME"),
 		os.Getenv("REDIS_PASSWORD"),
-		db,
+		common.RedisDB(),
 		prefix,
 		defaultStreamTTL,
 	)

@@ -2,10 +2,10 @@ package container
 
 import (
 	"context"
-	"os"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm"
@@ -30,7 +30,7 @@ const restartInterruptedMessage = "Task interrupted due to application restart"
 // hook never resets knowledge/summary rows in distributed mode; it only keeps
 // the separate sync-log cleanup below.
 func resetPendingTasks(db *gorm.DB) {
-	distributed := os.Getenv("REDIS_ADDR") != ""
+	distributed := common.RedisConfigured()
 	ctx := context.Background()
 	spanRepo := repository.NewKnowledgeSpanRepository(db)
 
