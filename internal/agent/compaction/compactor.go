@@ -85,9 +85,10 @@ func (r *Result) Freed() int {
 
 // Compactor summarizes conversation history into a checkpoint.
 type Compactor struct {
-	chatModel chat.Chat
-	estimator *agenttoken.Estimator
-	settings  Settings
+	chatModel   chat.Chat
+	estimator   *agenttoken.Estimator
+	settings    Settings
+	speculative bool // private worker copy only
 }
 
 // New builds a compactor. It returns nil when compaction cannot run, so the
@@ -122,11 +123,20 @@ func (c *Compactor) Compact(
 	if prep == nil {
 		return nil, ErrNothingToCompact
 	}
+	return c.compactPrepared(ctx, messages, reason, prep)
+}
 
+func (c *Compactor) compactPrepared(
+	ctx context.Context, messages []chat.Message, reason Reason, prep *Preparation,
+) (*Result, error) {
 	history, historyDegraded := c.summarizeHistory(ctx, prep)
 	// An interrupted turn must not advance the stored history checkpoint.
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	// A failed draft will be discarded. Don't pay for its second range.
+	if c.speculative && historyDegraded {
+		return nil, errors.New("compaction: background history summarization failed")
 	}
 	summary, prefixDegraded := c.appendTurnPrefix(ctx, prep, history)
 	if err := ctx.Err(); err != nil {
@@ -165,8 +175,8 @@ func (c *Compactor) summarizeHistory(ctx context.Context, p *Preparation) (strin
 		ctx, p.MessagesToSummarize, p.OmittedHistory, p.PreviousSummary, instructions, budget,
 	)
 	if err != nil {
-		if ctx.Err() != nil {
-			return "", false
+		if ctx.Err() != nil || c.speculative {
+			return "", true
 		}
 		return c.fallbackSummary(p.PreviousSummary, p.MessagesToSummarize, budget), true
 	}
@@ -185,8 +195,8 @@ func (c *Compactor) appendTurnPrefix(ctx context.Context, p *Preparation, histor
 		ctx, p.TurnPrefixMessages, p.OmittedTurnPrefix, "", turnPrefixInstructions, budget,
 	)
 	if err != nil {
-		if ctx.Err() != nil {
-			return "", false
+		if ctx.Err() != nil || c.speculative {
+			return "", true
 		}
 		degraded = true
 		prefix = c.fallbackSummary("", p.TurnPrefixMessages, budget)
@@ -223,7 +233,14 @@ func (c *Compactor) summarize(
 	}
 	var lastErr error
 
-	for attempt := 1; attempt <= maxSummarizationAttempts; attempt++ {
+	limit := maxSummarizationAttempts
+	if c.speculative {
+		limit = 1
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+	}
+	for attempt := 1; attempt <= limit; attempt++ {
 		content, finishReason, err := c.streamSummary(ctx, request, opts)
 		if err == nil {
 			err = validateSummary(content, finishReason)
@@ -238,7 +255,7 @@ func (c *Compactor) summarize(
 	}
 
 	return "", fmt.Errorf("summarization failed after %d attempts: %w",
-		maxSummarizationAttempts, lastErr)
+		limit, lastErr)
 }
 
 // streamSummary collects one summarization stream. Output of any kind, the
@@ -246,7 +263,11 @@ func (c *Compactor) summarize(
 func (c *Compactor) streamSummary(
 	ctx context.Context, messages []chat.Message, opts *chat.ChatOptions,
 ) (content, finishReason string, err error) {
-	callCtx, cancel := context.WithCancelCause(types.WithLLMCallMetadata(ctx, llmCallLabel, ""))
+	label := llmCallLabel
+	if c.speculative {
+		label += "_background"
+	}
+	callCtx, cancel := context.WithCancelCause(types.WithLLMCallMetadata(ctx, label, ""))
 	defer cancel(nil)
 	// Arm before ChatStream: opening the connection and waiting for headers
 	// must not bypass the time-to-first-output budget.

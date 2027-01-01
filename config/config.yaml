@@ -3,6 +3,10 @@ server:
   port: 8080
   host: "0.0.0.0"
 
+agent:
+  # Multi-turn agents can prepare context summaries early. Unused summaries still cost tokens.
+  background_compaction: false
+
 # Conversation service configuration
 # NOTE: Prompt content is resolved from prompt_templates/ YAML files via xxx_id fields.
 # Set the _id to the template ID you want; the system will load its content at startup.

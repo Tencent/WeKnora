@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/agent/compaction"
 	agenttools "github.com/Tencent/WeKnora/internal/agent/tools"
@@ -523,6 +525,59 @@ func (s *summarizerChat) ChatStream(
 	}
 	close(ch)
 	return ch, nil
+}
+
+type delayedBackgroundSummary struct {
+	summarizerChat
+	started chan context.Context
+	release chan struct{}
+}
+
+func backgroundHistory() []chat.Message {
+	return []chat.Message{
+		{Role: "system", Content: "system"},
+		{Role: "user", Content: "remember this", TurnID: "old"},
+		{Role: "assistant", Content: strings.Repeat(" word", 16500), TurnID: "old"},
+		{Role: "user", Content: "recent"},
+	}
+}
+
+func (s *delayedBackgroundSummary) ChatStream(
+	ctx context.Context, messages []chat.Message, opts *chat.ChatOptions,
+) (<-chan types.StreamResponse, error) {
+	if types.IsBackgroundTask(ctx) {
+		s.started <- ctx
+		<-s.release // simulate a slow provider that ignores cancellation
+	}
+	return s.summarizerChat.ChatStream(ctx, messages, opts)
+}
+
+func TestBackgroundCompactionDoesNotWaitAtThreshold(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := context.WithValue(t.Context(), types.TenantIDContextKey, uint64(42))
+		ctx = context.WithValue(ctx, types.UserIDContextKey, "owner")
+		ctx = types.WithModelAgent(ctx, &types.CustomAgent{ID: "agent"})
+		model := &delayedBackgroundSummary{started: make(chan context.Context, 1), release: make(chan struct{})}
+		e := newTestEngine(t, model, withMaxContextTokens(40000), withMaxCompletionTokens(4000))
+		var store compaction.Background
+		e.compactionTurn = store.Begin(ctx, e.compactor, "session")
+		msgs := backgroundHistory()
+		_, changed := e.manageContextWindow(ctx, msgs, 1, 17000)
+		require.False(t, changed)
+		pending := <-model.started
+		start := time.Now()
+		msgs[3].Content = strings.Repeat(" new", 8000)
+		out, changed := e.manageContextWindow(ctx, msgs, 2, 25000)
+		require.True(t, changed)
+		require.Zero(t, time.Since(start), "the live turn must not wait for the background timeout")
+		require.ErrorIs(t, pending.Err(), context.Canceled)
+		require.Equal(t, 1, model.calls, "the foreground must summarize on its own")
+		require.Equal(t, msgs[3], out[len(out)-1])
+		close(model.release)
+		synctest.Wait()
+		e.compactionTurn.Finish(true)
+		require.Nil(t, store.Begin(ctx, e.compactor, "session").Take(ctx, msgs, compaction.ReasonThreshold))
+	})
 }
 
 // The bug this replaces: inside one ReAct turn nothing was compactable, so

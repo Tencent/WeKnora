@@ -44,3 +44,21 @@ func TestLoadConfigParsesExpandedYAML(t *testing.T) {
 		})
 	}
 }
+
+func TestAgentBackgroundCompactionEnvOverride(t *testing.T) {
+	const key = "WEKNORA_AGENT_BACKGROUND_COMPACTION"
+	cfg := &Config{}
+	t.Setenv(key, "")
+	applyAgentEnvOverrides(cfg)
+	require.False(t, cfg.Agent.BackgroundCompaction)
+	cfg.Agent.BackgroundCompaction = true
+	applyAgentEnvOverrides(cfg)
+	require.True(t, cfg.Agent.BackgroundCompaction, "an empty environment variable preserves the YAML setting")
+	t.Setenv(key, "false")
+	applyAgentEnvOverrides(cfg)
+	require.False(t, cfg.Agent.BackgroundCompaction)
+	t.Setenv(key, "true")
+	cfg = &Config{}
+	applyAgentEnvOverrides(cfg)
+	require.True(t, cfg.Agent.BackgroundCompaction, "existing configs can opt in via the environment")
+}
