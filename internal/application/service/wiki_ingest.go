@@ -1450,7 +1450,9 @@ func (s *wikiIngestService) finalizeWikiSubtask(ctx context.Context, knowledgeID
 //     task_dead_letters and DeleteByIDs to remove it from the queue.
 //     Settlement failures are returned so the caller does not mark claims
 //     settled while rows are still claimed or undeleted.
-func (s *wikiIngestService) requeueFailedOps(ctx context.Context, payload WikiIngestPayload, ops []WikiPendingOp) error {
+func (s *wikiIngestService) requeueFailedOps(
+	ctx context.Context, payload WikiIngestPayload, ops []WikiPendingOp, stopReasons map[int64]string,
+) error {
 	if s.pendingRepo == nil || len(ops) == 0 {
 		return nil
 	}
@@ -1495,6 +1497,15 @@ func (s *wikiIngestService) requeueFailedOps(ctx context.Context, payload WikiIn
 		logger.Warnf(ctx, "wiki ingest: dropping op %s (%s) after %d failures (limit %d)", op.KnowledgeID, op.DocTitle, count, wikiMaxFailRetries)
 		if s.deadLetterRepo != nil {
 			payloadBytes, _ := json.Marshal(op)
+			// The recovery list surfaces the archived reason for rows without
+			// a wiki_ingest_results entry, so it must be the sanitized stop
+			// reason (wikiStopReason maps raw errors to UI-safe text), never
+			// the raw error. Failures the taxonomy cannot map keep the
+			// bookkeeping text.
+			reason := stopReasons[op.dbID]
+			if reason == "" {
+				reason = fmt.Sprintf("exceeded wikiMaxFailRetries=%d (in-batch retries)", wikiMaxFailRetries)
+			}
 			if dlErr := s.deadLetterRepo.Insert(ctx, &types.TaskDeadLetter{
 				TenantID:  payload.TenantID,
 				TaskType:  wikiTaskType,
@@ -1502,7 +1513,7 @@ func (s *wikiIngestService) requeueFailedOps(ctx context.Context, payload WikiIn
 				ScopeID:   payload.KnowledgeBaseID,
 				RelatedID: op.KnowledgeID,
 				Payload:   payloadBytes,
-				LastError: fmt.Sprintf("exceeded wikiMaxFailRetries=%d (in-batch retries)", wikiMaxFailRetries),
+				LastError: reason,
 				FailCount: count,
 			}); dlErr != nil {
 				logger.Warnf(ctx, "wiki ingest: failed to archive op %s to dead letters: %v", op.KnowledgeID, dlErr)
