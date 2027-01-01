@@ -36952,6 +36952,10 @@
                     "type": "string",
                     "x-agent": true
                 },
+                "citation_disabled": {
+                    "description": "CitationDisabled marks a result whose document must not be cited.",
+                    "type": "boolean"
+                },
                 "content": {
                     "description": "Content",
                     "type": "string",

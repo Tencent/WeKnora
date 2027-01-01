@@ -195,6 +195,8 @@ IM、网页嵌入和 API 调用产生的会话，分别按 IM 身份、访客或
 
 智能体的 `citation_enabled` 控制回答正文中的引用角标，省略时默认开启；引用面板不受该字段影响。
 
+若某篇文档只用于指导回答（如答复规范、话术），不应作为来源出现，可在该文档的自定义元数据中添加 `citable`，值设为 `false`。文档照常被检索并提供给模型，但回答正文不会生成指向它的引用角标；引用面板仍显示检索结果，对应条目带有 `citation_disabled: true`，供客户端自行过滤。
+
 历史搜索使用 `POST /api/v1/messages/search`，索引统计使用 `GET /api/v1/messages/chat-history-stats`，两者要求 Viewer+，API Key 需 `message_history` 能力或 full-access。读取会话历史使用 `GET /api/v1/messages/:session_id/load`，要求 Viewer+；API Key 需 `chat` 能力，并受会话归属校验。
 
 清空索引使用 `POST /api/v1/messages/chat-history-index/clear`，要求 Admin+；API Key 需 `manage_tenant_settings` 能力或 full-access。接口同步清理，仅成功后才可认为当前空间的消息索引已清空，详细语义见[会话与聊天 API](../04-api/02-api-chat.md)。

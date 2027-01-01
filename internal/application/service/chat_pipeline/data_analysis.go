@@ -150,6 +150,7 @@ func (p *PluginDataAnalysis) OnEvent(
 		KnowledgeFilename:       knowledge.FileName,
 		KnowledgeDescription:    knowledge.Description,
 		KnowledgeCustomMetadata: knowledge.CustomMetadataText(),
+		CitationDisabled:        knowledge.CitationDisabled(),
 	}
 
 	chatManage.MergeResult = append(chatManage.MergeResult, analysisResult)

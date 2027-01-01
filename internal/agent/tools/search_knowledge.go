@@ -1171,6 +1171,9 @@ func (t *SearchKnowledgeTool) formatOutput(
 		if images := chunkImageList(result.ImageInfo); len(images) > 0 {
 			row["images"] = images
 		}
+		if result.CitationDisabled {
+			row["citation_disabled"] = true
+		}
 		if isFAQ {
 			row["faq_id"] = result.ID
 			row["index"] = result.ChunkIndex

@@ -579,7 +579,7 @@ func (t *QueryKnowledgeGraphTool) Execute(ctx context.Context, args json.RawMess
 		output += fmt.Sprintf("  📄 Content: %s\n", result.Content)
 		output += fmt.Sprintf("  🆔 chunk_id: %s\n\n", result.ID)
 
-		formattedResults = append(formattedResults, map[string]interface{}{
+		row := map[string]interface{}{
 			"result_index":      i + 1,
 			"chunk_id":          result.ID,
 			"chunk_index":       result.ChunkIndex,
@@ -591,7 +591,11 @@ func (t *QueryKnowledgeGraphTool) Execute(ctx context.Context, args json.RawMess
 			"knowledge_base_id": result.KnowledgeBaseID,
 			"knowledge_title":   result.KnowledgeTitle,
 			"match_type":        FormatMatchType(result.MatchType),
-		})
+		}
+		if result.CitationDisabled {
+			row["citation_disabled"] = true
+		}
+		formattedResults = append(formattedResults, row)
 	}
 
 	// Build structured graph data for frontend visualization
@@ -742,7 +746,7 @@ func (t *QueryKnowledgeGraphTool) graphEvidenceBatch(
 			knowledgeIDs = append(knowledgeIDs, c.KnowledgeID)
 		}
 	}
-	titles, err := t.knowledgeTitles(ctx, knowledgeIDs)
+	documents, err := t.evidenceDocuments(ctx, knowledgeIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -754,15 +758,17 @@ func (t *QueryKnowledgeGraphTool) graphEvidenceBatch(
 		}
 		// A chunk can outlive its soft-deleted document. Only documents returned
 		// by the shared-access lookup can establish valid evidence.
-		if _, exists := titles[c.KnowledgeID]; !exists {
+		document := documents[c.KnowledgeID]
+		if document == nil {
 			continue
 		}
 		results = append(results, &types.SearchResult{
-			ID:              c.ID,
-			KnowledgeID:     c.KnowledgeID,
-			KnowledgeBaseID: c.KnowledgeBaseID,
-			KnowledgeTitle:  titles[c.KnowledgeID],
-			MatchType:       types.MatchTypeGraph,
+			ID:               c.ID,
+			KnowledgeID:      c.KnowledgeID,
+			KnowledgeBaseID:  c.KnowledgeBaseID,
+			KnowledgeTitle:   document.Title,
+			CitationDisabled: document.CitationDisabled(),
+			MatchType:        types.MatchTypeGraph,
 		})
 	}
 	if t.scopeEnforced {
@@ -808,13 +814,15 @@ func (t *QueryKnowledgeGraphTool) graphEvidenceResults(
 	return results, nil
 }
 
-// knowledgeTitles returns the titles of the knowledge IDs that still exist.
+// evidenceDocuments returns the documents of the knowledge IDs that still exist.
 // Missing document services fail closed rather than accepting unchecked chunks.
-func (t *QueryKnowledgeGraphTool) knowledgeTitles(ctx context.Context, ids []string) (map[string]string, error) {
-	titles := make(map[string]string, len(ids))
+func (t *QueryKnowledgeGraphTool) evidenceDocuments(
+	ctx context.Context, ids []string,
+) (map[string]*types.Knowledge, error) {
+	documents := make(map[string]*types.Knowledge, len(ids))
 	ids = dedupNonEmptyStrings(ids)
 	if len(ids) == 0 {
-		return titles, nil
+		return documents, nil
 	}
 	if t.scopeKnowledgeService == nil {
 		return nil, fmt.Errorf("knowledge service is unavailable for graph evidence validation")
@@ -826,10 +834,10 @@ func (t *QueryKnowledgeGraphTool) knowledgeTitles(ctx context.Context, ids []str
 	}
 	for _, k := range knowledges {
 		if k != nil {
-			titles[k.ID] = k.Title
+			documents[k.ID] = k
 		}
 	}
-	return titles, nil
+	return documents, nil
 }
 
 // relationsBackedBy checks the actual endpoint instances against scoped evidence.

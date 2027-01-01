@@ -287,6 +287,24 @@ func (k *Knowledge) CustomMetadataText() string {
 	return strings.Join(lines, "\n")
 }
 
+// CitableMetadataKey is the custom metadata field that keeps a document out of
+// answer citations when set to false.
+const CitableMetadataKey = "citable"
+
+// CitationDisabled reports whether the document may inform answers but must not
+// be cited as their source, e.g. answering guidelines stored next to content.
+func (k *Knowledge) CitationDisabled() bool {
+	if k == nil || len(k.CustomMetadata) == 0 {
+		return false
+	}
+	var values map[string]interface{}
+	if err := json.Unmarshal(k.CustomMetadata, &values); err != nil {
+		return false
+	}
+	// Metadata values may be entered as text or as booleans.
+	return strings.EqualFold(strings.TrimSpace(fmt.Sprint(values[CitableMetadataKey])), "false")
+}
+
 // GetMetadata returns the metadata as a map[string]string, applying the same
 // sanitization as MarshalJSON so inline VLM credentials never leak into search
 // or chat reference payloads.
