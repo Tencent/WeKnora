@@ -346,3 +346,13 @@ func TestListAssistantHistory(t *testing.T) {
 		assert.Equal(t, []sdk.SessionListOptions{{Kind: "assistant"}}, svc.opts)
 	}
 }
+
+func TestList_TextKeepsMultilineTitlesInOneRow(t *testing.T) {
+	out, _ := iostreams.SetForTest(t)
+	svc := &fakeListService{items: []sdk.Session{{ID: "s1", Title: "Review\nnotes\tupdated"}}, total: 1}
+	opts := &ListOptions{PageSize: 30, Limit: 30}
+
+	require.NoError(t, runList(context.Background(), opts, &cmdutil.FormatOptions{Mode: cmdutil.FormatText}, svc))
+
+	assert.Contains(t, out.String(), "Review notes updated")
+}

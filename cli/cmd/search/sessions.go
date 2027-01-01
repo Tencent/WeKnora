@@ -160,7 +160,7 @@ done:
 	fmt.Fprintln(tw, "ID\tTITLE\tUPDATED")
 	now := time.Now()
 	for _, s := range matches {
-		title := text.Truncate(50, s.Title)
+		title := text.OneLine(50, s.Title)
 		if title == "" {
 			title = "-"
 		}
