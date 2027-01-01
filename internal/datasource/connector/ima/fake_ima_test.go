@@ -29,6 +29,8 @@ type fakeFile struct {
 	MediaID        string
 	Title          string
 	ParentFolderID string
+	// RawEntry overrides this file's listing entry to model unexpected shapes.
+	RawEntry json.RawMessage
 
 	// MediaType is reported by both get_knowledge_list and get_media_info.
 	MediaType int32
@@ -283,6 +285,10 @@ func (f *fakeIMA) handleAPI(w http.ResponseWriter, r *http.Request) {
 			list = append(list, b)
 		}
 		for _, file := range files {
+			if file.RawEntry != nil {
+				list = append(list, file.RawEntry)
+				continue
+			}
 			b, _ := json.Marshal(map[string]interface{}{
 				"media_id":         file.MediaID,
 				"title":            file.Title,
