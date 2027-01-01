@@ -285,9 +285,10 @@ function imageHrefSpans(markdown: string): ImageHrefSpan[] {
 }
 
 function parseMarkdownImage(markdown: string, imageStart: number): (ImageHrefSpan & { end: number }) | null {
-  const altEnd = findClosingBracket(markdown, imageStart + 1)
-  if (altEnd < 0 || markdown[altEnd + 1] !== '(') return null
-  let i = altEnd + 2
+  // Marked's first capture is the raw label, including nested brackets and code spans.
+  const label = marked.Lexer.rules.inline.gfm.link.exec(markdown.slice(imageStart))?.[1]
+  if (label == null) return null
+  let i = imageStart + '!['.length + label.length + ']('.length
   while (i < markdown.length && /\s/.test(markdown[i])) i += 1
   if (i >= markdown.length) return null
   let hrefStart = i
@@ -334,18 +335,6 @@ function parseHtmlImage(markdown: string, tagStart: number): (ImageHrefSpan & { 
   // lastIndexOf: a one-letter file name must not match the "a" inside "src".
   const hrefStart = tagStart + rel + match[0].lastIndexOf(href)
   return { href, start: hrefStart, end: hrefStart + href.length }
-}
-
-function findClosingBracket(text: string, open: number): number {
-  if (text[open] !== '[') return -1
-  for (let i = open + 1; i < text.length; i += 1) {
-    if (text[i] === '\\') {
-      i += 1
-      continue
-    }
-    if (text[i] === ']') return i
-  }
-  return -1
 }
 
 function isEscaped(text: string, index: number): boolean {
