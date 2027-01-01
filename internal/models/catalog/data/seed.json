@@ -1456,6 +1456,12 @@
         "source": "https://huggingface.co/Qwen/Qwen3-VL-Embedding-8B"
       },
       {
+        "name": "Qwen3-Embedding (self-hosted)",
+        "match": "*qwen3-embedding*",
+        "type": "Embedding",
+        "source": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B"
+      },
+      {
         "id": "tencent/WeMM-Embedding-2B",
         "match": "*/WeMM-Embedding-2B",
         "type": "Embedding",

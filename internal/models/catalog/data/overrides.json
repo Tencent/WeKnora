@@ -1052,6 +1052,13 @@
         }
       },
       {
+        "match": "*qwen3-embedding*",
+        "type": "Embedding",
+        "compat": {
+          "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+        }
+      },
+      {
         "id": "tencent/WeMM-Embedding-2B",
         "match": "*/WeMM-Embedding-2B",
         "type": "Embedding",
@@ -1232,6 +1239,20 @@
         "thinking_levels": {
           "off": null
         }
+      },
+      {
+        "id": "Qwen/Qwen3-Embedding-8B",
+        "type": "Embedding",
+        "compat": {
+          "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+        }
+      },
+      {
+        "id": "Qwen/Qwen3-Embedding-0.6B",
+        "type": "Embedding",
+        "compat": {
+          "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+        }
       }
     ],
     "moonshot": [
@@ -1335,6 +1356,20 @@
         "id": "xiaomimimo/mimo-v2.5-pro",
         "thinking_levels": {
           "off": null
+        }
+      },
+      {
+        "id": "qwen/qwen3-embedding-0.6b",
+        "type": "Embedding",
+        "compat": {
+          "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+        }
+      },
+      {
+        "id": "qwen/qwen3-embedding-8b",
+        "type": "Embedding",
+        "compat": {
+          "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
         }
       }
     ],
@@ -2045,6 +2080,27 @@
         "compat": {
           "dimensions_field": ""
         }
+      },
+      {
+        "id": "Qwen/Qwen3-Embedding-8B",
+        "type": "Embedding",
+        "compat": {
+          "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+        }
+      },
+      {
+        "id": "Qwen/Qwen3-Embedding-4B",
+        "type": "Embedding",
+        "compat": {
+          "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+        }
+      },
+      {
+        "id": "Qwen/Qwen3-Embedding-0.6B",
+        "type": "Embedding",
+        "compat": {
+          "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+        }
       }
     ],
     "volcengine": [
@@ -2218,6 +2274,27 @@
         "id": "openai/gpt-oss-120b",
         "thinking_levels": {
           "off": null
+        }
+      },
+      {
+        "id": "Qwen/Qwen3-Embedding-8B",
+        "type": "Embedding",
+        "compat": {
+          "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+        }
+      },
+      {
+        "id": "Qwen/Qwen3-Embedding-4B",
+        "type": "Embedding",
+        "compat": {
+          "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+        }
+      },
+      {
+        "id": "Qwen/Qwen3-Embedding-0.6B",
+        "type": "Embedding",
+        "compat": {
+          "query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
         }
       }
     ]

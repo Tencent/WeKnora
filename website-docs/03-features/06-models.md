@@ -108,6 +108,7 @@
 | 自建向量服务一次请求只接受 16 条 | `{"max_batch_size": 16}` |
 | vLLM 部署的多模态向量模型（VLM2Vec、GME 等） | 打开「图片输入」即可。未填 `image_format` 和 `image_field` 时，OpenAI 兼容协议按 vLLM 的 `messages` 格式发图片。模板需要指令时加 `{"image_prompt": "Represent the given image."}`；文本也必须经过对话模板才和图片同空间时加 `{"text_as_messages": true}` |
 | vLLM 部署的 Qwen3-VL-Embedding | 无需填写：自定义厂商下模型名含 `qwen3-vl-embedding` 时已内置图片输入与 `{"text_as_messages": true, "extra_body": {"add_special_tokens": true}}`。文本走普通 `input` 会绕过对话模板，与图片不在同一空间；不加 `add_special_tokens` 时末尾缺少模型取向量用的 `<\|endoftext\|>`，与[模型卡](https://huggingface.co/Qwen/Qwen3-VL-Embedding-8B)结果不符。已用该模型建立的索引需重建向量 |
+| vLLM、TEI 等自建服务部署的 Qwen3-Embedding | 无需填写：自定义厂商下模型名含 `qwen3-embedding` 时已内置 `{"query_prompt": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"}`，即[模型卡](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B)给出的检索指令。它只加在查询上，文档向量不变，无需重建索引 |
 | SGLang 部署的多模态向量模型 | 打开「图片输入」，并填 `{"image_format": "object", "image_field": "image"}` |
 | 向量或重排服务响应慢，需要更长的超时 | `{"request_timeout_seconds": 120}` |
 | 自建重排服务返回的是未归一化分数（logit） | `{"score_scale": "logit"}` |
@@ -247,6 +248,7 @@ WeMM 的模板已经包含所需特殊 token，保留 vLLM 的 `add_special_toke
 | `truncate_field` / `truncate_value` | string | 空 | 输入过长时由服务端截断的开关字段与取值 |
 | `input_type_field` | string | 空 | 区分「文档」和「查询」的字段名 |
 | `input_type_values` | object | 空 | `document`、`query` 两种输入分别对应的取值 |
+| `query_prompt` | string | 空 | 加在每条检索查询前面的文字，文档不加，已有索引的向量不受影响。用于模型卡要求查询带指令的模型，如 Qwen3-Embedding（各厂商目录里的 Qwen3-Embedding 和自定义厂商下模型名含 `qwen3-embedding` 的模型已内置） |
 | `max_batch_size` | int | 0（不限） | 单次请求的最大条数，超出自动分批 |
 | `max_input_chars` | int | 0（不限） | 单条输入的最大字符数 |
 | `accepts_truncate_prompt_tokens` | bool | false | 服务是否支持 vLLM 的 `truncate_prompt_tokens` |
