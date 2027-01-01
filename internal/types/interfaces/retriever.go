@@ -169,3 +169,12 @@ type KnowledgeIndexMover interface {
 		knowledgeType string,
 	) error
 }
+
+// VectorlessIndexRepository is implemented by retrieval repositories that can
+// store an index row without a vector and still return it from keyword
+// retrieval (for example a nullable embedding column, or a keyword index that
+// does not depend on the vector). The write path keeps such a row, instead of
+// dropping it, when the embedding provider returns an unusable vector.
+type VectorlessIndexRepository interface {
+	SupportsVectorlessIndex() bool
+}

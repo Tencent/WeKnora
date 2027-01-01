@@ -207,3 +207,29 @@ func TestBatchSaveKeepsOldRowWhenInsertFails(t *testing.T) {
 	hits := vectorSearch(t, repository, []float32{1, 0})
 	require.Len(t, hits, 1, "the old vector must survive the failed replace")
 }
+
+// A row saved without a vector keeps its text row with dimension 0 and stays
+// out of vector search, so keyword retrieval can still find it.
+func TestBatchSaveKeepsRowWithoutAVector(t *testing.T) {
+	repository := newSQLiteRetrieverTestRepository(t)
+	withVector := sqliteTestIndex("withvector", "kb", "knowledge", "", true)
+	withoutVector := sqliteTestIndex("vectorless", "kb", "knowledge", "", true)
+	err := repository.BatchSave(context.Background(), []*types.IndexInfo{withVector, withoutVector},
+		map[string]any{"embedding": map[string][]float32{withVector.SourceID: {1, 0}}})
+	require.NoError(t, err)
+
+	var row sqliteEmbedding
+	require.NoError(t, repository.db.Where("chunk_id = ?", "vectorless").First(&row).Error)
+	assert.Equal(t, 0, row.Dimension, "vectorless row must be stored with dimension 0")
+	assert.Equal(t, "vectorless", row.Content)
+
+	hits := vectorSearch(t, repository, []float32{1, 0})
+	require.Len(t, hits, 1)
+	assert.Equal(t, "withvector", hits[0].ChunkID)
+
+	if !repository.db.Migrator().HasTable("lite_embeddings_fts") {
+		t.Log("FTS5 unavailable (build without sqlite_fts5); skipping keyword checks")
+		return
+	}
+	require.Len(t, keywordSearch(t, repository, "vectorless"), 1)
+}

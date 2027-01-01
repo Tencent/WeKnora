@@ -114,6 +114,10 @@ func (e *elasticsearchRepository) Support() []typesLocal.RetrieverType {
 	return []typesLocal.RetrieverType{typesLocal.KeywordsRetrieverType, typesLocal.VectorRetrieverType}
 }
 
+// SupportsVectorlessIndex reports that a document without an embedding is
+// still indexed with its content field, so keyword retrieval finds it.
+func (e *elasticsearchRepository) SupportsVectorlessIndex() bool { return true }
+
 // calculateStorageSize estimates the storage size in bytes for a single index document
 func (e *elasticsearchRepository) calculateStorageSize(embedding *elasticsearchRetriever.VectorEmbedding) int64 {
 	// 1. Content text size
