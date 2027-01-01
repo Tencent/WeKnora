@@ -14,7 +14,7 @@ const renderer = vue.createRenderer<any, any>({
   parentNode: () => null, nextSibling: () => null,
 })
 
-function fixture() {
+function fixture(document?: { querySelector(selector: string): unknown; querySelectorAll(selector: string): unknown[] }) {
   const dialogs: any[] = []
   const warnings: string[] = []
   const window = Object.assign(new EventTarget(), { setInterval, clearInterval })
@@ -67,7 +67,7 @@ function fixture() {
     runInNewContext(compiled, {
       exports, setTimeout, clearTimeout, CustomEvent,
       console: { ...console, error: (...args: unknown[]) => errors.push(args) },
-      window,
+      window, document,
       require(name: string) {
         if (modules[name]) return modules[name]
         if (name.endsWith('.vue')) return { default: {} }
@@ -92,7 +92,7 @@ function fixture() {
     app.mount({})
     return { vm: instance.value, unmount: () => { app.unmount(); assert.deepEqual(errors, []) } }
   }
-  return { mount, dialogs, resources, chat, ui, warnings, emit: modules['@/utils/assistantDataChange'].emitAssistantDataChange }
+  return { mount, dialogs, resources, chat, ui, warnings, window, emit: modules['@/utils/assistantDataChange'].emitAssistantDataChange }
 }
 
 async function settle() {
@@ -100,6 +100,29 @@ async function settle() {
   await new Promise<void>(resolve => setImmediate(resolve))
   await vue.nextTick()
 }
+
+test('Escape leaves the editor open while a TDesign dialog above it is visible', async () => {
+  const hiddenDialog = { style: { display: 'none' } }
+  const activeDialog = { style: { display: '' } }
+  const f = fixture({
+    querySelector: selector => selector === '.t-dialog__ctx' ? hiddenDialog : null,
+    querySelectorAll: selector => selector === '.t-dialog__ctx' ? [hiddenDialog, activeDialog] : [],
+  })
+  const props = vue.reactive({
+    visible: true, mode: 'create',
+    'onUpdate:visible': (value: boolean) => { props.visible = value },
+  })
+  const { unmount } = f.mount('../views/agent/AgentEditorModal.vue', props)
+  const escape = () => f.window.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }))
+  try {
+    await settle()
+    escape()
+    assert.equal(props.visible, true)
+    activeDialog.style.display = 'none'
+    escape()
+    assert.equal(props.visible, false)
+  } finally { unmount() }
+})
 
 test('agent creation prefills vision and ASR defaults without enabling uploads or replacing explicit choices', async () => {
   const f = fixture()
