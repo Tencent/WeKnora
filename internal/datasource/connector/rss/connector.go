@@ -9,6 +9,7 @@ import (
 	"time"
 
 	htmltomd "github.com/JohannesKaufmann/html-to-markdown/v2"
+	"github.com/JohannesKaufmann/html-to-markdown/v2/converter"
 	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -373,7 +374,7 @@ func (c *Connector) resolveItem(
 	if plainText {
 		content = plainTextToMarkdown(contentHTML)
 	} else {
-		content = htmlToMarkdown(contentHTML)
+		content = htmlToMarkdown(contentHTML, firstNonEmpty(item.Link, feed.Link, feedURL))
 	}
 
 	updatedAt := time.Now().UTC()
@@ -415,11 +416,11 @@ func (c *Connector) resolveItem(
 
 // htmlToMarkdown converts HTML to Markdown, returning the trimmed original on
 // conversion failure so we never silently drop content.
-func htmlToMarkdown(html string) string {
+func htmlToMarkdown(html, baseURL string) string {
 	if strings.TrimSpace(html) == "" {
 		return ""
 	}
-	md, err := htmltomd.ConvertString(html)
+	md, err := htmltomd.ConvertString(html, converter.WithDomain(baseURL))
 	if err != nil || strings.TrimSpace(md) == "" {
 		return strings.TrimSpace(html)
 	}
