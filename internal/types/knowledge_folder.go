@@ -3,6 +3,7 @@ package types
 import (
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -43,12 +44,6 @@ func NormalizeKnowledgeFolderPath(raw string) string {
 	segments := make([]string, 0, 8)
 	for _, segment := range strings.Split(raw, "/") {
 		segment = strings.TrimSpace(segment)
-		// Trailing dots and spaces are stripped so "a." and "a" cannot become
-		// two sibling folders that render identically.
-		segment = strings.TrimRight(segment, ". ")
-		if segment == "" || segment == "." || segment == ".." {
-			continue
-		}
 		if len(segment) > MaxKnowledgeFolderSegmentLength {
 			// The cap is a byte budget, so back the cut off to the start of a
 			// rune. Slicing at the raw index leaves the leading bytes of a
@@ -58,8 +53,13 @@ func NormalizeKnowledgeFolderPath(raw string) string {
 			for cut > 0 && !utf8.RuneStart(segment[cut]) {
 				cut--
 			}
-			segment = strings.TrimSpace(segment[:cut])
+			segment = segment[:cut]
 		}
+		// Truncation can leave trailing dots or spaces that would be
+		// removed when the stored path is normalized again.
+		segment = strings.TrimRightFunc(segment, func(r rune) bool {
+			return r == '.' || unicode.IsSpace(r)
+		})
 		if segment == "" {
 			continue
 		}
