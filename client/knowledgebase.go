@@ -15,6 +15,9 @@ import (
 
 // KnowledgeBase represents a knowledge base
 type KnowledgeBase struct {
+	// Concrete file and vector storage bindings returned by the server.
+	StorageBackendID *string `json:"storage_backend_id,omitempty"`
+	VectorStoreID    *string `json:"vector_store_id,omitempty"`
 	// IndexingStrategy reports enabled indexes. Nil means the server omitted it.
 	IndexingStrategy *IndexingStrategy `json:"indexing_strategy,omitempty"`
 
