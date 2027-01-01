@@ -73,7 +73,7 @@
         </div>
       </t-loading>
       <div v-if="total > 0" class="recovery-pagination">
-        <t-pagination v-model:current="page" :total="total" :page-size="20" :show-page-size="false"
+        <t-pagination v-model:current="page" :total="total" :page-size="pageSize" :show-page-size="false"
           @current-change="load" />
       </div>
     </section>
@@ -108,6 +108,7 @@ const { t, locale } = useI18n()
 const visible = ref(false)
 const status = ref('')
 const page = ref(1)
+const pageSize = 20
 const total = ref(0)
 const failedTotal = ref(0)
 const documents = ref<WikiDocument[]>([])
@@ -151,8 +152,14 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const result = await listWikiDocuments(kbId, { status: status.value, page: page.value, page_size: 20 })
+    const result = await listWikiDocuments(kbId, { status: status.value, page: page.value, page_size: pageSize })
     if (request !== generation || kbId !== props.knowledgeBaseId) return
+    const lastPage = Math.max(1, Math.ceil(result.total / pageSize))
+    if (page.value > lastPage) {
+      page.value = lastPage
+      await load()
+      return
+    }
     documents.value = result.documents
     total.value = result.total
     failedTotal.value = result.failed_total
