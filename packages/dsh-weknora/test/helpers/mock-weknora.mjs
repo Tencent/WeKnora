@@ -93,9 +93,12 @@ function scoreOf(query, content) {
 }
 
 function searchResults(query, knowledgeBaseIds, knowledgeIds) {
+  // REST /knowledge-search combines the requested knowledge bases and documents
+  // as a union. With neither scope supplied, agent-chat can use its own default.
   const documents = DOCUMENTS.filter(document =>
-    (knowledgeIds.length === 0 || knowledgeIds.includes(document.knowledge_id))
-    && (knowledgeBaseIds.length === 0 || knowledgeBaseIds.includes(document.knowledge_base_id)))
+    (knowledgeIds.length === 0 && knowledgeBaseIds.length === 0)
+    || knowledgeIds.includes(document.knowledge_id)
+    || knowledgeBaseIds.includes(document.knowledge_base_id))
   return documents
     .flatMap(document => document.chunks.map((content, index) => ({
       id: `${document.knowledge_id}-chunk-${index}`,

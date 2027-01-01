@@ -135,6 +135,38 @@ test('knowledge_ids alone is a scope WeKnora accepts', async () => {
   assert.equal(retrieval.body.knowledge_base_ids, undefined, 'a document-scoped call must not widen to every base')
 })
 
+test('an explicit document scope overrides the configured knowledge base default', async t => {
+  for (const defaultKB of ['kb-product', 'kb-ops']) {
+    await t.test(defaultKB, async () => {
+      const { byName, mock } = await toolset({ knowledgeBaseIds: [defaultKB] })
+      const { value, text } = await call(byName.get('weknora_search'), {
+        query: 'WeKnora 检索 向量 生成',
+        knowledge_ids: ['doc-retrieval-pipeline'],
+      })
+      const retrieval = mock.requests.find(request => request.path === '/api/v1/knowledge-search')
+      assert.deepEqual(retrieval.body.knowledge_ids, ['doc-retrieval-pipeline'])
+      assert.equal(retrieval.body.knowledge_base_ids, undefined, 'document selection must not add the configured default')
+      assert.ok(value.count > 0)
+      assert.ok(value.results.every(hit => hit.knowledge_id === 'doc-retrieval-pipeline'))
+      assert.match(text, /searched: specified documents/)
+    })
+  }
+})
+
+test('explicit knowledge base and document scopes keep the REST union', async () => {
+  const { byName, mock } = await toolset({ knowledgeBaseIds: ['kb-ops'] })
+  const { value } = await call(byName.get('weknora_search'), {
+    query: 'WeKnora 向量',
+    knowledge_base_ids: ['kb-product'],
+    knowledge_ids: ['doc-deployment'],
+  })
+  const retrieval = mock.requests.find(request => request.path === '/api/v1/knowledge-search')
+  assert.deepEqual(retrieval.body.knowledge_base_ids, ['kb-product'])
+  assert.deepEqual(retrieval.body.knowledge_ids, ['doc-deployment'])
+  assert.ok(value.results.some(hit => hit.knowledge_id === 'doc-retrieval-pipeline'))
+  assert.ok(value.results.some(hit => hit.knowledge_id === 'doc-deployment'))
+})
+
 test('a configured default scope is used verbatim', async () => {
   const { byName, mock } = await toolset({ knowledgeBaseIds: ['kb-product'] })
   await call(byName.get('weknora_search'), { query: '默认的检索阈值是多少' })
