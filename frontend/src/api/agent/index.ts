@@ -85,6 +85,7 @@ export interface CustomAgentConfig {
   // true: 只有用户通过 @ 明确提及知识库/文档时才检索
   // false: 根据 kb_selection_mode 自动检索知识库
   retrieve_kb_only_when_mentioned?: boolean;
+  retain_retrieval_history?: boolean;
 
   // ===== 图片上传/多模态设置 =====
   image_upload_enabled?: boolean;    // 是否启用图片上传（默认: false）
@@ -101,17 +102,25 @@ export interface CustomAgentConfig {
 
   // ===== 聊天附件解析引擎策略 =====
   // 按文件类型选择解析引擎；优先级：请求 parser_engine > 智能体规则 > 租户规则 > auto
-  chat_parser_engine_rules?: { file_types: string[]; engine: string }[];
+  chat_parser_engine_rules?: { file_types: string[]; engine: string; xlsx_first_row_as_header?: boolean }[];
 
   // ===== 文件类型限制 =====
   // 支持的文件类型（如 ["csv", "xlsx", "xls"]）
   // 为空表示支持所有文件类型
   supported_file_types?: string[];
 
+  // ===== 数据分析 / FAQ 策略设置 =====
+  data_analysis_enabled?: boolean;
+  faq_priority_enabled?: boolean;
+  faq_direct_answer_threshold?: number;
+  faq_score_boost?: number;
+
   // ===== 网络搜索设置 =====
   web_search_enabled?: boolean;
   web_search_provider_id?: string;
   web_search_max_results?: number;
+  web_fetch_enabled?: boolean;
+  web_fetch_top_n?: number;
 
   // ===== 多轮对话设置 =====
   multi_turn_enabled?: boolean;     // 是否启用多轮对话
@@ -135,6 +144,7 @@ export interface CustomAgentConfig {
   enable_rewrite?: boolean;         // 是否启用问题改写
   rewrite_prompt_system?: string;   // 改写系统提示词
   rewrite_prompt_user?: string;     // 改写用户提示词模板
+  query_understand_model_id?: string; // 问题改写/意图识别专用对话模型 ID
   fallback_strategy?: 'fixed' | 'model'; // 兜底策略
   fallback_response?: string;       // 固定兜底回复
   fallback_prompt?: string;         // 兜底提示词（模型生成时）
