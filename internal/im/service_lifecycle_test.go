@@ -184,6 +184,45 @@ func createLifecycleChannel(t *testing.T, db *gorm.DB, id, agentID string) *IMCh
 	return channel
 }
 
+// Regression test for #7429: creating a channel with Enabled=false must
+// persist it disabled. The `default:true` GORM tag makes GORM omit the
+// zero-valued false from the INSERT, so without the fix the database
+// default flips the staged channel on and CreateChannel starts it.
+func TestCreateChannelPersistsExplicitDisabled(t *testing.T) {
+	db := newLifecycleTestDB(t)
+	svc := newLifecycleTestService(db, nil, "instance-disabled")
+	counters := &lifecycleFactoryCounters{}
+	svc.adapterFactories["test"] = counters.factory()
+
+	channel := &IMChannel{
+		ID:          "channel-staged-disabled",
+		TenantID:    1,
+		AgentID:     "agent-1",
+		Platform:    "test",
+		Enabled:     false,
+		Mode:        "webhook",
+		OutputMode:  "full",
+		SessionMode: string(SessionModeUser),
+		Credentials: Credentials(`{}`),
+	}
+	if err := svc.CreateChannel(channel); err != nil {
+		t.Fatalf("CreateChannel: %v", err)
+	}
+	if channel.Enabled {
+		t.Fatal("channel.Enabled = true after create, want false")
+	}
+	var stored IMChannel
+	if err := db.First(&stored, "id = ?", channel.ID).Error; err != nil {
+		t.Fatalf("reload channel: %v", err)
+	}
+	if stored.Enabled {
+		t.Fatal("stored channel is enabled, want disabled")
+	}
+	if got := counters.starts.Load(); got != 0 {
+		t.Fatalf("adapter factory started %d times for a disabled channel, want 0", got)
+	}
+}
+
 func TestEnsureChannelAdapterRefreshesStaleConfig(t *testing.T) {
 	db := newLifecycleTestDB(t)
 	channel := createLifecycleChannel(t, db, "channel-refresh", "agent-old")
