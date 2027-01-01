@@ -1,7 +1,9 @@
 """Keep CSV field boundaries intact in MarkItDown's Markdown tables."""
 
 import csv
+import html
 import io
+import re
 
 from charset_normalizer import from_bytes
 from markitdown import DocumentConverterResult
@@ -10,8 +12,7 @@ from markitdown.converters import CsvConverter
 
 def _escape_cell(value: str) -> str:
     return (
-        value.replace("\\", "\\\\")
-        .replace("|", "\\|")
+        re.sub(r"([\\`*_\[\]|~])", r"\\\1", html.escape(value, quote=False))
         .replace("\r\n", "<br />")
         .replace("\n", "<br />")
         .replace("\r", "<br />")
