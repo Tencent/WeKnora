@@ -980,6 +980,7 @@ func applyKnowledgeSearchOverrides(chatManage *types.ChatManage, opts *types.Kno
 		chatManage.KeywordThreshold = *opts.KeywordThreshold
 	}
 	chatManage.ParentSlotAggregation = opts.ParentSlotAggregation
+	chatManage.KeepExactFAQ = opts.KeepExactFAQ && opts.Rerank != nil && !opts.Rerank.IsEnabled()
 	// The final FILTER_TOP_K stage cuts to RerankTopK whether or not the
 	// rerank stage runs, so it is the result count. Recall must be at least
 	// as deep for the count to be reachable.

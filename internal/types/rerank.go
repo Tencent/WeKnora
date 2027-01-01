@@ -130,6 +130,8 @@ type KnowledgeSearchOptions struct {
 	MatchCount           int
 	DisableKeywordsMatch bool
 	DisableVectorMatch   bool
+	// KeepExactFAQ reserves one slot for an exact standard question with reranking disabled.
+	KeepExactFAQ bool
 	// ParentSlotAggregation collapses same-parent child hits into one top-k
 	// slot. Off by default.
 	ParentSlotAggregation bool

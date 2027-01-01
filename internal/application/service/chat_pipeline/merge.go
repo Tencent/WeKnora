@@ -3,6 +3,7 @@ package chatpipeline
 import (
 	"context"
 	"sort"
+	"strings"
 
 	"github.com/Tencent/WeKnora/internal/searchutil"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -115,6 +116,9 @@ func (p *PluginMerge) selectInputResults(ctx context.Context, chatManage *types.
 		// Graph hits have no retrieval score (0) and would always fall
 		// below the cut; entity search already bounds how many it adds.
 		kept := result[:k:k]
+		if chatManage.KeepExactFAQ {
+			kept = keepExactFAQ(result, k, chatManage.Query)
+		}
 		for _, r := range result[k:] {
 			if r.MatchType == types.MatchTypeGraph {
 				kept = append(kept, r)
@@ -135,6 +139,30 @@ func (p *PluginMerge) selectInputResults(ctx context.Context, chatManage *types.
 		"kept_cnt":  len(result),
 	})
 	return result
+}
+
+// keepExactFAQ replaces only the last slot, preserving retrieval scores and
+// the order of other hits. Never infer a match from answer text or aliases.
+func keepExactFAQ(results []*types.SearchResult, k int, query string) []*types.SearchResult {
+	query = strings.TrimSpace(query)
+	kept := results[:k:k]
+	if query == "" {
+		return kept
+	}
+	for i, r := range results {
+		if r.ChunkType != string(types.ChunkTypeFAQ) || r.MatchType == types.MatchTypeGraph {
+			continue
+		}
+		meta, err := (&types.Chunk{Metadata: r.ChunkMetadata}).FAQMetadata()
+		if err != nil || meta == nil || meta.StandardQuestion != query {
+			continue
+		}
+		if i < k || kept[k-1].MatchType == types.MatchTypeGraph {
+			return kept
+		}
+		return append(results[:k-1:k-1], r)
+	}
+	return kept
 }
 
 // dedup wraps removeDuplicateResults with before/after logging.
