@@ -59,7 +59,7 @@ func TestList_NonEmpty_Text_RenderColumns(t *testing.T) {
 	now := time.Now()
 	items := []sdk.KnowledgeBase{
 		{ID: "faq", Type: "faq", ChunkCount: 7},
-		{ID: "kb1", Name: "Marketing", KnowledgeCount: 5, UpdatedAt: now.Add(-3 * time.Hour)},
+		{ID: "kb1", Name: "Marketing\nQ3", KnowledgeCount: 5, UpdatedAt: now.Add(-3 * time.Hour)},
 		{ID: "kb2", Name: "Engineering", KnowledgeCount: 1, UpdatedAt: now.Add(-2 * 24 * time.Hour)},
 	}
 	if err := runList(context.Background(), &ListOptions{Limit: 30}, &cmdutil.FormatOptions{Mode: cmdutil.FormatText}, &fakeListSvc{items: items}); err != nil {
@@ -68,7 +68,7 @@ func TestList_NonEmpty_Text_RenderColumns(t *testing.T) {
 	got := out.String()
 	for _, want := range []string{
 		"ID", "NAME", "7 FAQs", "UPDATED",
-		"kb1", "Marketing", "5 docs", "kb2", "Engineering", "1 doc",
+		"kb1", "Marketing Q3", "5 docs", "kb2", "Engineering", "1 doc",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("output missing %q in:\n%s", want, got)
