@@ -115,6 +115,28 @@ func DefaultConfig() SplitterConfig {
 	}
 }
 
+// protectedPattern pairs a regexp with a literal that every match of it must
+// contain. Callers use required as an O(n) necessary-condition gate before
+// running the regexp.
+//
+// The two table patterns start with `[ ]*`. Because that class can match the
+// empty string, the pattern has no literal prefix, so Go's regexp engine
+// cannot use its prefix fast path and retries the whole program at every byte
+// offset (~70 MB/s instead of ~20 GB/s). Plain prose extracted from a PDF, a
+// transcript, or source code usually contains no '|' at all, yet paid for
+// both scans on every chunker pass. Checking the literal first skips the scan
+// entirely when a match is impossible, without changing which spans are found.
+type protectedPattern struct {
+	pattern  *regexp.Regexp
+	required string
+}
+
+// mayMatch reports whether pattern can possibly match text. An empty required
+// literal disables the gate and always runs the regexp.
+func (p protectedPattern) mayMatch(text string) bool {
+	return p.required == "" || strings.Contains(text, p.required)
+}
+
 // protectedPatterns are regex patterns for content that must not be split.
 //
 // The Markdown link/image patterns deliberately exclude '\n' and bound the
@@ -122,16 +144,24 @@ func DefaultConfig() SplitterConfig {
 // blank line, and the previous unbounded [^\]]* / [^)]+ let a stray '[' left
 // behind by OCR swallow whole paragraphs as one "protected" atomic span,
 // defeating chunking entirely.
-var protectedPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`(?s)\$\$.*?\$\$`), // LaTeX block math
+//
+// Each pattern's required literal must be present in every match; see
+// protectedPattern.
+var protectedPatterns = []protectedPattern{
+	// LaTeX block math.
+	{regexp.MustCompile(`(?s)\$\$.*?\$\$`), "$$"},
 	// Markdown images / links: single line, bounded so a stray OCR '['
 	// cannot swallow a paragraph (CommonMark forbids blank-line spans).
-	regexp.MustCompile(`!\[[^\]\n]{0,200}\]\([^)\n]{1,500}\)`),
-	regexp.MustCompile(`\[[^\]\n]{1,200}\]\([^)\n]{1,500}\)`),
-	regexp.MustCompile("(?m)[ ]*(?:\\|[^|\\n]*)+\\|[\\r\\n]+\\s*(?:\\|\\s*:?-{3,}:?\\s*)+\\|[\\r\\n]+"), // Table header+separator
-	regexp.MustCompile("(?m)[ ]*(?:\\|[^|\\n]*)+\\|[\\r\\n]+"),                                          // Table rows
-	regexp.MustCompile("(?s)```(?:\\w+)?[\\r\\n].*?```"),                                                // Fenced code blocks
-	regexp.MustCompile("`[^`\\r\\n]+`"),                                                                 // Markdown inline code
+	{regexp.MustCompile(`!\[[^\]\n]{0,200}\]\([^)\n]{1,500}\)`), "!["},
+	{regexp.MustCompile(`\[[^\]\n]{1,200}\]\([^)\n]{1,500}\)`), "]("},
+	// Table header + separator row.
+	{regexp.MustCompile(`(?m)[ ]*(?:\|[^|\n]*)+\|[\r\n]+\s*(?:\|\s*:?-{3,}:?\s*)+\|[\r\n]+`), "|"},
+	// Table body rows.
+	{regexp.MustCompile(`(?m)[ ]*(?:\|[^|\n]*)+\|[\r\n]+`), "|"},
+	// Fenced code blocks.
+	{regexp.MustCompile("(?s)```(?:\\w+)?[\\r\\n].*?```"), "```"},
+	// Markdown inline code.
+	{regexp.MustCompile("`[^`\\r\\n]+`"), "`"},
 }
 
 type span struct {
@@ -174,7 +204,10 @@ func protectedSpans(text string) []span {
 	}
 	var all []match
 	for _, pat := range protectedPatterns {
-		locs := pat.FindAllStringIndex(text, -1)
+		if !pat.mayMatch(text) {
+			continue
+		}
+		locs := pat.pattern.FindAllStringIndex(text, -1)
 		for _, loc := range locs {
 			if loc[1]-loc[0] > 0 {
 				all = append(all, match{loc[0], loc[1]})
