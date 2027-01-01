@@ -102,11 +102,21 @@ func transcriptWithSegments(result *asr.TranscriptionResult) (string, []types.So
 // parsed is the markdown the blocks were recorded against.
 func buildSourceIndex(
 	parsed string, blocks []types.SourceBlock, final string, images []docparser.StoredImage,
+	rewrites ...*types.MarkdownRewriteLog,
 ) *sourceloc.Index {
 	if len(blocks) == 0 {
 		return nil
 	}
-	idx := sourceloc.NewIndex(final, sourceloc.RemapBlocks(blocks, parsed, final))
+	var mapped []types.SourceBlock
+	if len(rewrites) > 0 && rewrites[0] != nil {
+		if shifted, ok := sourceloc.RemapBlocksWithEdits(blocks, parsed, final, rewrites[0]); ok {
+			mapped = shifted
+		}
+	}
+	if mapped == nil {
+		mapped = sourceloc.RemapBlocks(blocks, parsed, final)
+	}
+	idx := sourceloc.NewIndex(final, mapped)
 	if idx == nil {
 		return nil
 	}
