@@ -111,3 +111,17 @@ func TestValidateProviderParametersSearchAPI(t *testing.T) {
 		t.Fatal("blank SearchApi API key was accepted")
 	}
 }
+
+func TestValidateProviderParametersTapline(t *testing.T) {
+	valid := types.WebSearchProviderParameters{APIKey: "tapline-test"}
+	if err := validateProviderParameters(types.WebSearchProviderTypeTapline, valid); err != nil {
+		t.Fatalf("valid Tapline parameters rejected: %v", err)
+	}
+	if !isValidProviderType(types.WebSearchProviderTypeTapline) {
+		t.Fatal("Tapline provider type is not accepted")
+	}
+	blank := types.WebSearchProviderParameters{APIKey: "   "}
+	if err := validateProviderParameters(types.WebSearchProviderTypeTapline, blank); err == nil {
+		t.Fatal("blank Tapline API key was accepted")
+	}
+}

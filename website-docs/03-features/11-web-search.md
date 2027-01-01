@@ -10,7 +10,7 @@
 
 ```go
 registry.Add(infra_web_search.Spec{Type: "duckduckgo", Search: infra_web_search.NewDuckDuckGoProvider})
-// ... google、bing、tavily、ollama、baidu、searxng、keenable、zhipu、exa、metaso、bocha 同上
+// ... google、bing、tavily、ollama、baidu、searxng、keenable、zhipu、exa、metaso、bocha、tapline 同上
 registry.Add(infra_web_search.Spec{Type: "brave", FilteredSearch: infra_web_search.NewBraveProvider})
 registry.Add(infra_web_search.Spec{Type: "serply", FilteredSearch: infra_web_search.NewSerplyProvider})
 registry.Add(infra_web_search.Spec{
@@ -39,8 +39,9 @@ registry.Add(infra_web_search.Spec{Type: "searchapi", FilteredSearch: infra_web_
 | Serply | `serply.go` | 是 | `https://api.serply.io/v1/search` | Google 结果；支持按次传 country/freshness（仅 pd/pw/pm/py） |
 | DeepSeek | `deepseek.go` | 是 | `https://api.deepseek.com/v1/tools/search`、`/v1/tools/fetch` | 查询最多 128 字符；同时提供读页 API，`web_fetch` 与 `content=true` 改走 DeepSeek Fetch |
 | SearchApi | `searchapi.go` | 是 | `https://www.searchapi.io/api/v1/search` | Google 结果（`engine=google`）；支持按次传 country/freshness（仅 pd/pw/pm/py） |
+| Tapline | `tapline.go` | 是 | `https://api.tapline.sh/v1/brave-search/search` | Brave 结果；每页 20 条，按最大结果数截断 |
 
-当前共注册 16 个引擎。
+当前共注册 17 个引擎。
 
 | 提供商附加配置 | 值 |
 | --- | --- |

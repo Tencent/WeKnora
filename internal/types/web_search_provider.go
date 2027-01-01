@@ -32,6 +32,7 @@ const (
 	WebSearchProviderTypeSerply     WebSearchProviderType = "serply"
 	WebSearchProviderTypeDeepSeek   WebSearchProviderType = "deepseek"
 	WebSearchProviderTypeSearchAPI  WebSearchProviderType = "searchapi"
+	WebSearchProviderTypeTapline    WebSearchProviderType = "tapline"
 )
 
 // WebSearchProviderEntity represents a configured web search provider instance for a workspace.
@@ -194,6 +195,11 @@ func GetWebSearchProviderTypes() []WebSearchProviderTypeInfo {
 			ID: "searchapi", Name: "SearchApi", RequiresAPIKey: true, SupportsProxy: true,
 			Description: "SearchApi Google search API (supports country and freshness filters)",
 			DocsURL:     "https://www.searchapi.io/docs/google",
+		},
+		{
+			ID: "tapline", Name: "Tapline", RequiresAPIKey: true, SupportsProxy: true,
+			Description: "Tapline API for Brave web search results (requires API key)",
+			DocsURL:     "https://tapline.sh/docs/brave-search",
 		},
 		{
 			ID:             "duckduckgo",
