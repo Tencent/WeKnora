@@ -486,6 +486,46 @@ func TestComputeOverlap_LookbehindBoundaryEligibility(t *testing.T) {
 	}
 }
 
+func TestSplitText_OverlapKeepsProtectedBlocksWhole(t *testing.T) {
+	const intro = "计算说明如下。\n\n"
+	const next = "\n\n下一段"
+	for _, tc := range []struct {
+		name, block, wantOverlap string
+	}{
+		{"code", "```go\nprintln(1234)\nprintln(5678)\n```", ""},
+		{"prose after code", "```go\nprintln(1234)\n```\n参数是 `n`", "参数是 `n`"},
+		{"math", "$$\na_1 + a_2 + a_3\n= 42\n$$", ""},
+		{"fits exactly", "$$\nx + y\n$$", "$$\nx + y\n$$"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			first := intro + tc.block
+			cfg := SplitterConfig{ChunkSize: runeLen(first), ChunkOverlap: 11}
+			chunks := SplitText(first+next, cfg)
+			if len(chunks) != 2 || chunks[0].Content != first || chunks[1].Content != tc.wantOverlap+next {
+				t.Fatalf("unexpected chunks: %+v", chunks)
+			}
+			if chunks[1].Start != runeLen(first)-runeLen(tc.wantOverlap) || chunks[1].End != runeLen(first+next) {
+				t.Fatalf("incorrect source range: %+v", chunks[1])
+			}
+		})
+	}
+}
+
+func TestSplitText_OverlapSkipsTokenSplitCodeTail(t *testing.T) {
+	cfg := SplitterConfig{ChunkSize: 100, ChunkOverlap: 12, TokenLimit: 16}
+	// Leave four runes for overlap. The closing fence fits, but the opening fence is in an earlier chunk.
+	code := "```go\n" + strings.Repeat("x++\n", 10) + "```"
+	next := "\n\n" + strings.Repeat("文", tokenRuneBudget(cfg)-6)
+	chunks := SplitText(code+next, cfg)
+	if len(chunks) < 3 {
+		t.Fatalf("expected a split code block and a following paragraph, got %+v", chunks)
+	}
+	last := chunks[len(chunks)-1]
+	if last.Content != next || last.Start != runeLen(code) {
+		t.Fatalf("last chunk repeats a code fragment: %+v", last)
+	}
+}
+
 func TestSplitText_OverlapDoesNotBreakURLQuery(t *testing.T) {
 	line1 := strings.Repeat("a", 35)
 	text := line1 + "\n" + "https://ex.com?q=1 tail\n" + "more content here"

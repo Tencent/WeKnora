@@ -208,8 +208,9 @@ func protectedSpans(text string) []span {
 
 // splitUnit is a piece of text with its original position.
 type splitUnit struct {
-	text       string
-	start, end int
+	text         string
+	start, end   int
+	protectedLen int // Rune length of the original protected span, or zero for ordinary text.
 }
 
 // splitBySeparators splits text by separators in priority order, recursively
@@ -371,18 +372,20 @@ func buildUnitsWithProtection(text string, protected []span, separators []string
 				chunkText := string(runes[offset:chunkEnd])
 				chunkLen := chunkEnd - offset
 				units = append(units, splitUnit{
-					text:  chunkText,
-					start: runePos + offset,
-					end:   runePos + offset + chunkLen,
+					text:         chunkText,
+					start:        runePos + offset,
+					end:          runePos + offset + chunkLen,
+					protectedLen: protRuneLen,
 				})
 				offset = chunkEnd
 			}
 		} else {
 			// Normal case: keep protected content as a single unit
 			units = append(units, splitUnit{
-				text:  protText,
-				start: runePos,
-				end:   runePos + protRuneLen,
+				text:         protText,
+				start:        runePos,
+				end:          runePos + protRuneLen,
+				protectedLen: protRuneLen,
 			})
 		}
 		runePos += protRuneLen
@@ -668,8 +671,8 @@ func computeOverlap(current []splitUnit, chunkOverlap, chunkSize, nextLen int) (
 }
 
 // semanticOverlapWindow returns at most maxLen source-backed runes from the
-// tail of current. It may slice inside the first retained splitUnit so a
-// semantic boundary inside a large paragraph remains discoverable. Synthetic
+// tail of current. It may slice ordinary text to find a semantic boundary
+// inside a large paragraph, but never takes part of a protected span. Synthetic
 // zero-width units (for example repeated table headers) form a hard barrier:
 // crossing them would break the Start/End-to-Content source invariant.
 func semanticOverlapWindow(current []splitUnit, maxLen int) []splitUnit {
@@ -688,6 +691,13 @@ func semanticOverlapWindow(current []splitUnit, maxLen int) []splitUnit {
 		// Header markers contain generated text but occupy no source range.
 		// Do not include or cross them when deriving an overlap suffix.
 		if u.start == u.end || u.end-u.start != uLen {
+			break
+		}
+
+		// Without the opening delimiter the boundary scan could mistake a newline
+		// inside code or math for a safe break. Keep only intact protected spans,
+		// even when a previous hard split left a short fragment that fits here.
+		if u.protectedLen > uLen || u.protectedLen > remaining {
 			break
 		}
 
