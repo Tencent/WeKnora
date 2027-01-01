@@ -47,6 +47,7 @@ func (s *scriptedAskSvc) AgentQAStreamWithRequest(_ context.Context, sessionID s
 func answerEvent(content string) *sdk.AgentStreamResponse {
 	return &sdk.AgentStreamResponse{ResponseType: sdk.AgentResponseTypeAnswer, Content: content}
 }
+
 // doneEvent is the stream's terminal frame. The real server ends an agent
 // stream with a `complete` event (it also sets Done=true on intermediate
 // frames), so the terminal is modeled as complete, not a bare answer+done.
@@ -372,8 +373,8 @@ func TestSessionAsk_EmptyQuery_Rejected(t *testing.T) {
 	}
 }
 
-// TestSessionAsk_StreamAbortBeforeDone_MapsToSSEStreamAborted uses the human path
-// because the NDJSON path does not buffer/validate Done events.
+// TestSessionAsk_StreamAbortBeforeDone_MapsToSSEStreamAborted covers how the
+// text mode classifies a transport error that occurs after an answer frame.
 func TestSessionAsk_StreamAbortBeforeDone_MapsToSSEStreamAborted(t *testing.T) {
 	_, _ = iostreams.SetForTest(t)
 	svc := &scriptedAskSvc{
@@ -383,7 +384,6 @@ func TestSessionAsk_StreamAbortBeforeDone_MapsToSSEStreamAborted(t *testing.T) {
 		streamErr: errors.New("connection reset"),
 	}
 	opts := &AskOptions{AgentID: "ag", Query: "x"}
-	// Text path (textOpts) validates Done; NDJSON path does not buffer.
 	err := runAsk(context.Background(), opts, textOpts(), svc)
 	if err == nil {
 		t.Fatal("expected stream-aborted error")
@@ -394,8 +394,7 @@ func TestSessionAsk_StreamAbortBeforeDone_MapsToSSEStreamAborted(t *testing.T) {
 	}
 }
 
-// TestSessionAsk_NoDoneEvent_MapsToSSEStreamAborted uses the human path
-// because the NDJSON path does not validate Done events.
+// TestSessionAsk_NoDoneEvent_MapsToSSEStreamAborted covers clean EOF in text mode.
 func TestSessionAsk_NoDoneEvent_MapsToSSEStreamAborted(t *testing.T) {
 	_, _ = iostreams.SetForTest(t)
 	svc := &scriptedAskSvc{events: []*sdk.AgentStreamResponse{answerEvent("incomplete")}}
