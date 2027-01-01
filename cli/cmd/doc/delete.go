@@ -73,7 +73,7 @@ and writes input.confirmation_required to stderr. NEVER auto-pass -y
 without the user's explicit go-ahead.`,
 		Example: `  weknora doc delete doc_abc                        # interactive confirm
   weknora doc delete doc_abc -y                     # no prompt
-  weknora doc delete doc_abc -y --format json       # bare {id, deleted:true} JSON
+  weknora doc delete doc_abc -y --format json       # envelope.data = {id, deleted:true}
   weknora doc delete doc_a doc_b doc_c -y           # delete 3, keep-going
   weknora doc delete doc_a doc_b --format json      # multi-id JSON output
   weknora doc delete --all --kb=kb_x -y             # clear all docs in kb_x

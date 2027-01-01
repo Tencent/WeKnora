@@ -57,7 +57,7 @@ and writes input.confirmation_required to stderr. NEVER auto-pass -y
 without the user's explicit go-ahead.`,
 		Example: `  weknora session delete s_abc                  # interactive confirm
   weknora session delete s_abc -y               # no prompt
-  weknora session delete s_abc -y --format json # bare {id, deleted:true} JSON
+  weknora session delete s_abc -y --format json # envelope.data = {id, deleted:true}
   weknora session delete s_a s_b s_c -y         # delete 3, keep-going`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
