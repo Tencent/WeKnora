@@ -16,6 +16,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
+	"github.com/sirupsen/logrus"
 )
 
 // AuthFunc stamps credentials onto an outbound request. body is the exact
@@ -316,14 +317,22 @@ func parseRetryAfter(value string, now time.Time) time.Duration {
 	return 0
 }
 
-// LogRequest emits the standard request log line with image payloads
-// compacted so data URIs do not flood the log.
+// LogRequest emits the standard request log line: endpoint, model and size.
+// The request body holds the whole prompt (system prompt, chat history and
+// every retrieved document chunk) and the default log level is debug, so the
+// level alone does not keep document content out of the application log. The
+// body, with image payloads compacted, is logged at DEBUG only when full
+// request content was asked for with LLM_DEBUG_LOG.
 func LogRequest(ctx context.Context, url, model string, body []byte, stream bool) {
+	logger.Infof(ctx, "[LLM Request] endpoint=%s, model=%s, stream=%v, bytes=%d", url, model, stream, len(body))
+	if !logger.LLMDebugEnabled() || !logger.GetLogger(ctx).Logger.IsLevelEnabled(logrus.DebugLevel) {
+		return
+	}
 	pretty := body
 	var buf bytes.Buffer
 	if err := json.Indent(&buf, body, "", "  "); err == nil {
 		pretty = buf.Bytes()
 	}
-	logger.Infof(ctx, "[LLM Request] endpoint=%s, model=%s, stream=%v, request:\n%s",
-		url, model, stream, secutils.CompactImageDataURLForLog(string(pretty)))
+	logger.Debugf(ctx, "[LLM Request] endpoint=%s, model=%s, request:\n%s",
+		url, model, secutils.CompactImageDataURLForLog(string(pretty)))
 }
