@@ -1,13 +1,13 @@
 import io
 import json
 import os
-from pathlib import Path
-import tempfile
 import sys
+import tempfile
 import threading
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from unittest.mock import patch
 
 import grpc
@@ -16,7 +16,8 @@ from PIL import Image
 
 from docreader.preprocess import MAX_IMAGE_BYTES, PreprocessLimits, PreprocessRunner
 from docreader.preprocess_worker import process_image
-from docreader.proto import docreader_pb2 as pb, docreader_pb2_grpc as rpc
+from docreader.proto import docreader_pb2 as pb
+from docreader.proto import docreader_pb2_grpc as rpc
 
 
 class RequestContext:
@@ -42,10 +43,34 @@ def wait_for(predicate, timeout=5):
 
 
 def process_gone(pid):
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.GetExitCodeProcess.argtypes = (
+            wintypes.HANDLE,
+            ctypes.POINTER(wintypes.DWORD),
+        )
+        kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        handle = kernel32.OpenProcess(0x00100000 | 0x1000, False, pid)
+        if not handle:
+            return True
+        try:
+            exit_code = wintypes.DWORD()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                return True
+            return exit_code.value != 259
+        finally:
+            kernel32.CloseHandle(handle)
     try:
         os.kill(pid, 0)
         return False
-    except ProcessLookupError:
+    except OSError:
         return True
 
 
@@ -61,6 +86,42 @@ class RunnerTest(unittest.TestCase):
                                   worker_module="docreader.tests.preprocess_worker_fixture")
         self.addCleanup(runner.close)
         return runner
+
+    def test_terminal_response_keeps_worker_status(self):
+        for status in ("failed", "memory_limit"):
+            runner = self.runner()
+            worker = unittest.mock.Mock(ready=True)
+            worker.process.poll.return_value = None
+            worker.connection.recv_bytes.return_value = pb.PreprocessImageResponse(
+                status=status, fallback_needed=True,
+            ).SerializeToString()
+            runner._idle.get_nowait()
+            runner._idle.put_nowait(worker)
+            with patch.object(runner, "_check_worker", side_effect=OSError("exited")):
+                self.assertEqual(runner.run(b"image", None).status, status)
+            worker.stop.assert_called_once()
+
+    @unittest.skipUnless(os.name == "nt", "Windows TCP worker startup")
+    def test_cancel_during_accept_releases_slot_and_pool_lock(self):
+        runner = self.runner(timeout_seconds=4)
+        context = RequestContext()
+        waiting = threading.Event()
+
+        def stalled_accept():
+            waiting.set()
+            time.sleep(0.01)
+            raise TimeoutError
+
+        with patch("docreader.preprocess.socket.socket.accept", side_effect=stalled_accept):
+            future = self.pool.submit(runner.run, b"{}", context)
+            self.assertTrue(waiting.wait(2))
+            available = runner._lock.acquire(timeout=0.3)
+            if available:
+                runner._lock.release()
+            context.cancelled.set()
+            self.assertTrue(available)
+            self.assertEqual(future.result(timeout=2).status, "cancelled")
+        self.assertEqual(runner.run(b"{}", None).status, "ok")
 
     def blocking_command(self, **extra):
         started = Path(self.temp.name) / "started"
