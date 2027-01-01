@@ -536,6 +536,27 @@ func TestInterleavedThinkingReplaysEveryBlockWithItsOwnSignature(t *testing.T) {
 	assert.Equal(t, "sig-2", second["signature"])
 }
 
+func TestReplayKeepsEmptySignedThinkingBeforeToolUse(t *testing.T) {
+	c := newClient(t, "https://api.anthropic.com/v1", nil)
+	for name, msg := range map[string]api.Message{
+		"stored blocks":    {ReasoningMetadata: storedThinking(t, newThinkingBlock("", "sig-1"))},
+		"legacy signature": {ReasoningSignature: api.TagSignature(api.APIAnthropicMessages, "sig-1")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			msg.Role = "assistant"
+			msg.ToolCalls = []api.ToolCall{{
+				ID: "t1", Type: "function", Function: api.FunctionCall{Name: "search", Arguments: `{"q":"a"}`},
+			}}
+			msgs := []api.Message{msg, {Role: "tool", ToolCallID: "t1", Content: "result"}}
+			opts := &api.Options{ReasoningEffort: api.ReasoningHigh}
+			blocks := assistantContent(t, bodyJSON(t, c, msgs, opts, true))
+			require.Equal(t, []string{"thinking", "tool_use"}, blockTypes(blocks))
+			assert.Equal(t, map[string]any{"type": "thinking", "thinking": "", "signature": "sig-1"}, blocks[0])
+			assert.NotContains(t, blocks[1], "thinking")
+		})
+	}
+}
+
 func TestReplayKeepsSignedTextWhenReasoningContentWasRewritten(t *testing.T) {
 	c := newClient(t, "https://api.anthropic.com/v1", nil)
 	// internal/modelcontext rewrites ReasoningContent (resource handles,
