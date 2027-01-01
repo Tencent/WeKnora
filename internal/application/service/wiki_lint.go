@@ -116,7 +116,11 @@ func (s *WikiLintService) RunLint(ctx context.Context, kbID string) (*WikiLintRe
 	}
 	slugSet := make(map[string]bool, len(liveSlugs))
 	for _, slug := range liveSlugs {
-		slugSet[slug] = true
+		// Keys are normalized because link slugs are normalized by
+		// wikiOutLinks, while stored slugs were never lowercased on
+		// create: a mixed-case live slug (e.g. bingfa-kuorong-tunTu)
+		// must not read as a broken link (Tencent/WeKnora#5162).
+		slugSet[normalizeSlug(slug)] = true
 	}
 
 	var issues []WikiLintIssue
@@ -144,9 +148,11 @@ func (s *WikiLintService) RunLint(ctx context.Context, kbID string) (*WikiLintRe
 			break
 		}
 		for _, page := range pages {
-			// Track entity/concept titles for the second pass.
+			// Track entity/concept titles for the second pass. The key is
+			// normalized for the same reason as slugSet above: the
+			// second-pass lookup is against normalized out-links.
 			if page.PageType == types.WikiPageTypeEntity || page.PageType == types.WikiPageTypeConcept {
-				entitySlugs[page.Slug] = page.Title
+				entitySlugs[normalizeSlug(page.Slug)] = page.Title
 			}
 
 			// Check 1: Orphan pages (no inbound links, excluding system pages).
