@@ -3270,10 +3270,22 @@ func (s *Service) CreateChannel(channel *IMChannel) error {
 	if err := s.checkDuplicateBot(channel, ""); err != nil {
 		return err
 	}
+	// Capture the requested state before inserting: Enabled carries a
+	// `default:true` GORM tag, so an explicit false is the zero value and
+	// GORM omits it from the INSERT, letting the database default turn a
+	// channel the caller asked to stage disabled back on.
+	enabled := channel.Enabled
 	if err := s.db.Create(channel).Error; err != nil {
 		return err
 	}
-	if channel.Enabled {
+	if !enabled {
+		if err := s.db.Model(&IMChannel{}).Where("id = ?", channel.ID).
+			Update("enabled", false).Error; err != nil {
+			return err
+		}
+		channel.Enabled = false
+	}
+	if enabled {
 		if err := s.StartChannel(channel); err != nil {
 			logger.Warnf(context.Background(), "[IM] Created channel %s but failed to start: %v", channel.ID, err)
 		}
