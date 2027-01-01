@@ -35,11 +35,13 @@ func TestKnowledgeQASendsConfiguredSamplingOptions(t *testing.T) {
 	model := &optionsCaptureChatModel{}
 	models.chatModel = model
 	svc.cfg = &config.Config{Conversation: &config.ConversationConfig{Summary: &config.SummaryConfig{
-		Temperature:      0.7,
-		TopP:             0.8,
-		PresencePenalty:  1.5,
-		FrequencyPenalty: 0.2,
-		Seed:             42,
+		Temperature:                        0.7,
+		TopP:                               0.8,
+		PresencePenalty:                    1.5,
+		FrequencyPenalty:                   0.2,
+		Seed:                               42,
+		MaxCompletionTokens:                1024,
+		DocumentSummaryMaxCompletionTokens: 4096,
 	}}}
 	svc.eventManager = chatpipeline.NewEventManager()
 	chatpipeline.NewPluginChatCompletionStream(svc.eventManager, models)
@@ -69,4 +71,6 @@ func TestKnowledgeQASendsConfiguredSamplingOptions(t *testing.T) {
 	require.Equal(t, 1.5, model.opts.PresencePenalty)
 	require.Equal(t, 0.2, model.opts.FrequencyPenalty)
 	require.Equal(t, 42, model.opts.Seed)
+	require.Equal(t, 1024, model.opts.MaxCompletionTokens,
+		"KB-QA keeps the answer limit; the document summary budget is separate")
 }

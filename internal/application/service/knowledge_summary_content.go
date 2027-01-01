@@ -26,8 +26,10 @@ import (
 // what the profile can say.
 const defaultMaxInputChars = 1024 * 8
 
-// defaultSummaryMaxTokens bounds the JSON profile reply; every field is short.
-const defaultSummaryMaxTokens = 1024
+// defaultSummaryMaxTokens bounds the JSON profile reply. Always-thinking
+// models can spend the whole budget on reasoning tokens before writing any
+// summary, so leave 4k; short profile fields still stop well below it.
+const defaultSummaryMaxTokens = 4096
 
 // documentSummaryResult is what one profiling call yields: the short summary
 // stored in knowledge.Description plus the structured profile, when the model
@@ -391,10 +393,12 @@ func (s *knowledgeService) getSummary(ctx context.Context,
 	}
 	contentWithMetadata = sampleLongContent(contentWithMetadata, maxInputChars)
 
-	// Determine max output tokens from config
+	// Determine max output tokens from the document-summary budget. Do not
+	// read Summary.MaxCompletionTokens here: it is also the KB-QA answer limit.
 	maxTokens := defaultSummaryMaxTokens
-	if s.config.Conversation.Summary != nil && s.config.Conversation.Summary.MaxCompletionTokens > 0 {
-		maxTokens = s.config.Conversation.Summary.MaxCompletionTokens
+	if s.config.Conversation.Summary != nil &&
+		s.config.Conversation.Summary.DocumentSummaryMaxCompletionTokens > 0 {
+		maxTokens = s.config.Conversation.Summary.DocumentSummaryMaxCompletionTokens
 	}
 
 	// Generate summary using AI model
