@@ -173,6 +173,12 @@ var transientStatusPattern = regexp.MustCompile(`\b(408|429|500|502|503|504|529)
 
 var errRoutedStream = errors.New("model route finished")
 
+// A committed routed stream owns its retries, even if its last frame
+// reports a context error. Do not open another route behind its back.
+func isRecoverableOverflow(err error) bool {
+	return !errors.Is(err, errRoutedStream) && compaction.IsOverflowError(err)
+}
+
 // isTransientError checks whether an error is likely transient and worth retrying.
 func isTransientError(err error) bool {
 	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, errRoutedStream) {
@@ -183,13 +189,19 @@ func isTransientError(err error) bool {
 	var httpErr *api.HTTPError
 	if errors.As(err, &httpErr) {
 		code := httpErr.StatusCode
+		// llama.cpp may return 500 for an exhausted shared KV cache. Once
+		// overflow recovery is spent, do not retry the same input unchanged.
 		return code == http.StatusRequestTimeout || code == http.StatusTooManyRequests ||
-			code >= http.StatusInternalServerError
+			(code >= http.StatusInternalServerError && !compaction.IsOverflowError(err))
 	}
 	var transportErr *api.TransportError
 	if errors.As(err, &transportErr) || errors.Is(err, context.DeadlineExceeded) ||
 		errors.Is(err, io.ErrUnexpectedEOF) {
 		return true
+	}
+	// In a stream error even a token count can look like an HTTP status.
+	if compaction.IsOverflowError(err) {
+		return false
 	}
 	errStr := strings.ToLower(err.Error())
 	if transientStatusPattern.MatchString(errStr) {
