@@ -154,6 +154,7 @@ flowchart LR
 | `MAX_FILE_SIZE_MB` | 50 | 上传文件大小限制（app/frontend/docreader 三处共用）；Helm 部署使用 `global.maxFileSizeMB` |
 | `CONCURRENCY_POOL_SIZE` | 5 | 通用并发池 |
 | `APP_EXTERNAL_URL` / `FRONTEND_BASE_URL` | 空 | IM 渠道图片/文件外链的外部可达 URL / 前端外部 origin |
+| `WEKNORA_RESOURCE_GRANT_TTL` | `2h` | WeKnora 签发的 `/r/<token>` 短链有效期。使用正数 Go duration，格式错误或非正值会告警并回退到 `2h`。不影响存储服务的预签名链接。 |
 | `WEKNORA_MCP_ASK_TIMEOUT` | `4m` | MCP Server 内置 `ask` 的单次服务端时限；支持 Go duration（如 `10m`）或纯秒数（如 `600`），非法或非正值回退到 `4m`。客户端与反向代理的独立超时需另行配置 |
 | `RESOURCE_URL_MODE` | handle | API 响应里文件引用的默认形式：`handle` 返回内部 `resource://`，`public` 返回可直接加载的限时外链。单次请求可用 `?resource_urls=` 覆盖，详见 [API 总览](../04-api/01-api-overview.md) |
 
@@ -163,6 +164,10 @@ flowchart LR
 2. 设置 `APP_EXTERNAL_URL`，`resource://` 图片被改写成 `<APP_EXTERNAL_URL>/r/<token>` 走 WeKnora 自身（需要 nginx 代理 `/r/`，官方前端镜像已内置该 location）。
 
 默认的 MinIO 内网部署与 `local` 后端都只能走第二种。IM 渠道已启用但本变量为空时，服务启动会打印一次 WARN；改写结果若不是 http(s) URL 会保留原引用并记录可操作的告警，而不是发出 IM 端无法访问的链接。
+
+如需跨天回看图片，可在 Docker Compose 的 `.env` 中设置 `WEKNORA_RESOURCE_GRANT_TTL=168h`（7 天），再重新创建 app 容器。配置只影响新签发的授权，已有链接保留原到期时间，已过期或已撤销的链接不会恢复。**任何持有链接的人都能在有效期内匿名读取文件**，请按需设置时长。
+
+启用短链复用时，有效期从当前复用窗口的起点算起。拿到链接时，剩余有效期通常为配置时长的 50% 至 100%。例如，配置为 `168h` 时，链接通常还可使用 84 至 168 小时。
 
 四种 URL 形式与各渠道的取法见[图片与文件的对外访问](../03-features/21-file-access.md)。
 

@@ -12,13 +12,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
 	"gorm.io/gorm"
 )
-
-const defaultResourceGrantTTL = 2 * time.Hour
 
 // ErrResourceNotFound indicates a resource:// handle does not resolve to an
 // active stored resource (either never existed or already marked deleted).
@@ -345,7 +344,7 @@ func (s *resourceCatalog) CreateAccessGrant(ctx context.Context, reference strin
 		return "", err
 	}
 	if ttl <= 0 {
-		ttl = defaultResourceGrantTTL
+		ttl = config.DefaultResourceGrantTTL
 	}
 	// Opportunistic cleanup keeps high-volume IM rendering from accumulating
 	// expired capability rows; failure is non-fatal to the current grant.
@@ -455,7 +454,12 @@ func derivedGrantToken(resourceID string, ttl time.Duration) (string, time.Time,
 	}
 	windowStart := time.Now().UTC().Truncate(window)
 	mac := hmac.New(sha256.New, key)
-	fmt.Fprintf(mac, "resource_grant:v1:%s:%d", resourceID, windowStart.Unix())
+	// 默认有效期沿用原有短链。不同有效期的窗口可能同时开始，不能复用彼此的授权。
+	if ttl == config.DefaultResourceGrantTTL {
+		_, _ = fmt.Fprintf(mac, "resource_grant:v1:%s:%d", resourceID, windowStart.Unix())
+	} else {
+		_, _ = fmt.Fprintf(mac, "resource_grant:v2:%s:%d:%d", resourceID, ttl, windowStart.UnixNano())
+	}
 	token := base64.RawURLEncoding.EncodeToString(mac.Sum(nil)[:16])
 	return token, windowStart.Add(ttl), true
 }

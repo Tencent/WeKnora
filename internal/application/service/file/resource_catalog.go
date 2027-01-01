@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
@@ -24,6 +25,7 @@ type resourceCatalogFileService struct {
 	inner       interfaces.FileService
 	catalog     interfaces.ResourceCatalog
 	externalURL string
+	grantTTL    time.Duration
 	global      bool
 }
 
@@ -53,6 +55,7 @@ func NewResourceCatalogFileService(
 		inner:       inner,
 		catalog:     catalog,
 		externalURL: strings.TrimRight(strings.TrimSpace(os.Getenv("APP_EXTERNAL_URL")), "/"),
+		grantTTL:    config.ResourceGrantTTL(),
 	}
 }
 
@@ -254,7 +257,7 @@ func (s *resourceCatalogFileService) GetFileURL(ctx context.Context, filePath st
 		return "", err
 	}
 	if isResource && s.externalURL != "" {
-		token, grantErr := s.catalog.CreateAccessGrant(ctx, filePath, 2*time.Hour)
+		token, grantErr := s.catalog.CreateAccessGrant(ctx, filePath, s.grantTTL)
 		if grantErr != nil {
 			return "", grantErr
 		}
