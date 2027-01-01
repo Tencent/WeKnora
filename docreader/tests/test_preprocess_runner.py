@@ -13,6 +13,7 @@ from unittest.mock import patch
 import grpc
 import numpy as np
 from PIL import Image
+from rapidocr.utils.output import RapidOCROutput
 
 from docreader.preprocess import MAX_IMAGE_BYTES, PreprocessLimits, PreprocessRunner
 from docreader.preprocess_worker import process_image
@@ -229,6 +230,17 @@ class ImageBudgetTest(unittest.TestCase):
         self.assertEqual(response.status, "image_too_large")
         decode.assert_not_called()
         preprocess.assert_not_called()
+
+    def test_no_text_is_a_normal_fallback(self):
+        with patch("docreader.parser.image_preprocess._engine") as engine:
+            engine.return_value.return_value = RapidOCROutput()
+            response = process_image(self.image((20, 20)), PreprocessLimits())
+        self.assertEqual(response.status, "no_text")
+        self.assertTrue(response.fallback_needed)
+        self.assertFalse(response.image)
+        self.assertEqual(response.n_boxes, 0)
+        self.assertEqual(response.n_kept, 0)
+        engine.return_value.assert_called_once()
 
     def test_crop_keeps_original_resolution_when_under_the_output_cap(self):
         # A 4000x4000 page whose only content is a 500x500 block: detect on a
