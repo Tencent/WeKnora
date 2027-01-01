@@ -17,7 +17,7 @@ from docreader.parser.parser import Parser
 from docreader.parser.registry import registry
 
 
-def _minimal_epub_bytes() -> bytes:
+def _minimal_epub_bytes(heading: str = "Chapter One") -> bytes:
     book = epub.EpubBook()
     book.set_identifier("test-epub")
     book.set_title("Tiny EPUB")
@@ -28,7 +28,7 @@ def _minimal_epub_bytes() -> bytes:
         title="Chapter One", file_name="text/chapter_01.xhtml", lang="en"
     )
     chapter.content = (
-        "<html><body><h1>Chapter One</h1>"
+        f"<html><body><h1>{heading}</h1>"
         "<p>Hello EPUB world.</p>"
         '<p><a href="chapter_02.xhtml#sec2">Chapter 2</a> '
         '<a href="#footnote1">note</a> '
@@ -428,6 +428,18 @@ class EPUBParserTest(unittest.TestCase):
         self.assertTrue(image_ref.startswith("images/"))
         self.assertIn(image_ref, document.content)
         self.assertNotIn("../images/pic.png", document.content)
+
+    def test_image_inside_first_heading_is_referenced(self):
+        document = EPUBParser(
+            file_name="tiny.epub", file_type="epub"
+        ).parse_into_text(
+            _minimal_epub_bytes(
+                'Chapter One <img alt="ornament" src="../images/pic.png">'
+            )
+        )
+
+        image_ref = next(iter(document.images))
+        self.assertIn(f"## Chapter One ![ornament]({image_ref})", document.content)
 
     def test_chapter_count_counts_chapters_not_section_headings(self):
         # Every chapter is emitted under a "## " heading, but so is every h2 the
