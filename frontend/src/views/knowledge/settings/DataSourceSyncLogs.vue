@@ -656,9 +656,9 @@ const groupedLogs = computed(() => {
   padding: 2px 8px;
   border-left: 2px solid var(--td-error-color-3);
   background: var(--td-bg-color-container);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* Wrap instead of truncating: long document IDs have no spaces, so they need
+     an explicit break opportunity. The :title tooltip remains as a fallback. */
+  overflow-wrap: anywhere;
 }
 
 .tl-deleted-item {
