@@ -242,6 +242,16 @@ func TestList_StatusFilter_ForwardedToSDK(t *testing.T) {
 		"--status must be forwarded as filter.ParseStatus for server-side filtering")
 }
 
+func TestList_CancelledStatusIsForwarded(t *testing.T) {
+	chdirIsolated(t)
+	iostreams.SetForTest(t)
+	svc := &fakeListSvc{}
+	opts := &ListOptions{PageSize: 20, Limit: 30, Status: "CANCELLED"}
+	format := &cmdutil.FormatOptions{Mode: cmdutil.FormatText}
+	require.NoError(t, runList(context.Background(), opts, format, svc, "kb_xxx"))
+	assert.Equal(t, "cancelled", svc.got.filter.ParseStatus)
+}
+
 func TestList_StatusFilter_RejectsUnknownValue(t *testing.T) {
 	chdirIsolated(t)
 	_, _ = iostreams.SetForTest(t)
