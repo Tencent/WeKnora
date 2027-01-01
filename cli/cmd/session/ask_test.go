@@ -47,6 +47,7 @@ func (s *scriptedAskSvc) AgentQAStreamWithRequest(_ context.Context, sessionID s
 func answerEvent(content string) *sdk.AgentStreamResponse {
 	return &sdk.AgentStreamResponse{ResponseType: sdk.AgentResponseTypeAnswer, Content: content}
 }
+
 // doneEvent is the stream's terminal frame. The real server ends an agent
 // stream with a `complete` event (it also sets Done=true on intermediate
 // frames), so the terminal is modeled as complete, not a bare answer+done.
@@ -372,8 +373,6 @@ func TestSessionAsk_EmptyQuery_Rejected(t *testing.T) {
 	}
 }
 
-// TestSessionAsk_StreamAbortBeforeDone_MapsToSSEStreamAborted uses the human path
-// because the NDJSON path does not buffer/validate Done events.
 func TestSessionAsk_StreamAbortBeforeDone_MapsToSSEStreamAborted(t *testing.T) {
 	_, _ = iostreams.SetForTest(t)
 	svc := &scriptedAskSvc{
@@ -383,7 +382,6 @@ func TestSessionAsk_StreamAbortBeforeDone_MapsToSSEStreamAborted(t *testing.T) {
 		streamErr: errors.New("connection reset"),
 	}
 	opts := &AskOptions{AgentID: "ag", Query: "x"}
-	// Text path (textOpts) validates Done; NDJSON path does not buffer.
 	err := runAsk(context.Background(), opts, textOpts(), svc)
 	if err == nil {
 		t.Fatal("expected stream-aborted error")
@@ -394,8 +392,6 @@ func TestSessionAsk_StreamAbortBeforeDone_MapsToSSEStreamAborted(t *testing.T) {
 	}
 }
 
-// TestSessionAsk_NoDoneEvent_MapsToSSEStreamAborted uses the human path
-// because the NDJSON path does not validate Done events.
 func TestSessionAsk_NoDoneEvent_MapsToSSEStreamAborted(t *testing.T) {
 	_, _ = iostreams.SetForTest(t)
 	svc := &scriptedAskSvc{events: []*sdk.AgentStreamResponse{answerEvent("incomplete")}}
@@ -407,6 +403,32 @@ func TestSessionAsk_NoDoneEvent_MapsToSSEStreamAborted(t *testing.T) {
 	var typed *cmdutil.Error
 	if !errors.As(err, &typed) || typed.Code != cmdutil.CodeSSEStreamAborted {
 		t.Errorf("expected local.sse_stream_aborted, got %v", err)
+	}
+}
+
+func TestSessionAsk_NDJSON_EOFWithoutComplete(t *testing.T) {
+	out, _ := iostreams.SetForTest(t)
+	partial := answerEvent("partial answer")
+	partial.Done = true // This finishes an answer event, not the overall run.
+	svc := &scriptedAskSvc{events: []*sdk.AgentStreamResponse{partial}}
+	opts := &AskOptions{AgentID: "ag", Query: "x"}
+
+	err := runAsk(context.Background(), opts, ndjsonOpts(), svc)
+	var typed *cmdutil.Error
+	if !errors.As(err, &typed) || typed.Code != cmdutil.CodeSSEStreamAborted {
+		t.Errorf("expected local.sse_stream_aborted, got %v", err)
+	}
+
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("got %d NDJSON lines, want init and the partial answer: %s", len(lines), out.String())
+	}
+	var got sdk.AgentStreamResponse
+	if err := json.Unmarshal([]byte(lines[1]), &got); err != nil {
+		t.Fatalf("decode partial answer: %v", err)
+	}
+	if got.ResponseType != partial.ResponseType || got.Content != partial.Content || !got.Done {
+		t.Errorf("partial answer was not passed through: %+v", got)
 	}
 }
 

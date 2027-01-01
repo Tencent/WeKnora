@@ -181,9 +181,12 @@ func runAskNDJSON(ctx context.Context, opts *AskOptions, sessionID string, svc A
 		AgentID:      opts.AgentID,
 		Channel:      "api",
 	}
+	complete := false
 	cb := func(r *sdk.AgentStreamResponse) error {
-		// NDJSON is the raw protocol/debug surface: do not filter events or
-		// mutate their payloads. JSON/text modes own presentation filtering.
+		// An intermediate event's Done flag only terminates that event.
+		if r != nil && r.ResponseType == sdk.AgentResponseTypeComplete {
+			complete = true
+		}
 		return output.EmitSDKEvent(w, r)
 	}
 	if err := svc.AgentQAStreamWithRequest(ctx, sessionID, req, cb); err != nil {
@@ -191,6 +194,9 @@ func runAskNDJSON(ctx context.Context, opts *AskOptions, sessionID string, svc A
 			return cmdutil.Wrapf(cmdutil.CodeOperationCancelled, err, "session ask cancelled")
 		}
 		return cmdutil.WrapStream(err, "agent-chat stream")
+	}
+	if !complete {
+		return cmdutil.NewError(cmdutil.CodeSSEStreamAborted, "stream ended without a terminal event")
 	}
 	return nil
 }
