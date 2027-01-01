@@ -85,6 +85,22 @@ MCP 管理页支持按服务名称和卡片显示的用途说明搜索。搜索�
 相关接入材料由 [ctcbyzx](https://github.com/ctcbyzx/baizhi-cloud-browser) 维护；
 接入问题可到[反馈入口](https://github.com/ctcbyzx/baizhi-cloud-browser/issues)报告。
 
+### 示例：搜索服务暂不可用时仍能找到来源
+
+如果智能体需要在一个搜索服务暂时不可用时继续查找公开资料，可以把 [WebRouter](https://docs.webrouter.net/mcp-server) 作为可选的外部搜索工具。一次 `search` 调用默认使用 `auto`，依次尝试可用的后端，返回带原始 URL 的结果。找不到来源时，请保留未验证的状态。
+
+1. 为每个需要独立凭据的空间运行一个服务实例。使用 Python 3.11 或更高版本，在专用虚拟环境中安装 `webrouter[mcp]==0.17.0`。给服务独立的工作目录、HOME、端口和 Bearer 令牌。把令牌作为 `WEB_ROUTER_MCP_TOKEN` 注入服务进程。仅使用免密后端时，保持进程环境不含搜索供应商密钥。
+2. 在该环境中启动只提供搜索的服务：
+
+   ```bash
+   WEB_ROUTER_MCP_TOOLS=search WEB_ROUTER_MCP_LOAD_ENV=off \
+   WEB_ROUTER_MCP_CWD_ENV=off WEB_ROUTER_MCP_REMEMBERED_ENV=off \
+   web-router-mcp --transport http --host 127.0.0.1 --port 8000
+   ```
+
+3. 通过现有的内网 HTTPS 反向代理把此实例的 `/mcp` 提供给 WeKnora 后端。在「工具箱 → MCP服务」新建 Streamable HTTP 服务，填写此端点，选择 Bearer 认证并填入该空间的令牌。同步工具，仅为需要的智能体启用 `search`。
+4. 让智能体查找 Python 官方的 `pathlib` 文档，并返回搜索结果中的原始链接。服务还需要出站网络；公开搜索词会发送到实际尝试的后端。免密后端有使用限制，不保证每次都能找到结果。
+
 ## 供外部客户端调用
 
 在「设置 → 发布集成 → MCP Server」新建端点：填写名称、选择可访问的知识库（留空为全部）、勾选要暴露的工具，并按需指定 `ask` 使用的默认 Agent（留空时使用内置快速问答）和每分钟调用上限（默认 60 次）。创建后会一次性展示令牌和地址 `/mcp/<endpoint_id>`，页面给出 Cursor 可用的 `mcpServers` JSON、VS Code 专用的 `servers` JSON、Claude Code 的一行命令，以及 STDIO 备用配置。将 VS Code 选项卡中的 JSON 写入工作区的 `.vscode/mcp.json`；若已有配置，请将对应条目合并到现有 `servers` 对象中，保留其他服务。该配置使用 `type: "http"`、端点 URL 和 `Authorization` 请求头，无需桥接进程。Claude Desktop 需在自定义连接器中填写可访问的 HTTPS 地址，并在可用时选择「无需登录」和 Request headers；该请求头功能为有限开放的测试版，并非所有组织都可用。
