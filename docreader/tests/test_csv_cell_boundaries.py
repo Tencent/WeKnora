@@ -21,6 +21,25 @@ class CSVCellBoundaryTests(unittest.TestCase):
             result.content, "| A | B |\n| --- | --- |\n| x | y |\n| short |  |"
         )
 
+    def test_carriage_return_records_preserve_quoted_line_breaks(self):
+        result = Parser().parse_file(
+            "classic.csv", "csv", b'Name,Notes\rPump,"left|right\rnext"\rValve,end\r'
+        )
+        self.assertEqual(
+            result.content,
+            "| Name | Notes |\n| --- | --- |\n"
+            "| Pump | left\\|right<br />next |\n| Valve | end |",
+        )
+
+    def test_doubled_carriage_returns_do_not_add_empty_rows(self):
+        result = Parser().parse_file(
+            "windows.csv", "csv", b'A,B\r\r\nx,y\r\r\n,\r\r\nz,w\r\r\n', "markitdown"
+        )
+        self.assertEqual(
+            result.content,
+            "| A | B |\n| --- | --- |\n| x | y |\n|  |  |\n| z | w |",
+        )
+
     def test_backslashes_before_pipes_cannot_reopen_a_cell_boundary(self):
         result = Parser().parse_file(
             "slashes.csv", "csv", b'A,B\nx,"C:\\folder\\|value"\n'
