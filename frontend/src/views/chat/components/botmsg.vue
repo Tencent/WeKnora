@@ -42,6 +42,8 @@
                     @rewind="emit('rewind', $event)"
                     @render-complete-change="emit('render-complete-change', $event)" />
             </template>
+            <ReferenceConflicts v-if="session.knowledge_references && session.knowledge_references.length > 1"
+                :references="session.knowledge_references" :embedded-mode="embeddedMode" />
             <deepThink :deepSession="session" v-if="session.showThink && !session.isAgentMode"></deepThink>
         </div>
         <!-- 非 Agent 模式下才显示传统的 markdown 渲染 -->
@@ -149,6 +151,7 @@
 import { onMounted, onBeforeUnmount, watch, computed, ref, nextTick, onUpdated } from 'vue';
 import 'katex/dist/katex.min.css';
 import docInfo from './docInfo.vue';
+import ReferenceConflicts from './ReferenceConflicts.vue';
 import deepThink from './deepThink.vue';
 import AgentStreamDisplay from './AgentStreamDisplay.vue';
 import RagPipelineProgress from './RagPipelineProgress.vue';

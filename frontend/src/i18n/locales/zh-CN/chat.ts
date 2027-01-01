@@ -208,6 +208,8 @@ export default {
     questionMinimapAriaLabel: '提问目录',
     questionMinimapAttachmentPlaceholder: '（附件）',
     referenceChunkCount: '{count}个片段',
+    referenceConflicts: '参考文档可能存在冲突，请核对原文',
+    referenceUntitled: '未命名文档',
     fallbackHint: '未从知识库中检索到相关内容，以上为模型直接回答',
     truncatedHint: '模型的单次输出或上下文长度已达上限。可尝试精简输入或分段提问。',
     truncatedLabel: '回答未完成',

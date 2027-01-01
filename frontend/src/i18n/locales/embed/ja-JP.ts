@@ -755,6 +755,8 @@ export default {
     "rawOutputLabel": "生の出力",
     "rawTextLabel": "元テキスト",
     "referenceChunkCount": "{count}件のチャンク",
+    "referenceConflicts": "参照文書に食い違いの可能性があります。原文をご確認ください。",
+    "referenceUntitled": "無題の文書",
     "referenceSourceAmbiguous": "一致する箇所が複数あり、特定できません",
     "referenceSourceBack": "すべての出典",
     "referenceSourceBlock": "原文の領域を表示しています。文字の完全一致は未確認です",

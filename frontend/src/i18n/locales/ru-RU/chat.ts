@@ -208,6 +208,8 @@ export default {
     questionMinimapAriaLabel: 'Содержание вопросов',
     questionMinimapAttachmentPlaceholder: '(Вложение)',
     referenceChunkCount: '{count} фрагмент(ов)',
+    referenceConflicts: 'Возможны расхождения. Сверьте источники.',
+    referenceUntitled: 'Документ без названия',
     fallbackHint: 'В базе знаний не найдено релевантного содержимого. Выше представлен прямой ответ модели.',
     truncatedHint: 'Достигнут лимит длины ответа или контекста модели. Попробуйте сократить запрос или разбить вопрос на части.',
     truncatedLabel: 'Ответ не завершён',

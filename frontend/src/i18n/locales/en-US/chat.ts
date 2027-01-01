@@ -431,6 +431,8 @@ export default {
     questionMinimapAriaLabel: 'Question outline',
     questionMinimapAttachmentPlaceholder: '(Attachment)',
     referenceChunkCount: '{count} chunk(s)',
+    referenceConflicts: 'Sources may disagree. Check the original passages.',
+    referenceUntitled: 'Untitled document',
     fallbackHint: 'No relevant content found in knowledge base. Above is a direct response from the model.',
     truncatedHint: 'The model reached its output or context limit. Try shortening the input or asking in smaller parts.',
     truncatedLabel: 'Incomplete answer',

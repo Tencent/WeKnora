@@ -755,6 +755,8 @@ export default {
     "rawOutputLabel": "원시 출력",
     "rawTextLabel": "원본 텍스트",
     "referenceChunkCount": "{count}개 청크",
+    "referenceConflicts": "참고 문서의 내용이 다를 수 있습니다. 원문을 확인하세요.",
+    "referenceUntitled": "제목 없는 문서",
     "referenceSourceAmbiguous": "일치하는 구절이 여러 개여서 위치를 특정할 수 없습니다",
     "referenceSourceBack": "전체 출처",
     "referenceSourceBlock": "원문 영역을 찾았습니다. 정확한 텍스트 일치는 확인되지 않았습니다",

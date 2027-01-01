@@ -755,6 +755,8 @@ export default {
     "rawOutputLabel": "Исходный вывод",
     "rawTextLabel": "Исходный текст",
     "referenceChunkCount": "{count} фрагмент(ов)",
+    "referenceConflicts": "Возможны расхождения. Сверьте источники.",
+    "referenceUntitled": "Документ без названия",
     "referenceSourceAmbiguous": "Найдено несколько совпадений; точное место неизвестно",
     "referenceSourceBack": "Все источники",
     "referenceSourceBlock": "Найдена область источника; точное совпадение текста не подтверждено",

@@ -431,6 +431,8 @@ export default {
     questionMinimapAriaLabel: '質問一覧',
     questionMinimapAttachmentPlaceholder: '（添付ファイル）',
     referenceChunkCount: '{count}件のチャンク',
+    referenceConflicts: '参照文書に食い違いの可能性があります。原文をご確認ください。',
+    referenceUntitled: '無題の文書',
     fallbackHint: 'ナレッジベースから関連する内容が見つかりませんでした。上記はモデルの直接回答です。',
     truncatedHint: 'モデルの出力またはコンテキストの上限に達しました。入力を短くするか、質問を分けてみてください。',
     truncatedLabel: '回答が途中で終了しました',
