@@ -303,6 +303,7 @@ func TestEndStreamFinalizesCardSummary(t *testing.T) {
 		sequence      int
 		content       string
 		settings      string
+		cardData      string
 		statePresent  bool
 	}
 	var requests []recordedRequest
@@ -320,6 +321,9 @@ func TestEndStreamFinalizesCardSummary(t *testing.T) {
 			Sequence int    `json:"sequence"`
 			Content  string `json:"content"`
 			Settings string `json:"settings"`
+			Card     struct {
+				Data string `json:"data"`
+			} `json:"card"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Errorf("decode %s: %v", r.URL.Path, err)
@@ -329,7 +333,7 @@ func TestEndStreamFinalizesCardSummary(t *testing.T) {
 		feishuStreamsMu.Unlock()
 		requests = append(requests, recordedRequest{
 			method: r.Method, path: r.URL.Path, authorization: r.Header.Get("Authorization"),
-			sequence: body.Sequence, content: body.Content, settings: body.Settings,
+			sequence: body.Sequence, content: body.Content, settings: body.Settings, cardData: body.Card.Data,
 			statePresent: statePresent,
 		})
 		_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "msg": "ok"})
@@ -358,8 +362,8 @@ func TestEndStreamFinalizesCardSummary(t *testing.T) {
 		t.Fatalf("EndStream: %v", err)
 	}
 
-	if len(requests) != 3 {
-		t.Fatalf("CardKit request count = %d, want 3", len(requests))
+	if len(requests) != 4 {
+		t.Fatalf("CardKit request count = %d, want 4", len(requests))
 	}
 	for i, request := range requests {
 		if request.authorization != "Bearer test-token" {
@@ -403,10 +407,23 @@ func TestEndStreamFinalizesCardSummary(t *testing.T) {
 		t.Errorf("summary = %q, want %q", settings.Config.Summary.Content, "最终 回答 ✅")
 	}
 
+	// After streaming closes, the whole card is replaced with a static copy
+	// of the final content so a lost race against the last streaming frame
+	// cannot freeze the card on its placeholder.
+	if requests[3].method != http.MethodPut || requests[3].path != "/open-apis/cardkit/v1/cards/"+cardID {
+		t.Errorf("final replacement request = %s %s", requests[3].method, requests[3].path)
+	}
+	if !strings.Contains(requests[3].cardData, finalContent) {
+		t.Errorf("final card does not inline the final content: %s", requests[3].cardData)
+	}
+	if strings.Contains(requests[3].cardData, `"streaming_mode":true`) {
+		t.Errorf("final card must not re-enable streaming: %s", requests[3].cardData)
+	}
+
 	if err := adapter.EndStream(ctx, nil, "missing-card"); err == nil {
 		t.Fatal("EndStream missing state succeeded")
 	}
-	if len(requests) != 3 {
+	if len(requests) != 4 {
 		t.Fatalf("missing state must not send a guessed sequence: request count = %d", len(requests))
 	}
 }
