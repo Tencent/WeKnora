@@ -633,7 +633,7 @@ builtin_mcp_services:
 
 **前端**：「设置 → MCP 服务」的 **builtin** OAuth 卡片对所有角色显示当前用户的授权状态，以及「去授权 / 重新授权 / 撤销」按钮（`frontend/src/composables/useMcpOAuth.ts`）。授权不会保存服务本身，因此只读的 builtin 行也能授权；builtin 卡片不显示编辑按钮，撤销确认会说明对所有空间生效。空间自建的 OAuth 服务不在列表上显示这些按钮，仍在编辑抽屉中授权与撤销。
 
-> **注意**：卡片根据 `auth_config.auth_type` 判断是否为 OAuth 服务，而当前 `dto.NewMCPServiceResponse` 对 builtin 行会剥离整个 `auth_config`。在保留 builtin 行非敏感 OAuth 字段的改动（PR #5688）合入之前，builtin OAuth 卡片不会显示授权按钮，用户可以通过对话中的授权卡片完成授权，该流程不受影响。
+卡片通过 `auth_config.auth_type` 识别内置 OAuth 服务。服务列表和详情中的 `auth_config` 只包含 `auth_type` 和已配置的 `scopes`。管理员和查看者都可以在卡片上管理自己的授权。
 
 **挂载到 Agent**：builtin 服务不会自动挂载。Agent 把 `mcp_selection_mode` 设为 `selected` 并在 `mcp_services` 中列出 builtin 服务的 `id`，或使用 `all`。`id` 由运营方在配置中固定，因此 Agent 定义可在不同部署之间迁移。
 

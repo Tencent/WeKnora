@@ -192,10 +192,6 @@ const oauth = useMcpOAuth({
     MessagePlugin.error(t(action === 'authorize' ? 'mcpSettings.toasts.authorizeFailed' : 'mcpSettings.toasts.revokeFailed'))
   },
 })
-// Built-in rows carry auth_config only when the server keeps the non-secret
-// OAuth fields for them (upstream PR #5688, not part of this change). Until
-// then a built-in OAuth card shows no Authorize control here, and users
-// authorize from the in-chat card instead.
 const isOAuthService = (service: MCPService) =>
   !!service.id && !!service.is_builtin && service.auth_config?.auth_type === 'oauth'
 const oauthState = (service: MCPService) => oauth.entries[service.id]?.state ?? 'unknown'
