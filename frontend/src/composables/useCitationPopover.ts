@@ -84,7 +84,8 @@ export function useCitationPopover(rootRef: Ref<HTMLElement | null>, options: Ci
   const positionFor = (el: HTMLElement, offsetY = 0) => {
     const rect = el.getBoundingClientRect()
     float.value.top = rect.bottom + window.scrollY + 6 + offsetY
-    float.value.left = Math.min(rect.left + window.scrollX, window.innerWidth - 320)
+    const maxLeft = Math.max(0, window.innerWidth - 320)
+    float.value.left = window.scrollX + Math.max(0, Math.min(rect.left, maxLeft))
   }
 
   const openWeb = (el: HTMLElement) => {
