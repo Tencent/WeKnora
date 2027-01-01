@@ -5,12 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/agent"
 	"github.com/Tencent/WeKnora/internal/agent/compaction"
 	agenttoken "github.com/Tencent/WeKnora/internal/agent/token"
+	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/require"
@@ -44,6 +47,95 @@ func (c cadenceChat) ChatStream(
 }
 func (cadenceChat) GetModelName() string { return "cadence" }
 func (cadenceChat) GetModelID() string   { return "cadence" }
+
+type preparingChat struct {
+	cadenceChat
+	prepared, synchronous atomic.Int32
+	lastRequest           []chat.Message
+}
+
+func (m *preparingChat) ChatStream(
+	ctx context.Context, messages []chat.Message, opts *chat.ChatOptions,
+) (<-chan types.StreamResponse, error) {
+	purpose, _ := types.LLMCallMetadataFromContext(ctx)
+	switch {
+	case purpose == "agent_context_compaction_background" && types.IsBackgroundTask(ctx):
+		m.prepared.Add(1)
+	case purpose == "agent_context_compaction":
+		m.synchronous.Add(1)
+	default:
+		m.lastRequest = messages
+		return new(fakeAgentChatModel).ChatStream(ctx, messages, opts)
+	}
+	return m.cadenceChat.ChatStream(ctx, messages, opts)
+}
+
+func TestAgentHistoryBackgroundCompactionAcrossTurns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := context.WithValue(t.Context(), types.TenantIDContextKey, uint64(7))
+		ctx = context.WithValue(ctx, types.UserIDContextKey, "owner")
+		ctx = types.WithModelAgent(ctx, &types.CustomAgent{ID: "agent"})
+		svc := &agentService{cfg: &config.Config{Agent: &config.AgentConfig{}}}
+		model := &preparingChat{}
+		repo := &cadenceRepo{historyRepo: historyRepo{rows: storedTurnsOfSize(1, 16500)}}
+		run := func(id, query string, multiTurn bool) {
+			request, cancel := context.WithCancel(ctx)
+			defer cancel()
+			cfg := &types.AgentConfig{MultiTurnEnabled: multiTurn, MaxContextTokens: 40000, MaxCompletionTokens: 4000}
+			history, scale, err := LoadAgentHistory(request, repo, "s1", agent.HistoryTokenBudget(cfg), true)
+			require.NoError(t, err)
+			cfg.ContextTokenScale = scale
+			engine, err := svc.CreateAgentEngine(request, cfg, model, nil, nil, "s1", id)
+			require.NoError(t, err)
+			engine.SetContextCheckpointSink(messageCheckpointSink{repo: repo, sessionID: "s1"})
+			state, err := engine.Execute(request, "s1", id, query, history)
+			require.NoError(t, err)
+			require.True(t, state.IsComplete)
+		}
+		// Supply the same eligible context even for a single-turn engine to
+		// prove that both gates must be open before it can spend model quota.
+		run("a2", "question 2", true)
+		synctest.Wait()
+		require.Zero(t, model.prepared.Load())
+		svc.cfg.Agent.BackgroundCompaction = true
+		run("a2", "question 2", false)
+		synctest.Wait()
+		require.Zero(t, model.prepared.Load())
+		run("a2", "question 2", true)
+		synctest.Wait()
+		require.EqualValues(t, 1, model.prepared.Load())
+		require.Nil(t, repo.rows[1].ContextCheckpoint, "preparing must not change stored history")
+		require.Contains(t, contents(model.lastRequest), "question 1")
+
+		// Replay a new tool round from storage in a fresh engine.
+		newRows := storedTurnsOfSize(2, 8500)[2:]
+		const output = "read the second chapter"
+		newRows[1].AgentSteps = []types.AgentStep{{ToolCalls: []types.ToolCall{{
+			ID: "read-1", Name: "read_file", Result: &types.ToolResult{Success: true, Output: output},
+		}}}}
+		repo.rows = append(repo.rows, newRows...)
+		run("a3", "question 3", true)
+		synctest.Wait()
+		require.EqualValues(t, 1, model.prepared.Load())
+		require.Zero(t, model.synchronous.Load())
+		require.NotNil(t, repo.rows[1].ContextCheckpoint)
+		require.Nil(t, repo.rows[3].ContextCheckpoint)
+		require.NotContains(t, contents(model.lastRequest), "question 1")
+		// Adjacent user messages (summary and question) merge on the wire.
+		require.Len(t, model.lastRequest, 6)
+		require.Contains(t, model.lastRequest[1].Content, "question 2")
+		require.Contains(t, model.lastRequest[5].Content, "question 3")
+		replayed, _, err := LoadAgentHistory(ctx, repo, "s1", 40000, true)
+		require.NoError(t, err)
+		require.Len(t, replayed, 5)
+		require.Equal(t, chat.MessageKindCompactionSummary, replayed[0].Kind)
+		require.Equal(t, "question 2", replayed[1].Content)
+		require.Equal(t, "read-1", replayed[2].ToolCalls[0].ID)
+		require.Equal(t, "read-1", replayed[3].ToolCallID)
+		require.Contains(t, replayed[3].Content, output)
+		require.Equal(t, replayed[2:4], model.lastRequest[2:4])
+	})
+}
 
 // cadenceRepo keeps checkpoints on its rows, the way the messages table does.
 type cadenceRepo struct{ historyRepo }
