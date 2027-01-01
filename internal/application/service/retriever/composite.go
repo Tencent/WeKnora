@@ -90,9 +90,23 @@ func NewCompositeRetrieveEngine(
 	registry interfaces.RetrieveEngineRegistry,
 	engineParams []types.RetrieverEngineParams,
 ) (*CompositeRetrieveEngine, error) {
+	return newCompositeRetrieveEngine(context.Background(), registry, engineParams)
+}
+
+func newCompositeRetrieveEngine(
+	ctx context.Context,
+	registry interfaces.RetrieveEngineRegistry,
+	engineParams []types.RetrieverEngineParams,
+) (*CompositeRetrieveEngine, error) {
+	lookup := func(kind types.RetrieverEngineType) (interfaces.RetrieveEngineService, error) {
+		if concrete, ok := registry.(*RetrieveEngineRegistry); ok {
+			return concrete.getRetrieveEngineService(ctx, kind)
+		}
+		return registry.GetRetrieveEngineService(kind)
+	}
 	engineInfos := make(map[types.RetrieverEngineType]*engineInfo)
 	for _, engineParam := range engineParams {
-		repo, err := registry.GetRetrieveEngineService(engineParam.RetrieverEngineType)
+		repo, err := lookup(engineParam.RetrieverEngineType)
 		if err != nil {
 			return nil, err
 		}

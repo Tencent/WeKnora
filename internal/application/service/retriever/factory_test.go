@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/models/embedding"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -172,6 +175,74 @@ func TestCreateRetrieveEngineForKB_Unbound(t *testing.T) {
 				"ownership must not be called on the unbound path")
 		})
 	}
+}
+
+func TestDefaultOpenSearchBuildHonorsCallerContext(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const engineType = types.OpenSearchRetrieverEngineType
+		registry := registryWithStores(t, nil, nil)
+		engine := &fakeEngine{engineType: engineType, support: []types.RetrieverType{types.KeywordsRetrieverType}}
+		release := make(chan struct{})
+		var builds atomic.Int32
+		registry.SetDefaultOpenSearchRetry(func(ctx context.Context) (interfaces.RetrieveEngineService, error) {
+			builds.Add(1)
+			select {
+			case <-release:
+				return engine, nil
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		})
+		engines := []types.RetrieverEngineParams{
+			{RetrieverType: types.KeywordsRetrieverType, RetrieverEngineType: engineType},
+		}
+		tenantCtx := newTenantCtx(engines)
+		lookup := func(ctx context.Context, done chan<- error) {
+			_, err := CreateRetrieveEngineForKB(ctx, registry, nil, 1, nil)
+			done <- err
+		}
+		deadlineCtx, stopDeadline := context.WithTimeout(tenantCtx, time.Second)
+		defer stopDeadline()
+		cancelledCtx, cancel := context.WithCancel(tenantCtx)
+		defer cancel()
+		deadlineDone, cancelledDone, liveDone := make(chan error, 1), make(chan error, 1), make(chan error, 1)
+
+		go lookup(deadlineCtx, deadlineDone)
+		synctest.Wait() // The first caller is waiting on the blocked build.
+		go func() {
+			_, err := CreateRetrieveEngineFromPayload(cancelledCtx, registry, nil, 1, engines, nil)
+			cancelledDone <- err
+		}()
+		go lookup(tenantCtx, liveDone)
+		synctest.Wait() // All three lookups are in flight before the build is released.
+		assert.EqualValues(t, 1, builds.Load(), "overlapping lookups must start just one build")
+
+		cancel()
+		time.Sleep(time.Second)
+		synctest.Wait()
+		select {
+		case err := <-cancelledDone:
+			assert.ErrorIs(t, err, context.Canceled)
+		default:
+			t.Error("the cancelled lookup is still waiting for the build")
+		}
+		select {
+		case err := <-deadlineDone:
+			assert.ErrorIs(t, err, context.DeadlineExceeded)
+		default:
+			t.Error("the expired lookup is still waiting for the build")
+		}
+		assert.Empty(t, liveDone, "the active caller must still be waiting")
+
+		close(release)
+		synctest.Wait()
+		require.Len(t, liveDone, 1)
+		require.NoError(t, <-liveDone)
+		registered, err := registry.GetRetrieveEngineService(engineType)
+		require.NoError(t, err)
+		require.Same(t, engine, registered)
+		require.EqualValues(t, 1, builds.Load())
+	})
 }
 
 func TestCreateRetrieveEngineForKB_UnboundMissingTenant(t *testing.T) {
