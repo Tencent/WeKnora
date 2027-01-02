@@ -551,6 +551,12 @@ func (c *Client) processStream(
 		if delta.FinishReason != "" {
 			flushDSML(&delta)
 		}
+		// GLM reports interrupted inference in a regular choice. Defer the
+		// incomplete marker to End so it is emitted once, with trailing usage.
+		if delta.FinishReason == "network_error" {
+			assembler.LastFinishReason = types.FinishReasonIncomplete
+			delta.FinishReason = ""
+		}
 		assembler.Process(ch, delta)
 	}
 }
