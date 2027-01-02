@@ -2041,5 +2041,45 @@ export default {
       mcpEnabled: 'MCP 서비스 활성화',
       multiTurn: '여러 라운드의 대화'
     }
+  },
+  agentUseAccess: {
+    action: '사용 권한',
+    title: '에이전트 사용 권한',
+    description: '이 에이전트를 사용할 수 있는 사용자를 제어합니다. 편집 권한과 공유 설정은 변경되지 않으며, 워크스페이스 소유자와 관리자는 항상 사용할 수 있습니다.',
+    builtinTag: '기본 제공',
+    loading: '불러오는 중…',
+    retry: '다시 시도',
+    modeLabel: '사용 범위',
+    mode: {
+      workspace: '워크스페이스 전체 사용',
+      workspaceDesc: '워크스페이스의 모든 구성원이 이 에이전트를 사용할 수 있습니다(기본값).',
+      restricted: '지정된 구성원 / 역할만',
+      restrictedDesc: '허용 목록에 있는 구성원 또는 역할만 사용할 수 있으며, 소유자와 관리자는 항상 사용할 수 있습니다.'
+    },
+    users: {
+      label: '지정 구성원',
+      searchPlaceholder: '이름 또는 이메일 검색',
+      selected: '{count}명 선택됨',
+      empty: '선택할 수 있는 구성원이 없습니다',
+      noMatch: '일치하는 구성원이 없습니다',
+      loadFailed: '구성원 목록을 불러오지 못했습니다',
+      loadMore: '더 불러오기'
+    },
+    roles: {
+      label: '지정 역할(워크스페이스 역할 기준)',
+      hint: '선택한 워크스페이스 역할의 구성원이 사용할 수 있으며, 소유자와 관리자는 항상 사용할 수 있습니다.',
+      viewer: '뷰어(Viewer)',
+      contributor: '기여자(Contributor)'
+    },
+    emptyAllowlistHint: '구성원이나 역할을 선택하지 않으면 워크스페이스 소유자와 관리자만 이 에이전트를 사용할 수 있습니다.',
+    adminNote: '워크스페이스 소유자와 관리자는 이 목록과 관계없이 항상 사용할 수 있습니다.',
+    save: '저장',
+    saved: '사용 권한이 업데이트되었습니다',
+    errors: {
+      forbidden: '워크스페이스 소유자 또는 관리자 권한이 필요합니다',
+      notFound: '에이전트가 존재하지 않거나 삭제되었습니다',
+      invalid: '사용 권한 설정이 올바르지 않습니다. 선택 내용을 확인한 후 다시 시도하세요',
+      unknown: '저장하지 못했습니다. 잠시 후 다시 시도하세요'
+    }
   }
 }

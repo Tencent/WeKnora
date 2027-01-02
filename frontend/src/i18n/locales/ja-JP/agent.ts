@@ -2041,5 +2041,45 @@ export default {
       imageLabel: '画像',
       image: '画像ファイル（.jpg/.jpeg/.png）'
     }
+  },
+  agentUseAccess: {
+    action: '使用権限',
+    title: 'エージェントの使用権限',
+    description: 'このエージェントを使用できるユーザーを制御します。編集権限や共有設定は変わりません。ワークスペースのオーナーと管理者は常に使用できます。',
+    builtinTag: '組み込み',
+    loading: '読み込み中…',
+    retry: '再試行',
+    modeLabel: '使用範囲',
+    mode: {
+      workspace: 'ワークスペース全体で利用可能',
+      workspaceDesc: 'ワークスペースの全メンバーがこのエージェントを使用できます（既定）。',
+      restricted: '指定したメンバー / ロールのみ',
+      restrictedDesc: '許可リスト内のメンバーまたはロールのみ使用できます。オーナーと管理者は常に使用できます。'
+    },
+    users: {
+      label: '指定メンバー',
+      searchPlaceholder: '名前またはメールで検索',
+      selected: '{count} 人を選択',
+      empty: '選択可能なメンバーがいません',
+      noMatch: '一致するメンバーが見つかりません',
+      loadFailed: 'メンバー一覧の読み込みに失敗しました',
+      loadMore: 'さらに読み込む'
+    },
+    roles: {
+      label: '指定ロール（ワークスペースロールで判定）',
+      hint: '選択したワークスペースロールのメンバーが使用できます。オーナーと管理者は常に使用できます。',
+      viewer: 'ビューアー（Viewer）',
+      contributor: 'コントリビューター（Contributor）'
+    },
+    emptyAllowlistHint: 'メンバーもロールも選択しない場合、ワークスペースのオーナーと管理者のみがこのエージェントを使用できます。',
+    adminNote: 'ワークスペースのオーナーと管理者は、このリストに関係なく常に使用できます。',
+    save: '保存',
+    saved: '使用権限を更新しました',
+    errors: {
+      forbidden: 'ワークスペースのオーナーまたは管理者権限が必要です',
+      notFound: 'エージェントが存在しないか削除されています',
+      invalid: '使用権限の設定が無効です。選択内容を確認して再試行してください',
+      unknown: '保存に失敗しました。しばらくしてから再試行してください'
+    }
   }
 }

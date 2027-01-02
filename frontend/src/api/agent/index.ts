@@ -238,6 +238,27 @@ export function copyAgent(id: string) {
   return post<{ data: CustomAgent }>(`/api/v1/agents/${id}/copy`);
 }
 
+// ===== 智能体使用权限（管理员维护的使用白名单）=====
+// Backend: GET/PUT /api/v1/agents/:id/use-access (tenant Owner/Admin or full-access key).
+// A restricted policy only narrows who may *use* the agent; authoring and sharing
+// stay governed by ownership/role. Tenant Owner/Admin always remain allowed.
+export type AgentUseAccessMode = 'workspace' | 'restricted'
+export type AgentUseAccessRole = 'viewer' | 'contributor'
+
+export interface AgentUseAccess {
+  mode: AgentUseAccessMode
+  user_ids?: string[]
+  roles?: AgentUseAccessRole[]
+}
+
+export function getAgentUseAccess(id: string) {
+  return get<{ success?: boolean; data: AgentUseAccess }>(`/api/v1/agents/${id}/use-access`);
+}
+
+export function setAgentUseAccess(id: string, data: AgentUseAccess) {
+  return put<{ success?: boolean; data: AgentUseAccess }>(`/api/v1/agents/${id}/use-access`, data);
+}
+
 // 判断是否为内置智能体（通过 agent.is_builtin 字段或 ID 前缀判断）
 export function isBuiltinAgent(agentId: string): boolean {
   return agentId.startsWith('builtin-');
