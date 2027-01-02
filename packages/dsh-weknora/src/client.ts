@@ -142,10 +142,9 @@ export class WeknoraClient {
     return url.toString()
   }
 
-  private isPublicModeForbidden(error: unknown): boolean {
+  private isPublicModeForbidden(error: unknown, mode = this.resourceMode()): boolean {
     return error instanceof WeknoraApiError
-      && this.config.resourceUrls === 'public'
-      && !this.publicModeBlocked
+      && mode === 'public'
       && error.status === 403
       && error.message.includes('resource_urls=public')
   }
@@ -155,10 +154,12 @@ export class WeknoraClient {
     init: { method: 'GET' | 'POST', body?: unknown, query?: Record<string, string | number | undefined> },
     signal: AbortSignal,
   ): Promise<Envelope<T>> {
+    // Concurrent list requests can both start in public mode before either retries.
+    const mode = this.resourceMode()
     try {
       return await this.fetchJsonOnce(path, init, signal)
     } catch (error) {
-      if (!this.isPublicModeForbidden(error)) throw error
+      if (!this.isPublicModeForbidden(error, mode)) throw error
       this.publicModeBlocked = true
       return await this.fetchJsonOnce(path, init, signal)
     }
@@ -192,10 +193,30 @@ export class WeknoraClient {
     }
   }
 
-  /** List the knowledge bases this credential can retrieve from. */
+  /** Workspace bases used for the default retrieval scope. */
   async listKnowledgeBases(signal: AbortSignal): Promise<KnowledgeBaseSummary[]> {
     const envelope = await this.fetchJson<KnowledgeBaseSummary[]>('/knowledge-bases', { method: 'GET' }, signal)
     return Array.isArray(envelope.data) ? envelope.data : []
+  }
+
+  /** A missing or forbidden share endpoint leaves the workspace listing usable. */
+  async listSharedKnowledgeBases(signal: AbortSignal): Promise<KnowledgeBaseSummary[] | undefined> {
+    type Share = { knowledge_base?: KnowledgeBaseSummary | null, org_name?: string }
+    try {
+      const { data } = await this.fetchJson<Share[]>('/shared-knowledge-bases', { method: 'GET' }, signal)
+      const bases: KnowledgeBaseSummary[] = []
+      for (const row of data ?? []) {
+        const kb = row?.knowledge_base
+        if (typeof kb?.id !== 'string' || !kb.id.trim()) continue
+        const org = typeof row.org_name === 'string' ? row.org_name.trim() : ''
+        const label = org ? `[Shared: ${org}]` : '[Shared]'
+        bases.push({ ...kb, description: kb.description ? `${label} ${kb.description}` : label })
+      }
+      return bases
+    } catch (error) {
+      if (error instanceof WeknoraApiError && (error.status === 403 || error.status === 404)) return undefined
+      throw error
+    }
   }
 
   /** Hybrid (vector + keyword) retrieval across one or more knowledge bases. */

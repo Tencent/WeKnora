@@ -162,7 +162,7 @@ async function scenario(options) {
       const search = calls.find(request => request.path === '/api/v1/knowledge-search')
       assert.deepEqual(
         search.body.knowledge_base_ids,
-        ['kb-product', 'kb-ops'],
+        ['kb-ops', 'kb-product'],
         'an unconfigured deployment must search every visible knowledge base',
       )
     }
@@ -190,7 +190,12 @@ async function main() {
     throw new Error('build the package first: npm run build')
   }
 
-  const weknora = await startMockWeknora({ apiKey: API_KEY })
+  // Only the shared base contains the answer to the unscoped question.
+  const weknora = await startMockWeknora({
+    apiKey: API_KEY,
+    owned: [{ id: 'kb-ops' }],
+    shared: [{ knowledge_base: { id: 'kb-product' } }],
+  })
   const home = await mkdtemp(join(tmpdir(), 'dsh-weknora-home-'))
   const dsh = await resolveDsh()
   const env = {

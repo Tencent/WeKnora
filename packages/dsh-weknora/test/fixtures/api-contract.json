@@ -15,6 +15,14 @@
       "goRequestType": null
     },
     {
+      "tool": "weknora_list_knowledge_bases",
+      "method": "GET",
+      "path": "/api/v1/shared-knowledge-bases",
+      "query": { "resource_urls": "public" },
+      "body": null,
+      "goRequestType": null
+    },
+    {
       "tool": "weknora_search",
       "method": "POST",
       "path": "/api/v1/knowledge-search",
@@ -87,6 +95,8 @@
     }
   ],
   "responseFieldsRead": {
+    "types.SharedKnowledgeBaseInfo": ["knowledge_base", "org_name"],
+    "types.KnowledgeBase": ["id", "name", "description"],
     "types.SearchResult": [
       "id",
       "content",

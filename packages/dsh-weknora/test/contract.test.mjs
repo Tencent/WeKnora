@@ -72,6 +72,7 @@ test('the fixture covers every endpoint the plugin touches', () => {
     '/api/v1/agent-chat/:id',
     '/api/v1/chunks/:id',
     '/api/v1/knowledge-bases',
+    '/api/v1/shared-knowledge-bases',
     '/api/v1/knowledge-search',
     '/api/v1/knowledge-chat/:id',
     '/api/v1/knowledge/search',
