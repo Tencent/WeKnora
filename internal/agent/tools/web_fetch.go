@@ -169,16 +169,7 @@ func (t *WebFetchTool) readPage(ctx context.Context, rawURL string, offset int) 
 
 func (t *WebFetchTool) completeStore(ctx context.Context, rawURL, path string, flight *pageFlight) {
 	defer flight.cancel()
-	if path != "" && t.source != nil {
-		data, err := t.source.Read(ctx, path)
-		if err != nil {
-			flight.err = snapshotExpiredError()
-		} else {
-			flight.page = webPageSnapshot{content: string(data), path: path}
-		}
-	} else {
-		flight.page, flight.err = t.storePage(ctx, rawURL)
-	}
+	t.loadFlightPage(ctx, rawURL, path, flight)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	// A cancelled flight may have been replaced. It must not publish stale data.
@@ -209,6 +200,37 @@ func (t *WebFetchTool) completeStore(ctx context.Context, rawURL, path string, f
 		}
 	}
 	close(flight.done)
+}
+
+// loadFlightPage reads the saved snapshot or fetches the page into flight.
+// It parses external content on the flight's own goroutine, so a panic is
+// turned into a retryable error: completeStore still clears the inflight entry
+// and closes done, and waiters are not left blocked until their timeout.
+func (t *WebFetchTool) loadFlightPage(ctx context.Context, rawURL, path string, flight *pageFlight) {
+	defer RecoverGoroutine(ctx, "web_fetch page load", func() {
+		flight.page = webPageSnapshot{}
+		flight.err = internalWebFetchError()
+	})
+	if path != "" && t.source != nil {
+		data, err := t.source.Read(ctx, path)
+		if err != nil {
+			flight.err = snapshotExpiredError()
+		} else {
+			flight.page = webPageSnapshot{content: string(data), path: path}
+		}
+		return
+	}
+	flight.page, flight.err = t.storePage(ctx, rawURL)
+}
+
+// internalWebFetchError is reported when a page read panics. It is retryable,
+// so it never enters the permanent failure cache and a later call fetches again.
+func internalWebFetchError() error {
+	return &webfetch.FetchError{
+		Code:      webfetch.ErrorConnection,
+		Retryable: true,
+		Err:       errors.New("page fetch failed with an internal error"),
+	}
 }
 
 func snapshotExpiredError() error {
@@ -328,8 +350,14 @@ func runWebFetchItems(
 	completed := make(chan int, len(indexes))
 	for _, index := range indexes {
 		go func(resultIndex int, item WebFetchItem) {
+			// Defers run last-in first-out: the recovered result is stored
+			// before the index is reported, so the loop below never waits on
+			// a worker that panicked.
+			defer func() { completed <- resultIndex }()
+			defer RecoverGoroutine(ctx, "web_fetch worker", func() {
+				results[resultIndex] = panickedWebFetchResult(item.URL)
+			})
 			results[resultIndex] = t.fetchItem(ctx, item, pageBudget)
-			completed <- resultIndex
 		}(index, items[index])
 	}
 	budget := t.stragglerBudget
@@ -425,6 +453,12 @@ func IsPageHandleShaped(value string) bool {
 		digits, ok = strings.CutPrefix(lower, "w")
 	}
 	return ok && digits != "" && strings.Trim(digits, "0123456789") == ""
+}
+
+// panickedWebFetchResult is the failed item reported for a worker that panicked.
+func panickedWebFetchResult(rawURL string) *webFetchItemResult {
+	code, retryable, message := webfetch.ErrorDetails(internalWebFetchError())
+	return failedWebFetchResult(strings.TrimSpace(rawURL), retryable, string(code), message)
 }
 
 func failedWebFetchResult(rawURL string, retryable bool, code, message string) *webFetchItemResult {
