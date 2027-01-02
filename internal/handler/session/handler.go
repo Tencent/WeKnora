@@ -404,16 +404,35 @@ func (h *Handler) UpdateSession(c *gin.Context) {
 		return
 	}
 
-	// Parse request body to session object
-	var session types.Session
-	if err := c.ShouldBindJSON(&session); err != nil {
+	var request struct {
+		Title       *string `json:"title"`
+		Description *string `json:"description"`
+	}
+	if err := c.ShouldBindJSON(&request); err != nil {
 		logger.Error(ctx, "Failed to parse session data", err)
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
 
-	session.ID = id
-	session.TenantID = tenantID.(uint64)
+	session := types.Session{ID: id, TenantID: tenantID.(uint64)}
+	if request.Title == nil || request.Description == nil {
+		existing, err := h.sessionService.GetSession(ctx, id)
+		if err != nil {
+			if stderrors.Is(err, errors.ErrSessionNotFound) {
+				_ = c.Error(errors.NewNotFoundError(err.Error()))
+			} else {
+				_ = c.Error(errors.NewInternalServerError(err.Error()))
+			}
+			return
+		}
+		session.Title, session.Description = existing.Title, existing.Description
+	}
+	if request.Title != nil {
+		session.Title = *request.Title
+	}
+	if request.Description != nil {
+		session.Description = *request.Description
+	}
 
 	// Call service to update session
 	if err := h.sessionService.UpdateSession(ctx, &session); err != nil {
