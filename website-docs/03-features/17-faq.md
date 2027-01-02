@@ -161,6 +161,8 @@ type FAQEntry struct {
 
 `separate` 模式下每个相似问单独生成索引项，`SourceID = fmt.Sprintf("%s-%s", chunk.ID, hashQuestion(similarQ))`，支持相似问级别的精细增删。
 
+在设置页修改 `index_mode` 或 `question_index_mode` 后，重复执行替换导入会跳过内容未变的条目，这些条目的索引仍按旧配置生成。需要让全部条目按新配置重建索引时，可调用 `POST /api/v1/knowledge-bases/{id}/rebuild-index` 并提交 `{"mode":"reembed"}`。
+
 ### API 端点 {#_2-api-端点}
 
 `internal/handler/faq.go`（路由注册于 `internal/router/routes_knowledge.go`，KB 门禁与知识库一致：读走 KBAccessRead，写走 KBAccessWrite；API Key 需 `ingest` / `retrieve` 能力）：
