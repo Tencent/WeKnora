@@ -597,7 +597,7 @@ export default {
       baseUrl: 'ベースURL（任意）',
       baseUrlHint: '空欄の場合はデフォルトのパブリッククラウドのアドレスを使用します。プライベート/エンタープライズ導入の場合や、リバースプロキシ経由でアクセスする場合は、カスタムアドレスを入力してください（例: https://api-proxy.example.com）。',
       feedUrls: 'フィードURL',
-      feedUrlsHint: '1行に1つのRSS / AtomフィードURLを入力します。複数のフィードを指定できます。',
+      feedUrlsHint: 'RSS または Atom フィードの URL を 1 行に 1 つ入力します。新しいスキーム、ホスト、ポートを追加すると、保存済みの認証ヘッダーが消去されます。必要なヘッダーを再入力してください。',
       authHeaders: 'カスタムヘッダー（任意）',
       authHeadersHint: '非公開フィード用です。1行に1つ「名前: 値」の形式で入力します（例: Authorization: Bearer xxxx）'
     },
@@ -980,6 +980,8 @@ export default {
       hmacSecretDesc: 'WeKnoraに保存されているものと同じシークレットです。JWTの署名のためバックエンドでのみ使用し、リクエストヘッダーとして送信しないでください。',
       secretConfigured: 'シークレットは設定済みです（再表示されません）。ローテーションするには新しい値を入力してください',
       secretSavedCopyHint: 'シークレットを保存しました。このページを離れると再表示できないため、今すぐバックエンドにコピーしてください。',
+      showHmacSecret: 'HMACシークレットを表示',
+      hideHmacSecret: 'HMACシークレットを非表示',
       generateSecret: 'シークレットを生成',
       hmacSecretResetConfirmTitle: 'HMACシークレットをリセットしますか？',
       hmacSecretResetConfirmBody: 'リセットすると、古いHMACシークレットは即座に無効化されます。古いシークレットでJWTに署名しているすべてのバックエンドサービスは、署名付きトークンでの呼び出しを継続するために新しいシークレットへ切り替える必要があります。この操作は取り消せません。',

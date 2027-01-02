@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -32,7 +31,7 @@ var (
 
 func oidcStateSigningKey() string {
 	oidcStateSecretOnce.Do(func() {
-		if envSecret := strings.TrimSpace(os.Getenv("JWT_SECRET")); envSecret != "" {
+		if envSecret, ok := ConfiguredJWTSecret(); ok {
 			oidcStateSecret = envSecret
 			return
 		}

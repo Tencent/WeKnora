@@ -13,11 +13,42 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 
+_LIBREOFFICE_HARDENED_PROFILE_XCU = """<?xml version="1.0" encoding="UTF-8"?>
+<oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <item oor:path="/org.openoffice.Office.Common/Security/Scripting">
+    <prop oor:name="BlockUntrustedRefererLinks" oor:op="fuse"><value>true</value></prop>
+    <prop oor:name="MacroSecurityLevel" oor:op="fuse"><value>3</value></prop>
+  </item>
+  <item oor:path="/org.openoffice.Office.Calc/Content/Update">
+    <prop oor:name="Link" oor:op="fuse"><value>2</value></prop>
+  </item>
+  <item oor:path="/org.openoffice.Office.Writer/Content/Update">
+    <prop oor:name="Link" oor:op="fuse"><value>0</value></prop>
+  </item>
+</oor:items>
+"""
+
+
+def _harden_libreoffice_profile(cmd: list[str]) -> None:
+    """Pre-seed any temporary LibreOffice UserInstallation to block external/file links."""
+    prefix = "-env:UserInstallation=file://"
+    for arg in cmd:
+        if not arg.startswith(prefix):
+            continue
+        profile_dir = Path(arg[len(prefix) :])
+        user_dir = profile_dir / "user"
+        user_dir.mkdir(parents=True, exist_ok=True)
+        xcu = user_dir / "registrymodifications.xcu"
+        if not xcu.exists():
+            xcu.write_text(_LIBREOFFICE_HARDENED_PROFILE_XCU, encoding="utf-8")
+
+
 class SandboxExecutor:
     def __init__(self, default_timeout: int = 60):
         self.default_timeout = default_timeout
 
     def execute_in_sandbox(self, cmd: list[str]) -> tuple:
+        _harden_libreoffice_profile(cmd)
         if sys.platform == "linux":
             launcher = [
                 sys.executable,

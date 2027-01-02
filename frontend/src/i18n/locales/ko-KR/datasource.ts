@@ -450,6 +450,8 @@ export default {
       hmacSecretDesc: 'WeKnora에 저장된 것과 동일한 secret. 백엔드에서 JWT 서명에만 사용하며 요청 헤더로 보내지 않습니다.',
       secretConfigured: 'Secret configured (not shown again); enter a new value to rotate',
       secretSavedCopyHint: 'Secret saved. Copy it to your backend now — you will not be able to view it again after leaving this page.',
+      showHmacSecret: 'HMAC secret 표시',
+      hideHmacSecret: 'HMAC secret 숨기기',
       generateSecret: 'Secret 생성',
       hmacSecretResetConfirmTitle: 'HMAC secret을 재설정할까요?',
       hmacSecretResetConfirmBody: '재설정하면 기존 HMAC secret은 즉시 무효화됩니다. 기존 secret으로 JWT를 서명하는 모든 백엔드 서비스는 새 secret으로 교체해야 서명 토큰 호출을 계속 사용할 수 있습니다. 이 작업은 되돌릴 수 없습니다.',
@@ -870,7 +872,7 @@ export default {
       baseUrl: 'Base URL',
       baseUrlHint: '비워두면 기본 퍼블릭 클라우드 주소가 사용됩니다. 프라이빗/엔터프라이즈 배포거나 리버스 프록시를 통해 액세스해야 하는 경우 사용자 정의 주소를 입력하세요 (예: https://api-proxy.example.com)',
       feedUrls: '피드 주소',
-      feedUrlsHint: '한 줄에 하나씩 RSS / Atom 피드 주소를 입력하세요. 여러 개를 함께 입력할 수 있습니다.',
+      feedUrlsHint: '한 줄에 RSS 또는 Atom 피드 주소를 하나씩 입력하세요. 새 프로토콜, 호스트 또는 포트를 추가하면 저장된 인증 헤더가 삭제됩니다. 필요한 헤더를 다시 입력하세요.',
       authHeaders: '사용자 지정 헤더 (선택)',
       authHeadersHint: '비공개 피드 접근용. 한 줄에 하나씩 「이름: 값」 형식으로 입력하세요. 예: Authorization: Bearer xxxx'
     },

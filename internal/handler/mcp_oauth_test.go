@@ -103,6 +103,7 @@ type mcpOAuthTestEnv struct {
 }
 
 func newMCPOAuthTestEnv(t *testing.T) *mcpOAuthTestEnv {
+	t.Setenv("APP_EXTERNAL_URL", "https://app.example.com")
 	t.Helper()
 	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
 	secutils.ResetSSRFWhitelistForTest()
@@ -187,6 +188,7 @@ func (e *mcpOAuthTestEnv) registerClient(t *testing.T, clientID string) {
 	t.Helper()
 	require.NoError(t, e.repo.SaveClient(context.Background(), &types.MCPOAuthClient{
 		TenantID: mcpOAuthTestTenant, ServiceID: e.service.ID, ClientID: clientID,
+		RedirectURI: "https://app.example.com/api/v1/mcp-oauth/callback",
 	}))
 }
 
@@ -210,21 +212,100 @@ func (e *mcpOAuthTestEnv) connect(t *testing.T, principal types.Principal) mcp.M
 	return client
 }
 
-// authorize runs one authorization attempt of principal through the callback.
-func (e *mcpOAuthTestEnv) authorize(t *testing.T, principal types.Principal) {
+func (e *mcpOAuthTestEnv) start(t *testing.T, principal types.Principal) (string, *http.Cookie) {
 	t.Helper()
-	_, state, err := e.oauth.StartAuthorization(
-		context.Background(), e.service, mcpOAuthTestTenant, principal,
-		"https://app.example.com/api/v1/mcp-oauth/callback", "/settings",
-	)
-	require.NoError(t, err)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	query := url.Values{"state": {state}, "code": {"code"}}
-	c.Request = httptest.NewRequest(http.MethodGet, "/mcp-services/oauth/callback?"+query.Encode(), nil)
+	req := httptest.NewRequest(
+		http.MethodPost, "/oauth/authorize-url",
+		strings.NewReader(`{"redirect_uri":"https://app.example.com/api/v1/mcp-oauth/callback",`+
+			`"frontend_redirect":"/settings"}`),
+	)
+	c.Request = req.WithContext(types.WithPrincipal(req.Context(), principal))
+	c.Params = gin.Params{{Key: "id", Value: e.service.ID}}
+	c.Set(types.TenantIDContextKey.String(), mcpOAuthTestTenant)
+	e.handler.AuthorizeURL(c)
+	require.Empty(t, c.Errors)
+	var resp struct{ Data mcp.BrowserLogin }
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	require.NotEmpty(t, resp.Data.Attempt)
+	cookies := w.Result().Cookies()
+	require.Len(t, cookies, 1)
+	cookie := cookies[0]
+	require.True(t, cookie.HttpOnly && cookie.Secure)
+	require.Equal(t, http.SameSiteLaxMode, cookie.SameSite)
+	require.NotContains(t, w.Body.String(), cookie.Value)
+	return resp.Data.Attempt, cookie
+}
+
+func (e *mcpOAuthTestEnv) callback(t *testing.T, state string, cookie *http.Cookie, issuers ...string) string {
+	t.Helper()
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	query := url.Values{"state": {state}, "code": {"code"}, "iss": issuers}
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/mcp-oauth/callback?"+query.Encode(), nil)
+	if cookie != nil {
+		c.Request.AddCookie(cookie)
+	}
 	e.handler.Callback(c)
 	require.Equal(t, http.StatusFound, w.Code)
-	require.Equal(t, "/settings#mcp_oauth_result=success", w.Header().Get("Location"))
+	return w.Header().Get("Location")
+}
+
+func (e *mcpOAuthTestEnv) authorize(t *testing.T, principal types.Principal) {
+	t.Helper()
+	state, cookie := e.start(t, principal)
+	require.Equal(t, "/settings#mcp_oauth_result=success", e.callback(t, state, cookie))
+}
+
+func TestMCPOAuthBindsEachAttemptToBrowserAndIssuer(t *testing.T) {
+	e := newMCPOAuthTestEnv(t)
+	e.registerClient(t, "client-1")
+	principal := types.Principal{Type: types.PrincipalWebUser, ID: "alice"}
+	state, cookie := e.start(t, principal)
+	_, other := e.start(t, principal)
+	require.NotEqual(t, other.Name, cookie.Name)
+	require.Contains(t, e.callback(t, state, nil), "mcp_oauth_error")
+	require.Contains(t, e.callback(t, state, other), "mcp_oauth_error")
+	require.Contains(t, e.callback(t, state, cookie, ""), "mcp_oauth_error")
+	require.Contains(t, e.callback(t, state, cookie, "issuer", "issuer"), "mcp_oauth_error")
+	require.Contains(t, e.callback(t, state, cookie, "https://different.example.com"), "mcp_oauth_error")
+	state, cookie = e.start(t, principal)
+	cookie.Value = other.Value
+	require.Contains(t, e.callback(t, state, cookie), "mcp_oauth_error")
+	require.Empty(t, e.tokenForms)
+	state, cookie = e.start(t, principal)
+	require.Contains(t, e.callback(t, state, cookie), "mcp_oauth_result=success")
+	require.Contains(t, e.callback(t, state, cookie), "mcp_oauth_error")
+	require.Len(t, e.tokenForms, 1)
+}
+
+func TestMCPOAuthIMPairing(t *testing.T) {
+	e := newMCPOAuthTestEnv(t)
+	e.registerClient(t, "client-1")
+	login, err := e.oauth.StartAuthorizationForService(
+		context.Background(), mcpOAuthTestTenant,
+		types.Principal{Type: types.PrincipalIMUser, ID: "im-user"},
+		e.service.ID, "https://app.example.com/api/v1/mcp-oauth/callback", "/settings",
+	)
+	require.NoError(t, err)
+	require.NotContains(t, login.URL, login.PairingCode)
+	pair := func(origin string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodPost, login.URL, strings.NewReader("code="+login.PairingCode))
+		c.Request.Header.Set("Origin", origin)
+		c.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		e.handler.Pair(c)
+		c.Writer.WriteHeaderNow()
+		return w
+	}
+	require.Equal(t, 403, pair("https://other.example.com").Code)
+	w := pair("https://app.example.com")
+	require.Equal(t, 303, w.Code)
+	require.Equal(t, 400, pair("https://app.example.com").Code)
+	require.Len(t, w.Result().Cookies(), 1)
+	require.Contains(t, e.callback(t, login.Attempt, w.Result().Cookies()[0]), "mcp_oauth_result=success")
 }
 
 func TestMCPOAuthCallbackRecyclesOnlyTheAuthorizingUsersConnection(t *testing.T) {

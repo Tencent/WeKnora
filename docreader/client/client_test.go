@@ -134,8 +134,36 @@ func TestBundledTokenIsBoundToDocReaderAddress(t *testing.T) {
 		}
 	}
 	t.Setenv("GRPC_AUTH_TOKEN", "explicit")
-	cfg, err := LoadAuthConfigForAddress("docreader:50051")
-	if err != nil || cfg.AuthToken != "explicit" {
-		t.Fatal("explicit token must take precedence")
+	t.Setenv("DOCREADER_ADDR", "")
+	for addr, want := range map[string]string{
+		"docreader:50051":       "explicit",
+		"localhost:50051":       "explicit",
+		"127.0.0.1:50051":       "explicit",
+		"another.example:50051": "",
+		"docreader:50052":       "",
+	} {
+		cfg, err := LoadAuthConfigForAddress(addr)
+		if err != nil || cfg.AuthToken != want {
+			t.Fatalf(
+				"unexpected GRPC_AUTH_TOKEN for %s: got %q want %q (err=%v)",
+				addr, cfg.AuthToken, want, err,
+			)
+		}
+	}
+
+	t.Setenv("DOCREADER_ADDR", "docreader.internal:50051")
+	for addr, want := range map[string]string{
+		"docreader.internal:50051": "explicit",
+		"docreader:50051":          "explicit",
+		"localhost:50051":          "",
+		"attacker.example:50051":   "",
+	} {
+		cfg, err := LoadAuthConfigForAddress(addr)
+		if err != nil || cfg.AuthToken != want {
+			t.Fatalf(
+				"unexpected DOCREADER_ADDR token for %s: got %q want %q (err=%v)",
+				addr, cfg.AuthToken, want, err,
+			)
+		}
 	}
 }

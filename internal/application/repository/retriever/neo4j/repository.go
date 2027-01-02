@@ -42,6 +42,12 @@ func _remove_hyphen(s string) string {
 func (n *Neo4jRepository) Labels(namespace types.NameSpace) []string {
 	res := make([]string, 0)
 	for _, label := range namespace.Labels() {
+		// Preserve labels for server UUIDs. Legacy IDs containing
+		// underscores cannot reuse those labels, even after normalization.
+		if strings.Contains(label, "_") {
+			res = append(res, "CUSTOM"+n.nodePrefix+fmt.Sprintf("%x", label))
+			continue
+		}
 		res = append(res, n.nodePrefix+_remove_hyphen(label))
 	}
 	return res
@@ -58,6 +64,9 @@ func (n *Neo4jRepository) AddGraph(ctx context.Context, namespace types.NameSpac
 	if n.driver == nil {
 		logger.Warnf(ctx, "NOT SUPPORT RETRIEVE GRAPH")
 		return nil
+	}
+	if namespace.KnowledgeBase == "" || namespace.Knowledge == "" {
+		return fmt.Errorf("graph writes require a knowledge base and document")
 	}
 	for _, graph := range graphs {
 		if err := n.addGraph(ctx, namespace, graph); err != nil {
@@ -77,7 +86,8 @@ func (n *Neo4jRepository) addGraph(ctx context.Context, namespace types.NameSpac
 		node_import_query := `
 			UNWIND $data AS row
 			WITH row ORDER BY row.name ASC, row.knowledge_id ASC
-			CALL apoc.merge.node(row.labels, {name: row.name, kg: row.knowledge_id}, row.props, {}) YIELD node
+			MERGE (node:$(row.labels) {name: row.name, kg: row.knowledge_id})
+			ON CREATE SET node += row.props
 			SET node.chunks = apoc.coll.union(node.chunks, row.chunks)
 			RETURN distinct 'done' AS result
 		`
@@ -121,16 +131,12 @@ func (n *Neo4jRepository) addGraph(ctx context.Context, namespace types.NameSpac
 			     CASE WHEN row.source <= row.target THEN row.target ELSE row.source END AS second_name,
 			     CASE WHEN row.source <= row.target THEN row.target_labels ELSE row.source_labels END AS second_labels
 			ORDER BY first_name ASC, second_name ASC, row.type ASC
-			CALL apoc.merge.node(
-				first_labels, {name: first_name, kg: row.knowledge_id}, {}, {}
-			) YIELD node AS first_node
-			CALL apoc.merge.node(
-				second_labels, {name: second_name, kg: row.knowledge_id}, {}, {}
-			) YIELD node AS second_node
+			MERGE (first_node:$(first_labels) {name: first_name, kg: row.knowledge_id})
+			MERGE (second_node:$(second_labels) {name: second_name, kg: row.knowledge_id})
 			WITH row, first_name, first_node, second_node,
 			     CASE WHEN row.source = first_name THEN first_node ELSE second_node END AS source,
 			     CASE WHEN row.target = first_name THEN first_node ELSE second_node END AS target
-			CALL apoc.merge.relationship(source, row.type, {}, row.attributes, target) YIELD rel
+			MERGE (source)-[rel:$(row.type)]->(target)
 			RETURN distinct 'done'
 		`
 		relData := []map[string]interface{}{}
@@ -212,31 +218,35 @@ func (n *Neo4jRepository) DelGraph(ctx context.Context, namespaces []types.NameS
 		logger.Warnf(ctx, "NOT SUPPORT RETRIEVE GRAPH")
 		return nil
 	}
+	// APOC commits individual batches, so validate every scope before the first write.
+	for _, ns := range namespaces {
+		if ns.KnowledgeBase == "" || ns.Knowledge == "" {
+			return fmt.Errorf("graph deletion requires a knowledge base and document")
+		}
+	}
 	session := n.driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeWrite})
 	defer session.Close(ctx)
 
 	result, err := session.ExecuteWrite(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
 		for _, namespace := range namespaces {
-			labelExpr := n.Label(namespace)
-
 			deleteRelsQuery := `
 				CALL apoc.periodic.iterate(
-					"MATCH (n:` + labelExpr + ` {kg: $knowledge_id})-[r]-(m:` + labelExpr + ` {kg: $knowledge_id}) RETURN r",
+					"MATCH (n:$($labels) {kg: $knowledge_id})-[r]-(m:$($labels) {kg: $knowledge_id}) RETURN r",
 					"DELETE r",
-					{batchSize: 1000, parallel: true, params: {knowledge_id: $knowledge_id}}
+					{batchSize: 1000, parallel: true, params: {knowledge_id: $knowledge_id, labels: $labels}}
 				) YIELD failedBatches, failedOperations, wasTerminated
 				RETURN failedBatches, failedOperations, wasTerminated
         	`
-			params := map[string]any{"knowledge_id": namespace.Knowledge}
+			params := map[string]any{"knowledge_id": namespace.Knowledge, "labels": n.Labels(namespace)}
 			if err := runGraphDeleteBatches(ctx, tx, deleteRelsQuery, params); err != nil {
 				return nil, fmt.Errorf("failed to delete relationships: %w", err)
 			}
 
 			deleteNodesQuery := `
 				CALL apoc.periodic.iterate(
-					"MATCH (n:` + labelExpr + ` {kg: $knowledge_id}) RETURN n",
+					"MATCH (n:$($labels) {kg: $knowledge_id}) RETURN n",
 					"DELETE n",
-					{batchSize: 1000, parallel: true, params: {knowledge_id: $knowledge_id}}
+					{batchSize: 1000, parallel: true, params: {knowledge_id: $knowledge_id, labels: $labels}}
 				) YIELD failedBatches, failedOperations, wasTerminated
 				RETURN failedBatches, failedOperations, wasTerminated
         	`
@@ -289,11 +299,14 @@ func (n *Neo4jRepository) SearchNode(
 		logger.Warnf(ctx, "NOT SUPPORT RETRIEVE GRAPH")
 		return nil, nil
 	}
+	if namespace.KnowledgeBase == "" {
+		return nil, fmt.Errorf("graph search requires a knowledge base")
+	}
 	session := n.driver.NewSession(ctx, neo4j.SessionConfig{AccessMode: neo4j.AccessModeRead})
 	defer session.Close(ctx)
 
 	result, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (interface{}, error) {
-		query, params := graphSearchCypher(n.Label(namespace), nodes)
+		query, params := graphSearchCypher(n.Labels(namespace), nodes)
 		result, err := tx.Run(ctx, query, params)
 		if err != nil {
 			return nil, fmt.Errorf("failed to run query: %v", err)
@@ -427,9 +440,9 @@ func decodeGraphNode(node neo4j.Node) (*types.GraphNode, error) {
 // Each edge is expanded only from its earliest seed, so duplicate endpoint
 // matches cannot consume the row cap. Only the bounded seed list is collected;
 // grouping every candidate relationship would require unbounded working memory.
-func graphSearchCypher(labelExpr string, nodes []string) (string, map[string]interface{}) {
+func graphSearchCypher(labels, nodes []string) (string, map[string]interface{}) {
 	query := `
-		MATCH (n:` + labelExpr + `)
+		MATCH (n:$($labels))
 		WHERE ANY(nodeText IN $nodes WHERE n.name CONTAINS nodeText)
 		  AND EXISTS { (n)--() }
 		WITH n,
@@ -441,7 +454,7 @@ func graphSearchCypher(labelExpr string, nodes []string) (string, map[string]int
 		WITH collect(n) AS seeds
 		UNWIND range(0, size(seeds) - 1) AS seed_index
 		WITH seeds[seed_index] AS n, seeds[0..seed_index] AS earlier_seeds, seed_index
-		MATCH (n)-[r]-(m:` + labelExpr + `)
+		MATCH (n)-[r]-(m:$($labels))
 		WHERE NOT m IN earlier_seeds
 		WITH n, r, m, seed_index
 		ORDER BY seed_index, elementId(r)
@@ -449,6 +462,7 @@ func graphSearchCypher(labelExpr string, nodes []string) (string, map[string]int
 		RETURN n, r, m
 	`
 	params := map[string]interface{}{
+		"labels":       labels,
 		"nodes":        nodes,
 		"maxSeedNodes": graphSearchMaxSeedNodes,
 		"maxRows":      graphSearchMaxRows,

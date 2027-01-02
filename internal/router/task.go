@@ -27,6 +27,7 @@ import (
 
 type AsynqTaskParams struct {
 	dig.In
+	SigningKey AsynqSigningKey
 
 	// Dedicated servers provide minimum capacity for parse, post-process,
 	// enrichment, maintenance, and Wiki work. SharedServer is the elastic tier:
@@ -152,14 +153,18 @@ func getAsynqRedisClientOpt() *asynq.RedisClientOpt {
 	return opt
 }
 
-func NewAsyncqClient() (*asynq.Client, error) {
+// NewAsyncqClient connects to Redis and returns a client for submitting tasks.
+func NewAsyncqClient(key AsynqSigningKey) (*SignedTaskClient, error) {
+	if len(key) == 0 {
+		return nil, errors.New("missing Redis task signing key")
+	}
 	opt := getAsynqRedisClientOpt()
 	client := asynq.NewClient(opt)
-	err := client.Ping()
-	if err != nil {
+	if err := client.Ping(); err != nil {
+		_ = client.Close()
 		return nil, err
 	}
-	return client, nil
+	return &SignedTaskClient{client: client, key: key}, nil
 }
 
 // wikiIngestRetryDelay is a fixed, short backoff for wiki ingest lock
@@ -345,10 +350,15 @@ func NewWikiAsynqServer(svc interfaces.SystemSettingService) *asynq.Server {
 // starts every configured Asynq worker pool non-blockingly, binds them to the
 // controller, and registers a parallel shutdown hook with ResourceCleaner.
 func RunAsynqServer(params AsynqTaskParams) (*asynq.ServeMux, error) {
-	// Create a new mux and register all handlers
+	if len(params.SigningKey) == 0 {
+		return nil, errors.New("missing Redis task signing key")
+	}
 	mux := asynq.NewServeMux()
+	// Even the dead-letter callback can update tenant data. Authenticate
+	// before any application middleware reads the task or trusts its scope.
+	mux.Use(verifyTaskSignature(params.SigningKey))
 
-	// Install the dead-letter middleware FIRST so it sees the raw error
+	// Install the dead-letter middleware next so it sees the raw error
 	// returned by the handler, before any other middleware that might
 	// transform it. The middleware records one task_dead_letters row per
 	// task that exhausts its retry budget — operators can then SQL-query

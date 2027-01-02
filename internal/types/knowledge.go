@@ -480,6 +480,22 @@ func (k *Knowledge) IsManual() bool {
 	return k != nil && k.Type == KnowledgeTypeManual
 }
 
+// IsManualDraft also recognizes drafts whose parse status was changed by
+// an earlier reparse job without publishing the manual revision.
+func (k *Knowledge) IsManualDraft() bool {
+	if !k.IsManual() {
+		return false
+	}
+	if k.ParseStatus == ManualKnowledgeStatusDraft {
+		return true
+	}
+	var meta struct {
+		Status string `json:"status"`
+	}
+	return len(k.Metadata) > 0 &&
+		(json.Unmarshal(k.Metadata, &meta) != nil || meta.Status == ManualKnowledgeStatusDraft)
+}
+
 // EnsureManualDefaults sets default values for manual knowledge entries.
 func (k *Knowledge) EnsureManualDefaults() {
 	if k == nil {

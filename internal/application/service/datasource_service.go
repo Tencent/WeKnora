@@ -16,6 +16,8 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/access"
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/datasource"
+	"github.com/Tencent/WeKnora/internal/datasource/connector/notion"
+	"github.com/Tencent/WeKnora/internal/datasource/connector/rss"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
@@ -151,7 +153,18 @@ func (s *DataSourceService) ListDataSources(ctx context.Context, kbID string) ([
 
 // UpdateDataSource updates an existing data source
 func (s *DataSourceService) UpdateDataSource(ctx context.Context, ds *types.DataSource) (*types.DataSource, error) {
-	return s.updateDataSource(ctx, ds, nil, nil)
+	return s.updateDataSource(ctx, ds, nil, nil, "")
+}
+
+// UpdateRSSDataSource is used only by the credential endpoint. Neither the
+// old headers nor the old feeds should take part in validating a replacement.
+func (s *DataSourceService) UpdateRSSDataSource(
+	ctx context.Context, ds *types.DataSource, authHeaders string,
+) (*types.DataSource, error) {
+	if ds == nil || ds.Type != types.ConnectorTypeRSS || len(ds.Config) == 0 || strings.TrimSpace(authHeaders) == "" {
+		return nil, datasource.ErrInvalidConfig
+	}
+	return s.updateDataSource(ctx, ds, nil, nil, authHeaders)
 }
 
 // PatchDataSourceSyncSettings preserves worker state and settings omitted by the caller.
@@ -161,11 +174,11 @@ func (s *DataSourceService) PatchDataSourceSyncSettings(
 	if before == nil || after == nil || before.ID != after.ID || len(fields) == 0 {
 		return nil, datasource.ErrDataSourceInvalid
 	}
-	return s.updateDataSource(ctx, after, before, fields)
+	return s.updateDataSource(ctx, after, before, fields, "")
 }
 
 func (s *DataSourceService) updateDataSource(
-	ctx context.Context, ds, before *types.DataSource, fields []string,
+	ctx context.Context, ds, before *types.DataSource, fields []string, rssHeaders string,
 ) (*types.DataSource, error) {
 	if ds == nil || ds.ID == "" {
 		return nil, datasource.ErrDataSourceInvalid
@@ -194,31 +207,49 @@ func (s *DataSourceService) updateDataSource(
 		return nil, err
 	}
 
-	// Credentials NEVER flow through this endpoint — they live behind the
-	// /credentials subresource. Force-preserve the stored credentials map
-	// regardless of what the body says. Log a warning if a stale caller
-	// passes one so we can spot them and migrate later. Non-credential
-	// fields of Config (Type / ResourceIDs / Settings) flow through.
+	if rssHeaders != "" && existing.Type != types.ConnectorTypeRSS {
+		return nil, datasource.ErrInvalidConfig
+	}
+	if ds.Type == "" {
+		ds.Type = existing.Type
+	}
+	// Only /credentials can set secrets. Ignore inline credentials and
+	// preserve saved RSS headers only for previously authorized origins.
 	var mergedCfg, existingParsedCfg *types.DataSourceConfig
 	if len(ds.Config) > 0 {
 		incomingCfg, parseIncErr := ds.ParseConfig()
 		existingCfg, parseExErr := existing.ParseConfig()
-		if parseIncErr == nil && parseExErr == nil && incomingCfg != nil {
+		if parseIncErr != nil || parseExErr != nil {
+			return nil, datasource.ErrInvalidConfig
+		}
+		if incomingCfg != nil {
 			if incomingCfg.HasCredentials() {
 				logger.Warnf(ctx,
 					"deprecated: credentials in PUT /datasource/%s body are ignored; use PUT /credentials instead",
 					secutils.SanitizeForLog(ds.ID))
 			}
 			merged := *incomingCfg
-			if existingCfg != nil {
+			merged.Credentials = nil
+			switch {
+			case rssHeaders != "":
+				merged.Credentials = map[string]any{"auth_headers": rssHeaders}
+			case ds.Type == types.ConnectorTypeRSS || existing.Type == types.ConnectorTypeRSS:
+				if existing.Type == ds.Type && rss.CanReuseHeaders(existingCfg, &merged) {
+					merged.Credentials = existingCfg.Credentials
+				}
+			case ds.Type == types.ConnectorTypeNotion || existing.Type == types.ConnectorTypeNotion:
+				if existing.Type == ds.Type && notion.CanReuseCredentials(existingCfg, &merged) {
+					merged.Credentials = existingCfg.Credentials
+				}
+			case existingCfg != nil && existing.Type == ds.Type:
 				merged.Credentials = existingCfg.Credentials
-			} else {
-				merged.Credentials = nil
 			}
 			merged.StripNonSecretCredentials(ds.Type)
-			if blob, err := merged.ToJSON(); err == nil {
-				ds.Config = blob
+			blob, err := merged.ToJSON()
+			if err != nil {
+				return nil, err
 			}
+			ds.Config = blob
 			mergedCfg = &merged
 			existingParsedCfg = existingCfg
 		}
@@ -234,15 +265,10 @@ func (s *DataSourceService) updateDataSource(
 	}
 	hasCreds := mergedCfg != nil && mergedCfg.HasConfiguredCredentials(ds.Type)
 	// Paused drafts can pass credentials-only validation before a sync scope is selected.
-	connectorType := ds.Type
-	if connectorType == "" {
-		connectorType = existing.Type
-	}
 	activatingDraft := existing.Status == types.DataSourceStatusPaused && ds.Status == types.DataSourceStatusActive &&
-		(connectorType == types.ConnectorTypeDingTalk || connectorType == types.ConnectorTypeWecomDrive)
-	if activatingDraft || hasCreds && (ds.Type != existing.Type || configActuallyChanged) {
+		(ds.Type == types.ConnectorTypeDingTalk || ds.Type == types.ConnectorTypeWecomDrive)
+	if rssHeaders != "" || activatingDraft || hasCreds && (ds.Type != existing.Type || configActuallyChanged) {
 		candidate := *ds
-		candidate.Type = connectorType
 		if len(candidate.Config) == 0 {
 			candidate.Config = existing.Config
 		}
@@ -275,9 +301,13 @@ func (s *DataSourceService) updateDataSource(
 	}
 
 	logger.Infof(ctx, "data source updated: id=%s", ds.ID)
+	changed := []string{"settings"}
+	if rssHeaders != "" {
+		changed = append(changed, "credentials")
+	}
 	recordKBActivity(ctx, s.audit, ds.TenantID, ds.KnowledgeBaseID, types.AuditActionDataSourceUpdated,
 		"data_source", ds.ID, types.AuditOutcomeSuccess,
-		map[string]any{"name": ds.Name, "type": ds.Type, "changed_fields": []string{"settings"}})
+		map[string]any{"name": ds.Name, "type": ds.Type, "changed_fields": changed})
 	return ds, nil
 }
 
@@ -316,6 +346,7 @@ func (s *DataSourceService) UpdateDataSourceCredentials(
 			delete(parsed.Settings, "wecom_names")
 		}
 	}
+	parsed.RestoreRSSFeedURLs(existing.Type)
 	parsed.Credentials = credentials
 	parsed.StripNonSecretCredentials(existing.Type)
 	blob, err := parsed.ToJSON()
@@ -361,6 +392,7 @@ func (s *DataSourceService) ClearDataSourceCredentials(ctx context.Context, id s
 	if parsed == nil {
 		return nil
 	}
+	parsed.RestoreRSSFeedURLs(existing.Type)
 	parsed.StripNonSecretCredentials(existing.Type)
 	if !parsed.HasConfiguredCredentials(existing.Type) {
 		blob, err := parsed.ToJSON()

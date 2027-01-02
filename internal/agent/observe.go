@@ -41,6 +41,7 @@ func (e *AgentEngine) manageContextWindow(
 ) ([]chat.Message, bool) {
 	settings := e.compactor.Settings()
 	if !settings.ShouldCompact(currentTokens) {
+		e.compactionTurn.MaybePrepare(ctx, messages, currentTokens)
 		return messages, false
 	}
 
@@ -83,7 +84,12 @@ func (e *AgentEngine) runCompaction(
 		return messages, false
 	}
 
-	result, err := e.compactor.Compact(ctx, messages, reason)
+	result := e.compactionTurn.Take(ctx, messages, reason)
+	prepared := result != nil && result.Freed() >= result.TokensBefore/minFreedFraction
+	var err error
+	if !prepared {
+		result, err = e.compactor.Compact(ctx, messages, reason)
+	}
 	if err != nil {
 		if errors.Is(err, compaction.ErrNothingToCompact) {
 			logger.Infof(ctx, "[Agent][Round-%d] Nothing outside the keep-recent budget; "+
@@ -125,6 +131,7 @@ func (e *AgentEngine) runCompaction(
 	common.PipelineInfo(ctx, "Agent", "context_compacted", map[string]interface{}{
 		"round":         round,
 		"reason":        string(result.Reason),
+		"prepared":      prepared,
 		"tokens_before": result.TokensBefore,
 		"tokens_after":  result.TokensAfter,
 		"degraded":      result.Degraded,

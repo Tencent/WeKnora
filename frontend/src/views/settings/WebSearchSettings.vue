@@ -53,7 +53,8 @@
                 trigger="click"
                 @click="(data: any) => handleMenuAction({ value: data.value }, entity)"
               >
-                <t-button variant="text" shape="square" size="small" class="provider-card__more">
+                <t-button variant="text" shape="square" size="small" class="provider-card__more"
+                  :aria-label="t('modelSettings.moreActions')">
                   <t-icon name="ellipsis" />
                 </t-button>
               </t-dropdown>

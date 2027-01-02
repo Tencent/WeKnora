@@ -108,7 +108,7 @@ func (s *sessionService) AgentQA(
 	}
 	if delegated, err := delegatedConfigFromBinding(ctx); err != nil {
 		return err
-	} else if delegated != nil {
+	} else if delegated != nil && !agentConfig.SharedAgentReadOnly {
 		agentConfig.AssistantAccess = delegated.level(tenantInfo)
 		if agentConfig.AssistantAccess == types.AssistantAccessReadOnly {
 			agentConfig.WritableKBIDs = nil
@@ -561,8 +561,13 @@ func (s *sessionService) buildAgentConfig(
 	// this guard as defense in depth: a shared run must never hand receivers
 	// every MCP service (with the owner's credentials) if the registration
 	// rule for unset modes ever changes again.
-	if req.SharedAgentReadOnly && agentConfig.MCPSelectionMode == "" {
-		agentConfig.MCPSelectionMode = "none"
+	if req.SharedAgentReadOnly {
+		// The MCP catalog and execution gate use the run's effective level.
+		// Selecting a service on the source agent must not grant write access.
+		agentConfig.AssistantAccess = types.AssistantAccessReadOnly
+		if agentConfig.MCPSelectionMode == "" {
+			agentConfig.MCPSelectionMode = "none"
+		}
 	}
 
 	// Falls back to global configuration if no specific timeout is set for the agent.
@@ -662,8 +667,7 @@ func (s *sessionService) buildAgentConfig(
 	}
 	agentConfig.SearchTargets = searchTargets
 	if !req.SharedAgentReadOnly {
-		roleEnforced := s.cfg != nil && s.cfg.Tenant.IsRBACEnforced()
-		agentConfig.WritableKBIDs = kbWritableIDs(ctx, s.kbShareService, searchTargets, roleEnforced)
+		agentConfig.WritableKBIDs = s.kbWritableIDs(ctx, searchTargets)
 		if types.GrantsOperationCatalog(req.CustomAgent) {
 			agentConfig.OperationsAgentID = req.CustomAgent.ID
 			agentConfig.AssistantAccess = tenantInfo.AssistantConfig.EffectiveAccessLevel(req.AssistantAccess)

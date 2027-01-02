@@ -72,6 +72,9 @@ type AgentEngine struct {
 	// reported it could free nothing. Below that count the answer has not
 	// changed, so there is no reason to spend another summarization call.
 	compactionExhaustedAt int
+	// Only the service's bounded summary store is shared between engines.
+	backgroundCompactions *compaction.Background
+	compactionTurn        *compaction.BackgroundTurn
 	// checkpointSink, when set, persists compactions that end on a stored
 	// turn so later turns start from them. Nil keeps compaction turn-local.
 	checkpointSink types.ContextCheckpointSink
@@ -294,6 +297,11 @@ func NewAgentEngineWithSkills(
 // This allows the engine to read default prompts from config/prompt_templates/ YAML files.
 func (e *AgentEngine) SetAppConfig(cfg *appconfig.Config) {
 	e.appConfig = cfg
+}
+
+// SetBackgroundCompactions allows multi-turn runs to reuse a prepared summary.
+func (e *AgentEngine) SetBackgroundCompactions(store *compaction.Background) {
+	e.backgroundCompactions = store
 }
 
 // SetImageDescriber sets the VLM function for generating text descriptions of images
@@ -669,7 +677,7 @@ func (e *AgentEngine) executeLoop(
 	tools []chat.Tool,
 	sessionID string,
 	messageID string,
-) (*types.AgentState, error) {
+) (finished *types.AgentState, err error) {
 	if e.collaboration != nil {
 		var stop func()
 		ctx, stop = e.collaboration.Start(ctx)
@@ -697,6 +705,14 @@ func (e *AgentEngine) executeLoop(
 		e.emitCompletionEvent(context.WithoutCancel(ctx), state, sessionID, messageID, startTime)
 	}
 	defer emitCompletion()
+	if e.backgroundCompactions != nil {
+		e.compactionTurn = e.backgroundCompactions.Begin(ctx, e.compactor, sessionID)
+		defer func() {
+			e.compactionTurn.Finish(err == nil && ctx.Err() == nil && finished != nil &&
+				finished.IsComplete && finished.Suspended == nil)
+			e.compactionTurn = nil
+		}()
+	}
 	if e.collaboration != nil {
 		defer func() {
 			b := e.collaboration

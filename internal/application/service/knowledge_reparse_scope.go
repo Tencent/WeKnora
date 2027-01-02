@@ -43,11 +43,16 @@ func (s *knowledgeService) reparseTaskScope(
 		}
 		// Legacy payloads can reconstruct only their current unambiguous KB.
 		kbID = row.KnowledgeBaseID
-		seen[row.ID] = true
+		seen[row.ID] = !row.IsManualDraft()
 	}
+	eligible := ids[:0]
 	for _, id := range ids {
-		if !seen[id] {
+		include, ok := seen[id]
+		if !ok {
 			return ctx, nil, fmt.Errorf("reparse task document missing: %w", asynq.SkipRetry)
+		}
+		if include {
+			eligible = append(eligible, id)
 		}
 	}
 	kb, err := s.kbService.GetKnowledgeBaseByID(ctx, kbID)
@@ -61,5 +66,5 @@ func (s *knowledgeService) reparseTaskScope(
 		return ctx, nil, fmt.Errorf("reparse task KB binding changed: %w", asynq.SkipRetry)
 	}
 	ctx, err = access.WithKBTaskWrite(ctx, kb, payload.TenantID)
-	return ctx, ids, err
+	return ctx, eligible, err
 }

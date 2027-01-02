@@ -106,3 +106,42 @@ func TestUpdateModelPreservesOmittedIdentity(t *testing.T) {
 		})
 	}
 }
+
+func TestModelDestinationChanged(t *testing.T) {
+	cases := []struct {
+		name string
+		prev types.ModelParameters
+		next types.ModelParameters
+		want bool
+	}{
+		{
+			name: "base URL origin changed drops credentials",
+			prev: types.ModelParameters{BaseURL: "https://api.openai.com/v1", Provider: "openai"},
+			next: types.ModelParameters{BaseURL: "https://attacker.example/v1", Provider: "openai"},
+			want: true,
+		},
+		{
+			name: "same explicit origin preserves rotated credentials across provider edit",
+			prev: types.ModelParameters{BaseURL: "https://proxy.example.com/v1", Provider: "lkeap"},
+			next: types.ModelParameters{BaseURL: "https://proxy.example.com/v2", Provider: "volcengine"},
+			want: false,
+		},
+		{
+			name: "implicit default URL provider change drops credentials",
+			prev: types.ModelParameters{BaseURL: "", Provider: "openai"},
+			next: types.ModelParameters{BaseURL: "", Provider: "deepseek"},
+			want: true,
+		},
+		{
+			name: "switching between explicit and implicit URL drops credentials",
+			prev: types.ModelParameters{BaseURL: "https://api.openai.com/v1", Provider: "openai"},
+			next: types.ModelParameters{BaseURL: "", Provider: "openai"},
+			want: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, modelDestinationChanged(tc.prev, tc.next))
+		})
+	}
+}

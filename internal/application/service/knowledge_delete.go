@@ -12,6 +12,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/Tencent/WeKnora/internal/utils"
 	"github.com/hibiken/asynq"
 	"golang.org/x/sync/errgroup"
 )
@@ -30,7 +31,7 @@ func collectImageURLs(ctx context.Context, imageInfos []string) []string {
 			continue
 		}
 		for _, img := range images {
-			if img.URL != "" {
+			if img != nil && img.URL != "" {
 				if _, exists := seen[img.URL]; !exists {
 					seen[img.URL] = struct{}{}
 					urls = append(urls, img.URL)
@@ -60,7 +61,18 @@ func mergeKnowledgeReleaseURLs(
 	knowledgeIDs []string,
 	imageURLs []string,
 ) []string {
+	return knowledgeImageReleaseURLs(ctx, catalog, knowledgeIDs, imageURLs, true)
+}
+
+// ImageInfo may contain legacy client-provided URLs. Only catalog bindings
+// identify derived resources. Legacy images must be workspace exports, never
+// original uploads. A re-index releases only retired images, not all bindings.
+func knowledgeImageReleaseURLs(
+	ctx context.Context, catalog interfaces.ResourceCatalog, knowledgeIDs, imageURLs []string, removeDocument bool,
+) []string {
+	tenantID, _ := types.TenantIDFromContext(ctx)
 	seen := make(map[string]struct{}, len(imageURLs))
+	requested := make(map[string]bool)
 	out := make([]string, 0, len(imageURLs))
 	add := func(url string) {
 		url = strings.TrimSpace(url)
@@ -74,9 +86,14 @@ func mergeKnowledgeReleaseURLs(
 		out = append(out, url)
 	}
 	for _, url := range imageURLs {
-		add(url)
+		url = strings.TrimSpace(url)
+		if _, ok := types.ParseResourcePath(url); ok {
+			requested[url] = true
+		} else if utils.ValidateKBScopedStoragePath(url, tenantID) == nil {
+			add(url)
+		}
 	}
-	if catalog == nil || len(knowledgeIDs) == 0 {
+	if catalog == nil || len(knowledgeIDs) == 0 || (!removeDocument && len(requested) == 0) {
 		return out
 	}
 	refs, err := catalog.ListReferencesByOwner(ctx, types.ResourceOwnerKnowledge, knowledgeIDs...)
@@ -85,7 +102,9 @@ func mergeKnowledgeReleaseURLs(
 		return out
 	}
 	for _, ref := range refs {
-		add(ref)
+		if removeDocument || requested[ref] {
+			add(ref)
+		}
 	}
 	return out
 }
@@ -785,7 +804,9 @@ func (s *knowledgeService) cleanupKnowledgeResources(ctx context.Context, knowle
 	// be re-bound. Unioning in catalog bindings here would therefore delete
 	// markdown-only images that the new body still references. The paths that
 	// actually remove a knowledge entry do union -- see mergeKnowledgeReleaseURLs.
-	imageURLs := collectImageURLs(ctx, imageInfoStrs)
+	imageURLs := knowledgeImageReleaseURLs(
+		ctx, s.resourceCatalog, []string{knowledge.ID}, collectImageURLs(ctx, imageInfoStrs), false,
+	)
 	// Preserve the document's own source file: reparse/moveKnowledgeReparse
 	// runs after this cleanup and still needs knowledge.FilePath intact.
 	if knowledge.FilePath != "" && len(imageURLs) > 0 {

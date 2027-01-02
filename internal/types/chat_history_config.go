@@ -5,6 +5,15 @@ import (
 	"encoding/json"
 )
 
+// ChatHistoryKnowledgeBaseName identifies the managed chat history index.
+const ChatHistoryKnowledgeBaseName = "__chat_history__"
+
+// IsChatHistoryKnowledgeBase also recognizes retained indexes after
+// indexing is turned off or the embedding model is changed.
+func IsChatHistoryKnowledgeBase(kb *KnowledgeBase) bool {
+	return kb != nil && kb.IsTemporary && kb.Name == ChatHistoryKnowledgeBaseName
+}
+
 // ChatHistoryConfig represents the chat history knowledge base configuration for a tenant.
 // This config is managed via the settings UI and controls how chat messages are indexed
 // and searched using a knowledge base for vector search.

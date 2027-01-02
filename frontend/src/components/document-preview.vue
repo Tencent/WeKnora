@@ -276,10 +276,15 @@ function getHighlightLang(ft: string): string {
 }
 
 async function renderDocx(blob: Blob) {
-  const { renderAsync } = await import('docx-preview');
-  if (docxContainer.value) {
-    docxContainer.value.innerHTML = '';
-    await renderAsync(blob, docxContainer.value, undefined, {
+  const [{ renderAsync }, { sanitizeDocxBlob, sanitizeRenderedDocxContainer }] = await Promise.all([
+    import('docx-preview'),
+    import('@/utils/docxSanitize'),
+  ]);
+  const cleanBlob = await sanitizeDocxBlob(blob);
+  const container = docxContainer.value;
+  if (container) {
+    container.innerHTML = '';
+    await renderAsync(cleanBlob, container, undefined, {
       className: 'docx-preview-wrapper',
       inWrapper: true,
       ignoreWidth: false,
@@ -293,7 +298,8 @@ async function renderDocx(blob: Blob) {
       renderAltChunks: false,
       useBase64URL: true,
     });
-    if (docxContainer.value) await indexEmbeddedSourceImages(docxContainer.value);
+    sanitizeRenderedDocxContainer(container);
+    if (docxContainer.value === container) await indexEmbeddedSourceImages(container);
   }
 }
 

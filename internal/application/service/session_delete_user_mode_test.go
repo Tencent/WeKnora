@@ -138,7 +138,8 @@ func newUserDeleteFixture(t *testing.T, mode string, retireErr error) *userDelet
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
 	require.NoError(t, db.AutoMigrate(
-		&types.Session{}, &types.SessionSandboxAssignment{}, &types.SandboxUserMachine{}, &types.Message{},
+		&types.Session{}, &testListSessionsIMChannelSession{}, &types.SessionSandboxAssignment{},
+		&types.SandboxUserMachine{}, &types.Message{},
 	))
 
 	repo := repository.NewSandboxAllocationRepository(db)

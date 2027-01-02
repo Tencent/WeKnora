@@ -450,6 +450,8 @@ export default {
       hmacSecretDesc: '与 WeKnora 保存的同一份密钥；仅用于后端签发 JWT，不要作为请求头发送。',
       secretConfigured: '已配置密钥（不可回看）；输入新值可轮换',
       secretSavedCopyHint: '密钥已保存，请立即复制到后端配置。离开本页后将无法再次查看。',
+      showHmacSecret: '显示 HMAC 密钥',
+      hideHmacSecret: '隐藏 HMAC 密钥',
       generateSecret: '生成密钥',
       hmacSecretResetConfirmTitle: '确认重置 HMAC 密钥？',
       hmacSecretResetConfirmBody: '重置后，旧的 HMAC 密钥会立即失效，所有使用旧密钥签发 JWT 的后端服务必须更换为新密钥才可继续通过签名 Token 调用。此操作不可撤销。',
@@ -870,7 +872,7 @@ export default {
       baseUrl: 'Base URL（可选）',
       baseUrlHint: '留空将使用默认公有云地址；如果是私有部署/企业内网部署，或需要通过反向代理访问，请填写自定义地址（例如 https://api-proxy.example.com）',
       feedUrls: '订阅源地址',
-      feedUrlsHint: '每行一个 RSS / Atom 订阅源地址，支持同时填写多个',
+      feedUrlsHint: '每行填写一个 RSS 或 Atom 订阅地址。新增协议、主机或端口时，保存后会清除原有认证头。如需认证，请重新填写。',
       authHeaders: '自定义请求头（可选）',
       authHeadersHint: '用于访问私有订阅源，每行一个，格式为「名称: 值」，例如 Authorization: Bearer xxxx'
     },

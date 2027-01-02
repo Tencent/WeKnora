@@ -127,7 +127,9 @@ func (h *SystemHandler) discoverEngines(
 		d.mu.Unlock()
 		probe, cancel := context.WithTimeout(parent, discoveryTimeout)
 		defer cancel()
-		engines, err := reader.ListEngines(probe, overrides)
+		// Keep the original configuration for local availability and cache isolation.
+		remoteOverrides := filterParserOverridesForRemoteDocReader(overrides)
+		engines, err := reader.ListEngines(probe, remoteOverrides)
 		if key != discoveryKey(tenant, reader, overrides) || d != h.discovery.Load() || !reader.IsConnected() {
 			return engineList{status: "failed"}
 		}

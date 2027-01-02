@@ -55,7 +55,7 @@ func NewTenantResponseWithRole(tenant *types.Tenant, role types.TenantRole) *Ten
 		StorageQuota:      tenant.StorageQuota,
 		StorageUsed:       tenant.StorageUsed,
 		ContextConfig:     tenant.ContextConfig,
-		ChatHistoryConfig: tenant.ChatHistoryConfig,
+		ChatHistoryConfig: ChatHistoryConfigForResponse(tenant.ChatHistoryConfig, role),
 		RetrievalConfig:   tenant.RetrievalConfig,
 		MemoryConfig:      tenant.MemoryConfig,
 		AssistantConfig:   tenant.AssistantConfig,
@@ -70,6 +70,16 @@ func NewTenantResponseWithRole(tenant *types.Tenant, role types.TenantRole) *Ten
 		resp.StorageEngineConfig = types.StorageEngineConfigForResponse(tenant.StorageEngineConfig, true)
 	}
 	return resp
+}
+
+// ChatHistoryConfigForResponse keeps the implementation KB private.
+func ChatHistoryConfigForResponse(cfg *types.ChatHistoryConfig, role types.TenantRole) *types.ChatHistoryConfig {
+	if cfg == nil || role.HasPermission(types.TenantRoleAdmin) {
+		return cfg
+	}
+	out := *cfg
+	out.KnowledgeBaseID = ""
+	return &out
 }
 
 // NewTenantResponses is the slice convenience wrapper.

@@ -16,6 +16,7 @@ import (
 
 	pb "github.com/Tencent/WeKnora/docreader/proto"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
+	"github.com/Tencent/WeKnora/internal/models/providers"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/Tencent/WeKnora/internal/utils"
@@ -229,7 +230,28 @@ func TestParserEngineDiscoveryLateResponse(t *testing.T) {
 	require.Contains(t, discoveryNames(t, discoveryRequest(ctx, h, a, false)), "remote-2")
 }
 
+func TestParserEngineDiscoveryRejectsUntrustedReconnect(t *testing.T) {
+	t.Setenv("SSRF_WHITELIST", "")
+	t.Setenv("SSRF_WHITELIST_EXTRA", "")
+	utils.ResetSSRFWhitelistForTest()
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
+	h, s := newDiscoveryHandler(t)
+	other, target := newDiscoveryHandler(t)
+	close(s.ready)
+	close(target.ready)
+	reader := h.documentReader.(*docparser.GRPCDocumentReader)
+	initial := reader.Addr()
+	require.Error(t, reader.Reconnect(other.documentReader.(*docparser.GRPCDocumentReader).Addr()))
+	require.Zero(t, target.calls.Load())
+	require.Equal(t, initial, reader.Addr())
+	w := discoveryRequest(t.Context(), h, &types.Tenant{ID: 1}, false)
+	require.Contains(t, discoveryNames(t, w), "remote-1")
+}
+
 func TestParserEngineDiscoveryReconnect(t *testing.T) {
+	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
+	utils.ResetSSRFWhitelistForTest()
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
 	h, s := newDiscoveryHandler(t)
 	other, target := newDiscoveryHandler(t)
 	close(s.ready)
@@ -411,4 +433,55 @@ func TestParserEngineDiscoveryBounded(t *testing.T) {
 		d.store(fmt.Sprint(i), uint64(i), engineList{})
 	}
 	require.Len(t, d.entries, discoveryCapacity)
+}
+
+func TestParserEngineDiscoveryRejectsUnsafeCheckBeforeRPC(t *testing.T) {
+	h, s := newDiscoveryHandler(t)
+	close(s.ready)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	body := strings.NewReader(`{"mineru_endpoint":"http://[::1]:8080"}`)
+	const path = "/api/v1/system/parser-engines/check"
+	c.Request = httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, body)
+	h.CheckParserEngines(c)
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	require.Zero(t, s.calls.Load())
+	require.Nil(t, h.discovery.Load())
+}
+
+type recordingDiscoveryReader struct {
+	timedDiscoveryReader
+	sent map[string]string
+}
+
+func (r *recordingDiscoveryReader) ListEngines(
+	ctx context.Context, overrides map[string]string,
+) ([]types.ParserEngineInfo, error) {
+	r.sent = overrides
+	return r.timedDiscoveryReader.ListEngines(ctx, overrides)
+}
+
+func TestParserEngineDiscoveryFiltersRemoteOverrides(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+	c.Set(types.TenantInfoContextKey.String(), &types.Tenant{ID: 1})
+	r := &recordingDiscoveryReader{}
+	r.addr = strings.TrimRight(providers.WeKnoraCloudBaseURL, "/") + "/api/v1/doc/reader"
+	h := &SystemHandler{documentReader: r}
+	overrides := map[string]string{
+		"docreader_addr":           r.addr,
+		"weknoracloud_app_id":      "test-app",
+		"mineru_api_key":           "test-mineru",
+		"mineru_server_api_key":    "test-server",
+		"paddleocr_vl_cloud_token": "test-paddle",
+	}
+	for _, force := range []bool{false, true} {
+		require.Equal(t, "ok", h.discoverEngines(c, r, overrides, force).status)
+		require.Equal(t, map[string]string{"docreader_addr": r.addr, "weknoracloud_app_id": "test-app"}, r.sent)
+		require.Len(t, overrides, 5, "local registry still needs the original configuration")
+	}
+	delete(overrides, "docreader_addr")
+	r.addr = "localhost:50051"
+	require.Equal(t, "ok", h.discoverEngines(c, r, overrides, true).status)
+	require.Equal(t, overrides, r.sent)
 }

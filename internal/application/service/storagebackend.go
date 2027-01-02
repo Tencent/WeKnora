@@ -224,15 +224,13 @@ func (s *StorageBackendService) Test(ctx context.Context, backend *types.Storage
 		}
 		return fileService.CheckConnectivity(ctx)
 	case "minio":
-		if c.Mode == "docker" {
-			c.Endpoint = os.Getenv("MINIO_ENDPOINT")
-			c.AccessKeyID = os.Getenv("MINIO_ACCESS_KEY_ID")
-			c.SecretAccessKey = os.Getenv("MINIO_SECRET_ACCESS_KEY")
-			if c.BucketName == "" {
-				c.BucketName = os.Getenv("MINIO_BUCKET_NAME")
-			}
+		cfg, err := filesvc.ResolveMinIOConfig(*backend.ToStorageEngineConfig().MinIO)
+		if err != nil {
+			return err
 		}
-		return filesvc.CheckMinioConnectivity(ctx, c.Endpoint, c.AccessKeyID, c.SecretAccessKey, c.BucketName, c.UseSSL)
+		return filesvc.CheckMinioConnectivity(
+			ctx, cfg.Endpoint, cfg.AccessKeyID, cfg.SecretAccessKey, cfg.BucketName, cfg.UseSSL,
+		)
 	case "cos":
 		return filesvc.CheckCosConnectivity(ctx, c.BucketName, c.Region, c.AccessKeyID, c.SecretAccessKey)
 	case "tos":

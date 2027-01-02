@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -510,7 +511,9 @@ func (s *messageService) GetChatHistoryKBStats(ctx context.Context) (*types.Chat
 
 	stats.Enabled = cfg.Enabled
 	stats.EmbeddingModelID = cfg.EmbeddingModelID
-	stats.KnowledgeBaseID = cfg.KnowledgeBaseID
+	if types.TenantRoleFromContext(ctx).HasPermission(types.TenantRoleAdmin) {
+		stats.KnowledgeBaseID = cfg.KnowledgeBaseID
+	}
 
 	if cfg.KnowledgeBaseID == "" {
 		return stats, nil
@@ -529,7 +532,9 @@ func (s *messageService) GetChatHistoryKBStats(ctx context.Context) (*types.Chat
 	if err != nil {
 		return nil, fmt.Errorf("count chat history indexes: %w", err)
 	}
-	stats.KnowledgeBaseName = kb.Name
+	if stats.KnowledgeBaseID != "" {
+		stats.KnowledgeBaseName = kb.Name
+	}
 	stats.IndexedMessageCount = count
 	stats.HasIndexedMessages = count > 0
 
@@ -676,13 +681,6 @@ func (s *messageService) SearchMessages(ctx context.Context, params *types.Messa
 		items = rrfMerge(keywordResults, vectorResults)
 	}
 
-	// The vector path resolves hits through a shared knowledge base that does
-	// not know who wrote a message, so ownership is re-checked on the results.
-	items, err = s.restrictToOwnedSessions(ctx, tenantID, params.OwnerID, items)
-	if err != nil {
-		return nil, err
-	}
-
 	// Step 4: Fetch partner messages (Q&A counterparts) to ensure complete pairs
 	items = s.fetchPartnerMessages(ctx, items)
 
@@ -705,8 +703,8 @@ func (s *messageService) SearchMessages(ctx context.Context, params *types.Messa
 
 // restrictToOwnedSessions drops results from sessions the caller does not own.
 func (s *messageService) restrictToOwnedSessions(
-	ctx context.Context, tenantID uint64, ownerID string, items []*types.MessageSearchResultItem,
-) ([]*types.MessageSearchResultItem, error) {
+	ctx context.Context, tenantID uint64, ownerID string, items []*types.MessageWithSession,
+) ([]*types.MessageWithSession, error) {
 	if ownerID == "" || len(items) == 0 {
 		return items, nil
 	}
@@ -726,7 +724,7 @@ func (s *messageService) restrictToOwnedSessions(
 	if err != nil {
 		return nil, err
 	}
-	filtered := make([]*types.MessageSearchResultItem, 0, len(items))
+	filtered := make([]*types.MessageWithSession, 0, len(items))
 	for _, item := range items {
 		if item != nil && owned[item.SessionID] {
 			filtered = append(filtered, item)
@@ -754,7 +752,7 @@ func (s *messageService) vectorSearchViaKB(ctx context.Context, params *types.Me
 		DisableKeywordsMatch: true, // We handle keyword search separately on the messages table
 	}
 
-	kbResults, err := s.kbService.HybridSearch(ctx, cfg.KnowledgeBaseID, searchParams)
+	kbResults, err := s.kbService.HybridSearch(access.WithChatHistorySearch(ctx), cfg.KnowledgeBaseID, searchParams)
 	if err != nil {
 		return nil, fmt.Errorf("KB hybrid search failed: %w", err)
 	}
@@ -773,6 +771,12 @@ func (s *messageService) vectorSearchViaKB(ctx context.Context, params *types.Me
 	messages, err := s.messageRepo.GetMessagesByKnowledgeIDs(ctx, knowledgeIDs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get messages by knowledge IDs: %w", err)
+	}
+	// The shared history index has no owner information. Apply the same
+	// scope as keyword search before sending candidates to the reranker.
+	messages, err = s.restrictToOwnedSessions(ctx, types.MustTenantIDFromContext(ctx), params.OwnerID, messages)
+	if err != nil {
+		return nil, err
 	}
 
 	// Filter by session IDs if specified

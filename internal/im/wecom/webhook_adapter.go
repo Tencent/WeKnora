@@ -154,6 +154,12 @@ func (a *WebhookAdapter) VerifyCallback(c *gin.Context) error {
 	timestamp := c.Query("timestamp")
 	nonce := c.Query("nonce")
 	msgSignature := c.Query("msg_signature")
+	if strings.TrimSpace(a.token) == "" || timestamp == "" || nonce == "" || msgSignature == "" {
+		return fmt.Errorf("missing callback signature parameters")
+	}
+	if err := im.ValidateWebhookTimestampString(timestamp, time.Now()); err != nil {
+		return fmt.Errorf("invalid callback timestamp: %w", err)
+	}
 
 	// For GET requests (URL verification), use echostr
 	// For POST requests (message callback), use request body's Encrypt field
@@ -174,7 +180,7 @@ func (a *WebhookAdapter) VerifyCallback(c *gin.Context) error {
 		encrypt = body.Encrypt
 	}
 
-	if !a.verifySignature(msgSignature, timestamp, nonce, encrypt) {
+	if encrypt == "" || !a.verifySignature(msgSignature, timestamp, nonce, encrypt) {
 		return fmt.Errorf("invalid signature")
 	}
 
@@ -191,6 +197,12 @@ func (a *WebhookAdapter) HandleURLVerification(c *gin.Context) bool {
 	if echoStr == "" {
 		return false
 	}
+	// The shared webhook handler dispatches verification requests before it
+	// authenticates ordinary callbacks. Authenticate the challenge here.
+	if err := a.VerifyCallback(c); err != nil {
+		c.String(http.StatusForbidden, "verification failed")
+		return true
+	}
 
 	// Decrypt the echostr and return it
 	decrypted, err := a.decrypt(echoStr)
@@ -200,7 +212,7 @@ func (a *WebhookAdapter) HandleURLVerification(c *gin.Context) bool {
 		return true
 	}
 
-	c.String(http.StatusOK, string(decrypted))
+	c.String(http.StatusOK, "%s", decrypted)
 	return true
 }
 

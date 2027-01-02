@@ -247,6 +247,9 @@ func (g *pgRepository) Retrieve(ctx context.Context, params types.RetrieveParams
 func (g *pgRepository) KeywordsRetrieve(ctx context.Context,
 	params types.RetrieveParams,
 ) ([]*types.RetrieveResult, error) {
+	if strings.TrimSpace(params.Query) == "" {
+		return nil, nil
+	}
 	logger.GetLogger(ctx).Infof("[Postgres] Keywords retrieval: query=%s, topK=%d", params.Query, params.TopK)
 	scoreFunction, err := g.resolveKeywordScoreFunction(ctx)
 	if err != nil {
@@ -326,9 +329,13 @@ func (g *pgRepository) KeywordsRetrieve(ctx context.Context,
 
 	logger.GetLogger(ctx).Infof("[Postgres] Keywords retrieval found %d results", len(embeddingDBList))
 	results := make([]*types.IndexWithScore, len(embeddingDBList))
+	k := (*types.RetrievalConfig)(nil).GetEffectiveRRFK()
 	const maxKeywordResultLog = 8
 	for i := range embeddingDBList {
+		// BM25 reflects statistics from a shared index. Only the rank
+		// within this scoped query can be exposed to downstream callers.
 		results[i] = fromDBVectorEmbeddingWithScore(&embeddingDBList[i], types.MatchTypeKeywords)
+		results[i].Score = float64(k+1) / float64(k+i+1)
 		if i < maxKeywordResultLog {
 			logger.GetLogger(ctx).Debugf("[Postgres] Keywords result %d: chunk=%s, score=%f",
 				i, results[i].ChunkID, results[i].Score)

@@ -22,6 +22,7 @@ type priorSessionKB struct {
 
 func (priorSessionKB) HybridSearch(context.Context, string, types.SearchParams) ([]*types.SearchResult, error) {
 	return []*types.SearchResult{
+		{KnowledgeID: "channel", Score: 1},
 		{KnowledgeID: "current", Score: 0.99},
 		{KnowledgeID: "previous", Score: 0.9},
 	}, nil
@@ -33,7 +34,9 @@ func TestSearchConversationsSkipsCurrentSessionBeforeLimit(t *testing.T) {
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
-	require.NoError(t, db.AutoMigrate(&types.Session{}, &types.Message{}, &types.MessageArtifactRecord{}))
+	require.NoError(t, db.AutoMigrate(
+		&types.Session{}, &types.Message{}, &types.MessageArtifactRecord{}, &testListSessionsIMChannelSession{},
+	))
 
 	const owner = "web_user:alice"
 	prior := &types.Session{TenantID: 7, UserID: owner, Title: "Previous project"}
@@ -41,6 +44,14 @@ func TestSearchConversationsSkipsCurrentSessionBeforeLimit(t *testing.T) {
 	require.NoError(t, db.Create(prior).Error)
 	require.NoError(t, db.Create(active).Error)
 	now := time.Now().UTC()
+	// A higher-scored channel message must not displace a personal match.
+	channel := &types.Session{TenantID: 7, Title: "Channel"}
+	require.NoError(t, db.Create(channel).Error)
+	require.NoError(t, db.Create(&testListSessionsIMChannelSession{SessionID: channel.ID, Platform: "wecom"}).Error)
+	require.NoError(t, db.Create(&types.Message{
+		SessionID: channel.ID, Role: "user", Content: "release in channel",
+		CreatedAt: now.Add(time.Minute), KnowledgeID: "channel",
+	}).Error)
 	require.NoError(t, db.Create(&types.Message{
 		SessionID: prior.ID, Role: "user", RequestID: "earlier", Content: "release schedule",
 		CreatedAt: now.Add(-time.Hour), KnowledgeID: "previous",

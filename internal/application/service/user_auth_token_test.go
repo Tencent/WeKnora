@@ -66,8 +66,20 @@ func (s *stubAuthTokenRepo) GetTokensByUserID(context.Context, string) ([]*types
 	return nil, nil
 }
 func (s *stubAuthTokenRepo) UpdateToken(context.Context, *types.AuthToken) error { return nil }
-func (s *stubAuthTokenRepo) DeleteToken(context.Context, string) error           { return nil }
-func (s *stubAuthTokenRepo) DeleteExpiredTokens(context.Context) error           { return nil }
+func (s *stubAuthTokenRepo) RevokeTokenIfActive(_ context.Context, id string) (bool, error) {
+	for _, token := range s.tokens {
+		if token != nil && token.ID == id {
+			if token.IsRevoked {
+				return false, nil
+			}
+			token.IsRevoked = true
+			return true, nil
+		}
+	}
+	return false, nil
+}
+func (s *stubAuthTokenRepo) DeleteToken(context.Context, string) error { return nil }
+func (s *stubAuthTokenRepo) DeleteExpiredTokens(context.Context) error { return nil }
 func (s *stubAuthTokenRepo) RevokeTokensByUserID(_ context.Context, userID string) error {
 	s.revokedUserIDs = append(s.revokedUserIDs, userID)
 	return nil

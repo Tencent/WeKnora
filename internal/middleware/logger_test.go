@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"net/http"
@@ -8,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/require"
 )
 
 func TestSanitizeBody(t *testing.T) {
@@ -373,6 +376,11 @@ func TestSkipsBodyLoggingForSecretRoutes(t *testing.T) {
 		"/api/v1/me/credential-vault/abc",
 		"/api/v1/local-browser/x",
 		"/api/v1/me/browser",
+		"/api/v1/agents/agent-1/embed-channels",
+		"/api/v1/embed-channels/ch-1",
+		"/api/v1/embed-channels/ch-1/rotate-token",
+		"/api/v1/embed/ch-1/session-token",
+		"/api/v1/organizations/org-1/invite-code",
 		"/api/v1/im-channels",
 		"/api/v1/im-channels/ch-1",
 		"/api/v1/im-channels/ch-1/toggle",
@@ -388,6 +396,42 @@ func TestSkipsBodyLoggingForSecretRoutes(t *testing.T) {
 	for _, p := range []string{"/api/v1/agent/prompts/p1", "/api/v1/me/env-vars", "/api/v1/sessions/s-1"} {
 		if skipsBodyLogging(p) {
 			t.Errorf("%s keeps its body log", p)
+		}
+	}
+}
+
+func TestAccessLogOmitsCredentialsAndErrorDetails(t *testing.T) {
+	var out bytes.Buffer
+	l := logger.GetLogger(t.Context()).Logger
+	old := l.Out
+	l.SetOutput(&out)
+	t.Cleanup(func() { l.SetOutput(old) })
+	r := gin.New()
+	r.Use(Logger())
+	for _, route := range []string{
+		"/api/v1/mcp-oauth/pair",
+		"/api/v1/mcp-oauth/callback",
+		"/api/v1/agents/:id/embed-channels",
+		"/api/v1/embed-channels/:id",
+		"/api/v1/embed/:id/session-token",
+		"/api/v1/organizations/preview/:id",
+	} {
+		r.Any(route, func(c *gin.Context) {
+			_, buffered := c.Writer.(*loggerResponseBodyWriter)
+			require.False(t, buffered)
+			_ = c.Error(errors.New("private-error"))
+			c.JSON(400, gin.H{"publish_token": "private-response", "error": "private-answer"})
+		})
+		for _, method := range []string{"GET", "POST"} {
+			out.Reset()
+			path := strings.ReplaceAll(route, ":id", "private-id") + "?ticket=private-ticket&code=private-code"
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(method, path, strings.NewReader("code=private-form"))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			r.ServeHTTP(w, req)
+			require.Contains(t, w.Body.String(), "private-response")
+			require.Contains(t, out.String(), route)
+			require.NotContains(t, out.String(), "private-")
 		}
 	}
 }

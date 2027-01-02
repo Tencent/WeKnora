@@ -114,3 +114,33 @@ func TestSearchResultsEnrichOnlySelectedChunks(t *testing.T) {
 		})
 	}
 }
+
+func TestSearchResultsExcludeUnpublishedManualRevision(t *testing.T) {
+	svc, db := newKnowledgeSharedAccessService(t, nil)
+	require.NoError(t, db.AutoMigrate(&types.Chunk{}))
+	search := &knowledgeBaseService{kgRepo: svc.repo, chunkRepo: repository.NewChunkRepository(db)}
+	doc := &types.Knowledge{
+		ID: "doc", TenantID: 1, KnowledgeBaseID: "kb",
+		Type: types.KnowledgeTypeManual, ParseStatus: types.ManualKnowledgeStatusDraft,
+	}
+	require.NoError(t, doc.SetManualMetadata(
+		types.NewManualKnowledgeMetadata("new body", types.ManualKnowledgeStatusDraft, 2),
+	))
+	seedKnowledge(t, db, doc)
+	require.NoError(t, db.Create(&types.Chunk{
+		ID: "chunk", TenantID: 1, KnowledgeBaseID: "kb", KnowledgeID: "doc",
+		Content: "old body", ChunkType: types.ChunkTypeText,
+		IsEnabled: true, IndexStatus: "ready",
+	}).Error)
+	for _, state := range []string{types.ManualKnowledgeStatusDraft, types.ParseStatusCompleted} {
+		require.NoError(t, db.Model(doc).Update("parse_status", state).Error)
+		for _, skip := range []bool{true, false} {
+			hits, err := search.processSearchResults(
+				newSharedAccessContext(),
+				[]*types.IndexWithScore{{ChunkID: "chunk", KnowledgeID: "doc", Score: 1}}, 1, skip,
+			)
+			require.NoError(t, err)
+			require.Empty(t, hits)
+		}
+	}
+}
