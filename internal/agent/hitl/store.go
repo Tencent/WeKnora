@@ -37,7 +37,12 @@ func (s *memoryStore) Create(_ context.Context, row *types.AgentPrompt) error {
 	}
 	now := time.Now()
 	stored := *row
-	stored.CreatedAt, stored.UpdatedAt = now, now
+	if stored.CreatedAt.IsZero() {
+		stored.CreatedAt = now
+	}
+	if stored.UpdatedAt.IsZero() {
+		stored.UpdatedAt = now
+	}
 	s.rows[row.ID] = stored
 	return nil
 }
@@ -183,7 +188,7 @@ func (s *memorySuspensionStore) Save(_ context.Context, row *types.AgentRunSuspe
 	stored.UpdatedAt = time.Now()
 	if prev, ok := s.rows[row.AssistantMessageID]; ok {
 		stored.CreatedAt = prev.CreatedAt
-	} else {
+	} else if stored.CreatedAt.IsZero() {
 		stored.CreatedAt = stored.UpdatedAt
 	}
 	s.rows[row.AssistantMessageID] = stored
