@@ -31,6 +31,22 @@ type Options struct {
 // without buffering the object just to implement seeking (RFC 9110 section 14.2).
 func Serve(w http.ResponseWriter, r *http.Request, reader io.ReadCloser, options Options) error {
 	defer func() { _ = reader.Close() }()
+	contentType, inline := secutils.SafeContentTypeByFilename(options.Filename)
+	if options.Download {
+		inline = false
+	}
+	if options.ContentType != "" {
+		contentType = options.ContentType
+	}
+	// Inline plain-text previews are declared charset=utf-8, so legacy bytes in
+	// another encoding garble in the browser (#6077). Callers that need different
+	// text handling set DecodeText themselves; every other inline text/plain
+	// preview decodes by default. Downloads and other content types keep their
+	// original bytes.
+	if !options.DecodeText && !options.Download && inline &&
+		contentType == "text/plain; charset=utf-8" {
+		options.DecodeText = true
+	}
 	var body io.Reader = reader
 	if options.DecodeText {
 		source, seekable := reader.(io.ReadSeeker)
@@ -63,13 +79,6 @@ func Serve(w http.ResponseWriter, r *http.Request, reader io.ReadCloser, options
 			defer cleanup()
 			body = file
 		}
-	}
-	contentType, inline := secutils.SafeContentTypeByFilename(options.Filename)
-	if options.Download {
-		inline = false
-	}
-	if options.ContentType != "" {
-		contentType = options.ContentType
 	}
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("X-Content-Type-Options", "nosniff")

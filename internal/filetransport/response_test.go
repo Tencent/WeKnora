@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"golang.org/x/text/encoding/simplifiedchinese"
 )
 
 type seekFile struct {
@@ -74,4 +75,60 @@ func TestServeActiveContentAndStreamingRange(t *testing.T) {
 	require.Equal(t, "<svg/>", w.Body.String())
 	require.Equal(t, "none", w.Header().Get("Accept-Ranges"))
 	require.Equal(t, "attachment; filename=payload.svg", w.Header().Get("Content-Disposition"))
+}
+
+func gbkingb(s string) []byte {
+	b, err := simplifiedchinese.GBK.NewEncoder().Bytes([]byte(s))
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
+
+func TestServeInlineTextPreviewDecodesToUTF8(t *testing.T) {
+	content := "姓名,城市\n张三,北京\n"
+
+	t.Run("inline txt preview decodes without DecodeText", func(t *testing.T) {
+		reader := &seekFile{Reader: bytes.NewReader(gbkingb(content))}
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/file", nil)
+		require.NoError(t, Serve(w, req, reader, Options{Filename: "notes.txt", CacheControl: "private, no-store"}))
+		require.Equal(t, "text/plain; charset=utf-8", w.Header().Get("Content-Type"))
+		require.True(t, strings.HasPrefix(w.Header().Get("Content-Disposition"), "inline"))
+		require.Equal(t, content, w.Body.String())
+		require.True(t, reader.closed)
+	})
+
+	t.Run("download keeps original bytes", func(t *testing.T) {
+		reader := &seekFile{Reader: bytes.NewReader(gbkingb(content))}
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/file", nil)
+		require.NoError(t, Serve(w, req, reader, Options{Filename: "notes.txt", Download: true}))
+		require.Equal(t, string(gbkingb(content)), w.Body.String())
+	})
+
+	t.Run("utf-8 preview passes bytes through", func(t *testing.T) {
+		reader := &seekFile{Reader: bytes.NewReader([]byte(content))}
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/file", nil)
+		require.NoError(t, Serve(w, req, reader, Options{Filename: "notes.txt"}))
+		require.Equal(t, content, w.Body.String())
+	})
+
+	t.Run("csv preview keeps original bytes", func(t *testing.T) {
+		reader := &seekFile{Reader: bytes.NewReader(gbkingb(content))}
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/file", nil)
+		require.NoError(t, Serve(w, req, reader, Options{Filename: "notes.csv"}))
+		require.Equal(t, string(gbkingb(content)), w.Body.String())
+	})
+
+	t.Run("explicit non-text ContentType keeps original bytes", func(t *testing.T) {
+		reader := &seekFile{Reader: bytes.NewReader(gbkingb(content))}
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/file", nil)
+		require.NoError(t, Serve(w, req, reader,
+			Options{Filename: "notes.txt", ContentType: "application/octet-stream"}))
+		require.Equal(t, string(gbkingb(content)), w.Body.String())
+	})
 }
