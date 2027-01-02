@@ -2,9 +2,11 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -187,6 +189,41 @@ func TestHomeOrFirstMembershipTenantKeepsValidHome(t *testing.T) {
 	}
 	if user.TenantID != 7 {
 		t.Fatalf("TenantID mutated to %d, want 7", user.TenantID)
+	}
+}
+
+func TestBuildLoginMembershipsJoinedAt(t *testing.T) {
+	joined := time.Date(2026, time.January, 2, 3, 4, 5, 123456000, time.UTC)
+	row := &types.TenantMember{TenantID: 7, Status: types.TenantMemberStatusActive, JoinedAt: joined}
+	svc := &userService{memberService: &provisioningMemberService{members: []*types.TenantMember{
+		row,
+		{TenantID: 8, Status: types.TenantMemberStatusSuspended, JoinedAt: joined},
+	}}}
+	user := &types.User{ID: "alice", TenantID: 7}
+	active := &types.Tenant{ID: 7, Name: "Home"}
+
+	for _, want := range []time.Time{joined, joined.Add(time.Hour), {}} {
+		row.JoinedAt = want
+		got := svc.BuildLoginMemberships(context.Background(), user, active)
+		if len(got) != 1 || got[0].TenantID != 7 {
+			t.Fatalf("expected only the active membership, got %+v", got)
+		}
+		data, err := json.Marshal(got[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fields map[string]any
+		if err := json.Unmarshal(data, &fields); err != nil {
+			t.Fatal(err)
+		}
+		value, present := fields["joined_at"]
+		if want.IsZero() {
+			if present {
+				t.Fatalf("unexpected joined_at without a recorded time: %s", data)
+			}
+		} else if value != want.Format(time.RFC3339Nano) {
+			t.Fatalf("joined_at = %v, want %v", value, want)
+		}
 	}
 }
 
