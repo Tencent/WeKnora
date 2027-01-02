@@ -618,7 +618,8 @@ func TestProcessDocumentInlineImageTasksCompleteKnowledge(t *testing.T) {
 			ownedImages++
 		}
 	}
-	require.Positive(t, ownedImages, "scheduled images should mostly resolve to an owning text chunk")
+	require.Equal(t, 30, ownedImages,
+		"every unique inline image should resolve to an owning text chunk, even across chunk overlap")
 	chunksByID := make(map[string]*types.Chunk, len(chunkRepo.chunks))
 	ocrChunks, captionChunks := 0, 0
 	for _, chunk := range chunkRepo.chunks {
@@ -644,11 +645,7 @@ func TestProcessDocumentInlineImageTasksCompleteKnowledge(t *testing.T) {
 		owner, ok := ownerByURL[infos[0].URL]
 		require.True(t, ok, "multimodal chunk %s must reference one of the scheduled images", chunk.ID)
 		require.Equal(t, owner, chunk.ParentChunkID)
-		if owner == "" {
-			// imageChunkOwner leaves ownership unset when chunk overlap puts the
-			// same URL in more than one chunk — the child stays unattached.
-			continue
-		}
+		require.NotEmpty(t, owner, "multimodal chunk %s should attach to its owning text chunk", chunk.ID)
 		parent, ok := chunksByID[chunk.ParentChunkID]
 		require.True(t, ok, "parent chunk %s must exist", chunk.ParentChunkID)
 		require.Contains(t, parent.Content, infos[0].URL,
