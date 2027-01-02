@@ -89,6 +89,10 @@ type IncomingMessage struct {
 type QuotedMessage struct {
 	// MessageID is the platform message ID of the quoted message.
 	MessageID string
+	// ChatID scopes a parent lookup to the original platform chat, including direct chats.
+	ChatID string
+	// Unavailable means the platform could not provide the quoted message.
+	Unavailable bool
 	// Content is the text content. Empty for non-text message types.
 	Content string
 	// SenderID is the platform user ID of the quoted message's author.
@@ -179,4 +183,10 @@ type FileDownloader interface {
 	// DownloadFile downloads a file resource from the IM platform.
 	// Returns the file content reader, the resolved file name, and any error.
 	DownloadFile(ctx context.Context, msg *IncomingMessage) (io.ReadCloser, string, error)
+}
+
+// QuotedAttachmentResolver resolves a reference to a file or image for FileDownloader.
+// Other message types return (nil, nil). The reply keeps its own identity.
+type QuotedAttachmentResolver interface {
+	ResolveQuotedAttachment(ctx context.Context, quote *QuotedMessage) (*IncomingMessage, error)
 }
