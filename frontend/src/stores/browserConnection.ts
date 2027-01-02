@@ -16,6 +16,7 @@ type BrowserConnectionState = BrowserAccountStatus & {
 let pollTimer: ReturnType<typeof setTimeout> | undefined
 let pollController: AbortController | undefined
 let visibilityHandler: (() => void) | undefined
+let pollInFlight = false
 
 export const useBrowserConnectionStore = defineStore('browserConnection', {
   state: (): BrowserConnectionState => ({
@@ -47,8 +48,19 @@ export const useBrowserConnectionStore = defineStore('browserConnection', {
       this.subscribers += 1
       if (this.subscribers !== 1) return
       pollController = new AbortController()
+      // A hidden tab stays completely silent: leaving it drops the poll that
+      // was still waiting. Coming back restarts polling, unless a poll chain
+      // is already alive (a poll in flight, or one waiting on its timer): that
+      // chain reschedules itself. Starting a new chain on every return stacked
+      // one on top of the last, so the request rate grew with the number of
+      // tab switches.
       visibilityHandler = () => {
-        if (!document.hidden) void this.poll()
+        if (document.hidden) {
+          clearTimeout(pollTimer)
+          pollTimer = undefined
+        } else if (!pollTimer && !pollInFlight) {
+          void this.poll()
+        }
       }
       document.addEventListener('visibilitychange', visibilityHandler)
       void this.poll()
@@ -66,12 +78,27 @@ export const useBrowserConnectionStore = defineStore('browserConnection', {
       pollTimer = undefined
     },
     async poll() {
+      // pollController identifies the watch session this poll belongs to: it
+      // is dropped when the last listener leaves and replaced when the page is
+      // entered again.
+      const controller = pollController
+      pollTimer = undefined
+      pollInFlight = true
       try {
         if (!document.hidden) await this.refresh()
       } catch {
         // Keep the last known status; the composer stays conservative once loaded.
+      } finally {
+        if (controller === pollController) pollInFlight = false
       }
-      if (this.subscribers > 0) {
+      // Not while hidden: the visibilitychange handler restarts polling as
+      // soon as the tab is visible again, so connection changes are still
+      // noticed promptly. A background tab used to wake every few seconds and
+      // do nothing but schedule the next wakeup.
+      // A poll that outlived its session (the page was left and entered again
+      // while the request was running) stops here too: the new session runs its
+      // own chain.
+      if (controller === pollController && !document.hidden) {
         pollTimer = setTimeout(() => { void this.poll() }, this.online ? 5000 : 3000)
       }
     },
