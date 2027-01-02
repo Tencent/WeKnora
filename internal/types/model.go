@@ -20,6 +20,7 @@ const (
 	ModelTypeKnowledgeQA ModelType = "KnowledgeQA" // KnowledgeQA model
 	ModelTypeVLLM        ModelType = "VLLM"        // VLLM model
 	ModelTypeASR         ModelType = "ASR"         // ASR (Automatic Speech Recognition) model
+	ModelTypeDecision    ModelType = "Decision"    // Structured decision model
 )
 
 // ModelStatus represents the status of the model

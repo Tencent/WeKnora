@@ -753,6 +753,9 @@ func (s *modelService) GetChatModel(ctx context.Context, modelId string) (chat.C
 }
 
 func (s *modelService) rawChat(ctx context.Context, model *types.Model) (chat.Chat, error) {
+	if model.Type == types.ModelTypeDecision {
+		return nil, errors.New("decision models cannot be used for chat")
+	}
 	appID, appSecret := s.resolveWeKnoraCloudCredentials(ctx, &model.Parameters)
 	chatModel, err := chat.NewChat(chat.ConfigFromModel(model, appID, appSecret), s.ollamaService)
 	if err != nil {

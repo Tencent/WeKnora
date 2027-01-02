@@ -83,6 +83,9 @@ func resolveWithVendor(ref Ref, vendor *Provider) (*Resolved, error) {
 	if modelType == "" {
 		modelType = types.ModelTypeKnowledgeQA
 	}
+	if modelType == types.ModelTypeDecision {
+		return resolveDecision(ref, vendor)
+	}
 
 	baseURL := strings.TrimRight(strings.TrimSpace(ref.BaseURL), "/")
 	if baseURL == "" {

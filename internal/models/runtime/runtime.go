@@ -11,6 +11,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/models"
 	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/providers"
+	"github.com/Tencent/WeKnora/internal/types"
 )
 
 // Initialize is the application composition entry point. A failed deployment
@@ -37,8 +38,17 @@ func validateDefinition(v *Provider) error {
 	default:
 		return fmt.Errorf("unknown auth style %q", v.Auth)
 	}
+	resolve := func(name string, kind types.ModelType) error {
+		ref := Ref{Provider: v.ID, Model: name, ModelType: kind}
+		if kind == types.ModelTypeDecision {
+			// A provider definition has no model workspace of its own.
+			ref.BaseURL = "https://workspace.example.com"
+		}
+		_, err := resolveWithVendor(ref, v)
+		return err
+	}
 	for _, kind := range v.ModelTypes {
-		_, err := resolveWithVendor(Ref{Provider: v.ID, Model: "custom-model", ModelType: kind}, v)
+		err := resolve("custom-model", kind)
 		var unsupported *UnsupportedModelError
 		if err != nil && !errors.As(err, &unsupported) {
 			return err
@@ -54,7 +64,7 @@ func validateDefinition(v *Provider) error {
 		if name == "" {
 			name = strings.ReplaceAll(entry.Match, "*", "snapshot")
 		}
-		_, err := resolveWithVendor(Ref{Provider: v.ID, Model: name, ModelType: entry.Type}, v)
+		err := resolve(name, entry.Type)
 		// Unsupported entries deliberately remain as tombstones for old rows; they
 		// are hidden from pickers and must continue to produce a useful error.
 		var unsupported *UnsupportedModelError

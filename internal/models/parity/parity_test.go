@@ -504,11 +504,15 @@ func TestCatalogInvariants(t *testing.T) {
 				}
 			}
 
-			// Default URLs must be absolute and only declared for supported types.
+			// Hosted defaults must be absolute and only declared for supported types.
 			for mt, url := range v.DefaultBaseURLs {
+				assert.True(t, v.SupportsType(mt), "default URL for unsupported model type %s", mt)
+				if mt == types.ModelTypeDecision {
+					assert.Empty(t, url, "decision models require a workspace URL")
+					continue
+				}
 				assert.True(t, strings.HasPrefix(url, "http://") || strings.HasPrefix(url, "https://"),
 					"%s default URL %q is not absolute", mt, url)
-				assert.True(t, v.SupportsType(mt), "default URL for unsupported model type %s", mt)
 			}
 
 			ids := map[string]bool{}
