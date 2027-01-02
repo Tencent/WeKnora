@@ -115,6 +115,65 @@ func TestSanitizeMessages(t *testing.T) {
 		assert.Contains(t, result[1].Content, "&lt;system&gt;")
 	})
 
+	t.Run("orphaned tool result merges with preceding user message", func(t *testing.T) {
+		messages := []chat.Message{
+			{Role: "system", Content: "system"},
+			{Role: "user", Content: "hello"},
+			{Role: "tool", Name: "search", ToolCallID: "missing_1", Content: "hit <tag>"},
+		}
+		result := SanitizeMessages(messages)
+		require.Len(t, result, 2)
+		assert.Equal(t, "user", result[1].Role)
+		assert.Contains(t, result[1].Content, "hello")
+		assert.Contains(t, result[1].Content, `<untrusted_tool_result name="search">`)
+		assert.Contains(t, result[1].Content, "hit &lt;tag&gt;")
+		assert.Empty(t, result[1].ToolCallID)
+		assert.Empty(t, result[1].Name)
+	})
+
+	t.Run("consecutive orphaned tool results merge into one user message", func(t *testing.T) {
+		messages := []chat.Message{
+			{Role: "system", Content: "system"},
+			{Role: "tool", Name: "search", ToolCallID: "missing_1", Content: "first"},
+			{Role: "tool", Name: "fetch", ToolCallID: "missing_2", Content: "second"},
+		}
+		result := SanitizeMessages(messages)
+		require.Len(t, result, 2)
+		assert.Equal(t, "user", result[1].Role)
+		assert.Contains(t, result[1].Content, `<untrusted_tool_result name="search">`)
+		assert.Contains(t, result[1].Content, "first")
+		assert.Contains(t, result[1].Content, `<untrusted_tool_result name="fetch">`)
+		assert.Contains(t, result[1].Content, "second")
+		assert.Empty(t, result[1].ToolCallID)
+		assert.Empty(t, result[1].Name)
+	})
+
+	t.Run("orphaned tool result merges with preceding image user message", func(t *testing.T) {
+		messages := []chat.Message{
+			{Role: "system", Content: "system"},
+			{Role: "user", Content: "see screenshot", Images: []string{"data:image/png;base64,MQ=="}},
+			{Role: "tool", Name: "read_file", ToolCallID: "missing_1", Content: "notes"},
+		}
+		result := SanitizeMessages(messages)
+		require.Len(t, result, 2)
+		assert.Equal(t, "user", result[1].Role)
+		assert.Empty(t, result[1].Images)
+		var images []string
+		var text strings.Builder
+		for _, part := range result[1].MultiContent {
+			if part.Type == "image_url" && part.ImageURL != nil {
+				images = append(images, part.ImageURL.URL)
+			}
+			if part.Type == "text" {
+				text.WriteString(part.Text)
+			}
+		}
+		assert.Equal(t, []string{"data:image/png;base64,MQ=="}, images)
+		assert.Contains(t, text.String(), "see screenshot")
+		assert.Contains(t, text.String(), `<untrusted_tool_result name="read_file">`)
+		assert.Contains(t, text.String(), "notes")
+	})
+
 	t.Run("empty slice", func(t *testing.T) {
 		result := SanitizeMessages(nil)
 		assert.Empty(t, result)
