@@ -32,6 +32,7 @@ type OrganizationResponse struct {
 	Description             string     `json:"description"`
 	Avatar                  string     `json:"avatar,omitempty"`
 	OwnerID                 string     `json:"owner_id"`
+	OwnerTenantID           uint64     `json:"owner_tenant_id"`
 	InviteCode              string     `json:"invite_code,omitempty"`
 	InviteCodeExpiresAt     *time.Time `json:"invite_code_expires_at,omitempty"`
 	InviteCodeValidityDays  int        `json:"invite_code_validity_days"`
@@ -69,16 +70,20 @@ type UpdateOrganizationRequest struct {
 	MemberLimit            *int    `json:"member_limit,omitempty"`
 }
 
-// OrganizationMemberResponse represents a member in API responses
+// OrganizationMemberResponse represents a member workspace in API responses.
+// TenantID and TenantName identify the workspace; UserID/Username describe its
+// representative user, which may be empty when no representative user exists.
 type OrganizationMemberResponse struct {
-	ID       string    `json:"id"`
-	UserID   string    `json:"user_id"`
-	Username string    `json:"username"`
-	Email    string    `json:"email"`
-	Avatar   string    `json:"avatar"`
-	Role     string    `json:"role"`
-	TenantID uint64    `json:"tenant_id"`
-	JoinedAt time.Time `json:"joined_at"`
+	ID                   string    `json:"id"`
+	UserID               string    `json:"user_id"`
+	RepresentativeUserID string    `json:"representative_user_id"`
+	Username             string    `json:"username"`
+	Email                string    `json:"email"`
+	Avatar               string    `json:"avatar"`
+	Role                 string    `json:"role"`
+	TenantID             uint64    `json:"tenant_id"`
+	TenantName           string    `json:"tenant_name,omitempty"`
+	JoinedAt             time.Time `json:"joined_at"`
 }
 
 // KnowledgeBaseShareResponse represents a KB share record in API responses
