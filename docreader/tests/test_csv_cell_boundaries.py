@@ -1,9 +1,43 @@
+import csv
 import unittest
+from unittest.mock import patch
 
 from docreader.parser.parser import Parser
 
 
 class CSVCellBoundaryTests(unittest.TestCase):
+    def test_long_ticket_stays_in_one_cell_without_changing_the_csv_limit(self):
+        limit = csv.field_size_limit()
+        text = "x" * 131073
+        data = (
+            "Ticket,Description,Priority\r\n"
+            f'007,"{text}, ""left|right""\r\nnext",NA\r\n'
+            "008,Retained,P2\r\n"
+        ).encode()
+        expected = (
+            "| Ticket | Description | Priority |\n| --- | --- | --- |\n"
+            f'| 007 | {text}, "left\\|right"<br />next | NA |\n'
+            "| 008 | Retained | P2 |"
+        )
+        for engine in ("", "builtin", "markitdown"):
+            with self.subTest(engine=engine):
+                with patch.object(
+                    csv, "field_size_limit", return_value=limit
+                ) as setting:
+                    result = Parser().parse_file("tickets.csv", "csv", data, engine)
+                self.assertEqual(result.content, expected)
+                self.assertTrue(all(not call.args for call in setting.call_args_list))
+
+    def test_long_utf16_description_keeps_duplicate_headers_and_ragged_rows(self):
+        description = "操作记录。" * 27000
+        data = f"描述,ID,ID\n{description},NULL,0002,extra\n短,0\n".encode("utf-16")
+        result = Parser().parse_file("codes.csv", "csv", data)
+        self.assertEqual(
+            result.content,
+            "| 描述 | ID | ID |\n| --- | --- | --- |\n"
+            f"| {description} | NULL | 0002 |\n| 短 | 0 |  |",
+        )
+
     def test_pipe_and_multiline_cells_stay_in_one_column_and_row(self):
         data = b'"Name|code",Notes\r\nPump,"left|right"\r\nValve,"line one\r\nline two"\r\n'
         for engine in ["", "builtin", "markitdown"]:

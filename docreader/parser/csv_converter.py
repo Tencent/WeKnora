@@ -18,6 +18,35 @@ def _escape_cell(value: str) -> str:
     )
 
 
+def _read_rows(content: str) -> list[list[str]]:
+    try:
+        return list(csv.reader(io.StringIO(content)))
+    except csv.Error as error:
+        # The C engine truncates fields at NUL. Leave those inputs and other
+        # CSV errors on the existing failure path.
+        if (
+            not str(error).startswith("field larger than field limit")
+            or "\x00" in content
+        ):
+            raise
+
+    # A long ticket or article can exceed Python's per-field limit. Retry
+    # only this file without changing csv.field_size_limit for other workers.
+    import pandas as pd
+
+    frame = pd.read_csv(
+        io.StringIO(content),
+        engine="c",
+        header=None,
+        dtype=str,
+        na_filter=False,
+        skip_blank_lines=False,
+        # Select all columns defined by the first row, ignoring surplus cells.
+        usecols=lambda _: True,
+    )
+    return frame.to_numpy().tolist()
+
+
 class EscapedCSVConverter(CsvConverter):
     def convert(self, file_stream, stream_info, **kwargs):
         # Keep MarkItDown's charset selection and header-width policy. Escape
@@ -28,7 +57,7 @@ class EscapedCSVConverter(CsvConverter):
             if stream_info.charset
             else str(from_bytes(data).best())
         )
-        rows = list(csv.reader(io.StringIO(content)))
+        rows = _read_rows(content)
         if not rows:
             return DocumentConverterResult(markdown="")
         width = len(rows[0])
