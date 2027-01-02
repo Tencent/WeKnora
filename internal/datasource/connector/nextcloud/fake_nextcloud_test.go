@@ -1,6 +1,8 @@
 package nextcloud
 
 import (
+	"bytes"
+	"compress/gzip"
 	"encoding/xml"
 	"fmt"
 	"net/http"
@@ -40,6 +42,10 @@ type fakeNextcloud struct {
 	chunked      map[string][]byte
 	noValidators bool
 	afterGET     map[string]fakeNode
+	// compressOver simulates a compressing reverse proxy (e.g. Caddy encode in
+	// Nextcloud AIO): GET responses larger than this size are gzipped and the
+	// ETag gains a "-gzip" suffix, but only when the request accepts gzip.
+	compressOver int64
 }
 
 func newFakeNextcloud(t *testing.T) *fakeNextcloud {
@@ -151,6 +157,18 @@ func (f *fakeNextcloud) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	if !f.noValidators {
 		w.Header().Set("ETag", node.etag)
 		w.Header().Set("Last-Modified", node.modified)
+	}
+	if f.compressOver > 0 && int64(len(node.body)) > f.compressOver &&
+		strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		var buf bytes.Buffer
+		zw := gzip.NewWriter(&buf)
+		_, _ = zw.Write(node.body)
+		_ = zw.Close()
+		w.Header().Set("Content-Length", strconv.Itoa(buf.Len()))
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Set("ETag", node.etag+"-gzip")
+		_, _ = w.Write(buf.Bytes())
+		return
 	}
 	if body, ok := f.chunked[p]; ok {
 		w.(http.Flusher).Flush()

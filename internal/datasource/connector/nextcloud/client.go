@@ -49,6 +49,11 @@ func newClient(cfg config) *client {
 	// Basic credentials must never follow redirects to another origin, even
 	// when that origin is explicitly allowed by the shared SSRF whitelist.
 	policy.SameOriginRedirectsOnly = true
+	// Never negotiate a content coding. Compressing proxies (e.g. Caddy encode
+	// in Nextcloud AIO) gzip responses above ~512B and rewrite their ETag with
+	// a "-gzip" suffix per RFC 9110, which breaks the If-Match/ETag and
+	// fingerprint validation in download and fails every larger text file.
+	policy.DisableCompression = true
 	return &client{
 		base: u, davPrefix: u.Path + "/remote.php/dav/files/" + cfg.username,
 		username: cfg.username, password: cfg.password, http: utils.NewSSRFSafeHTTPClient(policy),
@@ -102,6 +107,10 @@ func (c *client) request(ctx context.Context, method, p string, depth int, versi
 	}
 	req.SetBasicAuth(c.username, c.password)
 	req.Header.Set("User-Agent", "WeKnora-Nextcloud-Connector/1.0")
+	// Identity is requested explicitly because RFC 9110 lets a server choose
+	// any content coding when Accept-Encoding is absent; omitting the header
+	// (what DisableCompression alone does) is not a guarantee.
+	req.Header.Set("Accept-Encoding", "identity")
 	if method == "PROPFIND" {
 		req.Header.Set("Depth", strconv.Itoa(depth))
 		req.Header.Set("Content-Type", "application/xml; charset=utf-8")
