@@ -23,6 +23,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/api"
+	"github.com/Tencent/WeKnora/internal/personalplan"
 	"github.com/Tencent/WeKnora/internal/sandbox"
 	"github.com/Tencent/WeKnora/internal/sandbox/admission"
 	"github.com/Tencent/WeKnora/internal/storageurl"
@@ -320,6 +321,19 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 			effectiveTenantID = scopedTenantID
 			sharedAgentReadOnly = false
 		}
+	}
+
+	if id := strings.TrimSpace(request.SummaryModelID); personalplan.IsPersonal(id) {
+		if (logPrefix != "KnowledgeQA" && logPrefix != "AgentQA") ||
+			(effectiveTenantID != 0 && effectiveTenantID != c.GetUint64(types.TenantIDContextKey.String())) {
+			return nil, nil, errors.NewBadRequestError(personalplan.ErrUnavailable.Error())
+		}
+		admitted, err := personalplan.Admit(ctx, id)
+		if err != nil {
+			return nil, nil, errors.NewBadRequestError(personalplan.ErrUnavailable.Error())
+		}
+		ctx = admitted
+		request.SummaryModelID = id
 	}
 
 	// A per-request model override resolves in the workspace the run executes

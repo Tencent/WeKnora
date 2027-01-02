@@ -579,12 +579,12 @@
           >
             <div class="setting-info">
               <label>{{ $t('agent.editor.model') }} <span class="required">*</span></label>
-              <p class="desc">{{ $t('agentEditor.desc.model') }}</p>
+              <p class="desc">{{ personalModelId ? $t('modelSettings.plan.agentHint') : $t('agentEditor.desc.model') }}</p>
             </div>
             <div class="setting-control">
-              <ModelSelector model-type="KnowledgeQA" :selected-model-id="formData.config.model_id"
-                :all-models="allModels"
-                @update:selected-model-id="(val: string) => formData.config.model_id = val"
+              <ModelSelector model-type="KnowledgeQA" :selected-model-id="personalModelId || formData.config.model_id"
+                :all-models="answerModels"
+                @update:selected-model-id="chooseAnswerModel"
                 @add-model="handleAddModel('llm')" :placeholder="$t('agent.editor.modelPlaceholder')" />
             </div>
           </div>
@@ -1901,6 +1901,7 @@ import { hydrateAgentPromptRefs, serializeAgentPrompts } from '@/utils/agentProm
 import { copyWithToast } from '@/utils/clipboard';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { useModalShell } from '@/composables/useModalShell'
+import { usePersonalChatModels } from '@/composables/usePersonalChatModels'
 import { useAssistantPageContext } from '@/composables/useAssistantPageContext'
 import SettingsModalShell from '@/components/SettingsModalShell.vue'
 import AssistantActionButton from '@/components/assistant/AssistantActionButton.vue'
@@ -1918,7 +1919,7 @@ import {
   type KBCapabilities,
 } from '@/api/agent';
 import { type ModelConfig } from '@/api/model';
-import { type AgentNotReadyReasonKey, agentRequiresRerankModel } from '@/utils/agent-readiness';
+import { type AgentNotReadyReasonKey, agentHasConfiguredChatModel, agentRequiresRerankModel } from '@/utils/agent-readiness';
 import { normalizeLegacyToolNames } from '@/utils/legacy-tool-names';
 import { installSkillCatalog, type SkillCatalogItem } from '@/api/skill';
 import { installUpgradable, servedPreviousText, upgradeVersions } from '@/utils/skillUpgrade';
@@ -3599,6 +3600,36 @@ const isBuiltinAgent = computed(() => {
   return formData.value.is_builtin === true;
 });
 
+// Only the workspace choice belongs in the agent payload. Keep the personal
+// draft separate so that cancel, validation failures and failed PUTs are safe.
+const personalChat = usePersonalChatModels(
+  () => props.visible && !props.readOnly,
+  () => editorMode.value === 'edit' ? editorAgent.value?.id || '' : '',
+)
+const personalDraft = ref<string | null>(null)
+let initialAgentForm = ''
+watch(personalChat.scope, () => { personalDraft.value = null }, { flush: 'sync' })
+const answerModels = computed(() => personalChat.models.value.length
+  ? [...allModels.value, ...personalChat.models.value] : allModels.value)
+const personalModelId = computed(() => {
+  const id = personalDraft.value ?? personalChat.preferred.value
+  return personalChat.has(id) ? id : ''
+})
+function chooseAnswerModel(id: string) {
+  if (id.startsWith('plan-')) {
+    if (!personalChat.has(id)) return
+    // The last pick wins. Discard any unsaved workspace model selected earlier
+    // in this same dropdown before applying the personal preference.
+    formData.value.config.model_id = editorMode.value === 'create'
+      ? selectInitialModelId(allModels.value, 'KnowledgeQA') || ''
+      : editorAgent.value?.config?.model_id || ''
+    personalDraft.value = id === personalChat.preferred.value ? null : id
+    return
+  }
+  if (personalChat.scope.value) personalDraft.value = personalChat.preferred.value ? '' : null
+  formData.value.config.model_id = id
+}
+
 // 系统提示词的 placeholder
 const systemPromptPlaceholder = computed(() => {
   return t('agent.editor.systemPromptPlaceholder');
@@ -3818,6 +3849,7 @@ watch(() => props.visible, async (val) => {
         clampReasoningEffortToModel();
         await nextTick();
         if (generation !== editorInitializationGeneration || !props.visible) return;
+        initialAgentForm = personalChat.scope.value ? JSON.stringify(formData.value) : '';
         modalShell.markClean();
         editorInitializing.value = false;
       }
@@ -4241,7 +4273,7 @@ const modalShell = useModalShell({
   visible: () => props.visible,
   loading: () => editorInitializing.value,
   close: handleClose,
-  snapshot: () => formData.value,
+  snapshot: () => ({ form: formData.value, personal: personalDraft.value }),
   ignoreEscape: () =>
     showPlaceholderPopup.value ||
     showContextPlaceholderPopup.value ||
@@ -5099,6 +5131,11 @@ const handleSave = async () => {
     }
   }
 
+  if (personalModelId.value && !agentHasConfiguredChatModel(formData.value.config, allModels.value)) {
+    MessagePlugin.error(t('modelSettings.plan.defaultRequired'));
+    currentSection.value = 'model';
+    return;
+  }
   if (!formData.value.config.model_id) {
     MessagePlugin.error(t('agent.editor.modelRequired'));
     currentSection.value = 'model';
@@ -5114,6 +5151,22 @@ const handleSave = async () => {
 
   // ReRank 模型按运行范围按需使用：知识库范围为 none，或未启用
   // search_knowledge 时不需要；其余情况由对话入口在使用前给出明确提示。
+
+  const preferenceKey = personalChat.scope.value
+  const preference = personalDraft.value
+  const savePersonalChoice = (createdId?: string) => {
+    if (preference === null || personalChat.savePreference(preferenceKey, preference, createdId)) return true
+    MessagePlugin.error(t('modelSettings.plan.preferenceFailed'))
+    return false
+  }
+  // A personal-only edit must not rewrite the shared agent or require a PUT.
+  if (editorMode.value === 'edit' && (preference !== null || personalChat.preferred.value) &&
+      initialAgentForm === JSON.stringify(formData.value)) {
+    if (!savePersonalChoice()) return
+    MessagePlugin.success(t('modelSettings.plan.preferenceSaved'))
+    handleClose()
+    return
+  }
 
   formData.value.config.question_suggestions.starters.items =
     formData.value.config.question_suggestions.starters.items
@@ -5137,6 +5190,7 @@ const handleSave = async () => {
       if (!created?.id) {
         throw new Error(result?.message || t('agent.messages.saveFailed'));
       }
+      const preferenceSaved = savePersonalChoice(created.id)
       savedAgent.value = created;
       formData.value.id = created.id;
       // 后端可能改写了工具列表（旧名称映射、移除由其他设置控制的工具），与之同步，
@@ -5146,15 +5200,18 @@ const handleSave = async () => {
         storedToolNames.value = [...formData.value.config.allowed_tools];
         keepAllowedToolsUnset.value = false;
       }
+      personalDraft.value = null
+      initialAgentForm = JSON.stringify(formData.value)
       modalShell.markClean();
       markContextualGuideDone('agentCreate')
       currentSection.value = 'basic';
       void loadAgentIntegrationCounts(created.id);
-      MessagePlugin.success(t('agent.messages.created'));
+      if (preferenceSaved) MessagePlugin.success(t('agent.messages.created'));
       notifyAllowedToolsWarnings(result?.allowed_tools_warnings);
       emit('success', created);
     } else {
       const updated: any = await updateAgent(formData.value.id, payload);
+      if (!savePersonalChoice()) return
       MessagePlugin.success(t('agent.messages.updated'));
       emit('success');
       handleClose();

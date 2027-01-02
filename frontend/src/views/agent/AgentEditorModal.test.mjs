@@ -33,7 +33,7 @@ test('the agent editor marks rerank required only for the built-in knowledge sea
 test('editing an agent closes the editor after a successful save', () => {
   assert.match(
     source,
-    /await updateAgent\(formData\.value\.id, payload\);\s*MessagePlugin\.success\(t\('agent\.messages\.updated'\)\);\s*emit\('success'\);\s*handleClose\(\);/
+    /await updateAgent\(formData\.value\.id, payload\);\s*if \(!savePersonalChoice\(\)\) return\s*MessagePlugin\.success\(t\('agent\.messages\.updated'\)\);\s*emit\('success'\);\s*handleClose\(\);/
   )
 })
 

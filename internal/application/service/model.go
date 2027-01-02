@@ -18,6 +18,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/models/rerank"
 	"github.com/Tencent/WeKnora/internal/models/utils/ollama"
 	"github.com/Tencent/WeKnora/internal/models/vlm"
+	"github.com/Tencent/WeKnora/internal/personalplan"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/Tencent/WeKnora/internal/utils"
@@ -252,6 +253,10 @@ func cloneModelParameters(params types.ModelParameters) (types.ModelParameters, 
 // GetModelByID retrieves a model by its ID
 // Returns an error if the model is not found or is in a non-active state
 func (s *modelService) GetModelByID(ctx context.Context, id string) (*types.Model, error) {
+	if personalplan.IsPersonal(id) {
+		model, _, err := personalplan.Resolve(ctx, id)
+		return model, err
+	}
 	// Check if ID is empty
 	if id == "" {
 		logger.Error(ctx, "Model ID is empty")
@@ -720,6 +725,13 @@ func (s *modelService) GetRerankModel(ctx context.Context, modelId string) (rera
 // GetChatModel retrieves and initializes a chat model instance
 // Takes a model ID and returns a Chat interface implementation
 func (s *modelService) GetChatModel(ctx context.Context, modelId string) (chat.Chat, error) {
+	if personalplan.IsPersonal(modelId) {
+		_, client, err := personalplan.Resolve(ctx, modelId)
+		if err != nil {
+			return nil, err
+		}
+		return client, nil
+	}
 	// Check if model ID is empty
 	if modelId == "" {
 		logger.Error(ctx, "Model ID is empty")

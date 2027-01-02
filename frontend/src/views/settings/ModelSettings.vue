@@ -50,7 +50,7 @@
             <template #icon><play-circle-icon /></template>
             {{ $t('modelSettings.actions.debugModel') }}
           </t-button>
-          <t-button v-if="authStore.hasRole('admin')" theme="default" variant="text" size="small"
+          <t-button v-if="canAddModel" theme="default" variant="text" size="small"
             class="model-header-action" @click="openAddDialog">
             <template #icon><add-icon /></template>
             {{ $t('modelSettings.actions.addModel') }}
@@ -84,7 +84,7 @@
           <t-empty :description="$t('common.noResult')" />
           <t-button variant="outline" @click="modelQuery = ''">{{ $t('common.clear') }}</t-button>
         </div>
-        <div v-else-if="!loading && filteredModels.length === 0 && !authStore.hasRole('admin')" class="empty-state">
+        <div v-else-if="!loading && filteredModels.length === 0 && !canAddModel" class="empty-state">
           <t-empty :description="emptyHint" />
         </div>
         <div v-else-if="!loading" class="model-grid">
@@ -104,6 +104,9 @@
             <div class="model-card__body">
               <div class="model-card__header">
                 <h3 class="model-card__title" :title="modelDisplayName(model)">{{ modelDisplayName(model) }}</h3>
+                <t-tag v-if="model.isPersonal" size="small" variant="light">
+                  {{ $t('modelSettings.plan.personal') }}
+                </t-tag>
                 <span v-if="model.isBuiltin" class="model-card__lock" :title="$t('modelSettings.builtinTag')"
                   :aria-label="$t('modelSettings.builtinTag')">
                   <t-icon :name="authStore.isSystemAdmin ? 'edit-1' : 'lock-on'" />
@@ -170,7 +173,7 @@
             </div>
           </div>
           <button
-            v-if="authStore.hasRole('admin')"
+            v-if="canAddModel"
             type="button"
             class="model-card model-card--add"
             data-guide="settings-add-model"
@@ -305,13 +308,17 @@
 
     <!-- 模型编辑器抽屉 -->
     <ModelEditorDialog v-model:visible="showDialog" :model-type="currentModelType" :model-data="editingModel"
-      :draft="modelDraft" :save-model="handleModelSave" />
+      :draft="modelDraft" :save-model="handleModelSave" :oauth-providers="oauthProviders" :initial-provider="initialProvider"
+      :open-personal="openPersonal" :personal-only="openPersonal || !authStore.hasRole('admin') && !editingModel"
+      @plan-change="handlePlanChange" />
     <ModelDebugDrawer v-model:visible="showDebugDrawer" :models="allModels" />
 
   </div>
 </template>
 
 <script setup lang="ts">
+import { listOAuthProviders, returnedProvider, oauthResult, type OAuthProvider } from '@/api/modelOAuth'
+import { reconcilePersonalModels } from '@/composables/usePersonalChatModels'
 import { ref, computed, nextTick, onMounted, watch } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { AddIcon, PlayCircleIcon } from 'tdesign-icons-vue-next'
@@ -363,6 +370,10 @@ const assistant = useAssistantStore()
 type ModelType = 'chat' | 'embedding' | 'rerank' | 'vllm' | 'asr'
 type FilterType = 'all' | ModelType
 
+const oauthProviders = ref<OAuthProvider[]>([])
+const initialProvider = ref('')
+const openPersonal = ref(false)
+const canAddModel = computed(() => authStore.hasRole('admin') || oauthProviders.value.length > 0)
 const showDialog = ref(false)
 const showDebugDrawer = ref(false)
 const showUsageDialog = ref(false)
@@ -425,6 +436,9 @@ function convertToLegacyFormat(model: ModelConfig) {
     dimension: model.parameters.embedding_parameters?.dimension,
     supportsDimensionOverride: model.parameters.embedding_parameters?.supports_dimension_override || false,
     isBuiltin: model.is_builtin || false,
+    isPersonal: false,
+    oauthId: '',
+    oauthEnabled: false,
     supportsVision: model.parameters.supports_vision || false,
     contextWindow: model.parameters.context_window || undefined,
     maxConcurrency: model.parameters.max_concurrency,
@@ -447,7 +461,19 @@ function convertToLegacyFormat(model: ModelConfig) {
 }
 
 // 平铺 + 过滤
-const allLegacyModels = computed(() => allModels.value.map(convertToLegacyFormat))
+const allLegacyModels = computed(() => {
+  const rows = allModels.value.map(convertToLegacyFormat)
+  for (const provider of oauthProviders.value.slice().reverse()) {
+    if (!provider.connected) continue
+    const row = convertToLegacyFormat({
+      id: provider.model_id || 'personal-' + provider.id, type: 'KnowledgeQA', source: 'remote',
+      name: provider.name, display_name: provider.selected ? provider.name + ' · ' + provider.selected : provider.name,
+      parameters: { context_window: provider.context_window, provider: provider.vendor },
+    })
+    rows.unshift({ ...row, isPersonal: true, oauthId: provider.id, oauthEnabled: !!provider.model_id })
+  }
+  return rows
+})
 const filteredModels = computed(() => allLegacyModels.value.filter(model =>
   (activeTypeFilter.value === 'all' || model._modelType === activeTypeFilter.value)
   && matchesResourceQuery({ name: modelDisplayName(model), description: vendorLabel(model) }, modelQuery.value),
@@ -518,6 +544,7 @@ const vendorIcon = (model: any): string => {
 //            isn't meaningful to most end users (they didn't pick "I
 //            want OpenAI compatibility", they just pasted a base URL).
 const vendorLabel = (model: any): string => {
+  if (model.isPersonal) return t(model.oauthEnabled ? 'modelSettings.plan.enabled' : 'modelSettings.plan.inactive')
   if (model.source === 'local') return 'Ollama'
   if (model.provider === 'generic') {
     return t('modelSettings.source.custom')
@@ -577,7 +604,47 @@ const loadModels = async () => {
 }
 
 // 打开添加对话框；类型在抽屉内选择，此处仅按当前 Tab 预填默认值
+function openPersonalPlan(id = '') {
+  initialProvider.value = id
+  currentModelType.value = 'chat'
+  editingModel.value = null
+  openPersonal.value = true
+  showDialog.value = true
+}
+
+function handlePlanChange(data: OAuthProvider) {
+  oauthProviders.value = oauthProviders.value.map(p => p.id === data.id ? data : p)
+  reconcilePersonalModels(authStore, oauthProviders.value)
+  if (data.result === 'enabled') {
+    MessagePlugin.success(t('modelSettings.plan.enabledHint', { provider: data.name }))
+    showDialog.value = false
+  }
+}
+
+let planRequest = 0
+watch(() => [authStore.user?.id, authStore.effectiveTenantId], async () => {
+  const request = ++planRequest
+  if (oauthProviders.value.length && showDialog.value) showDialog.value = false
+  oauthProviders.value = []
+  if (!authStore.user?.id) return
+  try {
+    const providers = await listOAuthProviders()
+    if (request !== planRequest) return
+    oauthProviders.value = providers
+    reconcilePersonalModels(authStore, providers)
+    const provider = sessionStorage.getItem(returnedProvider)
+    sessionStorage.removeItem(returnedProvider)
+    if (provider && providers.some(p => p.id === provider)) openPersonalPlan(provider)
+    else sessionStorage.removeItem(oauthResult)
+  } catch {
+    // A missing optional integration must not block workspace model editing.
+  }
+}, { immediate: true })
+
 const openAddDialog = () => {
+  if (!authStore.hasRole('admin')) return openPersonalPlan()
+  initialProvider.value = ''
+  openPersonal.value = false
   currentModelType.value = activeTypeFilter.value === 'all' ? 'chat' : activeTypeFilter.value
   editingModel.value = null
   showDialog.value = true
@@ -588,14 +655,14 @@ const openAddDialog = () => {
 const canEditModel = (model: any) =>
   model.isBuiltin ? authStore.isSystemAdmin : authStore.hasRole('admin')
 
-const isModelCardClickable = (model: any) => canEditModel(model)
+const isModelCardClickable = (model: any) => model.isPersonal || canEditModel(model)
 
-const canManageModel = (model: any) => canEditModel(model)
+const canManageModel = (model: any) => !model.isPersonal && canEditModel(model)
 
 // Built-in lifecycle remains deployment-managed (YAML / SQL). The UI only
 // exposes configuration and credential editing to SystemAdmin.
 const canDeleteModel = (model: any) =>
-  authStore.hasRole('admin') && !model.isBuiltin
+  authStore.hasRole('admin') && !model.isBuiltin && !model.isPersonal
 
 const onModelCardClick = (event: Event, type: ModelType, model: any) => {
   if (!isModelCardClickable(model)) return
@@ -611,6 +678,7 @@ const onModelCardClick = (event: Event, type: ModelType, model: any) => {
 
 // 编辑模型
 const editModel = (type: ModelType, model: any) => {
+  if (model.isPersonal) return openPersonalPlan(model.oauthId)
   if (model.isBuiltin && !authStore.isSystemAdmin) {
     MessagePlugin.warning(t('modelSettings.toasts.builtinCannotEdit'))
     return
@@ -958,7 +1026,11 @@ watch(() => assistant.pageDraft, () => {
   if (draft) openModelDraft(draft)
 }, { immediate: true })
 watch(showDialog, (open) => {
-  if (!open) modelDraft.value = null
+  if (!open) {
+    initialProvider.value = ''
+    openPersonal.value = false
+    modelDraft.value = null
+  }
 })
 watch(() => route.query.model_id, openRequestedModel)
 

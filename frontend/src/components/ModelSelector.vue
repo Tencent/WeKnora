@@ -31,7 +31,8 @@
         <div class="model-option">
           <t-icon name="check-circle-filled" class="model-icon" />
           <span class="model-name">{{ modelDisplayName(model) }}</span>
-          <span v-if="model.display_name" class="model-raw-name">{{ model.name }}</span>
+          <t-tag v-if="model.id?.startsWith('plan-')" size="small" theme="primary">{{ $t('modelSettings.plan.personal') }}</t-tag>
+          <span v-else-if="model.display_name" class="model-raw-name">{{ model.name }}</span>
           <t-tag v-if="model.is_builtin" size="small" theme="primary">{{ $t('model.builtinTag') }}</t-tag>
           <t-tag v-if="isDefaultModelForType(model, modelType)" size="small" theme="success">{{ $t('model.defaultTag') }}</t-tag>
           <span

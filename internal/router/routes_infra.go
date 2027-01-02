@@ -17,6 +17,9 @@ func RegisterModelRoutes(
 	credHandler *handler.ModelCredentialsHandler,
 	g *rbacGuards,
 ) {
+	// Per-user OAuth management, never a workspace-wide model credential.
+	r.GET("/model-oauth/providers", g.Viewer(), handler.ModelOAuthProviders)
+	r.POST("/model-oauth/providers/:provider", g.Viewer(), handler.ModelOAuth)
 	// 模型路由组。空间级基础设施：仅完全访问（Owner）API key 可访问。
 	models := g.apiKeyGroup(r.Group("/models"), apiKeyManageModels(apiKeyFullAccess()))
 	{

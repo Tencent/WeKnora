@@ -1,13 +1,27 @@
 <template>
-  <SettingDrawer :visible="dialogVisible" :title="isEdit ? $t('model.editor.editTitle') : $t('model.editor.addTitle')"
+  <SettingDrawer :visible="dialogVisible" :title="isEdit || (openPersonal && personalPlan?.model_id) ? $t('model.editor.editTitle') : $t('model.editor.addTitle')"
     :z-index="2300"
-    :description="getModalDescription()" :icon="modelTypeIcon" :confirm-loading="saving" :cancel-disabled="saving"
+    :description="usingPlan ? $t('modelSettings.plan.personal') : getModalDescription()" :icon="modelTypeIcon" :confirm-loading="saving" :cancel-disabled="saving"
     :confirm-text="$t('model.editor.saveAndClose')"
-    :close-on-overlay-click="!saving" :close-on-esc-keydown="!saving"
+    :close-on-overlay-click="!saving && !planBusy" :close-on-esc-keydown="!saving && !planBusy"
     :confirm-disabled="formData.provider === 'weknoracloud' && wkcCredentialState !== 'configured'"
     @update:visible="(v: boolean) => dialogVisible = v" @confirm="handleConfirm" @cancel="handleCancel">
 
-    <template v-if="formData.source === 'remote'" #footer-left>
+    <template v-if="usingPlan && personalPlan?.allowed" #footer-left>
+      <t-button variant="outline" :disabled="!planFields?.canTest" @click="planFields?.test()">
+        {{ $t('model.editor.testConnection') }}
+      </t-button>
+    </template>
+    <template v-if="usingPlan" #footer-right>
+      <t-button theme="default" variant="base" :disabled="planBusy" @click="handleCancel">{{ $t('common.close') }}</t-button>
+      <t-button theme="primary" :disabled="!planFields || planFields.disabled" :loading="planBusy"
+        @click="planFields?.submit()">
+        {{ personalPlan?.allowed ? $t('model.editor.saveAndClose')
+          : $t('modelSettings.plan.signIn', { provider: personalPlan?.name }) }}
+      </t-button>
+    </template>
+
+    <template v-else-if="!usingPlan && formData.source === 'remote'" #footer-left>
       <t-button variant="outline" @click="checkRemoteAPI" :loading="checking"
         :disabled="saving || !formData.modelName || (!formData.baseUrl && formData.provider !== 'weknoracloud') || (formData.provider === 'weknoracloud' && wkcCredentialState !== 'configured')">
         <template #icon>
@@ -23,7 +37,7 @@
       </span>
     </template>
 
-    <template #footer-extra>
+    <template v-if="!usingPlan" #footer-extra>
       <div v-if="saveError" class="connection-result error" role="alert">
         <strong>{{ $t('modelSettings.toasts.saveFailed') }}</strong>
         <div class="connection-result__details" tabindex="0">{{ saveError }}</div>
@@ -48,9 +62,9 @@
       </div>
     </template>
 
-    <t-form :inert="saving || undefined" ref="formRef" :data="formData" :rules="rules" layout="vertical">
+    <t-form :inert="saving || planBusy || undefined" ref="formRef" :data="formData" :rules="rules" layout="vertical">
 
-      <section v-if="!isEdit" class="setting-drawer__section">
+      <section v-if="!isEdit && !personalOnly" class="setting-drawer__section">
         <h4 class="setting-drawer__section-title">{{ $t('model.editor.sectionType') }}</h4>
         <div class="model-type-options" role="radiogroup" :aria-label="$t('model.editor.typeLabel')">
           <button
@@ -82,33 +96,39 @@
           -->
           <div class="source-options" role="radiogroup" :aria-label="$t('model.editor.sourceLabel')">
             <button
+              v-if="!personalOnly"
               type="button"
               class="source-option"
-              :class="{ 'is-active': formData.source === 'remote' }"
+              :class="{ 'is-active': !usingPlan && formData.source === 'remote' }"
               role="radio"
-              :aria-checked="formData.source === 'remote'"
-              @click="formData.source = 'remote'"
+              :aria-checked="!usingPlan && formData.source === 'remote'"
+              @click="planSelected = false; formData.source = 'remote'"
             >
               <t-icon name="cloud" class="source-option__icon" />
               <span class="source-option__label">{{ $t('model.editor.sourceRemote') }}</span>
             </button>
             <button
-              v-if="activeModelType !== 'rerank'"
+              v-if="!personalOnly && activeModelType !== 'rerank'"
               type="button"
               class="source-option"
-              :class="{ 'is-active': formData.source === 'local', 'is-disabled': ollamaServiceStatus === false }"
+              :class="{ 'is-active': !usingPlan && formData.source === 'local', 'is-disabled': ollamaServiceStatus === false }"
               :disabled="ollamaServiceStatus === false"
               role="radio"
-              :aria-checked="formData.source === 'local'"
-              @click="formData.source = 'local'"
+              :aria-checked="!usingPlan && formData.source === 'local'"
+              @click="planSelected = false; formData.source = 'local'"
             >
               <t-icon name="server" class="source-option__icon" />
               <span class="source-option__label">{{ $t('model.editor.sourceLocal') }}</span>
             </button>
+            <button v-if="canSelectPlan" type="button" class="source-option" role="radio"
+              :class="{ 'is-active': usingPlan }" :aria-checked="usingPlan" @click="planSelected = true">
+              <t-icon name="user-circle" class="source-option__icon" />
+              <span class="source-option__label">{{ $t('modelSettings.plan.oauth') }}</span>
+            </button>
           </div>
 
           <!-- Ollama不可用时的提示信息 -->
-          <div v-if="shouldShowOllamaUnavailableTip(formData.source, activeModelType, ollamaServiceStatus)"
+          <div v-if="!usingPlan && shouldShowOllamaUnavailableTip(formData.source, activeModelType, ollamaServiceStatus)"
             class="ollama-unavailable-tip">
             <t-icon name="error-circle-filled" class="tip-icon" />
             <span class="tip-text">{{ $t('model.editor.ollamaUnavailable') }}</span>
@@ -119,8 +139,18 @@
           </div>
         </div>
 
+        <template v-if="usingPlan && personalPlan">
+          <div class="form-item">
+            <label for="oauth-provider" class="form-label required">{{ $t('modelSettings.plan.provider') }}</label>
+            <t-select id="oauth-provider" :model-value="personalPlan.id" :options="oauthProviderOptions"
+              :aria-label="$t('modelSettings.plan.provider')" :disabled="planBusy"
+              @change="(value: unknown) => providerId = String(value)" />
+          </div>
+          <ModelOAuthFields :key="personalPlan.id" ref="planFields" :state="personalPlan"
+            @change="emit('plan-change', $event)" />
+        </template>
         <!-- Ollama 本地模型选择器 -->
-        <div v-if="formData.source === 'local'" class="form-item">
+        <div v-else-if="formData.source === 'local'" class="form-item">
           <label class="form-label required">{{ $t('model.modelName') }}</label>
           <div class="model-select-row">
             <t-select v-model="formData.modelName" :loading="loadingOllamaModels" :class="{ 'downloading': downloading }"
@@ -165,7 +195,7 @@
       </section>
 
       <!-- Remote API 配置 -->
-      <template v-if="formData.source === 'remote'">
+      <template v-if="!usingPlan && formData.source === 'remote'">
         <section class="setting-drawer__section">
           <h4 class="setting-drawer__section-title">{{ $t('model.editor.sectionProvider') }}</h4>
 
@@ -472,7 +502,7 @@
       </template>
 
       <!-- Section 3 — 高级选项（仅在有内容时渲染，避免空 section 出现底部分隔线） -->
-      <section v-if="['embedding', 'chat', 'vllm'].includes(activeModelType) || formData.source === 'remote'" class="setting-drawer__section">
+      <section v-if="!usingPlan && (['embedding', 'chat', 'vllm'].includes(activeModelType) || formData.source === 'remote')" class="setting-drawer__section">
         <h4 class="setting-drawer__section-title">{{ $t('model.editor.sectionAdvanced') }}</h4>
 
         <!-- Embedding 专用：维度 -->
@@ -616,6 +646,8 @@
 </template>
 
 <script setup lang="ts">
+import ModelOAuthFields from './ModelOAuthFields.vue'
+import type { OAuthProvider } from '@/api/modelOAuth'
 import { ref, watch, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { MessagePlugin, DialogPlugin } from 'tdesign-vue-next'
 import {
@@ -730,6 +762,10 @@ interface Props {
   visible: boolean
   modelType: EditorModelType
   modelData?: ModelFormData | null
+  oauthProviders?: OAuthProvider[]
+  initialProvider?: string
+  openPersonal?: boolean
+  personalOnly?: boolean
   /** Create mode only: fields to start the new model's form with. */
   draft?: Partial<ModelFormData> | null
   saveModel: (data: ModelFormData & { modelType?: EditorModelType }) => Promise<void>
@@ -748,6 +784,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
   'update:visible': [value: boolean]
+  'plan-change': [state: OAuthProvider]
 }>()
 
 const draftModelType = ref<EditorModelType>(props.modelType)
@@ -757,6 +794,16 @@ const isEdit = computed(() => !!props.modelData)
 const activeModelType = computed(() => (
   isEdit.value ? props.modelType : draftModelType.value
 ))
+
+const planFields = ref<InstanceType<typeof ModelOAuthFields>>()
+const planSelected = ref(false)
+const providerId = ref('')
+const oauthProviderOptions = computed(() => (props.oauthProviders || []).map(p => ({ value: p.id, label: p.label })))
+const personalPlan = computed(() => props.oauthProviders?.find(p => p.id === providerId.value) ||
+  (providerId.value ? undefined : props.oauthProviders?.[0]))
+const canSelectPlan = computed(() => !!personalPlan.value?.available && activeModelType.value === 'chat' && !isEdit.value)
+const usingPlan = computed(() => canSelectPlan.value && (props.personalOnly || planSelected.value))
+const planBusy = computed(() => !!planFields.value?.busy)
 
 const modelTypeChoices = computed(() => ([
   { value: 'chat' as const, label: t('modelSettings.typeShort.chat'), icon: 'chat' },
@@ -1477,6 +1524,7 @@ const lastOpenedModelId = ref<string | null>(null)
 
 const selectModelType = async (type: EditorModelType) => {
   if (saving.value || isEdit.value || draftModelType.value === type) return
+  planSelected.value = false
   draftModelType.value = type
   // A different model type starts a new connection, including credentials
   // and advanced overrides. Clear the old draft before waiting for its catalog.
@@ -1490,6 +1538,8 @@ const selectModelType = async (type: EditorModelType) => {
 
 const initializeVisibleForm = (val: boolean) => {
   if (val) {
+    providerId.value = props.initialProvider || ''
+    planSelected.value = !!props.openPersonal
     const typeChanged = draftModelType.value !== props.modelType
     // Sync the entry type before loading its catalog; the previous draft may
     // belong to another settings tab (including the initial chat default).
@@ -2024,7 +2074,7 @@ const checkRemoteAPI = async () => {
 
 // 确认保存
 const handleConfirm = async () => {
-  if (saving.value) return
+  if (usingPlan.value || props.personalOnly || saving.value) return
   saving.value = true
   if (checking.value) invalidateConnectionTest()
   saveError.value = ''
@@ -2239,7 +2289,7 @@ watch(() => formData.value.modelName, () => {
 
 // 取消（点击底部"取消"按钮触发；点遮罩/ESC 不触发，从而保留草稿）
 const handleCancel = () => {
-  if (saving.value) return
+  if (saving.value || planBusy.value) return
   resetForm()
   lastOpenedModelId.value = null
   dialogVisible.value = false

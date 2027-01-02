@@ -6,6 +6,8 @@ type ContextKey string
 const (
 	// TenantIDContextKey scopes execution (repository/model queries).
 	TenantIDContextKey ContextKey = "TenantID"
+	// PersonalChatModelContextKey pins an explicit user selection to one Quick Answer turn.
+	PersonalChatModelContextKey ContextKey = "PersonalChatModel"
 	// CallerContextKey captures the authenticated resource caller.
 	CallerContextKey ContextKey = "ResourceCaller"
 	// KBGrantsContextKey carries immutable operation grants.

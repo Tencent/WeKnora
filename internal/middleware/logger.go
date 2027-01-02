@@ -197,6 +197,7 @@ func metadataOnlyPath(path string) bool {
 	path = strings.TrimRight(path, "/")
 	for _, base := range []string{
 		"/api/v1/embed", "/api/v1/embed-channels", "/api/v1/organizations", "/api/v1/mcp-oauth",
+		"/api/v1/model-oauth",
 	} {
 		if path == base || strings.HasPrefix(path, base+"/") {
 			return true

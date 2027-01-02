@@ -30,7 +30,7 @@ function nodes(node: any): any[] {
     : children && typeof children === 'object'
       ? Object.values(children).flatMap(slot => typeof slot === 'function' ? nodes(slot()) : []) : [])]
 }
-function render(kind: string | null, embeddedMode = false) {
+function render(kind: string | null, embeddedMode = false, openingSession = 'session') {
   const currentSession = vue.ref(kind === null ? null : { kind })
   const declaration = source.match(/const isAutomationSession = .*;/)![0]
   const isAutomationSession = runInNewContext(`${declaration}\nisAutomationSession`, { currentSession, computed: vue.computed })
@@ -38,6 +38,7 @@ function render(kind: string | null, embeddedMode = false) {
     currentSession: currentSession.value, isAutomationSession: isAutomationSession.value,
     embeddedMode, userHasScrolledUp: false, onClickScrollToBottom() {}, t: (key: string) => key,
     focusComposerOnMount: false, isReplying: false, composerLocked: false, session_id: 'session',
+    openingChat: { id: openingSession, model: embeddedMode ? '' : 'model-on-first-send' },
     currentAssistantMessageId: '', modelId: '', defaultModelId: '', steerQueue: [],
     isAgentStreamSession: () => true, $slots: {}, backgroundItems: [],
   }, []))
@@ -54,6 +55,13 @@ test('normal and embedded conversations keep their composer, while unknown sessi
   assert.ok(render('chat').some(node => node.type === 'InputField'))
   assert.ok(render(null, true).some(node => node.type === 'InputField'))
   assert.ok(!render(null).some(node => node.type === 'InputField'))
+})
+
+test('the first model choice reaches the composer only in the opening session', () => {
+  const firstModel = (nodes: any[]) => nodes.find(node => node.type === 'InputField').props['initial-chat-model-id']
+  assert.equal(firstModel(render('chat')), 'model-on-first-send')
+  assert.equal(firstModel(render('chat', false, 'other')), '')
+  assert.equal(firstModel(render(null, true)), '')
 })
 
 test('automation history does not offer fork or rewind actions that lead back to a composer', () => {

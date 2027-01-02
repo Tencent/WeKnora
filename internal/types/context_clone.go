@@ -25,15 +25,16 @@ var contextCloneAcrossDetach = map[ContextKey]bool{
 	// principal in the same workspace, so all of this has to survive; a
 	// detached goroutine that loses its tenant reads another tenant's rows or
 	// none at all.
-	TenantIDContextKey:         true,
-	CallerContextKey:           true,
-	KBGrantsContextKey:         true,
-	KBTransferContextKey:       true,
-	SharedAgentGrantContextKey: true,
-	TenantInfoContextKey:       true,
-	UserContextKey:             true,
-	UserIDContextKey:           true,
-	PrincipalContextKey:        true,
+	TenantIDContextKey:          true,
+	CallerContextKey:            true,
+	PersonalChatModelContextKey: true, // The SSE worker rechecks owner, tenant and active model.
+	KBGrantsContextKey:          true,
+	KBTransferContextKey:        true,
+	SharedAgentGrantContextKey:  true,
+	TenantInfoContextKey:        true,
+	UserContextKey:              true,
+	UserIDContextKey:            true,
+	PrincipalContextKey:         true,
 	// How the principal was authenticated. Background work that creates a
 	// session (SSE clone) must stamp the same source the request had.
 	PrincipalAuthSourceContextKey:    true,
