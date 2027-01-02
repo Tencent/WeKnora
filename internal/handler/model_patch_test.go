@@ -71,3 +71,40 @@ func TestPatchModelNeedsAField(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Nil(t, stub.updated)
 }
+
+func TestPatchModelRejectsNonDisplayFields(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{name: "parameters only", body: `{"parameters":{"base_url":"https://api.example.com/v2"}}`},
+		{
+			name: "display name with parameters",
+			body: `{"display_name":"Production GPT","parameters":{"interface_type":"openai"}}`,
+		},
+		{name: "name", body: `{"name":"renamed"}`},
+		{name: "type", body: `{"type":"Embedding"}`},
+		{name: "source", body: `{"source":"local"}`},
+		{name: "is_default", body: `{"is_default":true}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stub := &stubPatchModelService{model: &types.Model{
+				ID: "m1", Name: "gpt-4o", DisplayName: "old", Description: "keep",
+				Type: types.ModelTypeKnowledgeQA, Source: types.ModelSourceRemote,
+				Parameters: types.ModelParameters{BaseURL: "https://api.example.com/v1"},
+			}}
+			rec := patchModel(t, stub, tc.body)
+			assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+			assert.Nil(t, stub.updated, "a rejected PATCH must not partially update the model")
+			assert.Contains(t, rec.Body.String(), "PUT /models/:id")
+			assert.Contains(t, rec.Body.String(), "display_name and description")
+		})
+	}
+}
+
+func TestPatchModelRejectsTrailingJSON(t *testing.T) {
+	stub := &stubPatchModelService{model: &types.Model{ID: "m1"}}
+	rec := patchModel(t, stub, `{"display_name":"Production GPT"}{"description":"late"}`)
+	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	assert.Nil(t, stub.updated)
+}

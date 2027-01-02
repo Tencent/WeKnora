@@ -896,6 +896,10 @@ func (h *ModelHandler) UpdateModel(c *gin.Context) {
 	})
 }
 
+// modelPatchJSONMaxBytes bounds the small display-metadata body accepted by
+// PATCH /models/{id}; full model configuration is updated through PUT.
+const modelPatchJSONMaxBytes = 1 << 20
+
 // PatchModelRequest is the body of PATCH /models/{id}.
 type PatchModelRequest struct {
 	// 新的显示名称，空字符串表示改回使用模型名
@@ -928,9 +932,23 @@ func (h *ModelHandler) PatchModel(c *gin.Context) {
 		_ = c.Error(errors.NewBadRequestError("Model ID cannot be empty"))
 		return
 	}
+	limitJSONBody(c, modelPatchJSONMaxBytes)
+	decoder := json.NewDecoder(c.Request.Body)
+	decoder.DisallowUnknownFields()
 	var req PatchModelRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if err := decoder.Decode(&req); err != nil {
+		if strings.Contains(err.Error(), "unknown field") {
+			_ = c.Error(errors.NewBadRequestError(
+				"PATCH /models/:id only updates display_name and description; " +
+					"use PUT /models/:id to update parameters or other model settings",
+			).WithDetails(err.Error()))
+			return
+		}
 		_ = c.Error(errors.NewBadRequestError(err.Error()))
+		return
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		_ = c.Error(errors.NewBadRequestError("invalid request body"))
 		return
 	}
 	if req.DisplayName == nil && req.Description == nil {
