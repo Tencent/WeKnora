@@ -32,6 +32,8 @@ type KnowledgeIndexStore interface {
 		overrides *types.KnowledgeProcessOverrides) error
 	CancelParse(ctx context.Context, k *types.Knowledge, attempt int, values map[string]any) error
 	FailExhaustedParse(ctx context.Context, k *types.Knowledge, attempt int, message string) (bool, error)
+	SaveDownloadedFile(ctx context.Context, k *types.Knowledge, attempt int,
+		filePath string, fileSize int64) (bool, error)
 	SaveParseProgress(ctx context.Context, k *types.Knowledge, attempt int) (bool, error)
 	SaveAttemptSummary(ctx context.Context, k *types.Knowledge, attempt int,
 		create *types.Chunk, updates []*types.Chunk) (bool, error)
@@ -471,6 +473,31 @@ func (r *knowledgeRepository) SaveAttemptSummary(
 		return nil
 	})
 	return saved && err == nil, err
+}
+
+// SaveDownloadedFile records the stored object written for a file_url import.
+// k must be the pre-download snapshot so withParseOwner can fence the parse
+// attempt against a concurrent replacement or newer reparse.
+func (r *knowledgeRepository) SaveDownloadedFile(
+	ctx context.Context, k *types.Knowledge, attempt int, filePath string, fileSize int64,
+) (bool, error) {
+	if filePath == "" {
+		return false, nil
+	}
+	saved := false
+	err := r.withParseOwner(ctx, k, attempt, func(tx *gorm.DB, current *types.Knowledge) error {
+		if current.Type != "file_url" || current.ParseStatus != types.ParseStatusProcessing {
+			return nil
+		}
+		res := tx.Model(current).Updates(map[string]any{
+			"file_path":  filePath,
+			"file_size":  fileSize,
+			"updated_at": time.Now().UTC(),
+		})
+		saved = res.RowsAffected == 1
+		return res.Error
+	})
+	return saved, err
 }
 
 // SaveParseProgress only updates worker-owned columns. A stale worker must not
