@@ -308,6 +308,26 @@ type ModelDebugOptions struct {
 	Similarity bool `json:"similarity,omitempty"`
 }
 
+func buildModelDebugChatOptions(opts ModelDebugOptions) *chat.ChatOptions {
+	chatOpts := &chat.ChatOptions{
+		Thinking: opts.Thinking,
+	}
+	if opts.Temperature != nil {
+		chatOpts.Temperature = *opts.Temperature
+		chatOpts.TemperatureSet = true
+	}
+	if opts.TopP != nil {
+		chatOpts.TopP = *opts.TopP
+	}
+	if opts.MaxTokens != nil {
+		chatOpts.MaxTokens = *opts.MaxTokens
+	}
+	if level, _ := api.ParseReasoningEffort(opts.ReasoningEffort); level != "" {
+		chatOpts.ReasoningEffort = level
+	}
+	return chatOpts
+}
+
 func parseModelDebugOptions(raw string) (ModelDebugOptions, error) {
 	var opts ModelDebugOptions
 	if strings.TrimSpace(raw) == "" {
@@ -593,20 +613,7 @@ func (h *ModelHandler) DebugModel(c *gin.Context) {
 			})
 		}
 		messages = append(messages, message)
-		chatOpts := &chat.ChatOptions{}
-		if opts.Temperature != nil {
-			chatOpts.Temperature = *opts.Temperature
-		}
-		if opts.TopP != nil {
-			chatOpts.TopP = *opts.TopP
-		}
-		if opts.MaxTokens != nil {
-			chatOpts.MaxTokens = *opts.MaxTokens
-		}
-		chatOpts.Thinking = opts.Thinking
-		if level, _ := api.ParseReasoningEffort(opts.ReasoningEffort); level != "" {
-			chatOpts.ReasoningEffort = level
-		}
+		chatOpts := buildModelDebugChatOptions(opts)
 		chatConfig := chat.ConfigFromModel(model, "", "")
 		thinkingControl := chat.EffectiveThinkingControl(chatConfig)
 		requestedLevel, requested := chatOpts.Reasoning()
