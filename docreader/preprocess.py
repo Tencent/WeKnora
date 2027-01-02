@@ -7,7 +7,6 @@ and an expired/cancelled request kills its worker before returning the slot.
 import json
 import logging
 import os
-from pathlib import Path
 import queue
 import select
 import socket
@@ -17,6 +16,7 @@ import sys
 import threading
 import time
 from dataclasses import asdict, dataclass
+from pathlib import Path
 
 from docreader.proto.docreader_pb2 import PreprocessImageResponse
 
@@ -108,8 +108,18 @@ class _Worker:
     def __init__(self, process, connection):
         self.process = process
         self.connection = connection
-        self.ready = False
         self.lock = threading.Lock()
+
+    def send_if_alive(self, image, check):
+        """Return False only if the idle worker did not receive a complete frame."""
+        if self.process.poll() is not None:
+            return False
+        try:
+            self.connection.send_bytes(image, check=check)
+        except (ConnectionError, EOFError):
+            # An idle child can close its socket between the check and a write.
+            return False
+        return True
 
     def stop(self):
         with self.lock:
@@ -230,20 +240,21 @@ class PreprocessRunner:
             except queue.Empty:
                 raise _Stopped("busy") from None
             acquired = True
-            # Idle children exit themselves, releasing their model memory.
-            if worker is not None and worker.process.poll() is not None:
-                if not self._discard(worker):
-                    acquired = False
-                    raise _Stopped("worker_failed")
-                worker = None
+            if worker is not None:
+                check = self._supervisor(worker, context, deadline)
+                if not worker.send_if_alive(image, check):
+                    if not self._discard(worker):
+                        acquired = False
+                        raise _Stopped("worker_failed")
+                    worker = None
             if worker is None:
+                self._check_request(context, deadline)
                 worker = self._start_worker()
-            check = self._supervisor(worker, context, deadline)
-            if not worker.ready:
+                check = self._supervisor(worker, context, deadline)
                 if worker.connection.recv_bytes(check=check) != b"ready":
                     raise _Stopped("worker_failed")
-                worker.ready = True
-            worker.connection.send_bytes(image, check=check)
+                worker.connection.send_bytes(image, check=check)
+            # Never replay a complete frame if the child fails while replying.
             response = PreprocessImageResponse.FromString(worker.connection.recv_bytes(check=check))
             reusable = response.status not in ("memory_limit", "failed")
             return response
