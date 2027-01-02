@@ -65,6 +65,7 @@ func (s *knowledgeService) processQuestionGenerationForChunks(
 	llmCallEmpty := 0
 	llmCallFailed := 0
 	generatedQuestionsTotal := 0
+	reusedQuestionChunks := 0
 	indexEntriesPrepared := 0
 	indexBatchSucceeded := false
 	var sampleQuestion string
@@ -87,7 +88,7 @@ func (s *knowledgeService) processQuestionGenerationForChunks(
 	defer func() {
 		finalizeSubtaskDetached(ctx, s.repo, payload.KnowledgeID,
 			fmt.Sprintf("question_batch[%d]", payload.BatchIndex),
-			retErr, superseded, isFinalAsynqAttempt(ctx), payload.Attempt)
+			retErr, superseded, isTerminalTaskExit(ctx, retErr), payload.Attempt)
 	}()
 	defer func() {
 		logger.Infof(ctx,
@@ -110,17 +111,18 @@ func (s *knowledgeService) processQuestionGenerationForChunks(
 		}
 		if qSpan != nil {
 			out := types.JSONMap{
-				"status":                 exitStatus,
-				"batch_index":            payload.BatchIndex,
-				"chunks_in_batch":        chunksInBatch,
-				"chunks_processed":       chunksProcessed,
-				"empty_chunks":           emptyChunks,
-				"llm_failed":             llmCallFailed,
-				"questions_generated":    generatedQuestionsTotal,
-				"index_entries_prepared": indexEntriesPrepared,
-				"index_batch_succeeded":  indexBatchSucceeded,
-				"retry":                  retryCount,
-				"max_retry":              maxRetry,
+				"status":                  exitStatus,
+				"batch_index":             payload.BatchIndex,
+				"chunks_in_batch":         chunksInBatch,
+				"chunks_processed":        chunksProcessed,
+				"empty_chunks":            emptyChunks,
+				"llm_failed":              llmCallFailed,
+				"questions_generated":     generatedQuestionsTotal,
+				"questions_reused_chunks": reusedQuestionChunks,
+				"index_entries_prepared":  indexEntriesPrepared,
+				"index_batch_succeeded":   indexBatchSucceeded,
+				"retry":                   retryCount,
+				"max_retry":               maxRetry,
 			}
 			if resolvedModelID != "" {
 				out["model_id"] = resolvedModelID
@@ -307,11 +309,26 @@ func (s *knowledgeService) processQuestionGenerationForChunks(
 		return enrich(nextChunk)
 	}
 
+	reuseStoredQuestions := isTaskRedelivery(ctx)
 	var indexInfoList []*types.IndexInfo
 	for i, chunk := range batchChunks {
 		if chunk == nil || strings.TrimSpace(chunk.Content) == "" {
 			emptyChunks++
 			continue
+		}
+
+		// An earlier run of this task already stored questions for the
+		// chunk's current revision and then failed at indexing. Index those
+		// instead of paying the LLM again; the IDs stay the same, so the
+		// index write replaces whatever the failed run left behind.
+		if reuseStoredQuestions {
+			if stored := storedQuestionsForRevision(chunk); len(stored) > 0 {
+				chunksProcessed++
+				reusedQuestionChunks++
+				generatedQuestionsTotal += len(stored)
+				indexInfoList = appendQuestionIndexes(indexInfoList, knowledge, chunk.ID, stored)
+				continue
+			}
 		}
 
 		generationRevision := chunk.ContentRevision
@@ -361,13 +378,24 @@ func (s *knowledgeService) processQuestionGenerationForChunks(
 			exitStatus = "index_questions_failed"
 			qErr = err
 			logger.Errorf(ctx, "Failed to index generated questions for batch %d: %v", payload.BatchIndex, err)
-			return fmt.Errorf("failed to index questions: %w", err)
+			return stopRetryOnPermanentEmbedding(fmt.Errorf("failed to index questions: %w", err))
 		}
 		indexBatchSucceeded = true
 		logger.Infof(ctx, "Indexed %d generated questions for knowledge=%s batch=%d",
 			len(indexInfoList), payload.KnowledgeID, payload.BatchIndex)
 	}
 	return nil
+}
+
+// storedQuestionsForRevision returns the generated questions already stored on
+// the chunk when they were produced from its current content revision, or nil
+// when there are none or they belong to an older revision.
+func storedQuestionsForRevision(chunk *types.Chunk) []types.GeneratedQuestion {
+	metadata, err := chunk.DocumentMetadata()
+	if err != nil || metadata == nil || metadata.GeneratedQuestionsRevision != chunk.ContentRevision {
+		return nil
+	}
+	return metadata.GeneratedQuestions
 }
 
 func questionGenerationLimit(count int) int {

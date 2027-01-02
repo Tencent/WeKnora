@@ -65,7 +65,7 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(
 	// unwind LIFO, so this one declared first executes last.
 	defer func() {
 		finalizeSubtaskDetached(ctx, s.repo, payload.KnowledgeID, "question_legacy",
-			retErr, superseded, isFinalAsynqAttempt(ctx), payload.Attempt)
+			retErr, superseded, isTerminalTaskExit(ctx, retErr), payload.Attempt)
 	}()
 	defer func() {
 		logger.Infof(
@@ -392,7 +392,7 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(
 		if err := retrieveEngine.BatchIndex(ctx, embeddingModel, indexInfoList); err != nil {
 			exitStatus = "index_questions_failed"
 			logger.Errorf(ctx, "Failed to index generated questions: %v", err)
-			return fmt.Errorf("failed to index questions: %w", err)
+			return stopRetryOnPermanentEmbedding(fmt.Errorf("failed to index questions: %w", err))
 		}
 		indexBatchSucceeded = true
 		logger.Infof(ctx, "Successfully indexed %d generated questions for knowledge: %s",
