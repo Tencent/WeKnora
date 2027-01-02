@@ -1156,10 +1156,15 @@ func buildFallbackMessages(chatManage *types.ChatManage, promptContent string) [
 	// forbids prior knowledge ("reply ONLY based on retrieved information"),
 	// which directly contradicts the fallback's purpose.
 	if strings.TrimSpace(promptContent) != "" {
+		// Long-term memory rides at the end of the system prompt, exactly like
+		// the non-fallback completion path (chat_pipeline/common.go). Without
+		// this, a no-hit fallback answer silently loses everything the turn
+		// recalled: the memory was fetched (memory_recalled event fired) but
+		// never reached the model.
 		messages = append(messages, chat.Message{
 			Role: "system",
 			Content: promptContent + "\n\n" + types.SourceDataBoundaryPrompt +
-				"\n\n" + types.SourcedAnswerOutputPrompt,
+				"\n\n" + types.SourcedAnswerOutputPrompt + chatManage.MemoryPrompt,
 		})
 	}
 
