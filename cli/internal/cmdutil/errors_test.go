@@ -110,3 +110,45 @@ func TestClassifyHTTPError_500Generic_StaysServerError(t *testing.T) {
 		})
 	}
 }
+
+func TestWrapfCarriesRetryAfterFromCause(t *testing.T) {
+	cause := &sdk.APIError{StatusCode: 429, RetryAfterSeconds: 42}
+
+	for _, tc := range []struct {
+		name string
+		code ErrorCode
+		want int
+	}{
+		{"retryable code", CodeServerRateLimited, 42},
+		{"unknown retryability", CodeServerError, 42},
+		{"overridden non-retryable code", CodeSessionCreateFailed, 0},
+		{"overridden credential error", CodeAuthBadCredential, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := Wrapf(tc.code, cause, "list knowledge bases")
+			if err.Code != tc.code {
+				t.Errorf("Code = %v, want %v", err.Code, tc.code)
+			}
+			if err.RetryAfterSeconds != tc.want {
+				t.Errorf("RetryAfterSeconds = %d, want %d", err.RetryAfterSeconds, tc.want)
+			}
+		})
+	}
+
+	// Transport layers wrap the SDK error; errors.As has to see through that.
+	wrapped := Wrapf(CodeServerRateLimited, fmt.Errorf("do request: %w", cause), "list knowledge bases")
+	if wrapped.RetryAfterSeconds != 42 {
+		t.Errorf("RetryAfterSeconds through %%w = %d, want 42", wrapped.RetryAfterSeconds)
+	}
+}
+
+func TestWrapfWithoutRetryAfterHint(t *testing.T) {
+	for _, cause := range []error{
+		&sdk.APIError{StatusCode: 500},
+		errors.New("connection refused"),
+	} {
+		if err := Wrapf(CodeServerError, cause, "server exploded"); err.RetryAfterSeconds != 0 {
+			t.Errorf("RetryAfterSeconds = %d, want 0 for cause %v", err.RetryAfterSeconds, cause)
+		}
+	}
+}
