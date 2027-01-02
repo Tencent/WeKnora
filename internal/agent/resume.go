@@ -9,6 +9,7 @@ import (
 	agenttools "github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/modelgov"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/types"
 )
@@ -144,14 +145,21 @@ func (e *AgentEngine) Resume(
 
 	if _, err := e.executeLoop(ctx, state, snap.Query, messages, tools, sessionID, messageID); err != nil {
 		logger.Errorf(ctx, "[Agent] Resumed execution failed: %v", err)
+		errMsg := err.Error()
+		errCode := ""
+		if code, msg, ok := modelgov.ClassifyUserError(err); ok {
+			errCode = code
+			errMsg = msg
+		}
 		if emitErr := e.eventBus.Emit(ctx, event.Event{
 			ID:        generateEventID("error"),
 			Type:      event.EventError,
 			SessionID: sessionID,
 			Data: event.ErrorData{
-				Error:     err.Error(),
+				Error:     errMsg,
 				Stage:     "agent_execution",
 				SessionID: sessionID,
+				ErrorCode: errCode,
 			},
 		}); emitErr != nil {
 			logger.Warnf(ctx, "[Agent] Failed to emit resumed execution error: %v", emitErr)

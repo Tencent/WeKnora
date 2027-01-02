@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/event"
+	"github.com/Tencent/WeKnora/internal/modelgov"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
@@ -378,5 +379,33 @@ func TestIMQAFailureReply(t *testing.T) {
 	}
 	if got := imQAFailureReply(errors.New("boom")); got != imErrorFallback {
 		t.Fatalf("other error = %q, want %q", got, imErrorFallback)
+	}
+}
+
+func TestIMQAFailureReplyBudgetAndPipelineErrors(t *testing.T) {
+	enCtx := context.WithValue(context.Background(), types.LanguageContextKey, "en-US")
+
+	gotBudget := imQAFailureReplyForContext(enCtx, modelgov.ErrBudget)
+	wantBudget := "Workspace model budget exceeded. " +
+		"Contact your workspace administrator or wait for the budget to reset."
+	if gotBudget != wantBudget {
+		t.Fatalf("en-US budget = %q", gotBudget)
+	}
+
+	gotUnpriced := imQAFailureReplyForContext(enCtx, modelgov.ErrUnpriced)
+	wantUnpriced := "Model pricing is not configured. " +
+		"Ask your workspace administrator to configure pricing for this model."
+	if gotUnpriced != wantUnpriced {
+		t.Fatalf("en-US unpriced = %q", gotUnpriced)
+	}
+
+	budgetErr := imPipelineError(event.ErrorData{ErrorCode: modelgov.ErrorCodeBudgetExceeded})
+	if !errors.Is(budgetErr, modelgov.ErrBudget) {
+		t.Fatalf("imPipelineError budget did not wrap ErrBudget: %v", budgetErr)
+	}
+
+	unpricedErr := imPipelineError(event.ErrorData{ErrorCode: modelgov.ErrorCodeUnpriced})
+	if !errors.Is(unpricedErr, modelgov.ErrUnpriced) {
+		t.Fatalf("imPipelineError unpriced did not wrap ErrUnpriced: %v", unpricedErr)
 	}
 }

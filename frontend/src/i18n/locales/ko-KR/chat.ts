@@ -343,6 +343,8 @@ export default {
     wikiFieldAffectedPages: '영향을 받는 페이지',
     wikiAffectedCount: '{count}개 페이지의 링크가 업데이트되었습니다',
     processError: '처리 오류',
+    modelBudgetExceeded: '워크스페이스 모델 예산을 초과했습니다. 워크스페이스 관리자에게 문의하거나 예산 초기화를 기다려 주세요.',
+    modelUnpriced: '모델 가격이 설정되지 않았습니다. 워크스페이스 관리자에게 이 모델의 가격 설정을 요청해 주세요.',
     sessionExcerpt: '대화 발췌',
     noAnswerContent: '(답변 내용 없음)',
     manualSourcesHeading: '참고 출처',

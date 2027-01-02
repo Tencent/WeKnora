@@ -21,6 +21,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser/anydoc"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/modelgov"
 	"github.com/Tencent/WeKnora/internal/models/asr"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
 	"github.com/Tencent/WeKnora/internal/sourceloc"
@@ -687,13 +688,17 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 			// Map vector store / embedding errors to a stable code so
 			// the UI can offer actionable hints.
 			isPermanentEmbedding := errors.Is(err, retriever.ErrPermanentEmbedding)
-			code := werrors.ErrCodeVectorStoreWriteFailed
-			if isPermanentEmbedding {
-				code = werrors.ErrCodeEmbeddingProviderFail
-			} else if isLikelyRateLimitError(err) {
-				code = werrors.ErrCodeEmbeddingRateLimit
+			code, message, isBudgetBlocked := modelgov.ClassifyUserError(err)
+			if !isBudgetBlocked {
+				code = werrors.ErrCodeVectorStoreWriteFailed
+				message = "batch index failed"
+				if isPermanentEmbedding {
+					code = werrors.ErrCodeEmbeddingProviderFail
+				} else if isLikelyRateLimitError(err) {
+					code = werrors.ErrCodeEmbeddingRateLimit
+				}
 			}
-			if !isPermanentEmbedding && summaryTaskWillRetry(ctx) {
+			if !isPermanentEmbedding && !isBudgetBlocked && summaryTaskWillRetry(ctx) {
 				s.failStageRetryable(ctx, knowledge.ID, types.StageEmbedding,
 					code, "batch index failed", err)
 				return fmt.Errorf("batch index: %w", err)
@@ -702,7 +707,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 				return saveErr
 			}
 			s.failStage(ctx, knowledge.ID, types.StageEmbedding,
-				code, "batch index failed", err)
+				code, message, err)
 			return nil
 		}
 		logger.GetLogger(ctx).Infof("processChunks batch index successfully, with %d index", len(textChunks))

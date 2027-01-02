@@ -111,6 +111,24 @@ function setup(t: TestContext, mode: 'ordinary' | 'quick-timeline' | 'agent') {
   }
 }
 
+for (const rawFirst of [false, true]) {
+  test(`blocked Agent turn skips success callbacks (preceding raw error: ${rawFirst})`, async t => {
+    const h = setup(t, 'agent')
+    h.send('agent_query')
+    if (rawFirst) {
+      const raw = 'LLM call failed: model budget exceeded'
+      h.send('error', raw, true, { stage: 'agent_execution', error: raw })
+    }
+    const msg = 'Workspace model budget exceeded'
+    h.send('error', msg, true, {
+      stage: 'agent_execution', error: msg, error_code: 'MODEL_BUDGET_EXCEEDED',
+    })
+    h.send('complete', '', true, { final_content: '' })
+    await h.flush()
+    assert.deepEqual([h.replies.length, h.turns.length], [0, 0])
+  })
+}
+
 test('a continuation created during replay renders each answer chunk before completion', async t => {
   const h = setup(t, 'agent')
   h.send('agent_query')

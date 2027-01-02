@@ -752,6 +752,8 @@ export default {
     "preparingAnswer": "Preparing an answer…",
     "previewContent": "Preview content",
     "processError": "Processing error",
+    "modelBudgetExceeded": "Workspace model budget exceeded. Contact your workspace administrator or wait for the budget to reset.",
+    "modelUnpriced": "Model pricing is not configured. Ask your workspace administrator to configure pricing for this model.",
     "rawOutputLabel": "Raw output",
     "rawTextLabel": "Raw text",
     "referenceChunkCount": "{count} chunk(s)",

@@ -343,6 +343,8 @@ export default {
     wikiFieldAffectedPages: 'Затронутые страницы',
     wikiAffectedCount: 'Ссылки на {count} страницах обновлены',
     processError: 'Ошибка обработки',
+    modelBudgetExceeded: 'Превышен бюджет на модели рабочей области. Обратитесь к администратору или дождитесь обновления бюджета.',
+    modelUnpriced: 'Стоимость модели не настроена. Попросите администратора рабочей области настроить стоимость этой модели.',
     sessionExcerpt: 'Выдержка из сессии',
     noAnswerContent: '(Нет содержимого ответа)',
     manualSourcesHeading: 'Источники',

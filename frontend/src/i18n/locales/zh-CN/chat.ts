@@ -343,6 +343,8 @@ export default {
     wikiFieldAffectedPages: '受影响页面',
     wikiAffectedCount: '{count} 个页面的链接已更新',
     processError: '处理出错',
+    modelBudgetExceeded: '工作空间模型预算已超限，请联系工作空间管理员或等待预算重置。',
+    modelUnpriced: '模型价格未配置，请联系工作空间管理员配置该模型的价格。',
     sessionExcerpt: '会话摘录',
     noAnswerContent: '（无回答内容）',
     manualSourcesHeading: '参考来源',

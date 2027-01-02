@@ -250,6 +250,8 @@ func TestParseErrorCodes(t *testing.T) {
 		ErrCodeDocReaderParseFailed,
 		ErrCodeChunkingFailed,
 		ErrCodeEmbeddingRateLimit,
+		ErrCodeModelBudgetExceeded,
+		ErrCodeModelUnpriced,
 		ErrCodeEmbeddingProviderFail,
 		ErrCodeVectorStoreWriteFailed,
 		ErrCodeMultimodalVLMFailed,
@@ -259,8 +261,8 @@ func TestParseErrorCodes(t *testing.T) {
 		ErrCodeUnknown,
 	}
 
-	if len(codes) != 12 {
-		t.Fatalf("parse error codes = %d, want 12", len(codes))
+	if len(codes) != 14 {
+		t.Fatalf("parse error codes = %d, want 14", len(codes))
 	}
 
 	seen := make(map[string]bool, len(codes))

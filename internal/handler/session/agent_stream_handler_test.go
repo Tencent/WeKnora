@@ -27,6 +27,15 @@ func (s *capturingStreamManager) AppendEvent(
 	return nil
 }
 
+func (s *capturingStreamManager) GetEvents(
+	_ context.Context, _, _ string, fromOffset int,
+) ([]interfaces.StreamEvent, int, error) {
+	if fromOffset >= len(s.events) {
+		return nil, len(s.events), nil
+	}
+	return s.events[fromOffset:], len(s.events), nil
+}
+
 // A failed tool execution is still a tool result: the SSE event must keep
 // response_type=tool_result with success=false in its metadata, because
 // response_type=error is reserved for internal agent failures (handleError).
@@ -75,6 +84,26 @@ func TestAgentStreamHandlerInternalErrorKeepsErrorType(t *testing.T) {
 	evt := streams.events[0]
 	require.Equal(t, types.ResponseTypeError, evt.Type)
 	require.True(t, evt.Done)
+}
+
+func TestAgentStreamHandlerForwardsErrorCode(t *testing.T) {
+	streams := &capturingStreamManager{}
+	h := NewAgentStreamHandler(
+		context.Background(), "sess-1", "msg-1", "req-1", 1, time.Now(),
+		&types.Message{}, streams, nil, nil, nil, nil,
+	)
+
+	err := h.handleError(context.Background(), event.Event{
+		ID: "evt-budget", Type: event.EventError,
+		Data: event.ErrorData{
+			Stage:     "agent_execution",
+			Error:     "Workspace model budget exceeded",
+			ErrorCode: "MODEL_BUDGET_EXCEEDED",
+		},
+	})
+	require.NoError(t, err)
+	require.Len(t, streams.events, 1)
+	require.Equal(t, "MODEL_BUDGET_EXCEEDED", streams.events[0].Data["error_code"])
 }
 
 func TestAgentStreamHandlerForwardsOperationDataChange(t *testing.T) {

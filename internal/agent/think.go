@@ -33,6 +33,7 @@ type streamLLMResult struct {
 	Usage              *types.TokenUsage
 	FinishReason       string // actual finish_reason from LLM (captured from last stream chunk)
 	StreamError        string // error message from stream (e.g., timeout), kept separate from Content
+	StreamCause        error
 }
 
 // streamLLMToEventBus streams LLM response through EventBus (generic method)
@@ -123,6 +124,7 @@ streamLoop:
 		// reason about a partial call instead of seeing a clean empty response.
 		if chunk.ResponseType == types.ResponseTypeError {
 			result.StreamError = chunk.Content
+			result.StreamCause = chunk.StreamCause
 			if len(chunk.ToolCalls) > 0 {
 				result.ToolCalls = chunk.ToolCalls
 			}
@@ -263,6 +265,12 @@ streamLoop:
 	// preamble stand in as the final answer while a 30 KB write_sandbox_file
 	// call was silently dropped.
 	if result.StreamError != "" {
+		if result.StreamCause != nil {
+			if noReplay {
+				return result, fmt.Errorf("%w: %w", errRoutedStream, result.StreamCause)
+			}
+			return result, fmt.Errorf("LLM stream error: %w", result.StreamCause)
+		}
 		if noReplay {
 			return result, fmt.Errorf("%w: %s", errRoutedStream, result.StreamError)
 		}
@@ -730,7 +738,7 @@ func (e *AgentEngine) callLLMWithRetry(
 			})
 			if synthErr := e.streamFinalAnswerToEventBus(ctx, query, state, sessionID, messages); synthErr != nil {
 				logger.Errorf(ctx, "[Agent] Final answer synthesis also failed: %v", synthErr)
-				return nil, fmt.Errorf("LLM call failed: %w (synthesis also failed: %v)", err, synthErr)
+				return nil, fmt.Errorf("LLM call failed: %w (synthesis also failed: %w)", err, synthErr)
 			}
 			state.IsComplete = true
 			return nil, nil // graceful degradation succeeded

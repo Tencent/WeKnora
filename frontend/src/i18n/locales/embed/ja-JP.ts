@@ -752,6 +752,8 @@ export default {
     "preparingAnswer": "回答を準備しています…",
     "previewContent": "内容をプレビュー",
     "processError": "処理エラー",
+    "modelBudgetExceeded": "ワークスペースのモデル予算を超過しました。ワークスペースの管理者に連絡するか、予算のリセットをお待ちください。",
+    "modelUnpriced": "モデルの料金が設定されていません。ワークスペースの管理者にこのモデルの料金設定を依頼してください。",
     "rawOutputLabel": "生の出力",
     "rawTextLabel": "元テキスト",
     "referenceChunkCount": "{count}件のチャンク",
