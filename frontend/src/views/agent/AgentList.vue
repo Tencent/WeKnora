@@ -1092,16 +1092,18 @@ const fetchList = (force = false) => {
 }
 
 // 检查 URL 参数并打开编辑模态框
-const resolveAgentForEdit = (editId: string, sourceTenantId?: string): CustomAgent | null => {
-  const own = agents.value.find(a => a.id === editId)
-  if (own) return own
-  if (sourceTenantId) {
-    const shared = sharedAgents.value.find(
-      s => s.agent?.id === editId && String(s.source_tenant_id) === sourceTenantId,
-    )
-    if (shared?.agent) return shared.agent as CustomAgent
-  }
-  return null
+const resolveAgentForEdit = (editId: string): CustomAgent | null => {
+  // Only own-tenant agents may open in the editor. A deep link targeting a
+  // cross-tenant shared agent falls back to the read-only detail drawer in
+  // checkAndOpenEditModal instead of resolving to an editable agent here.
+  return agents.value.find(a => a.id === editId) || null
+}
+
+const resolveSharedAgentForEdit = (editId: string, sourceTenantId?: string) => {
+  return sharedAgents.value.find(
+    s => s.agent?.id === editId
+      && (!sourceTenantId || String(s.source_tenant_id) === sourceTenantId),
+  ) || null
 }
 
 let editOpenGeneration = 0
@@ -1120,11 +1122,21 @@ const checkAndOpenEditModal = async () => {
     return
   }
   if (editId) {
-    const agent = resolveAgentForEdit(editId, sourceTenantId)
-    // A route change can remove a creator filter before the corresponding
-    // all-agent fetch completes. Keep the deep-link query intact so the list
-    // refresh callback can resolve and open the target instead of losing it.
-    if (!agent) return
+    const agent = resolveAgentForEdit(editId)
+    if (!agent) {
+      const shared = resolveSharedAgentForEdit(editId, sourceTenantId)
+      if (shared) {
+        // Shared agents are read-only for the receiver: show the same detail
+        // drawer as clicking a shared card, and drop the edit deep link.
+        openSharedAgentDetail(shared)
+        const { edit: _e, section: _s, highlight: _h, sourceTenantId: _st, ...rest } = route.query
+        router.replace({ path: route.path, query: rest })
+      }
+      // A route change can remove a creator filter before the corresponding
+      // all-agent fetch completes. Keep the deep-link query intact so the list
+      // refresh callback can resolve and open the target instead of losing it.
+      return
+    }
 
     const requestedSection = section || 'basic'
     const requestedHighlight = (route.query.highlight as string) || ''
@@ -1317,6 +1329,9 @@ const handleEdit = (agent: AgentWithUI) => {
 // mutation; this gate just hides buttons the user has no authority
 // to use.
 function canManageAgent(agent: AgentWithUI): boolean {
+  // Cross-tenant shared agents are never manageable by the receiver,
+  // regardless of the receiver's tenant role.
+  if ((agent as any).source_tenant_id || (agent as any).share_id) return false
   const userId = authStore.user?.id || ''
   const creatorId = (agent as any).created_by || ''
   // A creator demoted to Viewer no longer manages it (access.CreatorRoleFloor).
