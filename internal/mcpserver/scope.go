@@ -31,13 +31,42 @@ func optionalKnowledgeBaseSelectors(req mcp.CallToolRequest) ([]string, error) {
 	return selectors, nil
 }
 
-// allowedKnowledgeBases returns every knowledge base the endpoint may touch,
-// each one re-authorized for the calling principal through access.ResolveKB
-// so a stale or foreign ID in the allowlist is dropped rather than trusted.
-// An unrestricted endpoint sees the workspace's own knowledge bases.
+// workspaceKnowledgeBases keeps owned bases first for name matches and checks
+// each organization share against the caller's current viewer permissions.
+func (s *Server) workspaceKnowledgeBases(ctx context.Context) ([]*types.KnowledgeBase, error) {
+	kbs, err := s.kbService.ListKnowledgeBases(ctx)
+	if err != nil || s.kbShareService == nil {
+		return kbs, err
+	}
+	caller := types.CallerFromContext(ctx)
+	shared, err := s.kbShareService.ListSharedKnowledgeBases(ctx, caller.TenantID, caller.Role)
+	if err != nil {
+		logger.Warnf(ctx, "[mcpserver] failed to list shared knowledge bases: %v", err)
+		return kbs, nil
+	}
+	seen := make(map[string]bool, len(kbs)+len(shared))
+	for _, kb := range kbs {
+		seen[kb.ID] = true
+	}
+	for _, info := range shared {
+		if info == nil || info.KnowledgeBase == nil || seen[info.KnowledgeBase.ID] {
+			continue
+		}
+		kb := info.KnowledgeBase
+		if _, err := s.resolveKB(ctx, kb, types.OrgRoleViewer); err != nil {
+			continue
+		}
+		seen[kb.ID] = true
+		kbs = append(kbs, kb)
+	}
+	return kbs, nil
+}
+
+// allowedKnowledgeBases uses the workspace scope unless the endpoint pins an
+// explicit allowlist. Re-authorize pinned IDs on every call as grants can lapse.
 func (s *Server) allowedKnowledgeBases(ctx context.Context, ep *types.MCPEndpoint) ([]*types.KnowledgeBase, error) {
 	if !ep.RestrictsKnowledgeBases() {
-		return s.kbService.ListKnowledgeBases(ctx)
+		return s.workspaceKnowledgeBases(ctx)
 	}
 	out := make([]*types.KnowledgeBase, 0, len(ep.KnowledgeBaseIDs))
 	for _, id := range ep.KnowledgeBaseIDs {
