@@ -42,8 +42,11 @@ async function fixture(t: TestContext, overrides: {
     getWikiStats: async () => ({}),
     ...overrides,
   }
+  const harness = vueFixture(t)
+  // Let Node 22 emit its MockTimers warning before capturing errors from component mount onward.
+  await flush()
   t.mock.method(console, 'error', (...args: unknown[]) => errors.push(args))
-  const { vm, close } = vueFixture(t).component(new URL('./WikiBrowser.vue', import.meta.url), {
+  const { vm, close } = harness.component(new URL('./WikiBrowser.vue', import.meta.url), {
     marked: markdown,
     'vue-router': { useRoute: () => ({ query: {} }) },
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
@@ -75,7 +78,7 @@ test('page navigation consumes all response titles without a separate title requ
     for (const [slug, title] of Object.entries(titles)) assert.equal(f.vm.slugDisplayName(slug), title)
     assert.equal(f.calls.length, 1)
     assert.deepEqual(f.calls[0], { name: 'getWikiPage', args: ['kb-1', 'first'] })
-    assert.equal(f.errors.length, 0)
+    assert.deepEqual(f.errors, [])
   } finally { f.close() }
 })
 
