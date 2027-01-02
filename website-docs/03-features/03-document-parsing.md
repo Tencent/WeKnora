@@ -363,6 +363,7 @@ gRPC 响应中不再返回 chunks（`ReadResponse` 没有 chunk 字段）；`Exc
 | `DOCREADER_GRPC_MAX_WORKERS`（`GRPC_MAX_WORKERS`） | 4 | gRPC 线程池并发数 |
 | `DOCREADER_GRPC_MAX_FILE_SIZE_MB`（`MAX_FILE_SIZE_MB`） | 50（MB） | gRPC 收发消息上限（换算为字节） |
 | `DOCREADER_GRPC_PORT`（`PORT`） | 50051 | gRPC 监听端口 |
+| `DOCREADER_ARCHIVE_MAX_ENTRY_BYTES` | 67108864（64 MiB） | ZIP 归档单条目解压字节上限（十进制正整数，空值/非法值回退默认，上限钳制至总解压上限 256 MiB；作用于所有经 docreader 校验的归档，调大会增加单条目内存与耗时） |
 | `DOCREADER_DOCX_MAX_PAGES` | 0（不限） | DOCX 最大处理页数 |
 | `DOCREADER_MARKITDOWN_MAX_WORKERS` | 1 | MarkItDown 并发限流（≤0 关闭限流） |
 | `DOCREADER_ODL_MAX_WORKERS` | 1 | OpenDataLoader（JVM）并发限流 |
