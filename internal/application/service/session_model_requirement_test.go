@@ -269,3 +269,17 @@ func TestResolveWebSearchEnabled(t *testing.T) {
 	assert.True(t, resolveWebSearchEnabled(&types.QARequest{CustomAgent: agent(true), WebSearchEnabled: true}))
 	assert.True(t, resolveWebSearchEnabled(&types.QARequest{WebSearchEnabled: true}), "no agent keeps the switch")
 }
+
+func TestResolveChatModelIDRejectsStalePersonalSelection(t *testing.T) {
+	svc := &sessionService{modelService: &stubModelService{modelsByID: map[string]*types.Model{
+		"workspace": {ID: "workspace", Type: types.ModelTypeKnowledgeQA},
+	}}}
+	req := &types.QARequest{
+		Session:        &types.Session{},
+		CustomAgent:    &types.CustomAgent{ID: "quick", Config: types.CustomAgentConfig{ModelID: "workspace"}},
+		SummaryModelID: "plan-no-longer-active",
+	}
+	id, _, err := svc.resolveChatModelID(t.Context(), req, nil, nil)
+	require.Error(t, err)
+	assert.Empty(t, id)
+}

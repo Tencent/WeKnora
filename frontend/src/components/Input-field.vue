@@ -25,6 +25,7 @@ import AgentSelector from './AgentSelector.vue';
 import HostApprovalModeSelect from './HostApprovalModeSelect.vue';
 import { getCaretCoordinates } from '@/utils/caret';
 import { getRootZoom, rectToCssPx, cssViewportSize } from '@/utils/zoom';
+import { usePersonalChatModels } from '@/composables/usePersonalChatModels';
 import { type ModelConfig } from '@/api/model';
 import { selectInitialModelId } from '@/utils/modelDefaults';
 import {
@@ -80,7 +81,7 @@ const {
   agents,
   disabledOwnAgentIds,
   allModels,
-  chatModels: availableModels,
+  chatModels: workspaceModels,
   webSearchProviders,
 } = storeToRefs(chatResources);
 const { t, locale } = useI18n();
@@ -664,6 +665,10 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
+  initialChatModelId: {
+    type: String,
+    default: ''
+  },
   // Embedded only: the host owns the model choice (v-model:model-id) so the
   // main chat's pick is neither read nor overwritten. '' follows
   // defaultModelId.
@@ -1133,9 +1138,27 @@ const enabledAgents = computed(() =>
 // scoping is removed on write so other readers cannot resurrect it.
 const LAST_CHAT_MODEL_LEGACY_KEY = 'weknora_last_chat_model_id'
 
+const personalChat = usePersonalChatModels(
+  () => !props.embeddedMode && !settingsStore.selectedAgentSourceTenantId,
+  () => selectedAgentId.value,
+)
+const availableModels = computed(() => personalChat.models.value.length
+  ? [...workspaceModels.value, ...personalChat.models.value] : workspaceModels.value)
+
+// A chat picker override lasts for this conversation, including the transition
+// from the new-chat page. Never put a personal ID in shared WeKnora_settings.
+const chatOverride = ref<string | null>(props.initialChatModelId || null)
+watch([selectedAgentId, personalChat.scope, () => props.sessionId], () => { chatOverride.value = null })
+const personalChatId = computed(() => {
+  const id = chatOverride.value ?? personalChat.preferred.value
+  return personalChat.has(id) ? id : ''
+})
+
 const readLastChatModelID = (): string => loadPreference('last_chat_model') || ''
 
 const writeLastChatModelID = (id: string) => {
+  // The personal default can only be changed in the agent editor.
+  if (id.startsWith('plan-')) return
   if (id) {
     savePreference('last_chat_model', id)
   } else {
@@ -1153,7 +1176,7 @@ const writeLastChatModelID = (id: string) => {
 const initChatModelSelection = () => {
   const lastPick = readLastChatModelID();
   const currentSelectedModel = settingsStore.conversationModels.selectedChatModelId;
-  const initialSelection = lastPick || currentSelectedModel || '';
+  const initialSelection = lastPick || (currentSelectedModel?.startsWith('plan-') ? '' : currentSelectedModel) || '';
   settingsStore.updateConversationModels({
     summaryModelId: initialSelection,
     selectedChatModelId: initialSelection,
@@ -1184,7 +1207,7 @@ const ensureModelSelection = () => {
   if (lastPick && !isAvailable(lastPick)) writeLastChatModelID('');
   if (isAvailable(selectedModelId.value)) return;
   const replacement = [lastPick, agentModelId.value].find(isAvailable)
-    || selectInitialModelId(availableModels.value, 'KnowledgeQA') || '';
+    || selectInitialModelId(availableModels.value.filter(model => !model.id?.startsWith('plan-')), 'KnowledgeQA') || '';
   if (replacement !== selectedModelId.value) {
     settingsStore.updateConversationModels({ selectedChatModelId: replacement, summaryModelId: replacement });
   }
@@ -1263,9 +1286,13 @@ const handleModelChange = (value: string | number | Array<string | number> | und
   // "remember my last pick" should always have meant — the previous PUT
   // /tenants/kv/conversation-config required Admin+, so a Viewer or
   // Contributor switching models from the chat input got a 403.
-  writeLastChatModelID(val);
-  selectedModelId.value = val;
   showModelSelector.value = false;
+  if (val.startsWith('plan-')) {
+    if (personalChat.has(val)) chatOverride.value = val
+    return
+  }
+  chatOverride.value = val
+  writeLastChatModelID(val);
 
   settingsStore.updateConversationModels({
     summaryModelId: val,
@@ -1275,7 +1302,7 @@ const handleModelChange = (value: string | number | Array<string | number> | und
 };
 
 const selectedModel = computed(() => {
-  return availableModels.value.find(model => model.id === selectedModelId.value);
+  return availableModels.value.find(model => model.id === (personalChatId.value || selectedModelId.value));
 });
 
 // What the composer shows and sends. Embedded, an empty or no longer
@@ -1292,7 +1319,7 @@ const composerModel = computed(() => {
   return embeddedPickedModel.value || embeddedDefaultModel.value;
 });
 const composerModelId = computed(() => {
-  if (!props.embeddedMode) return selectedModelId.value;
+  if (!props.embeddedMode) return personalChatId.value || selectedModelId.value;
   return composerModel.value?.id || '';
 });
 
@@ -2417,7 +2444,7 @@ const createSession = async (
   const attachmentFiles = uploadedAttachments.value;
 
   ensureModelSelection();
-  emit('send-msg', val, selectedModelId.value, mentionedItems, imageFiles, attachmentFiles, options);
+  emit('send-msg', val, personalChatId.value || selectedModelId.value, mentionedItems, imageFiles, attachmentFiles, options);
 
   // Clean up image previews
   uploadedImages.value.forEach(img => URL.revokeObjectURL(img.preview));
@@ -3319,7 +3346,8 @@ defineExpose({
                   <div class="model-option-left">
                     <div class="model-option-name-wrap">
                       <span class="model-option-name">{{ modelDisplayName(model) }}</span>
-                      <span v-if="model.display_name" class="model-option-raw-name">{{ model.name }}</span>
+                      <span v-if="model.id?.startsWith('plan-')" class="model-option-raw-name">{{ $t('modelSettings.plan.personal') }}</span>
+                      <span v-else-if="model.display_name" class="model-option-raw-name">{{ model.name }}</span>
                     </div>
                   </div>
                   <span

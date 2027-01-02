@@ -48,7 +48,7 @@ test('host page navigation preserves the assistant draft and uploads but clears 
   }
 })
 
-for (const mode of ['normal', 'embedded', 'after', 'inject']) {
+for (const mode of ['normal', 'personal', 'embedded', 'after', 'inject']) {
   test(`${mode} send clears the draft and restores focus after the DOM update`, async () => {
     const effects = [], ticks = []
     let sentModel
@@ -61,6 +61,7 @@ for (const mode of ['normal', 'embedded', 'after', 'inject']) {
       props: { isReplying: ['after', 'inject'].includes(mode), canSteer: true, embeddedMode: mode === 'embedded' },
       uploadedAttachments: { value: [] }, uploadedImages: { value: [] },
       allSelectedItems: { value: [] }, selectedModelId: { value: 'model' },
+      personalChatId: { value: mode === 'personal' ? 'plan-test' : '' },
       composerModelId: { value: 'host-model' },
       selectedAgent: { value: { config: {} } },
       settingsStore: {}, chatResources: { isLoaded: () => true }, ensureModelSelection() {},
@@ -80,6 +81,7 @@ for (const mode of ['normal', 'embedded', 'after', 'inject']) {
     // Embedded, the host's model goes out, never the main chat's pick.
     if (mode === 'embedded') assert.equal(sentModel, 'host-model')
     if (mode === 'normal') assert.equal(sentModel, 'model')
+    if (mode === 'personal') assert.equal(sentModel, 'plan-test')
     for (const resolve of ticks) resolve()
     await new Promise(setImmediate)
     assert.deepEqual(effects.at(-1), ['focus', true])

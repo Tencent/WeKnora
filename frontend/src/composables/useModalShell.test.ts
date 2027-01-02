@@ -16,6 +16,8 @@ const renderer = vue.createRenderer<any, any>({
 
 function fixture() {
   const dialogs: any[] = []
+  const storage = new Map<string, string>()
+  const agentUpdates: any[] = []
   const warnings: string[] = []
   const window = Object.assign(new EventTarget(), { setInterval, clearInterval })
   const errors: unknown[][] = []
@@ -45,14 +47,32 @@ function fixture() {
       MessagePlugin: { success() {}, error() {}, warning(message: string) { warnings.push(message) } },
     },
     '@/stores/ui': { useUIStore: () => ui },
-    '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true }) },
+    '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true, user: { id: 'tester' }, effectiveTenantId: 1 }) },
+    './preferenceStorage': {
+      safeGetItem: (key: string) => storage.get(key),
+      safeSetItem: (key: string, value: string) => storage.set(key, value),
+      safeRemoveItem: (key: string) => storage.delete(key),
+    },
+    '@/api/modelOAuth': {
+      oauthChanged: 'oauth-change',
+      listOAuthProviders: async () => [{ id: 'plan-test', type: 'KnowledgeQA' }],
+      personalModels: (models: unknown[]) => models,
+    },
     '@/stores/organization': { useOrganizationStore: () => ({ sharedKnowledgeBases: [] }) },
     '@/stores/chatResources': { useChatResourcesStore: () => chat },
     '@/stores/editorResources': { useEditorResourcesStore: () => resources },
     '@/stores/deploymentCapabilities': {
       useDeploymentCapabilitiesStore: () => ({ isSupported: () => true, async ensureLoaded() {} }),
     },
-    '@/api/agent': { listIMChannels: async () => ({ data: [] }) },
+    '@/api/agent': {
+      BUILTIN_QUICK_ANSWER_ID: 'builtin-quick-answer',
+      listIMChannels: async () => ({ data: [] }),
+      createAgent: async (payload: any) => {
+        agentUpdates.push(payload)
+        return { data: { ...payload, id: 'created-agent' } }
+      },
+      updateAgent: async (_id: string, payload: unknown) => { agentUpdates.push(payload) },
+    },
     '@/api/assistant': { ASSISTANT_ACCESS_LEVELS: ['read_only', 'confirm', 'auto_write'] },
     '@/api/embed': { listEmbedChannels: async () => ({ data: [] }) },
     '@/api/skill': {},
@@ -65,7 +85,7 @@ function fixture() {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     }).outputText
     runInNewContext(compiled, {
-      exports, setTimeout, clearTimeout, CustomEvent,
+      exports, setTimeout, clearTimeout, CustomEvent, Event,
       console: { ...console, error: (...args: unknown[]) => errors.push(args) },
       window,
       require(name: string) {
@@ -77,7 +97,9 @@ function fixture() {
     })
     return exports
   }
+  modules['@/config/contextualGuides'] = { markContextualGuideDone() {} }
   modules['@/composables/useAssistantPageContext'] = { useAssistantPageContext() {} }
+  modules['@/composables/usePersonalChatModels'] = evaluate(readFileSync(new URL('./usePersonalChatModels.ts', import.meta.url), 'utf8'))
   modules['@/composables/useModalShell'] = evaluate(readFileSync(new URL('./useModalShell.ts', import.meta.url), 'utf8'))
   modules['@/utils/assistantDataChange'] = evaluate(readFileSync(new URL('../utils/assistantDataChange.ts', import.meta.url), 'utf8'))
   function mount(path: string, props: Record<string, any>) {
@@ -92,7 +114,7 @@ function fixture() {
     app.mount({})
     return { vm: instance.value, unmount: () => { app.unmount(); assert.deepEqual(errors, []) } }
   }
-  return { mount, dialogs, resources, chat, ui, warnings, emit: modules['@/utils/assistantDataChange'].emitAssistantDataChange }
+  return { mount, dialogs, resources, chat, ui, warnings, storage, agentUpdates, emit: modules['@/utils/assistantDataChange'].emitAssistantDataChange }
 }
 
 async function settle() {
@@ -123,6 +145,123 @@ test('agent creation prefills vision and ASR defaults without enabling uploads o
     assert.equal(vm.formData.config.asr_model_id, 'explicit-asr')
   } finally { unmount() }
 })
+
+test('Quick Answer keeps personal choices out of the shared agent and supports cancel and reset', async () => {
+  const f = fixture()
+  const props = vue.reactive({
+    visible: false, mode: 'edit',
+    agent: { id: 'builtin-quick-answer', is_builtin: true, config: { agent_mode: 'quick-answer', model_id: 'model' } },
+    'onUpdate:visible': (value: boolean) => { props.visible = value },
+  })
+  const { vm, unmount } = f.mount('../views/agent/AgentEditorModal.vue', props)
+  const open = async () => { props.visible = true; await settle() }
+  try {
+    await open()
+    assert.equal(vm.answerModels.length, 2)
+    assert.equal(vm.personalModelId, '')
+    vm.chooseAnswerModel('plan-test')
+    assert.equal(vm.modalShell.isDirty(), true)
+    assert.equal(vm.formData.config.model_id, 'model')
+    vm.modalShell.requestClose()
+    f.dialogs[0].onConfirm()
+    await settle()
+    assert.equal(f.storage.size, 0)
+
+    f.chat.allModels.push({ ...f.chat.allModels[0], id: 'other', is_default: false })
+    await open()
+    vm.chooseAnswerModel('other')
+    await settle()
+    assert.equal(vm.formData.config.model_id, 'other')
+    vm.chooseAnswerModel('plan-test')
+    await settle()
+    assert.equal(vm.formData.config.model_id, 'model')
+    await vm.handleSave()
+    await settle()
+    assert.deepEqual([...f.storage.values()], ['plan-test'])
+    assert.equal(f.agentUpdates.length, 0)
+    await open()
+    assert.equal(vm.personalModelId, 'plan-test')
+    assert.equal(vm.modalShell.isDirty(), false)
+    vm.formData.config.temperature += 0.1
+    vm.chooseAnswerModel('model')
+    await vm.handleSave()
+    assert.equal(f.storage.size, 0)
+    assert.equal(f.agentUpdates.length, 1)
+    assert.equal(f.agentUpdates[0].config.model_id, 'model')
+    assert.doesNotMatch(JSON.stringify(f.agentUpdates[0]), /plan-test/)
+  } finally { unmount() }
+})
+
+test('a missing default can be fixed in the same Quick Answer picker', async () => {
+  const f = fixture()
+  const props = vue.reactive({
+    visible: false, mode: 'edit',
+    agent: { id: 'builtin-quick-answer', is_builtin: true, config: { agent_mode: 'quick-answer', model_id: 'removed' } },
+    'onUpdate:visible': (value: boolean) => { props.visible = value },
+  })
+  const { vm, unmount } = f.mount('../views/agent/AgentEditorModal.vue', props)
+  try {
+    props.visible = true
+    await settle()
+    vm.chooseAnswerModel('plan-test')
+    await vm.handleSave()
+    assert.equal(props.visible, true)
+    assert.equal(vm.currentSection, 'model')
+    assert.equal(f.storage.size, 0)
+    assert.equal(f.agentUpdates.length, 0)
+    vm.chooseAnswerModel('model')
+    await vm.handleSave()
+    assert.equal(f.agentUpdates[0].config.model_id, 'model')
+    assert.equal(f.storage.size, 0)
+  } finally { unmount() }
+})
+
+for (const agentMode of ['quick-answer', 'smart-reasoning']) {
+  test(`${agentMode} agents can use personal models on creation and after reopening`, async () => {
+    const f = fixture()
+    const props = vue.reactive({
+      visible: false, mode: 'create', agent: null as any,
+      'onUpdate:visible': (value: boolean) => { props.visible = value },
+    })
+    const { vm, unmount } = f.mount('../views/agent/AgentEditorModal.vue', props)
+    try {
+      props.visible = true
+      await settle()
+      vm.agentMode = agentMode
+      await settle()
+      vm.formData.name = 'Agent'
+      vm.formData.config.system_prompt = 'Answer questions.'
+      vm.formData.config.context_template = '{{context}}'
+      vm.chooseAnswerModel('plan-test')
+      assert.equal(vm.personalModelId, 'plan-test')
+      assert.equal(f.storage.size, 0)
+      await vm.handleSave()
+      await settle()
+      assert.equal(f.agentUpdates.length, 1)
+      assert.equal(f.agentUpdates[0].config.model_id, 'model')
+      assert.doesNotMatch(JSON.stringify(f.agentUpdates), /plan-test/)
+      assert.equal(vm.personalModelId, 'plan-test')
+      assert.equal(vm.formData.id, 'created-agent')
+      props.visible = false
+      await settle()
+      props.mode = 'edit'
+      props.agent = { ...f.agentUpdates[0], id: 'created-agent' }
+      props.visible = true
+      await settle()
+      assert.equal(vm.personalModelId, 'plan-test')
+      props.visible = false
+      await settle()
+      props.agent = { ...props.agent, id: 'second-agent' }
+      props.visible = true
+      await settle()
+      assert.equal(vm.personalModelId, '')
+      vm.chooseAnswerModel('plan-test')
+      await vm.handleSave()
+      assert.equal(f.storage.size, 2)
+      assert.equal(f.agentUpdates.length, 1)
+    } finally { unmount() }
+  })
+}
 
 for (const mode of ['edit', 'create'] as const) {
   test(`${mode}: initialization stays clean, while real edits require confirmation`, async () => {

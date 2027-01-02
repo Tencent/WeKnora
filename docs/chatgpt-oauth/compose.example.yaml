@@ -1,0 +1,20 @@
+# Optional overlay for one local app replica. Build from the repository root.
+# Use Docker Compose with !override support. See README.md.
+services:
+  frontend:
+    image: weknora-native-ui:local
+    ports: !override
+      - "127.0.0.1:${CHATGPT_PLAN_PORT:-18082}:80"
+  app:
+    image: weknora-native-app:local
+    ports: !override []
+    environment:
+      WEKNORA_MODEL_OAUTH_ORIGIN: "http://127.0.0.1:${CHATGPT_PLAN_PORT:-18082}"
+      WEKNORA_CHATGPT_PLAN_DIR: /data/chatgpt-plan/credentials
+      WEKNORA_CHATGPT_PLAN_PROXY: "${WEKNORA_CHATGPT_PLAN_PROXY:-}"
+      SYSTEM_AES_KEY: "${SYSTEM_AES_KEY:?A stable SYSTEM_AES_KEY is required for personal credentials}"
+    volumes:
+      - chatgpt-plan-native:/data/chatgpt-plan
+
+volumes:
+  chatgpt-plan-native: {}

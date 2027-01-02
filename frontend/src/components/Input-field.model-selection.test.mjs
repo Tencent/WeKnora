@@ -95,3 +95,14 @@ test('an embedded composer leaves the platform model and preference untouched', 
   assert.equal(f.selectedModelId.value, 'retired')
   assert.equal(f.saved(), 'retired')
 })
+
+test('a personal ChatGPT model is never an automatic fallback', async t => {
+  const f = fixture(t)
+  const personal = { id: 'plan-personal', type: 'KnowledgeQA' }
+  f.availableModels.value = [personal]
+  await f.loadChatModels()
+  assert.equal(f.selectedModelId.value, '')
+  f.availableModels.value = [personal, ...models]
+  await nextTick()
+  assert.equal(f.selectedModelId.value, 'default')
+})

@@ -191,6 +191,7 @@
                         @stop-failed="handleStopFailed" :isReplying="isReplying" :composer-locked="composerLocked" :sessionId="session_id"
                         :assistantMessageId="currentAssistantMessageId" :embeddedMode="embeddedMode"
                         :model-id="modelId" :default-model-id="defaultModelId"
+                        :initial-chat-model-id="session_id === openingChat.id ? openingChat.model : ''"
                         @update:model-id="(id) => emit('update:modelId', id)"
                         :queuedSteers="steerQueue.filter(item => item.delivery === 'after')" :canSteer="isAgentStreamSession()">
                         <template v-if="$slots['composer-chips']" #chips>
@@ -456,6 +457,12 @@ const route = useRoute();
 const router = useRouter();
 const session_id = ref<string>(props.session_id || normalizeRouteParam(route.params.chatid));
 watch(session_id, () => childTabs.reset(), { flush: 'sync' });
+// The first send clears the menu draft before the session detail mounts the
+// composer. Keep its explicit choice for follow-ups in this session only.
+const openingChat = {
+    id: session_id.value,
+    model: !props.embeddedMode && firstQuery.value ? firstModelId.value : '',
+};
 const currentSession = ref<SessionDetail | null>(null);
 // A session ID can be revisited while requests from its previous visit are still pending.
 let chatLoadVersion = 0;
@@ -2120,7 +2127,7 @@ onMounted(async () => {
     } else if (!props.embeddedMode && firstQuery.value) {
         scrollLock.value = true;
         historyLoading.value = false;
-        if (firstModelId.value) {
+        if (firstModelId.value && !firstModelId.value.startsWith('plan-')) {
             useSettingsStoreInstance.updateConversationModels({
                 summaryModelId: firstModelId.value,
                 selectedChatModelId: firstModelId.value,

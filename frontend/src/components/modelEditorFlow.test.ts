@@ -32,6 +32,7 @@ async function fixture(options: {
   initiallyVisible?: boolean
   draft?: Record<string, unknown>
   edit?: boolean
+  personal?: boolean
   check?: (payload: any) => Promise<Result>
   save?: (payload: any) => Promise<void>
   providers?: any[]
@@ -64,9 +65,10 @@ async function fixture(options: {
   }
   const toasts: string[] = []
   const visibility: boolean[] = []
-  const props = reactive<{ visible: boolean; modelType: string; modelData: any; draft?: Record<string, unknown> }>({
+  const props = reactive<{ visible: boolean; modelType: string; modelData: any; draft?: Record<string, unknown>; oauthProviders?: { id: string; available: boolean }[] }>({
     visible: options.initiallyVisible ?? false,
     draft: options.draft,
+    oauthProviders: options.personal ? [{ id: 'chatgpt', available: true }, { id: 'other', available: true }] : undefined,
     modelType: options.initialType || options.type || 'chat',
     modelData: options.edit ? {
       id: 'saved-model', modelName: 'old-model', name: '', source: 'remote',
@@ -136,6 +138,42 @@ async function fixture(options: {
   await nextTick()
   return { vm, props, requests, saves, toasts, visibility, resolves, catalogEvents, catalogRequests, close: () => app.unmount() }
 }
+test('ChatGPT uses the chat source selector and never submits a workspace credential', async () => {
+  const f = await fixture({ personal: true })
+  try {
+    assert.equal(f.vm.canSelectPlan, true)
+    f.vm.planSelected = true
+    await nextTick()
+    assert.equal(f.vm.usingPlan, true)
+    assert.equal(f.vm.personalPlan.id, 'chatgpt')
+    f.vm.providerId = 'other'
+    await nextTick()
+    assert.equal(f.vm.personalPlan.id, 'other')
+    await f.vm.handleConfirm()
+    assert.equal(f.saves.length, 0)
+    assert.equal(f.requests.length, 0)
+    await f.vm.selectModelType('embedding')
+    assert.equal(f.vm.usingPlan, false)
+    assert.equal(f.vm.canSelectPlan, false)
+    await f.vm.selectModelType('chat')
+    assert.equal(f.vm.usingPlan, false)
+    assert.equal(f.vm.formData.apiKey, '')
+  } finally {
+    f.close()
+  }
+})
+
+test('ChatGPT source stays hidden on deployments without the feature and when editing shared models', async () => {
+  for (const options of [{}, { edit: true, personal: true }]) {
+    const f = await fixture(options)
+    try {
+      assert.ok(!f.vm.canSelectPlan)
+    } finally {
+      f.close()
+    }
+  }
+})
+
 test('API key label follows the selected provider authentication requirement', async () => {
   const f = await fixture ({
     providers: [

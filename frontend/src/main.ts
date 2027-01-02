@@ -1,3 +1,5 @@
+import { modelOAuthCallback } from "./modelOAuthCallback";
+import { manageOAuth, pendingProvider, returnedProvider, oauthResult } from "./api/modelOAuth";
 import { createApp } from "vue";
 import { createPinia } from "pinia";
 import App from "./App.vue";
@@ -55,6 +57,26 @@ async function bootstrap() {
     } catch {
       // best-effort; capabilities stay at defaults until the next refresh
     }
+  }
+
+  if (modelOAuthCallback !== undefined) {
+    const provider = sessionStorage.getItem(pendingProvider);
+    sessionStorage.removeItem(pendingProvider);
+    let result = "invalid";
+    try {
+      if (provider && modelOAuthCallback && localStorage.getItem("weknora_token")) {
+        const state = await manageOAuth(provider, "finish", { callback: modelOAuthCallback });
+        result = state.result || "invalid";
+      }
+    } catch {
+      result = "network";
+    }
+    if (provider) {
+      sessionStorage.setItem(returnedProvider, provider);
+      sessionStorage.setItem(oauthResult, result);
+    }
+    window.location.replace("/platform/settings?section=models");
+    return;
   }
 
   app.use(router);
