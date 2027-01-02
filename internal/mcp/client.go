@@ -103,8 +103,14 @@ var errDiscoverProbeOnly = errors.New("protocol probe does not open legacy sessi
 func (t *discoverTransport) SendRequest(
 	ctx context.Context, request transport.JSONRPCRequest,
 ) (*transport.JSONRPCResponse, error) {
-	if request.Method == string(mcp.MethodInitialize) && t.probeOnly.Load() {
-		return nil, errDiscoverProbeOnly
+	if request.Method == string(mcp.MethodInitialize) {
+		if t.probeOnly.Load() {
+			return nil, errDiscoverProbeOnly
+		}
+		if diag := initDiagnosticTargetFromContext(ctx); diag != nil {
+			diag.reset()
+			ctx = withInitHTTPDiagnostic(ctx, diag)
+		}
 	}
 	if request.Method == string(mcp.MethodToolsCall) {
 		// Resolve inside the SDK's multi-round-trip loop, including retries
@@ -156,29 +162,29 @@ func applyAuthHeaders(headers map[string]string, ac *types.MCPAuthConfig) {
 	switch ac.AuthType {
 	case types.MCPAuthAPIKey:
 		if ac.APIKey != "" {
-			name := ac.APIKeyHeader
+			name := strings.TrimSpace(ac.APIKeyHeader)
 			if name == "" {
 				name = "X-API-Key"
 			}
-			headers[name] = ac.APIKey
+			setHeaderCaseInsensitive(headers, name, ac.APIKey)
 		}
 	case types.MCPAuthBearer:
 		if ac.Token != "" {
-			headers["Authorization"] = "Bearer " + ac.Token
+			setHeaderCaseInsensitive(headers, "Authorization", "Bearer "+ac.Token)
 		}
 	case types.MCPAuthNone:
 		// Backward compatibility for rows that predate AuthType: infer from
 		// whichever static credential is set, preserving the historical
 		// behavior so existing services keep authenticating after upgrade.
 		if ac.APIKey != "" {
-			headers["X-API-Key"] = ac.APIKey
+			setHeaderCaseInsensitive(headers, "X-API-Key", ac.APIKey)
 		}
 		if ac.Token != "" {
-			headers["Authorization"] = "Bearer " + ac.Token
+			setHeaderCaseInsensitive(headers, "Authorization", "Bearer "+ac.Token)
 		}
 	}
 	for key, value := range ac.CustomHeaders {
-		headers[key] = value
+		setHeaderCaseInsensitive(headers, key, value)
 	}
 }
 
@@ -237,7 +243,7 @@ func NewMCPClient(config *ClientConfig) (MCPClient, error) {
 	// Build headers
 	headers := make(map[string]string)
 	for key, value := range config.Service.Headers {
-		headers[key] = value
+		setHeaderCaseInsensitive(headers, key, value)
 	}
 	applyAuthHeaders(headers, config.Service.AuthConfig)
 
@@ -256,7 +262,9 @@ func NewMCPClient(config *ClientConfig) (MCPClient, error) {
 		}
 		// Only wrap MCP traffic. OAuth may contact a separate token issuer.
 		rpcClient := *httpClient
-		rpcClient.Transport = &toolHeaderTransport{RoundTripper: httpClient.Transport, origin: origin}
+		rpcClient.Transport = &initDiagnosticTransport{
+			RoundTripper: &toolHeaderTransport{RoundTripper: httpClient.Transport, origin: origin},
+		}
 		httpClient = &rpcClient
 	}
 
@@ -508,14 +516,46 @@ func (c *mcpGoClient) Initialize(ctx context.Context) (*InitializeResult, error)
 		},
 	}
 
-	result, err := oauthCall(ctx, c, func() (*mcp.InitializeResult, error) {
-		result, err := c.client.Initialize(ctx, req)
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
+	diag := &initHTTPDiagnostic{}
+	initOnce := func(attemptReq mcp.InitializeRequest, attemptDiag *initHTTPDiagnostic) (*mcp.InitializeResult, error) {
+		initCtx := withInitDiagnosticTarget(ctx, attemptDiag)
+		return oauthCall(ctx, c, func() (*mcp.InitializeResult, error) {
+			result, err := c.client.Initialize(initCtx, attemptReq)
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return result, err
+		})
+	}
+	result, err := initOnce(req, diag)
+	failure := diag.snapshot()
+	usedLegacyFallback := false
+	if err != nil && ctx.Err() == nil && asOAuthRequired(err) == nil &&
+		shouldRetryLegacyStreamableVersion(c.service, err, failure) {
+		for _, fallbackVersion := range legacyStreamableFallbackVersions {
+			if ctx.Err() != nil {
+				err = ctx.Err()
+				break
+			}
+			fallbackReq := req
+			fallbackReq.Params.ProtocolVersion = fallbackVersion
+			fallbackDiag := &initHTTPDiagnostic{}
+			fallbackResult, fallbackErr := initOnce(fallbackReq, fallbackDiag)
+			if fallbackErr == nil {
+				result, err = fallbackResult, nil
+				usedLegacyFallback = true
+				break
+			}
+			if ctx.Err() != nil {
+				err = ctx.Err()
+				break
+			}
+			if !shouldRetryLegacyStreamableVersion(c.service, fallbackErr, fallbackDiag.snapshot()) {
+				break
+			}
 		}
-		return result, err
-	})
-	if err == nil && c.shouldReprobe(ctx, result.ProtocolVersion) {
+	}
+	if err == nil && !usedLegacyFallback && c.shouldReprobe(ctx, result.ProtocolVersion) {
 		if modern := c.adoptModernProbe(ctx, req); modern != nil {
 			result = modern
 		}
@@ -525,7 +565,7 @@ func (c *mcpGoClient) Initialize(ctx context.Context) (*InitializeResult, error)
 		if oerr := asOAuthRequired(err); oerr != nil {
 			return nil, oerr
 		}
-		return nil, fmt.Errorf("failed to initialize: %w", err)
+		return nil, fmt.Errorf("failed to initialize: %w", enrichInitializeError(err, c.service, failure))
 	}
 
 	c.initialized.Store(true)
