@@ -342,6 +342,7 @@ func TestExtractor_Extract_TruncatedProseIsNotDeclined(t *testing.T) {
 		{"responses max_output_tokens: retriable", "max_output_tokens", false},
 		{"case and space variant: retriable", " Max_Tokens ", false},
 		{"stream broke before stop: retriable", types.FinishReasonIncomplete, false},
+		{"GLM inference interrupted: retriable", "network_error", false},
 		{"no finish reason reported: retriable", "", false},
 	}
 	for _, tc := range cases {

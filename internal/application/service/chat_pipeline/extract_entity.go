@@ -151,11 +151,11 @@ func previewDeclinedText(s string) string {
 // modelStoppedOnItsOwn reports whether finish_reason proves the model ended
 // its answer by itself, which is the only case where a prose answer can be
 // read as a refusal. Budget exhaustion (every spelling IsLengthFinishReason
-// accepts), a stream that broke before the stop event ("incomplete"), and an
-// adapter that reports no reason at all are treated as possible truncation.
+// accepts), interrupted output ("incomplete" or GLM's "network_error"), and
+// a missing finish reason are treated as possible truncation.
 func modelStoppedOnItsOwn(reason string) bool {
 	r := strings.ToLower(strings.TrimSpace(reason))
-	return r != "" && r != types.FinishReasonIncomplete && !IsLengthFinishReason(r)
+	return r != "" && r != types.FinishReasonIncomplete && r != "network_error" && !IsLengthFinishReason(r)
 }
 
 // Extractor is a struct for extracting entities
