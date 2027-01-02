@@ -153,7 +153,11 @@ func TestNativeRegistrationAndStream(t *testing.T) {
 	if _, err := ask("https://example.invalid", ""); err == nil {
 		t.Fatal("alternate target")
 	}
-	for _, extra := range []string{`,"tools":[{}]`, `,"tools":[{"type":"tool_search"}]`, `,"tools":[{"type":"mcp","server_url":"https://example.invalid"}]`} {
+	for _, extra := range []string{
+		`,"tools":[{}]`,
+		`,"tools":[{"type":"tool_search"}]`,
+		`,"tools":[{"type":"mcp","server_url":"https://example.invalid"}]`,
+	} {
 		if _, err := ask(destURL, extra); err == nil {
 			t.Fatal("unsupported or malformed tool accepted")
 		}

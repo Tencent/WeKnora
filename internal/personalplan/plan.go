@@ -36,7 +36,8 @@ func owner(ctx context.Context) (types.Caller, error) {
 	caller := types.CallerFromContext(ctx)
 	tenant, _ := types.TenantIDFromContext(ctx)
 	user, _ := types.UserIDFromContext(ctx)
-	if types.PrincipalAuthSourceFromContext(ctx) != types.AuthSourceWeb || caller.TenantID == 0 || caller.UserID == "" ||
+	if types.PrincipalAuthSourceFromContext(ctx) != types.AuthSourceWeb ||
+		caller.TenantID == 0 || caller.UserID == "" ||
 		caller.TenantID != tenant || caller.UserID != user {
 		return types.Caller{}, ErrUnavailable
 	}
@@ -90,7 +91,8 @@ func Resolve(ctx context.Context, id string) (*types.Model, chat.Chat, error) {
 	client := acc.Chat(id)
 	model := &types.Model{
 		ID: id, TenantID: types.CallerFromContext(ctx).TenantID, Name: client.GetModelName(),
-		DisplayName: info.Name + " · " + state.Selected, Type: types.ModelTypeKnowledgeQA, Source: types.ModelSourceRemote,
+		DisplayName: info.Name + " · " + state.Selected,
+		Type:        types.ModelTypeKnowledgeQA, Source: types.ModelSourceRemote,
 		Status: types.ModelStatusActive, Parameters: types.ModelParameters{ContextWindow: info.ContextWindow},
 	}
 	return model, client, nil

@@ -70,7 +70,8 @@ func manageModelOAuth(c *gin.Context, registry *personalplan.Registry, id string
 		respond(personalplan.State{})
 		return
 	}
-	if c.Request.Method == http.MethodPost && (c.GetHeader("Origin") != origin || c.ContentType() != "application/json") {
+	if c.Request.Method == http.MethodPost &&
+		(c.GetHeader("Origin") != origin || c.ContentType() != "application/json") {
 		c.AbortWithStatus(http.StatusForbidden)
 		return
 	}

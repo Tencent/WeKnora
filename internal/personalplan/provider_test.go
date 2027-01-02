@@ -28,8 +28,10 @@ func (p *fixtureProvider) Chat(string) chat.Chat                 { panic("unexpe
 func TestProviderDispatch(t *testing.T) {
 	t.Setenv(OriginEnv, "http://127.0.0.1:18082")
 	first := &fixtureProvider{info: chatGPTProvider{}.Descriptor()}
-	other := &fixtureProvider{info: Descriptor{ID: "example", Name: "Example", Label: "Example",
-		AuthorizationOrigin: "https://example.invalid"}}
+	other := &fixtureProvider{info: Descriptor{
+		ID: "example", Name: "Example", Label: "Example",
+		AuthorizationOrigin: "https://example.invalid",
+	}}
 	r := NewRegistry(first, other)
 	first.state = State{Connected: true, Allowed: true, Selected: "same", ModelID: ModelID(ChatGPTID, "1234")}
 	other.state = State{Connected: true, Allowed: true, Selected: "same", ModelID: ModelID("example", "1234")}

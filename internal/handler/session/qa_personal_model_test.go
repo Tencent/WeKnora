@@ -21,7 +21,10 @@ type chatGrant struct {
 }
 
 func (chatGrant) Descriptor() personalplan.Descriptor {
-	return personalplan.Descriptor{ID: "example", Name: "Example", Label: "Example", AuthorizationOrigin: "https://example.invalid"}
+	return personalplan.Descriptor{
+		ID: "example", Name: "Example", Label: "Example",
+		AuthorizationOrigin: "https://example.invalid",
+	}
 }
 
 func (p chatGrant) Open(types.Caller) (personalplan.Connection, error) { return p, nil }
@@ -47,12 +50,17 @@ func TestPersonalModelOnAgentRequests(t *testing.T) {
 		{"shared", types.AgentModeSmartReasoning, "AgentQA", 2},
 	} {
 		t.Run(tc.agentID+"/"+tc.endpoint, func(t *testing.T) {
-			agent := &types.CustomAgent{ID: tc.agentID, TenantID: 1, Config: types.CustomAgentConfig{AgentMode: tc.mode, ModelID: "workspace"}}
+			agent := &types.CustomAgent{
+				ID: tc.agentID, TenantID: 1,
+				Config: types.CustomAgentConfig{AgentMode: tc.mode, ModelID: "workspace"},
+			}
 			if tc.source != 0 {
 				agent.TenantID = tc.source
 			}
-			h := &Handler{sessionService: agentFailureSessions{}, customAgentService: &resolveOwnAgentStub{agent: agent},
-				agentShareService: &resolveAgentShareStub{agent: agent}}
+			h := &Handler{
+				sessionService: agentFailureSessions{}, customAgentService: &resolveOwnAgentStub{agent: agent},
+				agentShareService: &resolveAgentShareStub{agent: agent},
+			}
 			c, _ := gin.CreateTestContext(httptest.NewRecorder())
 			c.Params = gin.Params{{Key: "session_id", Value: "one"}}
 			c.Set(types.TenantIDContextKey.String(), uint64(1))
@@ -60,8 +68,10 @@ func TestPersonalModelOnAgentRequests(t *testing.T) {
 			ctx := context.WithValue(t.Context(), types.TenantIDContextKey, uint64(1))
 			ctx = context.WithValue(ctx, types.UserIDContextKey, "member")
 			ctx = types.WithPrincipalAuthSource(ctx, types.AuthSourceWeb)
-			body, err := json.Marshal(CreateKnowledgeQARequest{Query: "hello", AgentID: tc.agentID,
-				AgentSourceTenantID: tc.source, SummaryModelID: "plan-example-123"})
+			body, err := json.Marshal(CreateKnowledgeQARequest{
+				Query: "hello", AgentID: tc.agentID,
+				AgentSourceTenantID: tc.source, SummaryModelID: "plan-example-123",
+			})
 			require.NoError(t, err)
 			c.Request = httptest.NewRequestWithContext(ctx, http.MethodPost, "/", bytes.NewReader(body))
 			rc, _, parseErr := h.parseQARequest(c, tc.endpoint)

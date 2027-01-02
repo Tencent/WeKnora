@@ -25,7 +25,8 @@ type (
 func (chatGPTProvider) Descriptor() Descriptor {
 	return Descriptor{
 		ID: ChatGPTID, Label: "OpenAI · ChatGPT", Name: "ChatGPT", Vendor: "openai",
-		AuthorizationOrigin: "https://auth.openai.com", UsageURL: "https://chatgpt.com/settings/usage", ContextWindow: 32768,
+		AuthorizationOrigin: "https://auth.openai.com", UsageURL: "https://chatgpt.com/settings/usage",
+		ContextWindow: 32768,
 	}
 }
 

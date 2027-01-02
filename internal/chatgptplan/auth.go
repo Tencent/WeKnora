@@ -1,3 +1,4 @@
+// Package chatgptplan handles personal ChatGPT grants and their Responses transport.
 package chatgptplan
 
 import (

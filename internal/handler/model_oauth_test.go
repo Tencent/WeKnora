@@ -19,7 +19,8 @@ func TestModelOAuthBrowserBoundary(t *testing.T) {
 	post := func(from, contentType, source string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/model-oauth/providers/chatgpt", strings.NewReader(`{"action":"connect"}`))
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/model-oauth/providers/chatgpt",
+			strings.NewReader(`{"action":"connect"}`))
 		req.Header.Set("Origin", from)
 		req.Header.Set("Content-Type", contentType)
 		c.Request = req.WithContext(types.WithPrincipalAuthSource(req.Context(), source))
@@ -52,7 +53,10 @@ type oauthFixture struct {
 }
 
 func (f *oauthFixture) Descriptor() personalplan.Descriptor {
-	return personalplan.Descriptor{ID: f.id, Label: f.id, Name: f.id, AuthorizationOrigin: "https://" + f.id + ".invalid"}
+	return personalplan.Descriptor{
+		ID: f.id, Label: f.id, Name: f.id,
+		AuthorizationOrigin: "https://" + f.id + ".invalid",
+	}
 }
 func (f *oauthFixture) Open(types.Caller) (personalplan.Connection, error) { return f, nil }
 func (f *oauthFixture) State() personalplan.State                          { return personalplan.State{} }
@@ -98,7 +102,8 @@ func TestModelOAuthProviderBinding(t *testing.T) {
 		t.Fatal("no browser binding")
 	}
 	cookie := w.Result().Cookies()[0]
-	if !cookie.HttpOnly || cookie.Path != "/api/v1/model-oauth/providers/first" || cookie.Value != first.received.Browser {
+	if !cookie.HttpOnly || cookie.Path != "/api/v1/model-oauth/providers/first" ||
+		cookie.Value != first.received.Browser {
 		t.Fatal("cookie scope")
 	}
 	if got := post("other", finish, cookie); !strings.Contains(got.Body.String(), `"result":"invalid"`) {
