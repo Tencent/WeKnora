@@ -234,7 +234,13 @@ func TestStaleEditorCannotOverwriteDynamicHeaders(t *testing.T) {
 
 func TestUpdateMCPServiceOAuthResource(t *testing.T) {
 	r := newDynamicHeaderRouter(t)
-	code, created := sendMCP(t, r, http.MethodPost, "/mcp-services", `{"name":"oauth","enabled":true,"transport_type":"http-streamable","url":"https://mcp.example.com/mcp","auth_config":{"auth_type":"oauth","resource":"https://mcp.example.com/one"}}`)
+	code, created := sendMCP(t, r, http.MethodPost, "/mcp-services", `{
+		"name": "oauth",
+		"enabled": true,
+		"transport_type": "http-streamable",
+		"url": "https://mcp.example.com/mcp",
+		"auth_config": {"auth_type": "oauth", "resource": "https://mcp.example.com/one"}
+	}`)
 	require.Contains(t, []int{200, 201}, code)
 	require.Equal(t, "https://mcp.example.com/one", created.AuthConfig.Resource)
 	for _, tc := range []struct{ body, want string }{

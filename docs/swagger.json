@@ -27209,6 +27209,9 @@
                         "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader"
                     }
                 },
+                "resource": {
+                    "type": "string"
+                },
                 "scopes": {
                     "type": "array",
                     "items": {
@@ -42748,6 +42751,9 @@
                     "type": "string",
                     "x-agent": true
                 },
+                "auth_server_metadata_url": {
+                    "type": "string"
+                },
                 "auth_type": {
                     "description": "auth_type 留空表示无认证；bearer 发送 token，api_key 按 api_key_header 发送密钥",
                     "type": "string",
@@ -42773,6 +42779,9 @@
                     "items": {
                         "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader"
                     }
+                },
+                "resource": {
+                    "type": "string"
                 },
                 "scopes": {
                     "type": "array",
@@ -42817,6 +42826,9 @@
                     "items": {
                         "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader"
                     }
+                },
+                "resource": {
+                    "type": "string"
                 },
                 "scopes": {
                     "type": "array",

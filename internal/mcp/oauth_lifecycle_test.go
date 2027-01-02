@@ -383,19 +383,44 @@ func TestConfiguredResourceOnExpiryAndTransport401(t *testing.T) {
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					w.Header().Set("Content-Type", "application/json")
 					if r.URL.Path == "/metadata" {
-						_ = json.NewEncoder(w).Encode(map[string]any{"issuer": "http://" + r.Host, "token_endpoint": "http://" + r.Host + "/token", "authorization_endpoint": "http://" + r.Host + "/authorize", "response_types_supported": []string{"code"}})
+						issuer := "http://" + r.Host
+						_ = json.NewEncoder(w).Encode(map[string]any{
+							"issuer":                   issuer,
+							"token_endpoint":           issuer + "/token",
+							"authorization_endpoint":   issuer + "/authorize",
+							"response_types_supported": []string{"code"},
+						})
 						return
 					}
-					if r.ParseForm() != nil || r.PostForm.Get("resource") != resource || r.PostForm.Has("resource") != (resource != "") || r.PostForm.Get("grant_type") != "refresh_token" {
+					if r.ParseForm() != nil ||
+						r.PostForm.Get("resource") != resource ||
+						r.PostForm.Has("resource") != (resource != "") ||
+						r.PostForm.Get("grant_type") != "refresh_token" {
 						t.Error("unexpected refresh parameters")
-						w.WriteHeader(400)
+						w.WriteHeader(http.StatusBadRequest)
 						return
 					}
-					_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "new-access", "token_type": "Bearer", "expires_in": 3600})
+					_ = json.NewEncoder(w).Encode(map[string]any{
+						"access_token": "new-access",
+						"token_type":   "Bearer",
+						"expires_in":   3600,
+					})
 				}))
 				defer server.Close()
-				svc := &types.MCPService{ID: "svc-1", AuthConfig: &types.MCPAuthConfig{AuthType: types.MCPAuthOAuth, Resource: resource, AuthServerMetadataURL: server.URL + "/metadata"}}
-				cfg, ok, err := buildOAuthConfig(&ClientConfig{OAuthRepo: repo, Service: svc, Principal: principal, TenantID: 7}, server.Client())
+				svc := &types.MCPService{
+					ID: "svc-1",
+					AuthConfig: &types.MCPAuthConfig{
+						AuthType:              types.MCPAuthOAuth,
+						Resource:              resource,
+						AuthServerMetadataURL: server.URL + "/metadata",
+					},
+				}
+				cfg, ok, err := buildOAuthConfig(&ClientConfig{
+					OAuthRepo: repo,
+					Service:   svc,
+					Principal: principal,
+					TenantID:  7,
+				}, server.Client())
 				require.NoError(t, err)
 				require.True(t, ok)
 				runtime := newOAuthRuntime(repo, 7, principal, svc.ID, server.URL, cfg)
