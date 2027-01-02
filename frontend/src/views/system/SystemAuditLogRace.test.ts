@@ -5,6 +5,7 @@ import { compileScript, parse } from '@vue/compiler-sfc'
 import * as vue from 'vue'
 import type { AuditLog, ListAuditLogParams, ListAuditLogResponse } from '@/api/system'
 import { fixture, flush } from '../../test-utils/vueFixture.ts'
+import * as auditLogList from './auditLogList.ts'
 
 const componentFile = new URL('./SystemAuditLog.vue', import.meta.url)
 const { descriptor } = parse(readFileSync(componentFile, 'utf8'), { filename: componentFile.pathname })
@@ -97,6 +98,7 @@ function mountAuditLog(t: TestContext, nextTick: () => Promise<void> = vue.nextT
     '@/i18n/auditActionRegistry': { AUDIT_ACTION_I18N_ROOTS: { systemGlobal: 'audit' } },
     '@/i18n/auditActionLabel': { auditActionLabel: () => '' },
     '@/stores/auth': { useAuthStore: () => ({ user: null }) },
+    './auditLogList': auditLogList,
   }).default
   const { vm, close } = f.mount(component)
   function setScrollElements() {
@@ -128,7 +130,7 @@ function auditState(vm: {
 
 test('loads the first page and stops cursor pagination on a zero cursor or empty page', async t => {
   const { vm, requests } = mountAuditLog(t)
-  assert.deepEqual(requests[0].params, { after_id: undefined, limit: 50 })
+  assert.deepEqual(requests[0].params, { limit: 50 })
   requests[0].resolve(page([12, 11], 11))
   await flush()
   assert.deepEqual(auditState(vm), { ids: [12, 11], cursor: 11, hasMore: true, error: '', loading: false })
@@ -146,7 +148,7 @@ test('loads the first page and stops cursor pagination on a zero cursor or empty
   vm.reloadAuditLog()
   requests[2].resolve(page([20], 20))
   await flush()
-  assert.deepEqual(requests[2].params, { after_id: undefined, limit: 50 })
+  assert.deepEqual(requests[2].params, { limit: 50 })
   const emptyPage = vm.loadAuditLog(false)
   assert.deepEqual(requests[3].params, { after_id: 20, limit: 50 })
   requests[3].resolve(page([], 19))
@@ -165,7 +167,7 @@ test('refresh supersedes pending pagination and drops its late success', async t
   assert.equal(vm.auditLoading, true)
   vm.reloadAuditLog()
   assert.equal(requests.length, 3, 'in-flight pagination must allow a refresh')
-  assert.deepEqual(requests[2].params, { after_id: undefined, limit: 50 })
+  assert.deepEqual(requests[2].params, { limit: 50 })
   assert.deepEqual(auditState(vm), { ids: [30], cursor: 30, hasMore: true, error: '', loading: true })
 
   requests[2].resolve(page([40], 0))
@@ -204,9 +206,9 @@ test('consecutive refreshes keep the latest result and loading state through out
   vm.reloadAuditLog()
   assert.equal(requests.length, 4)
   assert.deepEqual(requests.slice(1).map(request => request.params), [
-    { after_id: undefined, limit: 50 },
-    { after_id: undefined, limit: 50 },
-    { after_id: undefined, limit: 50 },
+    { limit: 50 },
+    { limit: 50 },
+    { limit: 50 },
   ])
 
   requests[2].reject(new Error('stale network failure'))
@@ -247,7 +249,7 @@ test('shows forbidden, generic, and API errors and recovers on retry', async t =
   assert.equal(vm.auditLoading, false)
 
   vm.reloadAuditLog()
-  assert.deepEqual(requests[4].params, { after_id: undefined, limit: 50 })
+  assert.deepEqual(requests[4].params, { limit: 50 })
   assert.equal(vm.auditError, '')
   assert.equal(vm.auditLoading, true)
   requests[4].resolve(page([40], 0))

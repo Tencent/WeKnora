@@ -128,6 +128,16 @@ export default {
         empty: '暂无平台级审计事件。',
         forbidden: '无权查看平台审计日志。',
         systemActor: '系统',
+        filters: {
+          action: '事件类型',
+          outcome: '结果',
+          actorPlaceholder: '操作人 ID，如 api_platform:1',
+          apply: '筛选',
+          clear: '清除',
+        },
+        capped: '当前显示 {count} 条。可收窄筛选，或继续加载更早的记录。',
+        emptyFiltered: '没有匹配当前筛选条件的审计事件。',
+        loadOlder: '加载更早的记录',
         drawer: {
           sectionSummary: '事件概要',
           sectionIdentifiers: '关联标识',
