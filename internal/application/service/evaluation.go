@@ -99,6 +99,21 @@ func (e *evaluationMemoryStorage) update(taskID string, fn func(params *types.Ev
 	return nil
 }
 
+func (e *evaluationMemoryStorage) updateProgress(
+	ctx context.Context, taskID string, finished int, metric *types.MetricResult,
+) {
+	_ = e.update(taskID, func(params *types.EvaluationDetail) {
+		// A slower worker can reach storage after a newer snapshot. Never
+		// replace either the count or the corresponding metrics with older data.
+		if finished <= params.Task.Finished {
+			return
+		}
+		params.Task.Finished = finished
+		params.Metric = metric
+		logger.Infof(ctx, "Updated task progress: %d/%d completed", finished, params.Task.Total)
+	})
+}
+
 func (e *EvaluationService) EvaluationResult(ctx context.Context, taskID string) (*types.EvaluationDetail, error) {
 	logger.Info(ctx, "Start getting evaluation result")
 	logger.Infof(ctx, "Task ID: %s", taskID)
@@ -351,8 +366,6 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 	logger.Infof(ctx, "Knowledge created and indexed successfully, ID: %s", knowledge.ID)
 
 	// Initialize parallel evaluation metrics
-	var finished int
-	var mu sync.Mutex
 	var g errgroup.Group
 	metricHook := NewHookMetric(len(dataset))
 
@@ -394,18 +407,9 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 			metricHook.recordSearchResult(i, chatManage.SearchResult)
 			metricHook.recordRerankResult(i, chatManage.RerankResult)
 			metricHook.recordChatResponse(i, chatManage.ChatResponse)
-			metricHook.recordFinish(i)
 
-			// Update progress metrics
-			mu.Lock()
-			finished += 1
-			metricResult := metricHook.MetricResult()
-			mu.Unlock()
-			e.evaluationMemoryStorage.update(detail.Task.ID, func(params *types.EvaluationDetail) {
-				params.Metric = metricResult
-				params.Task.Finished = finished
-				logger.Infof(ctx, "Updated task progress: %d/%d completed", finished, params.Task.Total)
-			})
+			finished, result := metricHook.recordFinish(i)
+			e.evaluationMemoryStorage.updateProgress(ctx, detail.Task.ID, finished, result)
 			return nil
 		})
 	}
@@ -417,10 +421,11 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 		return err
 	}
 
-	// Final update of evaluation metrics
+	// All questions succeeded. An empty dataset also gets a non-nil metric.
+	finalMetric := metricHook.MetricResult()
 	e.evaluationMemoryStorage.update(detail.Task.ID, func(params *types.EvaluationDetail) {
-		params.Metric = metricHook.MetricResult()
-		params.Task.Finished = finished
+		params.Metric = finalMetric
+		params.Task.Finished = len(dataset)
 	})
 
 	logger.Infof(ctx, "Dataset evaluation completed successfully, task ID: %s", detail.Task.ID)

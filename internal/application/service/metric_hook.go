@@ -131,8 +131,8 @@ func (h *HookMetric) recordChatResponse(index int, chatResponse *types.ChatRespo
 	h.qaPairMetricList[index].chatResponse = chatResponse
 }
 
-// recordFinish finalizes metrics for a QA pair
-func (h *HookMetric) recordFinish(index int) {
+// recordFinish returns the completed count and average for the same set of QA pairs.
+func (h *HookMetric) recordFinish(index int) (int, *types.MetricResult) {
 	// Prepare retrieval source: prefer rerank results, fall back to search results
 	retrievalSource := h.qaPairMetricList[index].rerankResult
 	if len(retrievalSource) == 0 {
@@ -180,10 +180,10 @@ func (h *HookMetric) recordFinish(index int) {
 		GeneratedGT:    qaPair.Answer,
 	}
 
-	// Thread-safe append of metrics
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.metricResults.Append(metricInput)
+	return len(h.metricResults.results), h.metricResults.Avg()
 }
 
 // MetricResult returns the averaged metric results
