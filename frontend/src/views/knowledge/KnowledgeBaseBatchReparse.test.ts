@@ -11,7 +11,7 @@ type Row = {
   description?: string
 }
 type QueryResult = { success: boolean; data: Row[] }
-type ListQuery = { page: number; page_size: number; folder_path?: string }
+type ListQuery = { page: number; page_size: number; folder_path?: string; parse_status?: string  }
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -74,6 +74,21 @@ async function setup(t: TestContext, initialRows: Row[] = [row('doc')]) {
     if (!holdSubmission) result.resolve({ success: true })
     return result.promise
   })
+  const listKnowledgeFiles = t.mock.fn(async (kb: string, query: ListQuery) => {
+    const source = scopes.get(kb + '/') || []
+    const filtered = source.filter(item =>
+      !query.parse_status || item.parse_status === query.parse_status
+    )
+    const start = (query.page - 1) * query.page_size
+
+    return {
+      success: true,
+      data: filtered.slice(start, start + query.page_size),
+      total: filtered.length,
+      page: query.page,
+      page_size: query.page_size,
+    }
+  })
   const messages = { success: t.mock.fn(), error: t.mock.fn(), warning: t.mock.fn(), info: t.mock.fn() }
   const page = f.component(new URL('./KnowledgeBase.vue', import.meta.url), {
     'vue-router': { useRoute: () => route, useRouter: () => ({ replace() {} }) },
@@ -93,10 +108,11 @@ async function setup(t: TestContext, initialRows: Row[] = [row('doc')]) {
     '@/hooks/useMarqueeSelect': { useMarqueeSelect: () => ({}) },
     '@/composables/useAssistantPageContext': { useAssistantPageContext() {} },
     '@/utils/kbPermission': { permissionCanEditKB: () => true, permissionCanManageKB: () => true },
-    '@/utils/knowledgeDeletion': {}, '@/utils/knowledgeTrace': {},
+    '@/utils/knowledgeDeletion': { waitForKnowledgeDeletion: async () => 'completed' }, '@/utils/knowledgeTrace': {},
     '@/utils/knowledgeProcessingStall': stall, '@/api/wiki': {}, '@/api/knowledge-base': {},
     '@/api/knowledge-base/index': {
-      batchQueryKnowledge, batchReparseKnowledge,
+      batchQueryKnowledge, batchReparseKnowledge, listKnowledgeFiles,
+      reparseKnowledge: async () => ({ success: true }),
       listKnowledgeFolders: async () => ({ data: { folders: [{ path: 'other', name: 'other' }] } }),
       listKnowledgeTags: async () => ({ data: { data: [], total: 0 } }),
     },
@@ -673,3 +689,190 @@ for (const destination of ['folder', 'knowledge base'] as const) {
     assertBoundedQueries(f.queries)
   })
 }
+test('retry only failed documents and skip completed documents', async t => {
+  const f = await setup(t, [
+    row('doc-1', 'completed'),
+    row('doc-2', 'failed'),
+    row('doc-3', 'failed'),
+    row('doc-4', 'failed'),
+    row('doc-5', 'failed'),
+  ])
+
+  await f.vm.retryAllFailed()
+  await flush()
+
+  assert.equal(f.submissions.length, 1)
+  assert.deepEqual(f.submissions[0].ids, [
+    'doc-2',
+    'doc-3',
+    'doc-4',
+    'doc-5',
+  ])
+})
+
+test('retry 450 failed documents in batches of 200', async t => {
+  const documents = []
+  for (let index = 0; index < 450; index++) {
+    documents.push(row(`doc-${index}`, 'failed'))
+  }
+
+  const f = await setup(t, documents)
+
+  await f.vm.retryAllFailed()
+  await flush()
+
+  assert.equal(f.submissions.length, 3)
+
+  assert.deepEqual(
+    f.submissions.map(batch => batch.ids.length),
+    [200, 200, 50]
+  )
+
+  assert.deepEqual(
+    f.submissions.flatMap(batch => batch.ids),
+    documents.map(doc => doc.id)
+  )
+})
+
+test('show error and reset loading when retry fails', async t => {
+  const f = await setup(t, [
+    row('doc-1', 'failed'),
+    row('doc-2', 'failed'),
+  ])
+
+  f.holdSubmission()
+
+  const retry = f.vm.retryAllFailed()
+  await flush()
+
+  assert.equal(f.vm.retryingFailed, true)
+
+  f.submissions[0].result.reject(new Error('Network failure'))
+
+  await retry
+  await flush()
+
+  assert.equal(f.vm.retryingFailed, false)
+  assert.equal(f.messages.error.mock.callCount(), 1)
+  assert.equal(f.messages.success.mock.callCount(), 0)
+})
+
+test('refresh the failed count when an upload finishes with failed documents', async t => {
+  const f = await setup(t, [])
+  assert.equal(f.vm.failedDocumentCount, 0)
+
+  f.setScope('kb', '', [
+    row('doc-1', 'completed'),
+    row('doc-2', 'failed'),
+  ])
+
+  f.window.dispatchEvent(new CustomEvent('knowledgeFileUploaded', {
+    detail: { kbId: 'kb', settled: true },
+  }))
+
+  await flush()
+
+  assert.equal(f.vm.failedDocumentCount, 1)
+})
+
+test('retry tracks failures outside the loaded page through acknowledgement and completion', async t => {
+  const f = await setup(t, [])
+  f.autoReply()
+  f.setScope('kb', '', [row('hidden', 'failed')])
+  await f.vm.retryAllFailed()
+  await advance(t, 1500)
+  await f.vm.retryAllFailed()
+  assert.equal(f.submissions.length, 1)
+  assert.deepEqual(f.queries[0].ids, ['hidden'])
+
+  f.setScope('kb', '', [row('hidden', 'processing')])
+  await advance(t, 1500)
+  assert.equal(f.vm.failedDocumentCount, 0)
+  f.setScope('kb', '', [row('hidden', 'failed')])
+  await advance(t, 1500)
+  assert.equal(f.vm.failedDocumentCount, 1)
+  await f.vm.retryAllFailed()
+  assert.equal(f.submissions.length, 2)
+})
+
+test('switching knowledge bases stops remaining retry batches', async t => {
+  const f = await setup(t, [])
+  f.setScope('kb', '', Array.from({ length: 201 }, (_, i) => row(String(i), 'failed')))
+  f.holdSubmission()
+  const retry = f.vm.retryAllFailed()
+  await flush()
+  f.route.params.kbId = 'other'
+  await flush()
+  f.submissions[0].result.resolve({ success: true })
+  await retry
+  await advance(t, 3000)
+  assert.equal(f.submissions.length, 1)
+  assert.equal(f.queries.length, 0)
+  assert.equal(f.vm.retryingFailed, false)
+})
+
+test('delete the only failed document clears the failed count', async t => {
+  const f = await setup(t, [row('doc-1', 'failed')])
+  assert.equal(f.vm.failedDocumentCount, 1)
+  f.vm.selectedParseStatus = 'failed'
+  await flush()
+
+  await f.vm.deleteKnowledgeDocuments(['doc-1'], async () => {
+    f.setScope('kb', '', [])
+    return { success: true }
+  }, false)
+  await flush()
+
+  assert.equal(f.vm.failedDocumentCount, 0)
+  assert.equal(f.vm.selectedParseStatus, '')
+})
+
+test('single-document retry refreshes the failed count when status changes', async t => {
+  const f = await setup(t, [row('doc-1', 'failed')])
+  f.autoReply()
+  assert.equal(f.vm.failedDocumentCount, 1)
+
+  await f.vm.submitReparse('doc-1')
+  await flush()
+  assert.equal(f.vm.failedDocumentCount, 1)
+
+  f.setScope('kb', '', [row('doc-1', 'processing')])
+  await advance(t, 1500)
+  assert.equal(f.vm.failedDocumentCount, 0)
+})
+
+test('view failed filter resets folder path to root', async t => {
+  const f = await setup(t, [])
+  f.vm.selectedFolderPath = 'other'
+  await flush()
+
+  f.vm.toggleFailedDocumentsFilter()
+  await flush()
+  assert.equal(f.vm.selectedFolderPath, '')
+  assert.equal(f.vm.selectedParseStatus, 'failed')
+
+  f.vm.toggleFailedDocumentsFilter()
+  await flush()
+  assert.equal(f.vm.selectedParseStatus, '')
+})
+
+test('retry renews deadline for remaining batch documents when earlier ones start', async t => {
+  const f = await setup(t, [])
+  f.autoReply()
+  f.setScope('kb', '', [row('doc-a', 'failed'), row('doc-b', 'failed')])
+
+  await f.vm.retryAllFailed()
+  await advance(t, 55000)
+
+  f.setScope('kb', '', [row('doc-a', 'processing'), row('doc-b', 'failed')])
+  await advance(t, 1500)
+  assert.equal(f.vm.failedDocumentCount, 1)
+
+  await advance(t, 8000)
+  await f.vm.retryAllFailed()
+  assert.equal(f.submissions.length, 1)
+
+  f.setScope('kb', '', [row('doc-a', 'completed'), row('doc-b', 'processing')])
+  await advance(t, 1500)
+  assert.equal(f.vm.failedDocumentCount, 0)
+})
