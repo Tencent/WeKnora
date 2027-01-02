@@ -503,7 +503,7 @@ const (
    - `POST /initialization/embedding/test` — Embedding（`TestEmbeddingModel`）
    - `POST /initialization/rerank/check` — Rerank（`CheckRerankModel`）
    - `POST /initialization/asr/check` — ASR（`CheckASRModel`）
-   - `POST /initialization/multimodal/test` — VLM 多模态解析（`TestMultimodalFunction`）
+   - `POST /initialization/multimodal/test` — DocReader 图片解析链路（`TestMultimodalFunction`；VLM/图床参数仅校验格式，不实际连接）
 
    请求体 `ModelTestRequest` 可携带 `modelId`：`fillSecretsFromStoredModel` 会把请求中缺失的 `APIKey` / `AppSecret`、`extraConfig` 与 `spec` 从已存模型（解密后）补齐，实现"改 BaseURL 用旧密钥一键验证"，前端无需也无法拿到明文密钥。`buildTestModel` 把请求转换为**不落库**的临时 `*types.Model`，与生产路径共享同一套 `ConfigFromModel` 映射。
 

@@ -2560,7 +2560,7 @@ type testMultimodalForm struct {
 
 // TestMultimodalFunction godoc
 // @Summary      测试多模态功能
-// @Description  上传图片测试多模态处理功能
+// @Description  上传图片验证 DocReader 图片解析链路；VLM 与对象存储配置仅做格式校验，不在本接口实际连接
 // @Tags         初始化
 // @Accept       multipart/form-data
 // @Produce      json
@@ -2729,12 +2729,14 @@ func (h *InitializationHandler) TestMultimodalFunction(c *gin.Context) {
 
 	logger.Infof(ctx, "Multimodal test completed successfully in %dms", processingTime)
 
+	// This endpoint only exercises the DocReader parse of the uploaded image.
+	// The VLM and storage settings are validated above but not connected to
+	// here, so the response must not present them as verified.
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"data": gin.H{
 			"success":         true,
-			"caption":         result["caption"],
-			"ocr":             result["ocr"],
+			"markdown":        result["markdown"],
 			"processing_time": processingTime,
 		},
 	})
@@ -2772,12 +2774,9 @@ func (h *InitializationHandler) testMultimodalWithDocReader(
 		return nil, fmt.Errorf("DocReader服务返回错误: %s", readResult.Error)
 	}
 
-	result := map[string]string{
+	return map[string]string{
 		"markdown": readResult.MarkdownContent,
-		"caption":  "",
-		"ocr":      "",
-	}
-	return result, nil
+	}, nil
 }
 
 // TextRelationExtractionRequest 文本关系提取请求结构

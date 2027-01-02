@@ -364,9 +364,9 @@ curl -X POST $BASE/api/v1/initialization/remote/check -H "Authorization: Bearer 
 
 ### POST /api/v1/initialization/multimodal/test
 
-用途：多模态（VLM+图床）端到端测试。权限：Admin+。multipart 字段：`image`（必填）、`vlm_model`、`vlm_base_url`（必填）、`vlm_api_key`、`vlm_interface_type`、`storage_type`（`cos|minio`，必填）及对应 `cos_*`/`minio_*` 字段、`chunk_size`、`chunk_overlap`、`separators`。
+用途：DocReader 图片解析链路测试。权限：Admin+。multipart 字段：`image`（必填）、`vlm_model`、`vlm_base_url`（必填）、`vlm_api_key`、`vlm_interface_type`、`storage_type`（`cos|minio`，必填）及对应 `cos_*`/`minio_*` 字段、`chunk_size`、`chunk_overlap`、`separators`。VLM 与图床参数仅做格式校验，不在本接口实际连接。
 
-响应：200 `{"success":true,"data":{"success","caption","ocr","processing_time"}}`
+响应：200 `{"success":true,"data":{"success","markdown","processing_time"}}`
 
 ```bash
 curl -X POST $BASE/api/v1/initialization/multimodal/test -H "Authorization: Bearer $TOKEN" \
