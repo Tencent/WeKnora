@@ -360,6 +360,7 @@ func (p *PluginMerge) resolveParentChunks(
 			parentContent := searchutil.PruneMarkdownImagesByImageInfo(parent.Content, r.ImageInfo)
 			r.Content = searchutil.JoinChunkContent(parentContent, r.Content, "\n\n")
 			r.ContentRewritten = true
+			r.ExpandedParentID = parent.ID
 			if !containsID(r.SubChunkID, r.ID) {
 				r.SubChunkID = append(r.SubChunkID, r.ID)
 			}
@@ -387,6 +388,7 @@ func (p *PluginMerge) resolveParentChunks(
 			r.Content = textParent.Content
 			r.ChunkIndex = textParent.ChunkIndex
 			r.ContentRewritten = true
+			r.ExpandedParentID = contentSource.ID
 			assignScopedImageInfo(r, scopedImageInfo, textParent.ID)
 			if r.ImageInfo == "" && hitImageInfo != "" {
 				r.ImageInfo = searchutil.FilterImageInfoByContentURLs(textParent.Content, hitImageInfo)

@@ -1011,10 +1011,14 @@ func (t *SearchKnowledgeTool) deduplicateResultsWithImageCandidates(
 			if kept, ok := contentSig[sig]; ok {
 				// An image hit and its caption hit read the same once merged;
 				// the image goes with whichever copy stays.
-				searchutil.InheritImageEvidence(kept.SearchResult, r.SearchResult)
-				continue
+				if searchutil.InheritImageEvidence(kept.SearchResult, r.SearchResult) {
+					continue
+				}
+				// Keep r with its own source when its image evidence cannot be
+				// inherited by the earlier copy.
+			} else {
+				contentSig[sig] = r
 			}
-			contentSig[sig] = r
 		}
 		for _, k := range keys {
 			seen[k] = true

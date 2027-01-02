@@ -198,10 +198,14 @@ func removeDuplicateResults(results []*types.SearchResult) []*types.SearchResult
 				logger.Debugf(context.Background(),
 					"Dedup: chunk %s removed due to content signature (dup of %s, sig prefix: %.50s...)",
 					r.ID, firstChunk.ID, sig)
-				searchutil.InheritImageEvidence(firstChunk, r)
-				continue
+				if searchutil.InheritImageEvidence(firstChunk, r) {
+					continue
+				}
+				// Keep r with its own source: its caption/OCR body belongs to
+				// another document or cannot be folded into the first copy.
+			} else {
+				contentSig[sig] = r
 			}
-			contentSig[sig] = r
 		}
 		seen[r.ID] = true
 		uniqueResults = append(uniqueResults, r)
@@ -311,13 +315,28 @@ func removePartialOverlaps(ctx context.Context, results []*types.SearchResult) [
 			if entries[shortIdx].result.Score > entries[longIdx].result.Score {
 				victim = longIdx
 			}
-			removed[victim] = true
-
 			keptIdx := i
 			if victim == i {
 				keptIdx = j
 			}
-			searchutil.InheritImageEvidence(entries[keptIdx].result, entries[victim].result)
+			kept := entries[keptIdx].result
+			previousContent := kept.Content
+			if !searchutil.InheritImageEvidence(kept, entries[victim].result) {
+				// The dropped hit carries a caption/OCR body or image evidence
+				// whose own source cannot be folded into kept safely. Keep it
+				// as its own result so its citation stays in the model input.
+				continue
+			}
+			removed[victim] = true
+			if kept.Content != previousContent {
+				// Inheriting can replace the kept body with the dropped image
+				// child's richer expanded text. Refresh the cached normalized
+				// form so later comparisons see the new body and a second
+				// caption or OCR hit on the same parent is kept on its own
+				// text instead of being dropped against the stale copy.
+				entries[keptIdx].norm = searchutil.NormalizeContent(kept.Content)
+				entries[keptIdx].tokens = nil
+			}
 			pipelineInfo(ctx, "Merge", "partial_overlap_drop", map[string]interface{}{
 				"kept_id":    entries[keptIdx].result.ID,
 				"dropped_id": entries[victim].result.ID,

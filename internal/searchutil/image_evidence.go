@@ -35,13 +35,28 @@ func IsImageEvidence(r *types.SearchResult) bool {
 		r.Metadata[types.MetadataKeptBy] == types.KeptByImageVector
 }
 
-// InheritImageEvidence marks kept as resting on an image vector match when
-// dropped, a copy de-duplication removed in its favour, did. An image hit and
-// its caption hit carry the same text once merged, so either can be the one
-// kept, and the image must not go with the dropped one.
-func InheritImageEvidence(kept, dropped *types.SearchResult) {
-	if kept == nil || !IsImageEvidence(dropped) {
-		return
+// InheritImageEvidence keeps the evidence carried by dropped, a copy
+// de-duplication removed in kept's favour. An image hit and its caption hit can
+// share the same expanded parent body, so the higher-scored text copy may win
+// even though the dropped image child carries extra caption or OCR text. Keep
+// that richer body before passing on a dropped image-vector match.
+//
+// It reports whether dropped may be removed. Caption/OCR text is inherited
+// only within the same document and parent. Citation expansion cannot
+// recover an image child belonging to a different parent, even when the
+// two parents share the same text.
+// Image references are different: they carry their own chunk and storage
+// identity, so a duplicate from a shared KB may still pass its evidence on.
+// Callers must keep dropped as its own result in the false cases.
+func InheritImageEvidence(kept, dropped *types.SearchResult) bool {
+	if kept == nil || dropped == nil {
+		return true
+	}
+	if !inheritImageChildContent(kept, dropped) {
+		return false
+	}
+	if !IsImageEvidence(dropped) {
+		return true
 	}
 	CaptureImageEvidence(kept)
 	CaptureImageEvidence(dropped)
@@ -56,6 +71,58 @@ func InheritImageEvidence(kept, dropped *types.SearchResult) {
 		kept.Metadata = make(map[string]string, 1)
 	}
 	kept.Metadata[types.MetadataImageVectorMatch] = "true"
+	return true
+}
+
+// inheritImageChildContent preserves the caption/OCR body of a dropped image
+// child when overlap de-duplication kept a shorter copy of the same expanded
+// parent. When dropped contains kept, the richer expanded body replaces it;
+// an unexpanded image child appends its own text. Keep the original hit
+// when its source or unique text would be lost.
+func inheritImageChildContent(kept, dropped *types.SearchResult) bool {
+	if kept == nil || dropped == nil || !types.IsImageChildChunkType(types.ChunkType(dropped.ChunkType)) {
+		return true
+	}
+	droppedContent := strings.TrimSpace(dropped.Content)
+	if droppedContent == "" {
+		return true
+	}
+	keptContent := strings.TrimSpace(kept.Content)
+	if keptContent == droppedContent || (keptContent != "" && ContainsChunkContent(kept.Content, dropped.Content)) {
+		return true
+	}
+	// Only a body that is actually absorbed into kept needs a shared source.
+	// Image references below keep their own chunk/storage identity, so exact
+	// copies from a shared KB still inherit their evidence (see ContextImages).
+	if !sharesImageParent(kept, dropped) {
+		return false
+	}
+	if keptContent == "" || IsContentContained(NormalizeContent(keptContent), NormalizeContent(droppedContent)) {
+		kept.Content = dropped.Content
+		kept.ContentRewritten = true
+		return true
+	}
+	if IsContentContained(NormalizeContent(droppedContent), NormalizeContent(keptContent)) {
+		return true
+	}
+	if !dropped.ContentRewritten {
+		kept.Content = JoinChunkContent(kept.Content, dropped.Content, "\n\n")
+		kept.ContentRewritten = true
+		return true
+	}
+	return false
+}
+
+func sharesImageParent(kept, image *types.SearchResult) bool {
+	// A shared image retains its own storage KB even on a direct parent hit.
+	if kept.KnowledgeID == "" || kept.KnowledgeID != image.KnowledgeID {
+		return false
+	}
+	if kept.ExpandedParentID != "" && image.ExpandedParentID != "" {
+		return kept.ExpandedParentID == image.ExpandedParentID
+	}
+	// Without expansion, only a direct parent or sibling is a known match.
+	return image.ParentChunkID != "" && (kept.ID == image.ParentChunkID || kept.ParentChunkID == image.ParentChunkID)
 }
 
 // IsKeptOutsideTopK reports a result kept for a reason other than its score,

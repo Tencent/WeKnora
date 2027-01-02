@@ -258,6 +258,11 @@ type SearchResult struct {
 	// longer describe the body. Internal only: used by the merge pipeline,
 	// never serialized.
 	ContentRewritten bool `json:"-"`
+
+	// ExpandedParentID identifies the chunk used for parent expansion. An
+	// image hit can expand to its grandparent while ParentChunkID still
+	// identifies the text chunk that owns the image.
+	ExpandedParentID string `json:"-" gorm:"-"`
 }
 
 // SearchParams represents the search parameters
