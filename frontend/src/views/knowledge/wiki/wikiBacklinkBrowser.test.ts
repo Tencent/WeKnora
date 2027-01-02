@@ -7,7 +7,7 @@ import { compileScript, compileTemplate, parse } from '@vue/compiler-sfc'
 import { renderToString } from 'vue/server-renderer'
 import ts from 'typescript'
 import * as markdown from 'marked'
-import * as literalTilde from '../../../utils/markedLiteralTilde.ts'
+import * as wikiMarkdown from '../../../utils/wikiMarkdown.ts'
 import { fixture as vueFixture, flush } from '../../../test-utils/vueFixture.ts'
 
 function page(slug: string, titles: Record<string, string> = {}) {
@@ -53,7 +53,7 @@ async function fixture(t: TestContext, overrides: {
     'tdesign-vue-next': { MessagePlugin: { success() {}, error() {} } },
     // Exercise the real renderer up to the separately tested sanitization boundary.
     '@/utils/security': { sanitizeMarkdownHTML: (html: string) => html },
-    '@/utils/markedLiteralTilde': literalTilde,
+    '@/utils/wikiMarkdown': wikiMarkdown,
     '@/api/knowledge-base': {},
   }, { knowledgeBaseId: 'kb-1' })
   await flush()

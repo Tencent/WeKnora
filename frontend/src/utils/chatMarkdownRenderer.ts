@@ -1,3 +1,5 @@
+import { preprocessMathDelimiters } from './mathDelimiters'
+export { preprocessMathDelimiters } from './mathDelimiters'
 import { Marked, marked, type Renderer, type Token, type MarkedExtension } from 'marked'
 import markedKatex from 'marked-katex-extension'
 import type { Tokens } from 'marked'
@@ -58,12 +60,6 @@ export function configureMarkedForChatMarkdown(): void {
   markedConfigured = true
 }
 
-export function preprocessMathDelimiters(rawText: string): string {
-  if (!rawText || typeof rawText !== 'string') return ''
-  return rawText
-    .replace(/\\\[([\s\S]*?)\\\]/g, '$$$$$1$$$$')
-    .replace(/\\\(([\s\S]*?)\\\)/g, '$$$1$$')
-}
 
 export function replaceIncompleteImageWithPlaceholder(content: string): string {
   if (!content) return ''
