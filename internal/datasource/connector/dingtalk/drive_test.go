@@ -641,3 +641,38 @@ func TestDriveSyncClassifiesWhitelistFailureAndKeepsFileRetryable(t *testing.T) 
 		t.Fatalf("downloads=%v items=%v err=%v", m.downloads, h.items, err)
 	}
 }
+
+func TestDriveRateLimitKeepsFailedFileRetryable(t *testing.T) {
+	a, b := driveTestFile("a"), driveTestFile("b")
+	m := &driveMock{pages: map[string][]driveFile{"1:0:": {a, b}}}
+	c, ds := driveTestConnector(m), driveTestConfig()
+	h := &driveTestHandler{}
+	first, err := c.FetchStream(context.Background(), ds, nil, h)
+	if err != nil || len(h.items) != 2 {
+		t.Fatalf("initial items=%d err=%v", len(h.items), err)
+	}
+	a.Version = 2
+	m.pages["1:0:"] = []driveFile{a, b}
+	m.downloadErr = map[string]error{"1:a": fmt.Errorf("download info: %w", datasource.ErrRateLimited)}
+	m.downloads = nil
+	h = &driveTestHandler{}
+	second, err := c.FetchStream(context.Background(), ds, first, h)
+	if err != nil || second == nil || len(h.items) != 1 || h.unchanged != 1 ||
+		h.items[0].IsDeleted || h.items[0].Metadata["error_reason_code"] != "dingtalk_rate_limited" ||
+		h.items[0].Metadata["error_reason"] != rateLimitedMessage {
+		t.Fatalf("limited items=%+v unchanged=%d err=%v", h.items, h.unchanged, err)
+	}
+	m.downloadErr, m.downloads = nil, nil
+	h = &driveTestHandler{}
+	third, err := c.FetchStream(context.Background(), ds, second, h)
+	if err != nil || third == nil || !reflect.DeepEqual(m.downloads, []string{"1:a"}) ||
+		len(h.items) != 1 || h.items[0].IsDeleted || len(h.items[0].Content) == 0 {
+		t.Fatalf("recovered downloads=%v items=%+v err=%v", m.downloads, h.items, err)
+	}
+	m.downloads = nil
+	h = &driveTestHandler{}
+	_, err = c.FetchStream(context.Background(), ds, third, h)
+	if err != nil || len(m.downloads) != 0 || len(h.items) != 0 || h.unchanged != 2 {
+		t.Fatalf("duplicate downloads=%v items=%+v unchanged=%d err=%v", m.downloads, h.items, h.unchanged, err)
+	}
+}

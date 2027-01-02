@@ -61,7 +61,7 @@ func TestProcessSyncOversizedFilesKeepSchedule(t *testing.T) {
 		for _, scenario := range []string{
 			"mixed", "all-failed", "many-oversized", "transient-only", "drive-oversized", "drive-download-failed",
 			"mixed-failures", "ingest-failed", "paused", "fetch-failed",
-			"mixed-permanent", "oversized-and-ingest-failed",
+			"mixed-permanent", "oversized-and-ingest-failed", "rate-limited-only",
 		} {
 			name := scenario + "/batch"
 			if stream {
@@ -75,9 +75,11 @@ func TestProcessSyncOversizedFilesKeepSchedule(t *testing.T) {
 				h.ds.LastSyncCursor, _ = oldCursor.ToJSON()
 				c := itemFailureConnector{
 					items: []types.FetchedItem{{Title: "large.pptx", Metadata: map[string]string{
-						"error":             "document exceeds the download limit",
-						"error_reason_code": "dingtalk_document_too_large",
-						"error_reason":      "DingTalk file exceeds the 64 MiB download limit",
+						"error":                    "document exceeds the download limit",
+						"error_reason_code":        "dingtalk_document_too_large",
+						"error_reason_code_value":  "16.5",
+						"error_reason_limit_bytes": "17301504",
+						"error_reason":             "DingTalk file exceeds the WeKnora sync download limit of 16.5 MiB",
 					}}},
 					cursor: &types.SyncCursor{ConnectorCursor: map[string]interface{}{
 						"revision": "healthy-advanced-failed-retained",
@@ -108,6 +110,16 @@ func TestProcessSyncOversizedFilesKeepSchedule(t *testing.T) {
 				case "transient-only":
 					c.items[0].Metadata = map[string]string{
 						"error": "temporary API error", "error_reason_code": "dingtalk_document_failed",
+					}
+				case "rate-limited-only":
+					c.items[0] = types.FetchedItem{ExternalID: "dingtalk-resource:sample", Metadata: map[string]string{
+						"error":             "DingTalk API rate limited",
+						"error_reason_code": "dingtalk_rate_limited",
+						"error_reason":      "DingTalk API rate limit reached; retry later",
+					}}
+					c.cursor = nil
+					if !stream {
+						c.err = &datasource.PartialFetchError{}
 					}
 				case "mixed-permanent":
 					healthy.FileName = "unsupported.mp4"
@@ -155,7 +167,7 @@ func TestProcessSyncOversizedFilesKeepSchedule(t *testing.T) {
 					}
 					return
 				}
-				require.NoError(t, err, "non-blocking file failures must not replay the whole task")
+				require.NoError(t, err, "non-blocking item failures must not replay the whole task")
 				require.Equal(t, types.SyncLogStatusPartial, log.Status)
 				wantState := types.DataSourceStatusActive
 				if scenario == "paused" {
@@ -167,6 +179,10 @@ func TestProcessSyncOversizedFilesKeepSchedule(t *testing.T) {
 				require.NoError(t, err)
 				require.NotEmpty(t, result.Errors)
 				switch scenario {
+				case "rate-limited-only":
+					require.Equal(t, "dingtalk_rate_limited", result.Errors[0].Code)
+					require.JSONEq(t, string(mustCursorJSON(t, oldCursor)), string(h.ds.LastSyncCursor))
+					return
 				case "drive-oversized":
 					require.Equal(t, "dingtalk_drive_file_too_large", result.Errors[0].Code)
 					require.Contains(t, result.Errors[0].Message, "512 MiB")
@@ -174,7 +190,9 @@ func TestProcessSyncOversizedFilesKeepSchedule(t *testing.T) {
 					require.Equal(t, "dingtalk_document_failed", result.Errors[0].Code)
 				default:
 					require.Equal(t, "dingtalk_document_too_large", result.Errors[0].Code)
-					require.Contains(t, result.Errors[0].Message, "64 MiB")
+					require.Equal(t, "16.5", result.Errors[0].Params["code"])
+					require.Equal(t, "17301504", result.Errors[0].Params["limit_bytes"])
+					require.Contains(t, result.Errors[0].Message, "16.5 MiB")
 				}
 				require.JSONEq(t, string(mustCursorJSON(t, c.cursor)), string(h.ds.LastSyncCursor))
 				if scenario == "many-oversized" {

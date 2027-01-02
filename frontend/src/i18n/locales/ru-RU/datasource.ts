@@ -975,7 +975,8 @@ export default {
     syncError: {
       dingtalk_document_failed: 'Не удалось прочитать документ DingTalk. Проверьте права доступа и повторите синхронизацию.',
       dingtalk_ssrf_blocked: 'URL загрузки DingTalk заблокирован политикой SSRF. Проверьте SSRF_WHITELIST.',
-      dingtalk_document_too_large: 'Файл DingTalk превышает лимит загрузки 64 MiB и пропущен в этой синхронизации. Сожмите или разделите файл.',
+      dingtalk_document_too_large: 'Файл DingTalk превышает лимит WeKnora на скачивание при синхронизации ({code} MiB) и пропущен. Сожмите или разделите файл и повторите синхронизацию.',
+      dingtalk_rate_limited: 'Лимит частоты запросов к API DingTalk сохраняется после автоматических повторов. Повторите попытку позже.',
       dingtalk_drive_file_too_large: 'Файл DingTalk Drive превышает лимит загрузки 512 МиБ. Уменьшите или разделите файл.',
       dingtalk_resource_failed: 'Ресурс DingTalk недоступен. Проверьте права доступа и выбранные ресурсы, затем повторите попытку.',
       deletion_lookup_failed: 'Не удалось найти элемент перед удалением; подробности в журнале сервера',

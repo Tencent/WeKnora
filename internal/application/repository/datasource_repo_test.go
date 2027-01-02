@@ -201,3 +201,55 @@ func TestSyncLogRepositoryUpdateResultClearsErrorMessage(t *testing.T) {
 	assert.Equal(t, result.ToString(), stored.Result.ToString())
 	require.NotNil(t, stored.FinishedAt)
 }
+
+func TestFinishUnqueuedSyncDoesNotCancelAcceptedRun(t *testing.T) {
+	db := setupDataSourceRepoTestDB(t)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	repo := NewSyncLogRepository(db)
+	ctx := context.Background()
+	for _, test := range []struct {
+		id       string
+		accepted bool
+	}{
+		{id: "not-accepted"},
+		{id: "accepted", accepted: true},
+	} {
+		t.Run(test.id, func(t *testing.T) {
+			now := time.Now().UTC().Truncate(time.Microsecond)
+			log := &types.SyncLog{
+				ID: test.id, DataSourceID: "ds-1", TenantID: 1,
+				Status: types.SyncLogStatusRunning, StartedAt: now, CreatedAt: now, UpdatedAt: now,
+			}
+			require.NoError(t, repo.Create(ctx, log))
+			if test.accepted {
+				accepted, err := repo.TouchRunningSync(ctx, log)
+				require.NoError(t, err)
+				require.True(t, accepted)
+			}
+			before, err := repo.FindByID(ctx, log.ID)
+			require.NoError(t, err)
+			require.Nil(t, before.FinishedAt)
+
+			finished := now.Add(time.Second)
+			log.Status, log.FinishedAt = types.SyncLogStatusCanceled, &finished
+			log.ErrorMessage = "deduplicated: another instance enqueued first"
+			require.NoError(t, repo.FinishUnqueuedSync(ctx, log, nil))
+
+			stored, err := repo.FindByID(ctx, log.ID)
+			require.NoError(t, err)
+			if test.accepted {
+				require.Equal(t, types.SyncLogStatusRunning, stored.Status)
+				require.Nil(t, stored.FinishedAt)
+				require.Equal(t, before.UpdatedAt, stored.UpdatedAt)
+				require.Empty(t, stored.ErrorMessage)
+			} else {
+				require.Equal(t, types.SyncLogStatusCanceled, stored.Status)
+				require.NotNil(t, stored.FinishedAt)
+				require.True(t, stored.FinishedAt.Equal(finished))
+				require.Equal(t, log.ErrorMessage, stored.ErrorMessage)
+			}
+		})
+	}
+}

@@ -365,7 +365,7 @@ test('DingTalk configuration and sync failures remain localized after pruning', 
     'prereqBarText_dingtalk', 'prereqOpenConsole_dingtalk',
     ...[1, 2, 3].flatMap(step => [`prereqStep${step}Brief_dingtalk`, `prereqStep${step}Desc_dingtalk`]),
     'syncError.dingtalk_document_failed', 'syncError.dingtalk_document_too_large',
-    'syncError.dingtalk_resource_failed',
+    'syncError.dingtalk_resource_failed', 'syncError.dingtalk_rate_limited',
     'syncError.dingtalk_ssrf_blocked',
     'syncError.dingtalk_drive_file_too_large',
   ].map(key => `datasource.${key}`)

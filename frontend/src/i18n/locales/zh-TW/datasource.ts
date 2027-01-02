@@ -975,7 +975,8 @@ export default {
     syncError: {
       dingtalk_document_failed: '無法讀取釘釘文件，請檢查存取權限後重試同步。',
       dingtalk_ssrf_blocked: '釘釘檔案下載位址被 SSRF 策略攔截，請檢查 SSRF_WHITELIST。',
-      dingtalk_document_too_large: '釘釘檔案超過 64 MiB 下載上限，本次已略過，請壓縮或分割後再同步。',
+      dingtalk_document_too_large: '釘釘檔案超過 WeKnora 的 {code} MiB 同步下載上限，本次已略過，請壓縮或分割後再同步。',
+      dingtalk_rate_limited: '釘釘介面呼叫頻率超限，自動重試後仍受限。請稍後再試。',
       dingtalk_drive_file_too_large: '釘釘雲盤檔案超過 512 MiB 下載上限，請縮小或分割該檔案。',
       dingtalk_resource_failed: '釘釘資源不可用，請檢查存取權限和已選資源後重試。',
       deletion_lookup_failed: '刪除前尋找文件失敗，請查看伺服器日誌',
