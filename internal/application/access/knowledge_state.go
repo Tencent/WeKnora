@@ -32,7 +32,14 @@ func RejectMovingKnowledge(knowledge *types.Knowledge) error {
 		return err
 	}
 	if state.Operation == KBTransferMove && state.Phase == "moving" {
-		return apperrors.NewConflictError("knowledge has an unfinished move; retry the move first")
+		// A terminal move failure releases the claim: the service clears the
+		// marker when the move task records the failure. A row that still
+		// carries phase="moving" with a failed parse is a leftover from an
+		// older release or a lost task; its move is over either way, so the
+		// document must stay operable instead of deadlocking forever.
+		if knowledge.ParseStatus != types.ParseStatusFailed {
+			return apperrors.NewConflictError("knowledge has an unfinished move; retry the move first")
+		}
 	}
 	return nil
 }

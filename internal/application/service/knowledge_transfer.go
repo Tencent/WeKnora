@@ -12,6 +12,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 )
@@ -47,6 +48,66 @@ func transferState(k *types.Knowledge) (*knowledgeTransferState, error) {
 		return nil, err
 	}
 	return &state, nil
+}
+
+// clearTransferState removes the persisted transfer claim so a document is
+// no longer treated as mid-transfer. Used when a transfer terminally failed
+// and no worker will advance the phase anymore.
+func clearTransferState(k *types.Knowledge) error {
+	fields := map[string]json.RawMessage{}
+	if len(k.Metadata) != 0 {
+		if err := json.Unmarshal(k.Metadata, &fields); err != nil {
+			return err
+		}
+	}
+	if _, ok := fields[types.KnowledgeTransferMetadataKey]; !ok {
+		return nil
+	}
+	delete(fields, types.KnowledgeTransferMetadataKey)
+	meta, err := json.Marshal(fields)
+	if err != nil {
+		return err
+	}
+	k.Metadata = meta
+	return nil
+}
+
+// releaseStaleMoveClaim frees a phase="moving" marker that a terminally
+// failed move left on the document: parse_status=failed proves the move is
+// over, because a live move keeps the status in processing. Older releases
+// did not clear the marker when recording the failure, and a task lost to a
+// crash cannot clear it either, so those rows used to deadlock (delete,
+// reparse and writes all rejected with 409 while no move task existed).
+// Releasing at write admission keeps every write path operable and stops a
+// follow-up write from re-locking the document in a harder state (a manual
+// publish would otherwise flip failed to pending and re-deadlock it).
+func releaseStaleMoveClaim(
+	ctx context.Context,
+	repo interfaces.KnowledgeRepository,
+	knowledge *types.Knowledge,
+) (*types.Knowledge, error) {
+	if knowledge == nil {
+		return knowledge, nil
+	}
+	state, err := transferState(knowledge)
+	if err != nil {
+		return nil, err
+	}
+	if state == nil || state.Operation != access.KBTransferMove || state.Phase != "moving" ||
+		knowledge.ParseStatus != types.ParseStatusFailed {
+		return knowledge, nil
+	}
+	before := *knowledge
+	after := *knowledge
+	if err := clearTransferState(&after); err != nil {
+		return nil, err
+	}
+	if err := repo.UpdateKnowledgeForTransfer(ctx, &before, &after); err != nil {
+		logger.Errorf(ctx, "Failed to release stale move claim for knowledge %s, task %s: %v",
+			knowledge.ID, state.TaskID, err)
+		return nil, err
+	}
+	return &after, nil
 }
 
 func setTransferState(k *types.Knowledge, state knowledgeTransferState) error {
@@ -484,6 +545,19 @@ func (s *knowledgeService) markMoveItemFailed(
 	before, after := *row, *row
 	after.ParseStatus = types.ParseStatusFailed
 	after.ErrorMessage = taskErr.Error()
+	if sourceFailed {
+		// Retries are exhausted while the document was still claimed in the
+		// source KB. The move task is over and nothing will advance the phase,
+		// so release the claim: a lingering phase="moving" marker would make
+		// RejectMovingKnowledge block delete, reparse and every write forever
+		// ("unfinished move" deadlock), while validateMoveItem would refuse a
+		// renewed move because the document is no longer completed.
+		if err := clearTransferState(&after); err != nil {
+			logger.Errorf(ctx, "Failed to release move claim for knowledge %s, task %s: %v (move error: %v)",
+				row.ID, state.TaskID, err, taskErr)
+			return
+		}
+	}
 	if err := s.repo.UpdateKnowledgeForTransfer(ctx, &before, &after); err != nil {
 		logger.Errorf(ctx, "Failed to record move failure for knowledge %s, task %s: %v (move error: %v)",
 			row.ID, state.TaskID, err, taskErr)

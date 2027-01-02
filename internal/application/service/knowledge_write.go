@@ -77,6 +77,10 @@ func loadKnowledgeWrite(
 	if err := access.RejectMovingKnowledge(knowledge); err != nil {
 		return nil, nil, err
 	}
+	knowledge, err = releaseStaleMoveClaim(ctx, repo, knowledge)
+	if err != nil {
+		return nil, nil, err
+	}
 	kb, err := knowledgeWriteKB(ctx, lookup, knowledge)
 	if err != nil {
 		return nil, nil, err
@@ -122,6 +126,10 @@ func loadKnowledgeWriteBatch(
 			return nil, apperrors.NewNotFoundError("knowledge not found")
 		}
 		if err := access.RejectMovingKnowledge(row); err != nil {
+			return nil, err
+		}
+		row, err = releaseStaleMoveClaim(ctx, repo, row)
+		if err != nil {
 			return nil, err
 		}
 		if !checked[row.KnowledgeBaseID] {
