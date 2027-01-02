@@ -623,7 +623,8 @@ func (m *milvusRepository) BatchUpdateChunkTagID(ctx context.Context, chunkTagMa
 		tagGroups[tagID] = append(tagGroups[tagID], chunkID)
 	}
 
-	// Update in all matching collections
+	// Attempt every group and report partial failures, as for enabled status.
+	var updateErrs []error
 	for _, collectionName := range collections {
 		if !matchesDimensionCollection(collectionName, m.collectionBaseName) {
 			continue
@@ -636,7 +637,7 @@ func (m *milvusRepository) BatchUpdateChunkTagID(ctx context.Context, chunkTagMa
 				Value:    chunkIDs,
 			}, nil, nil)
 			if err != nil {
-				log.Warnf("[Milvus] Failed to search chunks in %s: %v", collectionName, err)
+				updateErrs = append(updateErrs, fmt.Errorf("query chunks in %s: %w", collectionName, err))
 				continue
 			}
 			upsertEmbeddings := make([]*MilvusVectorEmbedding, 0, len(embeddings))
@@ -647,22 +648,18 @@ func (m *milvusRepository) BatchUpdateChunkTagID(ctx context.Context, chunkTagMa
 			if len(upsertEmbeddings) > 0 {
 				collectionMode, modeErr := m.collectionAnalyzerMode(ctx, collectionName)
 				if modeErr != nil {
-					log.Warnf("[Milvus] Failed to inspect collection %s analyzer mode: %v", collectionName, modeErr)
+					updateErrs = append(updateErrs, modeErr)
 					continue
 				}
 				req := createUpsert(collectionName, upsertEmbeddings, collectionMode == collectionAnalyzerMulti)
 				_, err := m.client.Upsert(ctx, req)
 				if err != nil {
-					log.Warnf("[Milvus] Failed to update chunks in %s: %v", collectionName, err)
-					continue
+					updateErrs = append(updateErrs, fmt.Errorf("upsert chunk tags in %s: %w", collectionName, err))
 				}
 			}
 		}
-
 	}
-
-	log.Infof("[Milvus] Batch update chunk tag ID completed")
-	return nil
+	return errors.Join(updateErrs...)
 }
 
 func (m *milvusRepository) getBaseFilterForQuery(params types.RetrieveParams) (string, map[string]any, error) {
