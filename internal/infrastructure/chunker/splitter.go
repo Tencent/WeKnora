@@ -206,10 +206,19 @@ func protectedSpans(text string) []span {
 	return result
 }
 
-// splitUnit is a piece of text with its original position.
+// splitUnit is a piece of text with its original position. runeLen caches the
+// UTF-8 rune count of text so the merge and overlap passes do not re-decode
+// the whole document for every unit; every constructor must set it.
 type splitUnit struct {
 	text       string
+	runeLen    int
 	start, end int
+}
+
+// sizedPiece is a substring of a split input together with its rune count.
+type sizedPiece struct {
+	text    string
+	runeLen int
 }
 
 // splitBySeparators splits text by separators in priority order, recursively
@@ -221,12 +230,23 @@ type splitUnit struct {
 //
 // chunkSize == 0 disables the recursion guard; callers that don't care
 // about size budget (e.g. a final mergeUnits-style pass) pass 0.
-func splitBySeparators(text string, separators []string, chunkSize int) []string {
+//
+// Each returned piece carries its rune count, computed once per piece while
+// splitting, so callers do not have to decode the same bytes again to place
+// units and measure them in mergeUnits.
+func splitBySeparators(text string, separators []string, chunkSize int) []sizedPiece {
+	return splitBySeparatorsSized(text, runeLen(text), separators, chunkSize)
+}
+
+// splitBySeparatorsSized is splitBySeparators with the input's rune count
+// already known. textRunes must equal runeLen(text); recursive calls pass the
+// length measured for the piece they are splitting.
+func splitBySeparatorsSized(text string, textRunes int, separators []string, chunkSize int) []sizedPiece {
 	if text == "" || len(separators) == 0 {
-		return []string{text}
+		return []sizedPiece{{text: text, runeLen: textRunes}}
 	}
-	if chunkSize > 0 && runeLen(text) <= chunkSize {
-		return []string{text}
+	if chunkSize > 0 && textRunes <= chunkSize {
+		return []sizedPiece{{text: text, runeLen: textRunes}}
 	}
 
 	for i, sep := range separators {
@@ -234,20 +254,30 @@ func splitBySeparators(text string, separators []string, chunkSize int) []string
 			continue
 		}
 		re := regexp.MustCompile("(" + regexp.QuoteMeta(sep) + ")")
-		splits := re.Split(text, -1)
-		matches := re.FindAllString(text, -1)
-		if len(matches) == 0 {
+		locs := re.FindAllStringIndex(text, -1)
+		if len(locs) == 0 {
 			continue
 		}
 
-		var pieces []string
-		for j, s := range splits {
-			if s != "" {
-				pieces = append(pieces, s)
+		// Same pieces as re.Split with the separator captured: the gap before
+		// each match, then the match itself, then the trailing gap. Compute
+		// each piece's rune count while slicing so the text is decoded once.
+		pieces := make([]sizedPiece, 0, 2*len(locs)+1)
+		prev := 0
+		for _, loc := range locs {
+			if loc[0] > prev {
+				gap := text[prev:loc[0]]
+				pieces = append(pieces, sizedPiece{text: gap, runeLen: runeLen(gap)})
 			}
-			if j < len(matches) && matches[j] != "" {
-				pieces = append(pieces, matches[j])
+			if loc[1] > loc[0] {
+				match := text[loc[0]:loc[1]]
+				pieces = append(pieces, sizedPiece{text: match, runeLen: runeLen(match)})
 			}
+			prev = loc[1]
+		}
+		if prev < len(text) {
+			tail := text[prev:]
+			pieces = append(pieces, sizedPiece{text: tail, runeLen: runeLen(tail)})
 		}
 		if len(pieces) <= 1 {
 			continue
@@ -255,18 +285,18 @@ func splitBySeparators(text string, separators []string, chunkSize int) []string
 
 		// Recursively split any piece that is still too large with the
 		// remaining (lower-priority) separators.
-		var out []string
+		var out []sizedPiece
 		remaining := separators[i+1:]
 		for _, p := range pieces {
-			if chunkSize > 0 && runeLen(p) > chunkSize && len(remaining) > 0 {
-				out = append(out, splitBySeparators(p, remaining, chunkSize)...)
+			if chunkSize > 0 && p.runeLen > chunkSize && len(remaining) > 0 {
+				out = append(out, splitBySeparatorsSized(p.text, p.runeLen, remaining, chunkSize)...)
 			} else {
 				out = append(out, p)
 			}
 		}
 		return out
 	}
-	return []string{text}
+	return []sizedPiece{{text: text, runeLen: textRunes}}
 }
 
 // runeLen returns the number of runes in s.
@@ -335,15 +365,15 @@ func buildUnitsWithProtection(text string, protected []span, separators []string
 			parts := splitBySeparators(pre, separators, chunkSize)
 			runeOffset := runePos
 			for _, part := range parts {
-				partRuneLen := runeLen(part)
 				units = append(units, splitUnit{
-					text:  part,
-					start: runeOffset,
-					end:   runeOffset + partRuneLen,
+					text:    part.text,
+					runeLen: part.runeLen,
+					start:   runeOffset,
+					end:     runeOffset + part.runeLen,
 				})
-				runeOffset += partRuneLen
+				runeOffset += part.runeLen
 			}
-			runePos += runeLen(pre)
+			runePos = runeOffset
 		}
 
 		protText := text[p.start:p.end]
@@ -371,18 +401,20 @@ func buildUnitsWithProtection(text string, protected []span, separators []string
 				chunkText := string(runes[offset:chunkEnd])
 				chunkLen := chunkEnd - offset
 				units = append(units, splitUnit{
-					text:  chunkText,
-					start: runePos + offset,
-					end:   runePos + offset + chunkLen,
+					text:    chunkText,
+					runeLen: chunkLen,
+					start:   runePos + offset,
+					end:     runePos + offset + chunkLen,
 				})
 				offset = chunkEnd
 			}
 		} else {
 			// Normal case: keep protected content as a single unit
 			units = append(units, splitUnit{
-				text:  protText,
-				start: runePos,
-				end:   runePos + protRuneLen,
+				text:    protText,
+				runeLen: protRuneLen,
+				start:   runePos,
+				end:     runePos + protRuneLen,
 			})
 		}
 		runePos += protRuneLen
@@ -394,13 +426,13 @@ func buildUnitsWithProtection(text string, protected []span, separators []string
 		parts := splitBySeparators(remaining, separators, chunkSize)
 		runeOffset := runePos
 		for _, part := range parts {
-			partRuneLen := runeLen(part)
 			units = append(units, splitUnit{
-				text:  part,
-				start: runeOffset,
-				end:   runeOffset + partRuneLen,
+				text:    part.text,
+				runeLen: part.runeLen,
+				start:   runeOffset,
+				end:     runeOffset + part.runeLen,
 			})
-			runeOffset += partRuneLen
+			runeOffset += part.runeLen
 		}
 	}
 
@@ -425,7 +457,7 @@ func mergeUnits(units []splitUnit, chunkSize, chunkOverlap int) []Chunk {
 	curLen := 0
 
 	for _, u := range units {
-		uLen := runeLen(u.text)
+		uLen := u.runeLen
 
 		// If this single unit exceeds absolute max, force split it further
 		if uLen > absoluteMaxSize {
@@ -494,7 +526,7 @@ func mergeUnits(units []splitUnit, chunkSize, chunkOverlap int) []Chunk {
 			// Shrink overlap further if needed to fit headers + next unit
 			if headers != "" && headersLen+uLen <= chunkSize {
 				for len(current) > 0 && curLen+uLen+headersLen > chunkSize {
-					curLen -= runeLen(current[0].text)
+					curLen -= current[0].runeLen
 					current = current[1:]
 				}
 
@@ -507,7 +539,7 @@ func mergeUnits(units []splitUnit, chunkSize, chunkOverlap int) []Chunk {
 					if len(current) > 0 {
 						startPos = current[0].start
 					}
-					hUnit := splitUnit{text: headers, start: startPos, end: startPos}
+					hUnit := splitUnit{text: headers, runeLen: headersLen, start: startPos, end: startPos}
 					current = append([]splitUnit{hUnit}, current...)
 					curLen += headersLen
 				}
@@ -644,10 +676,14 @@ func computeOverlap(current []splitUnit, chunkOverlap, chunkSize, nextLen int) (
 	}
 
 	windowText := unitsText(window)
+	windowLen := 0
+	for _, u := range window {
+		windowLen += u.runeLen
+	}
 	// Coordinates before originalWindowStart are the lookbehind region. With
 	// end-exclusive offsets, requiring boundaryEnd >= originalWindowStart is
 	// equivalent to requiring the separator's final rune to be at -1 or later.
-	originalWindowStart := runeLen(windowText) - maxOverlap
+	originalWindowStart := windowLen - maxOverlap
 	if originalWindowStart < 0 {
 		originalWindowStart = 0
 	}
@@ -659,7 +695,7 @@ func computeOverlap(current []splitUnit, chunkOverlap, chunkSize, nextLen int) (
 	overlap := trimUnitsPrefix(window, boundaryEnd)
 	overlapLen := 0
 	for _, u := range overlap {
-		overlapLen += runeLen(u.text)
+		overlapLen += u.runeLen
 	}
 	if overlapLen <= 0 || overlapLen > maxOverlap || strings.TrimSpace(unitsText(overlap)) == "" {
 		return nil, 0
@@ -681,7 +717,7 @@ func semanticOverlapWindow(current []splitUnit, maxLen int) []splitUnit {
 	reversed := make([]splitUnit, 0, len(current))
 	for i := len(current) - 1; i >= 0 && remaining > 0; i-- {
 		u := current[i]
-		uLen := runeLen(u.text)
+		uLen := u.runeLen
 		if uLen == 0 {
 			continue
 		}
@@ -700,9 +736,10 @@ func semanticOverlapWindow(current []splitUnit, maxLen int) []splitUnit {
 		runes := []rune(u.text)
 		start := uLen - remaining
 		reversed = append(reversed, splitUnit{
-			text:  string(runes[start:]),
-			start: u.start + start,
-			end:   u.end,
+			text:    string(runes[start:]),
+			runeLen: uLen - start,
+			start:   u.start + start,
+			end:     u.end,
 		})
 		remaining = 0
 	}
@@ -839,7 +876,7 @@ func trimUnitsPrefix(units []splitUnit, prefixLen int) []splitUnit {
 	remaining := prefixLen
 	out := make([]splitUnit, 0, len(units))
 	for _, u := range units {
-		uLen := runeLen(u.text)
+		uLen := u.runeLen
 		if remaining >= uLen {
 			remaining -= uLen
 			continue
@@ -847,6 +884,7 @@ func trimUnitsPrefix(units []splitUnit, prefixLen int) []splitUnit {
 		if remaining > 0 {
 			runes := []rune(u.text)
 			u.text = string(runes[remaining:])
+			u.runeLen = uLen - remaining
 			u.start += remaining
 			remaining = 0
 		}

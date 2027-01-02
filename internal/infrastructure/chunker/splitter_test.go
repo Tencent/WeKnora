@@ -404,7 +404,7 @@ func TestFindSemanticOverlapBoundary_FiltersEligibilityBeforePriorityAndPosition
 
 func TestComputeOverlap_FindsBoundaryInsideLargeUnit(t *testing.T) {
 	text := "abcdefgh。尾巴内容"
-	unit := splitUnit{text: text, start: 100, end: 100 + len([]rune(text))}
+	unit := splitUnit{text: text, runeLen: len([]rune(text)), start: 100, end: 100 + len([]rune(text))}
 
 	overlap, overlapLen := computeOverlap([]splitUnit{unit}, 8, 32, 8)
 	if got := unitsText(overlap); got != "尾巴内容" {
@@ -420,7 +420,7 @@ func TestComputeOverlap_FindsBoundaryInsideLargeUnit(t *testing.T) {
 
 func TestComputeOverlap_NoBoundaryMeansNoOverlap(t *testing.T) {
 	text := "abcdefgh尾巴内容"
-	unit := splitUnit{text: text, start: 0, end: len([]rune(text))}
+	unit := splitUnit{text: text, runeLen: len([]rune(text)), start: 0, end: len([]rune(text))}
 
 	overlap, overlapLen := computeOverlap([]splitUnit{unit}, 8, 32, 8)
 	if len(overlap) != 0 || overlapLen != 0 {
@@ -430,7 +430,7 @@ func TestComputeOverlap_NoBoundaryMeansNoOverlap(t *testing.T) {
 
 func TestComputeOverlap_RespectsNextChunkCapacity(t *testing.T) {
 	text := "abcdefgh。尾巴"
-	unit := splitUnit{text: text, start: 0, end: len([]rune(text))}
+	unit := splitUnit{text: text, runeLen: len([]rune(text)), start: 0, end: len([]rune(text))}
 
 	overlap, overlapLen := computeOverlap([]splitUnit{unit}, 10, 8, 5)
 	if got := unitsText(overlap); got != "尾巴" {
@@ -471,7 +471,7 @@ func TestComputeOverlap_LookbehindBoundaryEligibility(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			unit := splitUnit{text: tt.text, start: 0, end: len([]rune(tt.text))}
+			unit := splitUnit{text: tt.text, runeLen: len([]rune(tt.text)), start: 0, end: len([]rune(tt.text))}
 			overlap, overlapLen := computeOverlap([]splitUnit{unit}, 4, 20, 4)
 			if got := unitsText(overlap); got != tt.want {
 				t.Fatalf("overlap = %q, want %q", got, tt.want)
