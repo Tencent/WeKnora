@@ -40,6 +40,10 @@ type Config struct {
 	// against window.location.origin — fine for typical single-origin
 	// deployments. Sourced from FRONTEND_BASE_URL env at startup.
 	FrontendBaseURL string `yaml:"frontend_base_url" json:"frontend_base_url"`
+	// MCPMaxToolOutputChars caps one built-in MCP server tool result, in runes.
+	// Zero keeps the agent tools default (DefaultMaxToolOutput); positive values
+	// are also read from WEKNORA_MCP_MAX_TOOL_OUTPUT_CHARS at startup.
+	MCPMaxToolOutputChars int `yaml:"mcp_max_tool_output_chars" json:"mcp_max_tool_output_chars"`
 }
 
 // AgentConfig represents the global agent settings.
@@ -679,6 +683,7 @@ func LoadConfig() (*Config, error) {
 	applyOIDCEnvOverrides(&cfg)
 	applyAgentEnvOverrides(&cfg)
 	applyKnowledgeBaseEnvOverrides(&cfg)
+	applyMCPEnvOverrides(&cfg)
 	applyNetworkEnvOverrides()
 	applyAuthAndTenantDefaults(&cfg)
 	applyAuditDefaults(&cfg)
@@ -780,6 +785,10 @@ func ValidateConfig(cfg *Config) error {
 		}
 	}
 
+	if cfg.MCPMaxToolOutputChars < 0 {
+		errs = append(errs, "mcp_max_tool_output_chars must be >= 0")
+	}
+
 	if len(errs) > 0 {
 		return fmt.Errorf("config validation errors: %s", strings.Join(errs, "; "))
 	}
@@ -872,6 +881,20 @@ func applyKnowledgeBaseEnvOverrides(cfg *Config) {
 	if value := strings.TrimSpace(os.Getenv("WEKNORA_DOCREADER_CALL_TIMEOUT")); value != "" {
 		if d, err := time.ParseDuration(value); err == nil && d > 0 {
 			cfg.KnowledgeBase.DocReaderCallTimeout = d
+		}
+	}
+}
+
+// applyMCPEnvOverrides applies the built-in MCP server output budget override.
+// Only a positive integer is accepted; unset/invalid/non-positive values keep
+// the agent tools default behavior.
+func applyMCPEnvOverrides(cfg *Config) {
+	if cfg == nil {
+		return
+	}
+	if value := strings.TrimSpace(os.Getenv("WEKNORA_MCP_MAX_TOOL_OUTPUT_CHARS")); value != "" {
+		if chars, err := strconv.Atoi(value); err == nil && chars > 0 {
+			cfg.MCPMaxToolOutputChars = chars
 		}
 	}
 }
