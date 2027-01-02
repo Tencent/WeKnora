@@ -196,7 +196,7 @@ func filterEmbeddable(ctx context.Context, indexInfoList []*types.IndexInfo) []*
 }
 
 // ErrPermanentEmbedding indicates that the embedding provider rejected the
-// request with a non-retryable client error (HTTP 4xx other than 408/429).
+// request with a non-retryable client or deterministic input-size error.
 var ErrPermanentEmbedding = errors.New("embedding request failed permanently")
 
 func embeddingHTTPStatus(err error) (int, bool) {
@@ -215,7 +215,34 @@ func embeddingHTTPStatus(err error) (int, bool) {
 	return 0, false
 }
 
+func isEmbeddingSizeLimitMessage(message string) bool {
+	message = strings.ToLower(message)
+	return strings.Contains(message, "too large to process") ||
+		strings.Contains(message, "increase the physical batch size") ||
+		strings.Contains(message, "exceeds the physical batch")
+}
+
+func isDeterministicEmbeddingSizeError(err error) bool {
+	if errors.Is(err, embedding.ErrEmbeddingInputTooLarge) {
+		return true
+	}
+	var ollamaStatus ollamaapi.StatusError
+	if errors.As(err, &ollamaStatus) {
+		if isEmbeddingSizeLimitMessage(ollamaStatus.ErrorMessage) {
+			return true
+		}
+	}
+	var httpErr *api.HTTPError
+	if errors.As(err, &httpErr) && httpErr != nil && isEmbeddingSizeLimitMessage(httpErr.Body) {
+		return true
+	}
+	return false
+}
+
 func isPermanentEmbeddingError(err error) bool {
+	if isDeterministicEmbeddingSizeError(err) {
+		return true
+	}
 	statusCode, ok := embeddingHTTPStatus(err)
 	if !ok {
 		return false
@@ -257,6 +284,11 @@ func batchEmbedWithBackoff(ctx context.Context, embedder embedding.Embedder, con
 		embeddings, err = embedder.BatchEmbedWithPool(ctx, embedder, contentList)
 		if err == nil {
 			return embeddings, nil
+		}
+		// A stalled isolated input already spent its deadline. Replaying
+		// the entire window would also resend previously successful batches.
+		if errors.Is(err, embedding.ErrOverBudgetTimeout) {
+			return nil, err
 		}
 		if isPermanentEmbeddingError(err) {
 			return nil, fmt.Errorf("%w: %w", ErrPermanentEmbedding, err)

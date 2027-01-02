@@ -60,6 +60,14 @@ func newRemoteEmbedder(config Config, pooler EmbedderPooler) (Embedder, error) {
 		}
 	}
 	settings := resolved.Embeddings
+	defaultBudget := 0
+	if resolved.EmbeddingAPI == api.EmbeddingOpenAI && isOllamaEndpoint(resolved.BaseURL) {
+		defaultBudget = defaultEmbedBatchTokens
+	}
+	batchTokens, err := parseEmbedBatchTokens(config.ExtraConfig["max_batch_tokens"], defaultBudget)
+	if err != nil {
+		return nil, err
+	}
 
 	// The width is the vendor's field but the operator's decision: a row
 	// that did not opt in keeps the model's native width even where the
@@ -100,13 +108,14 @@ func newRemoteEmbedder(config Config, pooler EmbedderPooler) (Embedder, error) {
 	}
 
 	return &protocolEmbedder{
-		inner:          client,
-		images:         images,
-		settings:       settings,
-		modelName:      config.ModelName,
-		modelID:        config.ModelID,
-		dimensions:     config.Dimensions,
-		EmbedderPooler: pooler,
+		inner:            client,
+		images:           images,
+		settings:         settings,
+		batchTokenBudget: batchTokens,
+		modelName:        config.ModelName,
+		modelID:          config.ModelID,
+		dimensions:       config.Dimensions,
+		EmbedderPooler:   pooler,
 	}, nil
 }
 
@@ -117,11 +126,12 @@ func newRemoteEmbedder(config Config, pooler EmbedderPooler) (Embedder, error) {
 type protocolEmbedder struct {
 	inner api.Embedder
 	// images is nil unless the model and the endpoint both take images.
-	images     api.ImageEmbedder
-	settings   api.EmbeddingsSettings
-	modelName  string
-	modelID    string
-	dimensions int
+	images           api.ImageEmbedder
+	settings         api.EmbeddingsSettings
+	batchTokenBudget int
+	modelName        string
+	modelID          string
+	dimensions       int
 	EmbedderPooler
 }
 
@@ -145,25 +155,40 @@ func (e *protocolEmbedder) BatchEmbed(ctx context.Context, texts []string) ([][]
 	if types.IsEmbedQuery(ctx) {
 		kind = api.EmbedQuery
 	}
-	batches, err := api.SplitBatches(texts, 0, e.settings.BatchLimits())
+	vendorBatches, err := api.SplitBatches(texts, 0, e.settings.BatchLimits())
 	if err != nil {
-		return nil, fmt.Errorf("%s embedding: %w", e.modelName, err)
+		return nil, fmt.Errorf("%w: %s embedding: %w", ErrEmbeddingInputTooLarge, e.modelName, err)
+	}
+	// An OpenAI-compatible gateway can ignore the vLLM truncation hint.
+	// Budget the full text without changing what the protocol sends.
+	batches := make([]embedBatch, 0, len(vendorBatches))
+	for _, vendorBatch := range vendorBatches {
+		for _, planned := range planEmbedBatches(vendorBatch.Items, e.batchTokenBudget, 0) {
+			planned.Start += vendorBatch.Start
+			batches = append(batches, planned)
+		}
 	}
 	out := make([][]float32, len(texts))
 	// Serial on purpose. BatchEmbedWithPool and the per-model concurrency
 	// gate already bound how many requests are in flight; fanning out again
 	// here would multiply past both, and a one-text-per-request vendor would
 	// turn every pool chunk into a burst.
+	timeout := time.Duration(e.settings.RequestTimeout) * time.Second
 	for _, batch := range batches {
-		vectors, err := api.RunBatch(ctx, "", batch.Items, 0, func(sub context.Context) ([][]float32, error) {
+		send := func(sub context.Context) ([][]float32, error) {
 			return e.inner.Embed(sub, batch.Items, kind)
-		})
+		}
+		vectors, err := runEmbedBatch(ctx, batch, e.batchTokenBudget, timeout, send)
 		if err != nil {
-			return nil, err
+			return nil, annotateEmbeddingBatchError(
+				batch.Start, len(batch.Items),
+				fmt.Errorf("%s embedding: %w", e.modelName, err),
+			)
 		}
 		if len(vectors) != len(batch.Items) {
-			return nil, fmt.Errorf(
-				"%s embedding: %d vectors for %d inputs", e.modelName, len(vectors), len(batch.Items),
+			return nil, annotateEmbeddingBatchError(
+				batch.Start, len(batch.Items),
+				fmt.Errorf("%s embedding: %d vectors for %d inputs", e.modelName, len(vectors), len(batch.Items)),
 			)
 		}
 		copy(out[batch.Start:], vectors)

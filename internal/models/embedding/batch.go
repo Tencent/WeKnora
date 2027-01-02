@@ -2,6 +2,7 @@ package embedding
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -47,7 +48,7 @@ func (e *batchEmbedder) BatchEmbedWithPool(ctx context.Context, model Embedder, 
 	})
 
 	// Function to process each document chunk
-	processChunk := func(texts []*textEmbedding) func() {
+	processChunk := func(start int, texts []*textEmbedding) func() {
 		return func() {
 			defer wg.Done()
 			// If an error has already occurred, don't continue processing. The
@@ -67,6 +68,11 @@ func (e *batchEmbedder) BatchEmbedWithPool(ctx context.Context, model Embedder, 
 				return text.text
 			}))
 			if err != nil {
+				err = offsetEmbeddingBatchError(err, start)
+				var batchErr *embeddingBatchError
+				if !errors.As(err, &batchErr) {
+					err = annotateEmbeddingBatchError(start, len(texts), err)
+				}
 				mu.Lock()
 				if firstErr == nil {
 					firstErr = err
@@ -76,9 +82,13 @@ func (e *batchEmbedder) BatchEmbedWithPool(ctx context.Context, model Embedder, 
 				return
 			}
 			if len(embedding) != len(texts) {
+				err := annotateEmbeddingBatchError(
+					start, len(texts),
+					fmt.Errorf("embedding model returned %d embeddings for %d inputs", len(embedding), len(texts)),
+				)
 				mu.Lock()
 				if firstErr == nil {
-					firstErr = fmt.Errorf("embedding model returned %d embeddings for %d inputs", len(embedding), len(texts))
+					firstErr = err
 					cancel()
 				}
 				mu.Unlock()
@@ -95,10 +105,13 @@ func (e *batchEmbedder) BatchEmbedWithPool(ctx context.Context, model Embedder, 
 		}
 	}
 
-	// Submit all tasks to the goroutine pool
-	for _, texts := range utils.ChunkSlice(textEmbeddings, batchSize) {
+	// Submit all tasks to the goroutine pool. Carry each chunk's start index so
+	// errors from a later chunk name the original input rather than its
+	// position inside the chunk.
+	for start := 0; start < len(textEmbeddings); start += batchSize {
+		end := min(start+batchSize, len(textEmbeddings))
 		wg.Add(1)
-		err := e.pool.Submit(processChunk(texts))
+		err := e.pool.Submit(processChunk(start, textEmbeddings[start:end]))
 		if err != nil {
 			return nil, err
 		}
