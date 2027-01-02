@@ -28,6 +28,7 @@ type LongConnClient struct {
 	appID             string
 	wsClient          *safeLarkWSClient
 	botOpenIDProvider botOpenIDProvider
+	quoteFetcher      quotedMessageFetcher
 }
 
 // NewLongConnClient creates a long connection client on the given region's cloud.
@@ -44,9 +45,19 @@ func NewLongConnClient(
 	// those are only used for webhook signature verification and decryption.
 	eventHandler := dispatcher.NewEventDispatcher("", "").
 		OnP2MessageReceiveV1(func(ctx context.Context, event *larkim.P2MessageReceiveV1) error {
-			msg := convertEvent(region, client.botOpenID(ctx), event)
+			botOpenID := client.botOpenID(ctx)
+			msg := convertEvent(region, botOpenID, event)
 			if msg == nil {
 				return nil
+			}
+			// Resolve quoted-message context (parent_id) outside the pure
+			// convertEvent helper so existing unit tests stay network-free.
+			// The lookup is non-fatal and degrades to nil on failure.
+			if event != nil && event.Event != nil && event.Event.Message != nil &&
+				client.quoteFetcher != nil {
+				if parentID := strings.TrimSpace(ptrStr(event.Event.Message.ParentId)); parentID != "" {
+					msg.Quote = client.quoteFetcher.FetchQuotedMessage(ctx, parentID, botOpenID)
+				}
 			}
 			return handler(ctx, msg)
 		})
@@ -65,8 +76,17 @@ func NewLongConnClient(
 		appID:             appID,
 		wsClient:          wsClient,
 		botOpenIDProvider: botOpenIDProvider,
+		quoteFetcher:      asQuoteFetcher(botOpenIDProvider),
 	}
 	return client
+}
+
+// asQuoteFetcher extracts the optional quote-resolution capability from the
+// provider (in production this is the *Adapter). Returns nil for test doubles
+// that only implement botOpenIDProvider, keeping them network-free.
+func asQuoteFetcher(p botOpenIDProvider) quotedMessageFetcher {
+	qf, _ := p.(quotedMessageFetcher)
+	return qf
 }
 
 // Start begins the WebSocket long connection. It blocks until ctx is cancelled.

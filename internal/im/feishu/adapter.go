@@ -427,7 +427,23 @@ type feishuSenderID struct {
 }
 
 // ParseCallback parses a Feishu event callback into a unified IncomingMessage.
-func (a *Adapter) ParseCallback(c *gin.Context) (*im.IncomingMessage, error) {
+func (a *Adapter) ParseCallback(c *gin.Context) (incoming *im.IncomingMessage, err error) {
+	// Resolve quoted-message context (parent_id) once the message is built,
+	// regardless of which message-type branch produced it. The lookup is
+	// non-fatal and degrades to nil on failure so it never blocks the pipeline.
+	var parentID string
+	defer func() {
+		if incoming == nil || parentID == "" {
+			return
+		}
+		botOpenID, botErr := a.BotOpenID(c.Request.Context())
+		if botErr != nil {
+			logger.Warnf(c.Request.Context(), "[%s] quote lookup: resolve bot open_id failed: %v",
+				a.region.Label, botErr)
+		}
+		incoming.Quote = a.FetchQuotedMessage(c.Request.Context(), parentID, botOpenID)
+	}()
+
 	im.LimitWebhookBody(c)
 	bodyBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
@@ -472,6 +488,7 @@ func (a *Adapter) ParseCallback(c *gin.Context) (*im.IncomingMessage, error) {
 		return nil, nil
 	}
 	msg := eventBody.Event.Message
+	parentID = strings.TrimSpace(msg.ParentID)
 
 	// Keep webhook delivery in sync with the WebSocket path. In group chats
 	// Feishu may deliver every message when the app has the "receive all group
