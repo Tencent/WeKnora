@@ -274,6 +274,57 @@ func runeLen(s string) int {
 	return utf8.RuneCountInString(s)
 }
 
+// keepInlineLines avoids creating chunk boundaries beside inline Markdown
+// in a short, single-sentence line. Leave blocks and longer lines alone:
+// they need their original atomic spans and any usable sentence breaks.
+func keepInlineLines(text string, spans []span, limit int) []span {
+	isInline := func(s span) bool {
+		part := text[s.start:s.end]
+		return part[0] == '[' || part[0] == '!' || (part[0] == '`' && !strings.HasPrefix(part, "```"))
+	}
+
+	out := spans[:0]
+	for i := 0; i < len(spans); {
+		s := spans[i]
+		if !isInline(s) {
+			out = append(out, s)
+			i++
+			continue
+		}
+
+		start := strings.LastIndexByte(text[:s.start], '\n') + 1
+		end := len(text)
+		if off := strings.IndexByte(text[s.end:], '\n'); off >= 0 {
+			end = s.end + off
+		}
+		if end > start && text[end-1] == '\r' {
+			end--
+		}
+		// Scan each line once, even when many protected spans share it.
+		hasBlock := len(out) > 0 && out[len(out)-1].end > start
+		j := i + 1
+		for j < len(spans) && spans[j].start < end {
+			hasBlock = hasBlock || !isInline(spans[j])
+			j++
+		}
+
+		// Leave room for adjacent line breaks so they cannot become a
+		// whitespace-only chunk between two full lines.
+		left := len(strings.TrimRight(text[:start], "\r\n"))
+		right := len(text) - len(strings.TrimLeft(text[end:], "\r\n"))
+		if !hasBlock && runeLen(text[left:right]) <= limit {
+			if _, ok := findSemanticOverlapBoundary(text[start:end]); !ok {
+				out = append(out, span{start: start, end: end})
+				i = j
+				continue
+			}
+		}
+		out = append(out, spans[i:j]...)
+		i = j
+	}
+	return out
+}
+
 // SplitText splits text into chunks with overlap, respecting protected patterns.
 func SplitText(text string, cfg SplitterConfig) []Chunk {
 	if text == "" {
@@ -302,6 +353,9 @@ func SplitText(text string, cfg SplitterConfig) []Chunk {
 
 	// Step 1: Find protected spans
 	protected := protectedSpans(text)
+	if slices.Contains(separators, "\n") {
+		protected = keepInlineLines(text, protected, chunkSize)
+	}
 
 	// Step 2: Split non-protected regions by separators, keep protected as atomic units.
 	// chunkSize is forwarded so splitBySeparators can recursively apply lower-priority

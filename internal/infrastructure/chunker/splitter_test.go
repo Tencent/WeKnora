@@ -2,6 +2,7 @@ package chunker
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -497,6 +498,82 @@ func TestSplitText_OverlapDoesNotBreakURLQuery(t *testing.T) {
 	}
 	if strings.HasPrefix(chunks[2].Content, "q=1") {
 		t.Fatalf("overlap broke at URL query string: chunk[2]=%q", chunks[2].Content)
+	}
+}
+
+func TestSplitText_KeepFittingInlineLines(t *testing.T) {
+	for _, tc := range []struct{ line, separator string }{
+		{"先调用 `parse()`，然后返回结果。", "\n\n"},
+		{"详情见 [文档](https://example.org/repo) 的说明。", "\r\n\r\n"},
+		{"Read `x` and `y` as shown in ![chart](plot.png).", "\n"},
+	} {
+		line := tc.line
+		text := strings.Repeat(line+tc.separator, 3) + line
+		cfg := DefaultConfig()
+		cfg.ChunkSize = runeLen(line) + 12
+		cfg.ChunkOverlap = 6
+		chunks := SplitText(text, cfg)
+		if len(chunks) != 4 {
+			t.Fatalf("expected one chunk per line, got %+v", chunks)
+		}
+		source := []rune(text)
+		for _, chunk := range chunks {
+			if strings.TrimSpace(chunk.Content) != line || chunk.Content != string(source[chunk.Start:chunk.End]) {
+				t.Fatalf("inline line split or misplaced: %+v", chunk)
+			}
+		}
+	}
+}
+
+func TestKeepInlineLines_DoesNotAbsorbBlocks(t *testing.T) {
+	text := "Use `x` in $$x\n+ y$$ then [read more](url)."
+	want := protectedSpans(text)
+	got := keepInlineLines(text, protectedSpans(text), 80)
+	if !slices.Equal(got, want) {
+		t.Fatalf("changed spans beside a display formula: got %v, want %v", got, want)
+	}
+}
+
+func TestSplitText_OversizeInlineLineKeepsCodeIntact(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.TokenLimit = 10
+	cfg.ChunkOverlap = 0
+	code := "`parse(v1.2)`"
+	text := strings.Repeat("文", tokenRuneBudget(cfg)-4) + code + " ends here"
+	chunks := SplitText(text, cfg)
+	for _, chunk := range chunks {
+		if runeLen(chunk.Content) > tokenRuneBudget(cfg) || strings.Count(chunk.Content, "`") == 1 {
+			t.Fatalf("oversized chunk or split inline code: %+v", chunk)
+		}
+	}
+}
+
+func TestSplitText_InlineLineAtLimit(t *testing.T) {
+	line := "See `x` here"
+	cfg := DefaultConfig()
+	cfg.ChunkSize = runeLen(line)
+	cfg.ChunkOverlap = 0
+	text := line + "\n\n" + line
+	var restored strings.Builder
+	for _, chunk := range SplitText(text, cfg) {
+		if strings.TrimSpace(chunk.Content) == "" || runeLen(chunk.Content) > cfg.ChunkSize {
+			t.Fatalf("empty or oversized chunk: %+v", chunk)
+		}
+		restored.WriteString(chunk.Content)
+	}
+	if restored.String() != text {
+		t.Fatalf("lost source text: %q", restored.String())
+	}
+}
+
+func TestSplitText_InlineCodeKeepsSentenceOverlap(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.ChunkSize = 36
+	cfg.ChunkOverlap = 15
+	text := "Read `x` early. Last sentence\n\n" + strings.Repeat("z", 19)
+	chunks := SplitText(text, cfg)
+	if len(chunks) != 2 || !strings.HasPrefix(chunks[1].Content, "Last sentence\n\n") {
+		t.Fatalf("expected trailing sentence as overlap: %+v", chunks)
 	}
 }
 
