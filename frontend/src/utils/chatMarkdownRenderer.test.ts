@@ -938,3 +938,192 @@ test('caller-provided code renderer receives the exact code and language', () =>
     assert.equal(stripFadeTail(html), '<pre>diagram</pre>')
   }
 })
+
+test('renderChatMarkdown keeps a citation tag next to a URL out of the link', () => {
+  const renderer = createChatMarkdownRenderer({})
+  const html = renderChatMarkdown(
+    '详情见 https://example.com/docs<web url="https://example.com" title="来源"/>，更多',
+    {
+      renderer,
+      escapeMarkdown: (text) => text,
+      sanitizeHtml: (value) => value,
+      streaming: false,
+    },
+  )
+
+  // The autolink must stop at the citation tag: href stays the bare URL and
+  // the citation anchor renders on its own instead of being spliced into the
+  // href (which truncated the URL at the first quote).
+  assert.match(html, /href="https:\/\/example\.com\/docs"/)
+  assert.match(html, /来源/)
+  assert.doesNotMatch(html, /href="[^"]*<a /)
+})
+
+// Review P2 regressions for the old U+FEFF approach — the tokenizer fix must
+// render both of these correctly (bold intact, explicit link intact).
+test('renderChatMarkdown keeps bold working when a citation starts the text', () => {
+  const renderer = createChatMarkdownRenderer({})
+  const html = renderChatMarkdown('**[[entity/foo|Foo]]**：说明', {
+    renderer,
+    escapeMarkdown: (text) => text,
+    sanitizeHtml: (value) => value,
+    streaming: false,
+  })
+
+  assert.match(html, /<strong>/)
+  assert.match(html, /Foo/)
+  assert.doesNotMatch(html, /\*\*/)
+})
+
+test('renderChatMarkdown leaves explicit link destinations with fullwidth punctuation intact', () => {
+  const renderer = createChatMarkdownRenderer({})
+  const html = renderChatMarkdown('[报告](https://example.com/2024年报告（终稿）.pdf)', {
+    renderer,
+    escapeMarkdown: (text) => text,
+    sanitizeHtml: (value) => value,
+    streaming: false,
+  })
+
+  // CJK in the destination is percent-encoded by marked (browsers decode it
+  // back) — what must NOT happen is the invisible U+FEFF being encoded in
+  // (%EF%BB%BF), which would point the link at a wrong path.
+  assert.match(html, /href="https:\/\/example\.com\/2024%E5%B9%B4%E6%8A%A5%E5%91%8A%EF%BC%88%E7%BB%88%E7%A8%BF%EF%BC%89\.pdf"/)
+  assert.doesNotMatch(html, /%EF%BB%BF/)
+})
+
+function renderPlainChatMarkdown(text: string): string {
+  return stripFadeTail(
+    renderChatMarkdown(text, {
+      renderer: createChatMarkdownRenderer({}),
+      escapeMarkdown: (value) => value,
+      sanitizeHtml: (value) => value,
+      streaming: false,
+    }),
+  ).trim()
+}
+
+// Ordinary autolinks go through the same overridden url tokenizer as the
+// citation case above, so marked's default behaviour for them is pinned here:
+// a match that needs no trimming must come out exactly as the default rule
+// produced it.
+test('renderChatMarkdown keeps ordinary bare URLs, www. links and emails linked', () => {
+  const html = renderPlainChatMarkdown(
+    [
+      '详见 https://example.com/docs 了解更多',
+      'www.example.com/path',
+      '联系 a@example.com 获取',
+      '- https://example.com/a\n- https://example.com/b',
+      '**https://example.com**',
+    ].join('\n\n'),
+  )
+
+  assert.match(
+    html,
+    /<a href="https:\/\/example\.com\/docs">https:\/\/example\.com\/docs<\/a> 了解更多/,
+  )
+  assert.match(html, /<a href="http:\/\/www\.example\.com\/path">www\.example\.com\/path<\/a>/)
+  assert.match(html, /<a href="mailto:a@example\.com">a@example\.com<\/a>/)
+  assert.match(html, /<li><a href="https:\/\/example\.com\/a">https:\/\/example\.com\/a<\/a><\/li>/)
+  assert.match(html, /<strong><a href="https:\/\/example\.com">https:\/\/example\.com<\/a><\/strong>/)
+})
+
+test('renderChatMarkdown ends a bare URL at fullwidth punctuation outside the address', () => {
+  // Sentence punctuation has no opening half, so it is never part of the address.
+  assert.equal(
+    renderPlainChatMarkdown('https://example.com，更多'),
+    '<p><a href="https://example.com">https://example.com</a>，更多</p>',
+  )
+  assert.equal(
+    renderPlainChatMarkdown('https://example.com。第二句'),
+    '<p><a href="https://example.com">https://example.com</a>。第二句</p>',
+  )
+  // A closing bracket or quote that never opened inside the address belongs to
+  // the surrounding prose.
+  assert.equal(
+    renderPlainChatMarkdown('（见 https://example.com/page）'),
+    '<p>（见 <a href="https://example.com/page">https://example.com/page</a>）</p>',
+  )
+  assert.equal(
+    renderPlainChatMarkdown('他说“见 https://example.com”'),
+    '<p>他说“见 <a href="https://example.com">https://example.com</a>”</p>',
+  )
+  // So does an opening bracket that never closes.
+  assert.equal(
+    renderPlainChatMarkdown('https://example.com/page（详见附件'),
+    '<p><a href="https://example.com/page">https://example.com/page</a>（详见附件</p>',
+  )
+  // Punctuation followed by ordinary words ends the address even when the
+  // words are Latin or start with a digit.
+  assert.equal(
+    renderPlainChatMarkdown('详见 https://example.com/docs，API 说明'),
+    '<p>详见 <a href="https://example.com/docs">https://example.com/docs</a>，API 说明</p>',
+  )
+  assert.equal(
+    renderPlainChatMarkdown('https://example.com/docs，2024年更新'),
+    '<p><a href="https://example.com/docs">https://example.com/docs</a>，2024年更新</p>',
+  )
+  // Addresses listed with Chinese enumeration marks are separate links.
+  for (const mark of ['、', '，', '；', '。']) {
+    assert.equal(
+      renderPlainChatMarkdown(`https://example.com/a${mark}https://example.com/b`),
+      `<p><a href="https://example.com/a">https://example.com/a</a>${mark}<a href="https://example.com/b">https://example.com/b</a></p>`,
+      `mark ${mark}`,
+    )
+  }
+})
+
+test('renderChatMarkdown keeps fullwidth punctuation that belongs to the address', () => {
+  const link = (address: string, href: string) =>
+    `<p><a href="${href}">${address}</a></p>`
+
+  // Sentence punctuation followed by more address — a path segment, a query
+  // parameter or a file name — does not end it.
+  assert.equal(
+    renderPlainChatMarkdown('https://example.com/a/甲，乙/详情'),
+    link('https://example.com/a/甲，乙/详情', 'https://example.com/a/%E7%94%B2%EF%BC%8C%E4%B9%99/%E8%AF%A6%E6%83%85'),
+  )
+  assert.equal(
+    renderPlainChatMarkdown('https://example.com/search?q=甲，乙&lang=zh'),
+    '<p><a href="https://example.com/search?q=%E7%94%B2%EF%BC%8C%E4%B9%99&lang=zh">https://example.com/search?q=甲，乙&amp;lang=zh</a></p>',
+  )
+  assert.equal(
+    renderPlainChatMarkdown('https://example.com/2024年报告，终稿.pdf'),
+    link('https://example.com/2024年报告，终稿.pdf', 'https://example.com/2024%E5%B9%B4%E6%8A%A5%E5%91%8A%EF%BC%8C%E7%BB%88%E7%A8%BF.pdf'),
+  )
+  // A colon is common inside CJK titles: it only ends the address at the very
+  // end or right before a closing mark.
+  assert.equal(
+    renderPlainChatMarkdown('https://example.com/wiki/版本１：安装'),
+    link('https://example.com/wiki/版本１：安装', 'https://example.com/wiki/%E7%89%88%E6%9C%AC%EF%BC%91%EF%BC%9A%E5%AE%89%E8%A3%85'),
+  )
+  assert.equal(
+    renderPlainChatMarkdown('（原帖 https://example.com：）'),
+    '<p>（原帖 <a href="https://example.com">https://example.com</a>：）</p>',
+  )
+})
+
+test('renderChatMarkdown keeps balanced fullwidth brackets inside a bare URL', () => {
+  const link = (address: string, href: string) =>
+    `<p><a href="${href}">${address}</a></p>`
+
+  // CJK in the address is percent-encoded by marked, as for any other link.
+  assert.equal(
+    renderPlainChatMarkdown('https://example.com/2024年报告（终稿）.pdf'),
+    link(
+      'https://example.com/2024年报告（终稿）.pdf',
+      'https://example.com/2024%E5%B9%B4%E6%8A%A5%E5%91%8A%EF%BC%88%E7%BB%88%E7%A8%BF%EF%BC%89.pdf',
+    ),
+  )
+  assert.equal(
+    renderPlainChatMarkdown('https://example.com/search?q=“知识库”'),
+    link(
+      'https://example.com/search?q=“知识库”',
+      'https://example.com/search?q=%E2%80%9C%E7%9F%A5%E8%AF%86%E5%BA%93%E2%80%9D',
+    ),
+  )
+  // A balanced pair stays in the address; the punctuation after it does not.
+  assert.equal(
+    renderPlainChatMarkdown('https://zh.wikipedia.org/wiki/苹果（水果），详见'),
+    '<p><a href="https://zh.wikipedia.org/wiki/%E8%8B%B9%E6%9E%9C%EF%BC%88%E6%B0%B4%E6%9E%9C%EF%BC%89">https://zh.wikipedia.org/wiki/苹果（水果）</a>，详见</p>',
+  )
+})
