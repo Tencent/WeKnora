@@ -7,8 +7,13 @@ import (
 	"sync"
 	"testing"
 
+	files "github.com/Tencent/WeKnora/internal/application/service/file"
 	"github.com/Tencent/WeKnora/internal/models/vlm"
+	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/hibiken/asynq"
+	"github.com/stretchr/testify/require"
 )
 
 // fakeVLM is a minimal VLM stub that records calls and returns a fixed response.
@@ -280,4 +285,139 @@ func TestSelectTemporaryDocumentContentHonorsSharedPromptBudget(t *testing.T) {
 	if selected != 2 || total != 10 {
 		t.Fatalf("selected=%d total=%d, want 2/10 within a 2500-token share", selected, total)
 	}
+}
+
+type recordingTempDocEnqueuer struct {
+	interfaces.TaskEnqueuer
+	tasks []*asynq.Task
+}
+
+func (e *recordingTempDocEnqueuer) Enqueue(task *asynq.Task, _ ...asynq.Option) (*asynq.TaskInfo, error) {
+	e.tasks = append(e.tasks, task)
+	return &asynq.TaskInfo{ID: "task-1", Type: task.Type()}, nil
+}
+
+func TestTemporaryDocumentCreateInjectsTracingAndModelActivity(t *testing.T) {
+	type payloadEnvelope struct {
+		types.TracingContext
+		TenantID   uint64 `json:"tenant_id"`
+		DocumentID string `json:"document_id"`
+	}
+
+	newService := func(t *testing.T) (*temporaryDocumentService, *recordingTempDocEnqueuer) {
+		t.Helper()
+		enq := &recordingTempDocEnqueuer{}
+		svc := &temporaryDocumentService{
+			repo:         &attachmentLifecycleRepo{docs: map[string]*types.TemporaryDocument{}},
+			fileService:  files.NewLocalFileService(t.TempDir(), ""),
+			taskEnqueuer: enq,
+		}
+		return svc, enq
+	}
+
+	t.Run("same-tenant injects model_activity even when Langfuse is disabled", func(t *testing.T) {
+		_, _ = langfuse.Init(langfuse.Config{Enabled: false})
+		svc, enq := newService(t)
+
+		ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(41))
+		ctx = types.WithPrincipal(ctx, types.Principal{Type: types.PrincipalWebUser, ID: "alice"})
+		ctx = types.WithAuditAPIKey(ctx, types.AuditAPIKey{ID: 73, Name: "secret-key-name"})
+		ctx = types.WithModelAgent(ctx, &types.CustomAgent{ID: "agent-1"})
+
+		doc, err := svc.Create(
+			ctx, 41, "sess-1", "notes.txt", "text/plain", 5, strings.NewReader("hello"),
+			types.TemporaryDocumentCreateOptions{},
+		)
+		require.NoError(t, err)
+		require.Len(t, enq.tasks, 1)
+		require.Equal(t, types.TypeTemporaryDocumentProcess, enq.tasks[0].Type())
+		require.NotContains(t, string(enq.tasks[0].Payload()), "secret-key-name")
+
+		var got payloadEnvelope
+		require.NoError(t, json.Unmarshal(enq.tasks[0].Payload(), &got))
+		require.Equal(t, uint64(41), got.TenantID)
+		require.Equal(t, doc.ID, got.DocumentID)
+		require.Empty(t, got.LangfuseTraceparent)
+		require.NotNil(t, got.ModelActivity)
+		require.Equal(t, "agent-1", got.ModelActivity.AgentID)
+		require.NotNil(t, got.ModelActivity.Origin)
+		require.Equal(t, uint64(41), got.ModelActivity.Origin.TenantID)
+		require.Equal(t, "web_user:alice", got.ModelActivity.Origin.Principal)
+		require.Equal(t, uint64(73), got.ModelActivity.Origin.APIKeyID)
+		require.Equal(t, "sess-1", got.ModelActivity.Origin.SessionID)
+	})
+
+	t.Run("same-tenant injects traceparent when Langfuse is enabled", func(t *testing.T) {
+		mgr, err := langfuse.Init(langfuse.Config{
+			Enabled:   true,
+			Host:      "http://127.0.0.1:1",
+			PublicKey: "pk-test",
+			SecretKey: "sk-test",
+		})
+		require.NoError(t, err)
+		t.Cleanup(func() {
+			_ = mgr.Shutdown(context.Background())
+			_, _ = langfuse.Init(langfuse.Config{Enabled: false})
+		})
+
+		svc, enq := newService(t)
+		ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(41))
+		ctx = types.WithPrincipal(ctx, types.Principal{Type: types.PrincipalWebUser, ID: "alice"})
+		ctx, tr := mgr.StartTrace(ctx, langfuse.TraceOptions{
+			Name:      "POST /api/v1/sessions/:session_id/attachments",
+			SessionID: "sess-trace",
+		})
+		defer tr.Finish(nil, nil)
+
+		_, err = svc.Create(
+			ctx, 41, "sess-trace", "notes.txt", "text/plain", 5, strings.NewReader("hello"),
+			types.TemporaryDocumentCreateOptions{},
+		)
+		require.NoError(t, err)
+		require.Len(t, enq.tasks, 1)
+
+		var got payloadEnvelope
+		require.NoError(t, json.Unmarshal(enq.tasks[0].Payload(), &got))
+		require.NotEmpty(t, got.LangfuseTraceparent)
+		require.True(t, strings.HasPrefix(got.LangfuseTraceparent, "00-"+tr.ID+"-"),
+			"traceparent %q should carry upload trace id %s", got.LangfuseTraceparent, tr.ID)
+		require.Equal(t, tr.ID, got.LangfuseTraceID)
+
+		var workerTraceID string
+		mw := langfuse.AsynqMiddleware()(asynq.HandlerFunc(func(workerCtx context.Context, _ *asynq.Task) error {
+			if wtr, ok := langfuse.TraceFromContext(workerCtx); ok && wtr != nil {
+				workerTraceID = wtr.ID
+			}
+			return nil
+		}))
+		require.NoError(t, mw.ProcessTask(context.Background(), enq.tasks[0]))
+		require.Equal(t, tr.ID, workerTraceID, "AsynqMiddleware must resume the upload trace")
+	})
+
+	t.Run("cross-tenant shared agent marks source=shared without leaking borrower origin", func(t *testing.T) {
+		_, _ = langfuse.Init(langfuse.Config{Enabled: false})
+		svc, enq := newService(t)
+
+		ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(41))
+		ctx = types.WithPrincipal(ctx, types.Principal{Type: types.PrincipalWebUser, ID: "borrower-alice"})
+		ctx = types.WithAuditAPIKey(ctx, types.AuditAPIKey{ID: 73, Name: "borrower-key"})
+		ctx = types.WithModelAgent(ctx, &types.CustomAgent{ID: "shared-agent", TenantID: 84})
+
+		_, err := svc.Create(
+			ctx, 41, "borrower-sess", "notes.txt", "text/plain", 5, strings.NewReader("hello"),
+			types.TemporaryDocumentCreateOptions{ResourceTenantID: 84},
+		)
+		require.NoError(t, err)
+		require.Len(t, enq.tasks, 1)
+
+		raw := string(enq.tasks[0].Payload())
+		require.NotContains(t, raw, "borrower-alice")
+		require.NotContains(t, raw, "borrower-sess")
+
+		var got payloadEnvelope
+		require.NoError(t, json.Unmarshal(enq.tasks[0].Payload(), &got))
+		require.NotNil(t, got.ModelActivity)
+		require.Equal(t, "shared", got.ModelActivity.Source)
+		require.Nil(t, got.ModelActivity.Origin)
+	})
 }
