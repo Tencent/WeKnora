@@ -366,6 +366,7 @@ type streamState struct {
 	terminalArguments map[int]string
 	nextToolIndex     int
 	reasoningItems    []json.RawMessage
+	answerDeltaSeen   bool
 }
 
 func (st *streamState) indexFor(itemID string) int {
@@ -439,6 +440,7 @@ func (c *Client) processStream(
 		switch ev.Type {
 		case "response.output_text.delta", "response.refusal.delta":
 			if ev.Delta != "" {
+				st.answerDeltaSeen = true
 				assembler.Process(ch, api.Delta{Content: ev.Delta})
 			}
 		case "response.reasoning_summary_text.delta", "response.reasoning_text.delta":
@@ -609,6 +611,12 @@ func (c *Client) completeStream(
 				return
 			}
 			switch item.Type {
+			case "message":
+				// Some gateways send messages only in the terminal snapshot.
+				// Never repeat text or refusals already delivered as deltas.
+				if !st.answerDeltaSeen {
+					assembler.Process(ch, api.Delta{Content: itemText(item)})
+				}
 			case "function_call":
 				st.completeToolCall(ch, assembler, item, outputIndex)
 			case "reasoning":
