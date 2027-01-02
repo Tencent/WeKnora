@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -56,5 +57,47 @@ func TestWikiRewriteRejectsLoopBeforeContinuation(t *testing.T) {
 	_, err := service.generateWithTemplateResult(context.Background(), model, agent.WikiPageModifyUserPrompt, modifyTemplateData())
 	if err == nil || len(model.calls) != 1 {
 		t.Fatalf("error=%v calls=%d", err, len(model.calls))
+	}
+}
+func TestWikiRewriteRepeatedProsePercent(t *testing.T) {
+	const env = "WEKNORA_WIKI_REWRITE_REPEATED_PROSE_PERCENT"
+	var content strings.Builder
+	for i := 0; i < 52; i++ {
+		line := fmt.Sprintf("标准条目%02d：%s\n", i,
+			strings.Repeat("测试内容", 14))
+		content.WriteString(line)
+		if i < 4 {
+			content.WriteString(line)
+		}
+	}
+
+	cases := []struct {
+		name, value string
+		wantReject  bool
+	}{
+		{"default", "", true},
+		{"invalid", "abc", true},
+		{"negative", "-1", true},
+		{"above maximum", "101", true},
+		{"relaxed", "10", false},
+		{"disabled", "0", false},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv(env, tt.value)
+			err := validateWikiRewrite(content.String(), nil)
+			rejected := err != nil
+			if rejected != tt.wantReject {
+				t.Fatalf("error=%v, wantReject=%v", err, tt.wantReject)
+			}
+			if rejected && !strings.Contains(err.Error(), "repeated prose") {
+				t.Fatalf("unexpected rejection: %v", err)
+			}
+		})
+	}
+
+	t.Setenv(env, "0")
+	if err := validateWikiRewrite(strings.Repeat("重复文字", 400), nil); err == nil {
+		t.Fatal("paragraph loop must still be rejected")
 	}
 }
