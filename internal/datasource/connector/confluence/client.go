@@ -166,7 +166,15 @@ func capRetryDelay(delay time.Duration) time.Duration {
 }
 
 func (c *client) resolveEndpoint(endpoint string) (string, error) {
-	base, err := url.Parse(c.cfg.baseURL)
+	// Cloud returns site-relative /wiki links even when the request used the scoped gateway.
+	if c.cfg.siteURL != "" && strings.HasPrefix(endpoint, "/wiki/") {
+		endpoint = strings.TrimPrefix(endpoint, "/wiki")
+	}
+	return resolveURL(c.cfg.baseURL, endpoint)
+}
+
+func resolveURL(baseURL, endpoint string) (string, error) {
+	base, err := url.Parse(baseURL)
 	if err != nil {
 		return "", fmt.Errorf("parse Confluence base URL: %w", err)
 	}
@@ -241,12 +249,16 @@ func (c *client) paginate(ctx context.Context, start string, step func(pageURL s
 }
 
 func (c *client) resourceURL(link string) string {
-	if strings.TrimSpace(link) == "" {
-		return c.cfg.baseURL
+	site := c.cfg.baseURL
+	if c.cfg.siteURL != "" {
+		site = c.cfg.siteURL
 	}
-	resolved, err := c.resolveEndpoint(link)
+	if strings.TrimSpace(link) == "" {
+		return site
+	}
+	resolved, err := resolveURL(site, link)
 	if err != nil {
-		return c.cfg.baseURL
+		return site
 	}
 	return resolved
 }
@@ -621,17 +633,8 @@ func (c *client) listCloudHierarchy(ctx context.Context, endpoint string) ([]pag
 			return "", err
 		}
 		for _, item := range result.Results {
-			all = append(
-				all,
-				page{
-					ID:      item.ID,
-					Title:   item.Title,
-					Status:  item.Status,
-					Kind:    item.Type,
-					SpaceID: item.SpaceID,
-					Links:   item.Links,
-				},
-			)
+			item.Kind = item.Type
+			all = append(all, item.page)
 		}
 		return result.Links.Next, nil
 	})
@@ -642,7 +645,7 @@ func (c *client) listCloudHierarchy(ctx context.Context, endpoint string) ([]pag
 // is paginated by the server; it deliberately never falls back to scanning all
 // pages because that would defeat lazy selection for large spaces.
 //
-// Cloud applies the same lazy contract: depth=0 returns only root-level pages,
+// Cloud applies the same lazy contract: depth=root returns only root-level pages,
 // and Cloud exposes no endpoint to enumerate a space's top-level folders
 // (CONFCLOUD-84275), so pages nested directly under those containers stay
 // unselectable in the picker for now. Recovering them would require a
@@ -655,7 +658,7 @@ func (c *client) topLevelPages(ctx context.Context, s space) ([]page, error) {
 	if c.cfg.cloud() {
 		pages, err = c.listCloudHierarchy(
 			ctx,
-			"/api/v2/spaces/"+url.PathEscape(s.ID)+"/pages?status=current&depth=0&limit=250",
+			"/api/v2/spaces/"+url.PathEscape(s.ID)+"/pages?status=current&depth=root&limit=250",
 		)
 		if err == nil {
 			visible := pages[:0]

@@ -591,6 +591,7 @@ export default {
       confluencePat: 'Server/DC personal access token (PAT)',
       confluencePatHint: 'Optional. When provided, uses Bearer authentication; username and password are not required.',
       confluencePassword: 'Server/DC password',
+      confluenceCloudId: 'Cloud ID (scoped API tokens)',
       confluenceApiToken: 'Cloud API token',
       imaClientId: 'IMA ClientID',
       imaApiKey: 'IMA APIKey',

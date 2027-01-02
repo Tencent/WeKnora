@@ -861,6 +861,7 @@ export default {
       confluencePat: 'Server/DC 个人访问令牌（PAT）',
       confluencePatHint: '选填。填写后使用 Bearer 认证，无需用户名和密码。',
       confluencePassword: 'Server/DC 密码',
+      confluenceCloudId: 'Cloud ID（限定范围的 API 令牌）',
       confluenceApiToken: 'Cloud API 令牌',
       clientId: 'Client ID',
       clientSecret: 'Client Secret',

@@ -972,10 +972,10 @@ func TestListResourcesCloudStaysLazyWithContainerLimitation(t *testing.T) {
 					)
 				case "/wiki/api/v2/spaces/1/pages":
 					listDepths = append(listDepths, req.URL.Query().Get("depth"))
-					// depth=0 surfaces root pages only; the folder and the page nested
+					// depth=root surfaces root pages only; the folder and the page nested
 					// inside it are unreachable through this endpoint (CONFCLOUD-84275).
 					return api.jsonResponse(map[string]any{"results": []any{
-						map[string]any{"id": "top", "type": "page", "title": "Top"},
+						map[string]any{"id": "top", "title": "Top", "version": map[string]any{"number": 3}},
 						map[string]any{"id": "folder", "type": "folder", "title": "Folder"},
 					}})
 				default:
@@ -1000,10 +1000,13 @@ func TestListResourcesCloudStaysLazyWithContainerLimitation(t *testing.T) {
 	if len(resources) != 1 || resources[0].ExternalID != "page:1:top" {
 		t.Fatalf("resources = %#v", resources)
 	}
+	if resources[0].Metadata["version"] != "v:3" {
+		t.Fatalf("missing Cloud root page version: %#v", resources)
+	}
 	// Expanding a space must stay a single shallow call, never a whole-space
 	// scan, even though top-level folders hide some pages.
-	if len(listDepths) != 1 || listDepths[0] != "0" {
-		t.Fatalf("space expansion depths = %#v; want a single depth=0 call", listDepths)
+	if len(listDepths) != 1 || listDepths[0] != "root" {
+		t.Fatalf("space expansion depths = %#v; want a single depth=root call", listDepths)
 	}
 }
 

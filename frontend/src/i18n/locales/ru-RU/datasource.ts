@@ -861,6 +861,7 @@ export default {
       confluencePat: 'Персональный токен Server/DC (PAT)',
       confluencePatHint: 'Необязательно. При указании используется Bearer-аутентификация; имя пользователя и пароль не требуются.',
       confluencePassword: 'Пароль Server/DC',
+      confluenceCloudId: 'Cloud ID (для API-токенов с областями доступа)',
       confluenceApiToken: 'API-токен Cloud',
       clientId: 'Client ID',
       clientSecret: 'Client Secret',

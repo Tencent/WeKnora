@@ -185,10 +185,11 @@ func (c *Connector) ListResources(
 }
 
 func pageResource(client *client, s space, parentID string, p page) types.Resource {
+	version, _ := pageVersion(p)
 	return types.Resource{
 		ExternalID: makePageResourceID(s.ID, p.ID), ParentID: parentID, Name: p.Title, Type: "page",
 		URL: client.resourceURL(p.Links.WebUI), HasChildren: true,
-		Metadata: map[string]interface{}{"space_id": s.ID, "page_id": p.ID},
+		Metadata: map[string]interface{}{"space_id": s.ID, "page_id": p.ID, "version": version},
 	}
 }
 
