@@ -753,6 +753,11 @@ def _page_chars(textpage, page, raw, *, return_filter_info: bool = False) -> tup
     spans the font's ascent to descent, so every glyph of a line shares one
     height and lines do not split by letter shape.
 
+    A whitespace glyph with a degenerate box (a single point, as reported by
+    pdfium for some Chrome/macOS PDF exports) borrows the previous glyph's
+    vertical extent and x position so it stays in its line instead of being
+    split off and dropped by line grouping.
+
     When ``return_filter_info`` is true, a third value reports whether any
     source glyph was intentionally filtered as hidden or off-page. Callers
     can then avoid falling back to the unfiltered plain text when a PDF
@@ -778,6 +783,7 @@ def _page_chars(textpage, page, raw, *, return_filter_info: bool = False) -> tup
     chars: list = []
     source_count = 0
     filtered_count = 0
+    at_line_start = True
     for i in range(n):
         try:
             left, _, right, _ = textpage.get_charbox(i)
@@ -792,11 +798,27 @@ def _page_chars(textpage, page, raw, *, return_filter_info: bool = False) -> tup
             continue
         ch = textpage.get_text_range(i, 1)
         if ch in ("\r", "\n"):
+            at_line_start = True
             continue
         source_count += 1
         x0, x1 = (left, right) if left <= right else (right, left)
         y0, y1 = (bottom, top) if bottom <= top else (top, bottom)
         ax0, ax1 = (adv_left, adv_right) if adv_left <= adv_right else (adv_right, adv_left)
+        if (
+            ch.isspace()
+            and y1 - y0 < 1e-3
+            and x1 - x0 < 1e-3
+            and chars
+            and not at_line_start
+        ):
+            # A zero-size space is a point on the baseline; pdfium's y puts it
+            # into a separate line that is later dropped after strip, and its
+            # x is not reliable. Borrow the previous glyph's vertical extent
+            # so line grouping keeps it, and pin x to the previous advance
+            # end so it sorts immediately after that glyph.
+            prev = chars[-1]
+            y0, y1 = prev["y0"], prev["y1"]
+            x0 = x1 = ax0 = ax1 = prev.get("ax1", prev["x1"])
         if FILTER_HIDDEN_TEXT:
             if x1 < crop_left or x0 > crop_right or y1 < crop_bottom or y0 > crop_top:
                 filtered_count += 1
@@ -809,6 +831,7 @@ def _page_chars(textpage, page, raw, *, return_filter_info: bool = False) -> tup
             "ax0": ax0, "ax1": ax1,
             "ch": ch, "i": i,
         })
+        at_line_start = False
     if return_filter_info:
         return chars, width, filtered_count > 0
     return chars, width
