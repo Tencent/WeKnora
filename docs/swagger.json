@@ -23158,7 +23158,10 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK"
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ListParserEnginesResponse"
+                        }
                     }
                 }
             }
@@ -23252,7 +23255,10 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK"
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.ListParserEnginesResponse"
+                        }
                     }
                 }
             }
@@ -42608,6 +42614,16 @@
                 },
                 "msg": {
                     "type": "string"
+                },
+                "remote_engines_status": {
+                    "type": "string",
+                    "enum": [
+                        "ok",
+                        "cached",
+                        "stale",
+                        "failed",
+                        "disconnected"
+                    ]
                 }
             }
         },

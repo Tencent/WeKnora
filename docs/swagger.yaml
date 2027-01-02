@@ -12857,6 +12857,14 @@ definitions:
         type: string
       msg:
         type: string
+      remote_engines_status:
+        enum:
+        - ok
+        - cached
+        - stale
+        - failed
+        - disconnected
+        type: string
     type: object
   internal_handler.ListResponse:
     properties:
@@ -30497,6 +30505,8 @@ paths:
       responses:
         "200":
           description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.ListParserEnginesResponse'
       summary: 重连文档解析服务
       tags:
       - 系统
@@ -30564,6 +30574,8 @@ paths:
       responses:
         "200":
           description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.ListParserEnginesResponse'
       summary: 使用当前参数检测解析引擎可用性
       tags:
       - 系统

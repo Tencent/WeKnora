@@ -431,6 +431,7 @@ import {
   type ParserEngineInfo,
   type ParserEngineConfig,
 } from '@/api/system'
+import { parserCheckPassed } from './parserEngineCheck'
 import { getWeKnoraCloudStatus } from '@/api/model'
 
 const { t } = useI18n()
@@ -681,54 +682,27 @@ function buildConfigPayload(): ParserEngineConfig {
   }
 }
 
+let checkTimer: ReturnType<typeof setTimeout> | undefined
+
 async function onCheck() {
-  if (!connected) {
-    checkMessage.value = t('settings.parser.ensureDocreaderConnected')
-    return
-  }
+  const engine = currentEngine.value
+  clearTimeout(checkTimer)
   checking.value = true
   checkMessage.value = ''
   saveMessage.value = ''
+  saveSuccess.value = false
   try {
     const res = await checkParserEngines(buildConfigPayload())
+    if (currentEngine.value !== engine) return
     engines.value = res?.data ?? []
-    if (res?.connected !== undefined) {
-      connected.value = res.connected
-    }
-
-    if (currentEngine.value) {
-      if (currentEngine.value.Name === 'builtin') {
-        if (connected.value) {
-          checkMessage.value = t('settings.parser.checkSuccess', '测试连接成功')
-          saveSuccess.value = true
-        } else {
-          checkMessage.value = t('settings.parser.checkFailed', '测试连接失败')
-          saveSuccess.value = false
-        }
-      } else {
-        const updatedEngine = engines.value.find(e => e.Name === currentEngine.value!.Name)
-        if (updatedEngine) {
-          if (updatedEngine.Available) {
-            checkMessage.value = t('settings.parser.checkSuccess', '测试连接成功')
-            saveSuccess.value = true
-          } else {
-            checkMessage.value = updatedEngine.UnavailableReason || t('settings.parser.checkFailed', '测试连接失败')
-            saveSuccess.value = false
-          }
-        } else {
-          checkMessage.value = t('settings.parser.checkFailed', '引擎状态未知')
-          saveSuccess.value = false
-        }
-      }
-    } else {
-      checkMessage.value = t('settings.parser.checkDoneStatusUpdated', '检测已完成，状态已更新')
-      saveSuccess.value = true
-    }
-
-    setTimeout(() => { checkMessage.value = '' }, 3000)
-  } catch (e: any) {
-    checkMessage.value = e?.message || t('settings.parser.checkFailed', '测试连接失败')
-    saveSuccess.value = false
+    connected.value = res.connected ?? connected.value
+    saveSuccess.value = parserCheckPassed(engine?.Name, res, connected.value)
+    checkMessage.value = saveSuccess.value
+      ? t('settings.parser.checkSuccess')
+      : t('settings.parser.checkFailed')
+    checkTimer = setTimeout(() => { checkMessage.value = '' }, 3000)
+  } catch {
+    if (currentEngine.value === engine) checkMessage.value = t('settings.parser.checkFailed')
   } finally {
     checking.value = false
   }
