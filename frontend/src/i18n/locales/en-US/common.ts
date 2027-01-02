@@ -595,6 +595,7 @@ export default {
     clearRecent: 'Clear',
     retrieval: 'Retrieval settings',
     untitledSession: 'Untitled conversation',
+    showMore: 'Show {count} more',
     errors: {
       knowledge: 'Could not search knowledge bases. Please try again.',
       messages: 'Could not search conversation content. Please try again.'

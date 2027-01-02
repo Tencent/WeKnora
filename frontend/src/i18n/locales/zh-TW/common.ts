@@ -75,6 +75,7 @@ export default {
     clearRecent: '清除',
     retrieval: '檢索參數',
     untitledSession: '未命名對話',
+    showMore: '展開其餘 {count} 條',
     errors: {
       knowledge: '知識庫搜尋失敗，請重試。',
       messages: '對話內容搜尋失敗，請重試。'

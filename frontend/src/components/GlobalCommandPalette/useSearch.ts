@@ -149,12 +149,13 @@ export function useCmdkSearch(options: {
   }
 
   // KB name hits (client-side, works even before a remote search returns).
+  // Uncapped: the palette applies its per-group display caps (with an
+  // inline "show more" row) on top of these full lists.
   const kbMatches = computed<CmdkKb[]>(() => {
     const q = query.value.trim().toLowerCase()
     if (!q) return []
     return knowledgeBases.value
       .filter(k => k.name.toLowerCase().includes(q))
-      .slice(0, 4)
   })
 
   // Agents (own + shared). Lazily loaded & cached; no backend search endpoint
@@ -204,13 +205,13 @@ export function useCmdkSearch(options: {
     if (options.agentsEnabled?.() === false) return []
     const q = query.value.trim().toLowerCase()
     if (!q) return []
+    // Uncapped: per-group display caps live in the palette component.
     return agents.value
       .filter(a => {
         const name = (a.name || '').toLowerCase()
         const desc = (a.description || '').toLowerCase()
         return name.includes(q) || desc.includes(q)
       })
-      .slice(0, 5)
   })
 
   // Sessions: no dedicated list API; we re-use whatever menuStore already has
@@ -233,10 +234,10 @@ export function useCmdkSearch(options: {
     // once by title match) is noise. The message-group entry is strictly
     // more informative (it shows which message matched), so it wins.
     const coveredBySession = new Set(messageGroups.value.map(g => g.sessionId))
+    // Uncapped: per-group display caps live in the palette component.
     return sessionList.value
       .filter(s => s.title && s.title.toLowerCase().includes(q))
       .filter(s => !coveredBySession.has(s.id))
-      .slice(0, 5)
   })
 
   // Monotonic id to drop stale responses.
