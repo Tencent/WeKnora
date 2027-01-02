@@ -44,6 +44,7 @@ var testPNG = []byte("\x89PNG\r\n\x1a\n" + strings.Repeat("\x00", 16))
 // the OpenAI vendor, and the generic vendor carries the same family entries
 // so relays that forward to OpenAI behave the same way.
 func TestRemoteAPIVLMSendsMaxCompletionTokensForReasoningModel(t *testing.T) {
+	t.Setenv("VLM_MAX_TOKENS", "")
 	withVLMSSRFWhitelist(t, "127.0.0.1")
 
 	for _, provider := range []string{"openai", ""} {
@@ -73,8 +74,8 @@ func TestRemoteAPIVLMSendsMaxCompletionTokensForReasoningModel(t *testing.T) {
 		}
 		if got, ok := lastRequest["max_completion_tokens"]; !ok {
 			t.Errorf("provider=%q: request is missing max_completion_tokens", provider)
-		} else if got != float64(defaultMaxToks) {
-			t.Errorf("max_completion_tokens = %v, want %d", got, defaultMaxToks)
+		} else if got != float64(defaultRemoteMaxToks) {
+			t.Errorf("max_completion_tokens = %v, want %d", got, defaultRemoteMaxToks)
 		}
 		if _, ok := lastRequest["temperature"]; ok {
 			t.Errorf("provider=%q: request carries temperature, which reasoning models reject: %v",
@@ -88,6 +89,7 @@ func TestRemoteAPIVLMSendsMaxCompletionTokensForReasoningModel(t *testing.T) {
 // regressing ordinary vision models on an unknown (generic) endpoint, which
 // still expect max_tokens.
 func TestRemoteAPIVLMKeepsMaxTokensForNonReasoningModel(t *testing.T) {
+	t.Setenv("VLM_MAX_TOKENS", "")
 	withVLMSSRFWhitelist(t, "127.0.0.1")
 
 	var lastRequest map[string]interface{}
@@ -109,8 +111,8 @@ func TestRemoteAPIVLMKeepsMaxTokensForNonReasoningModel(t *testing.T) {
 
 	if got, ok := lastRequest["max_tokens"]; !ok {
 		t.Error("request is missing max_tokens")
-	} else if got != float64(defaultMaxToks) {
-		t.Errorf("max_tokens = %v, want %d", got, defaultMaxToks)
+	} else if got != float64(defaultRemoteMaxToks) {
+		t.Errorf("max_tokens = %v, want %d", got, defaultRemoteMaxToks)
 	}
 	if _, ok := lastRequest["max_completion_tokens"]; ok {
 		t.Error("request carries max_completion_tokens for a non-reasoning model")

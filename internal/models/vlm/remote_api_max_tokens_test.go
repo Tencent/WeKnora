@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/Tencent/WeKnora/internal/types"
 )
 
 // TestVLMMaxTokensReadsEnv pins the parsing rules of VLM_MAX_TOKENS: a set and
@@ -66,6 +68,60 @@ func TestRemoteAPIVLMSendsConfiguredMaxTokens(t *testing.T) {
 	}
 	if got != float64(12000) {
 		t.Errorf("max_tokens = %v, want 12000", got)
+	}
+}
+
+// The reservation used by model governance and the request on the wire
+// must resolve the same budget from a saved model.
+func TestRemoteAPIVLMModelBudget(t *testing.T) {
+	withVLMSSRFWhitelist(t, "127.0.0.1")
+	for _, tc := range []struct {
+		name, extra, env string
+		row, spec, want  int
+	}{
+		{name: "dense page default", want: 16384},
+		{name: "row caps default", row: 4096, want: 4096},
+		{name: "higher row limit", row: 32768, want: 16384},
+		{name: "spec overrides row", row: 16384, spec: 8192, want: 8192},
+		{name: "invalid spec uses row", row: 8192, spec: -1, want: 8192},
+		{name: "process override", env: "12000", row: 8192, want: 12000},
+		{name: "model overrides process", extra: " 24000 ", env: "12000", want: 24000},
+		{name: "invalid model setting", extra: "lots", env: "7000", want: 7000},
+		{name: "nonpositive settings", extra: "-1", env: "0", row: 2048, want: 2048},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("VLM_MAX_TOKENS", tc.env)
+			var request map[string]any
+			server := newVLMChatTestServer(t, &request)
+			defer server.Close()
+
+			model := &types.Model{
+				Name:   "generic-vision",
+				Source: types.ModelSourceRemote,
+				Parameters: types.ModelParameters{
+					BaseURL:         server.URL,
+					Provider:        "generic",
+					MaxOutputTokens: tc.row,
+					ExtraConfig:     map[string]string{"max_tokens": tc.extra},
+				},
+			}
+			if tc.spec != 0 {
+				model.Parameters.Spec = &types.ModelSpecOverride{MaxOutputTokens: tc.spec}
+			}
+			v, err := NewRemoteAPIVLM(ConfigFromModel(model, "", ""))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := OutputLimit(v, nil); got != tc.want {
+				t.Errorf("OutputLimit = %d, want %d", got, tc.want)
+			}
+			if _, err := v.Predict(t.Context(), [][]byte{testPNG}, "extract text"); err != nil {
+				t.Fatal(err)
+			}
+			if got := request["max_tokens"]; got != float64(tc.want) {
+				t.Errorf("max_tokens = %v, want %d", got, tc.want)
+			}
+		})
 	}
 }
 

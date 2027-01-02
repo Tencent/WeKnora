@@ -23,12 +23,11 @@ const (
 	// over a minute on slow endpoints, so this is intentionally generous and
 	// can be raised further via VLM_HTTP_TIMEOUT_SECONDS.
 	defaultTimeout = 180 * time.Second
-	// defaultMaxToks is the fallback completion budget for a single VLM
-	// request. Reasoning vision models spend part of it on hidden thinking
-	// tokens, so a dense scanned page can stop at finish_reason=length; raise
-	// it via VLM_MAX_TOKENS.
+	// Keep the existing budget for managed and other vision backends.
 	defaultMaxToks = 5000
-	defaultTemp    = 0.1
+	// Remote OCR shares the completion budget with hidden thinking tokens.
+	defaultRemoteMaxToks = 16384
+	defaultTemp          = 0.1
 )
 
 // vlmHTTPTimeout returns the HTTP client timeout for VLM requests, read from
@@ -43,18 +42,16 @@ func vlmHTTPTimeout() time.Duration {
 	return defaultTimeout
 }
 
-// MaxTokens returns the completion budget for a single VLM request, read
-// from the VLM_MAX_TOKENS env var when set (and positive), falling back to
-// defaultMaxToks otherwise. The budget covers thinking tokens as well, so a
-// reasoning vision model can exhaust the default on a dense page and fail OCR
-// with finish_reason=length; this makes the cap adjustable without a rebuild.
+// MaxTokens returns the process-wide budget for clients without a model-specific limit.
 func MaxTokens() int {
-	if v := strings.TrimSpace(os.Getenv("VLM_MAX_TOKENS")); v != "" {
-		if tokens, err := strconv.Atoi(v); err == nil && tokens > 0 {
-			return tokens
-		}
+	return positiveTokens(os.Getenv("VLM_MAX_TOKENS"), defaultMaxToks)
+}
+
+func positiveTokens(raw string, fallback int) int {
+	if n, err := strconv.Atoi(strings.TrimSpace(raw)); err == nil && n > 0 {
+		return n
 	}
-	return defaultMaxToks
+	return fallback
 }
 
 // RemoteAPIVLM implements VLM on top of the catalog-driven chat client: a
@@ -66,6 +63,8 @@ type RemoteAPIVLM struct {
 	modelID     string
 	chat        chat.Chat
 	temperature float64
+	maxTokens   int
+	modelLimit  int
 }
 
 // NewRemoteAPIVLM creates a remote-API backed VLM instance.
@@ -109,6 +108,8 @@ func NewRemoteAPIVLM(config *Config) (*RemoteAPIVLM, error) {
 		modelID:     config.ModelID,
 		chat:        client,
 		temperature: temp,
+		maxTokens:   positiveTokens(extra["max_tokens"], 0),
+		modelLimit:  config.MaxOutputTokens,
 	}, nil
 }
 
@@ -124,10 +125,13 @@ func OutputLimit(v VLM, opts *PredictOptions) int {
 		case *debugVLM:
 			v = client.inner
 		case *RemoteAPIVLM:
-			if output := chat.OutputLimit(client.chat, client.options(opts)); output > 0 {
+			options := client.options(opts)
+			if output := chat.OutputLimit(client.chat, options); output > 0 {
 				return output
 			}
-			return MaxTokens()
+			return options.MaxTokens
+		case *WeKnoraCloudVLM:
+			return defaultMaxToks
 		default:
 			return MaxTokens()
 		}
@@ -135,7 +139,17 @@ func OutputLimit(v VLM, opts *PredictOptions) int {
 }
 
 func (v *RemoteAPIVLM) options(opts *PredictOptions) *chat.ChatOptions {
-	o := &chat.ChatOptions{Temperature: v.temperature, MaxTokens: MaxTokens()}
+	// Explicit per-model and process overrides take precedence. Only the
+	// built-in OCR default is capped by the model's declared output limit.
+	budget := v.maxTokens
+	if budget == 0 {
+		fallback := defaultRemoteMaxToks
+		if v.modelLimit > 0 {
+			fallback = min(fallback, v.modelLimit)
+		}
+		budget = positiveTokens(os.Getenv("VLM_MAX_TOKENS"), fallback)
+	}
+	o := &chat.ChatOptions{Temperature: v.temperature, MaxTokens: budget}
 	if opts != nil {
 		o.Thinking = opts.Thinking
 	}

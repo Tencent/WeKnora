@@ -69,6 +69,8 @@ type Config struct {
 	CustomHeaders map[string]string
 	AppID         string
 	AppSecret     string
+	// MaxOutputTokens caps the default remote OCR budget.
+	MaxOutputTokens int
 }
 
 // ConfigFromModel 根据 types.Model 构造 vlm.Config。
@@ -87,6 +89,10 @@ func ConfigFromModel(m *types.Model, appID, appSecret string) *Config {
 			ifType = "openai"
 		}
 	}
+	limit := m.Parameters.MaxOutputTokens
+	if spec := m.Parameters.Spec; spec != nil && spec.MaxOutputTokens > 0 {
+		limit = spec.MaxOutputTokens
+	}
 	return &Config{
 		ModelID:        m.ID,
 		APIKey:         m.Parameters.APIKey,
@@ -101,6 +107,8 @@ func ConfigFromModel(m *types.Model, appID, appSecret string) *Config {
 		CustomHeaders:  m.Parameters.CustomHeaders,
 		AppID:          appID,
 		AppSecret:      appSecret,
+
+		MaxOutputTokens: limit,
 	}
 }
 
