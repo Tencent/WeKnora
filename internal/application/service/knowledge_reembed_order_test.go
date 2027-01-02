@@ -271,3 +271,154 @@ func TestIndexFAQChunksUpdateKeepsEntriesWhenEmbeddingFails(t *testing.T) {
 	require.Empty(t, engine.calls, "nothing was deleted or saved")
 	require.Equal(t, []string{"c1", "c2"}, engine.indexed())
 }
+
+// faqSourceEngine holds index entries keyed by SourceID, the way an FAQ in
+// separate question-index mode stores one entry per question.
+type faqSourceEngine struct {
+	interfaces.RetrieveEngineService
+	calls   []string
+	deleted []string
+	indexed []string
+	entries map[string]string // source ID -> indexed content
+}
+
+func (*faqSourceEngine) EngineType() types.RetrieverEngineType {
+	return types.SQLiteRetrieverEngineType
+}
+
+func (*faqSourceEngine) Support() []types.RetrieverType {
+	return []types.RetrieverType{types.VectorRetrieverType}
+}
+
+func (e *faqSourceEngine) DeleteBySourceIDList(_ context.Context, ids []string, _ int, _ string) error {
+	e.calls = append(e.calls, "delete")
+	e.deleted = append(e.deleted, ids...)
+	for _, id := range ids {
+		delete(e.entries, id)
+	}
+	return nil
+}
+
+func (e *faqSourceEngine) BatchIndex(
+	ctx context.Context, model embedding.Embedder, items []*types.IndexInfo, _ []types.RetrieverType,
+) error {
+	e.calls = append(e.calls, "index")
+	texts := make([]string, len(items))
+	for i, item := range items {
+		texts[i] = item.Content
+	}
+	if _, err := model.BatchEmbedWithPool(ctx, model, texts); err != nil {
+		return err
+	}
+	for _, item := range items {
+		e.indexed = append(e.indexed, item.SourceID)
+		e.entries[item.SourceID] = item.Content
+	}
+	return nil
+}
+
+type faqSourceKnowledgeRepo struct {
+	interfaces.KnowledgeRepository
+}
+
+func (*faqSourceKnowledgeRepo) UpdateKnowledge(context.Context, *types.Knowledge) error { return nil }
+
+// newIncrementalFAQFixture wires incrementalIndexFAQEntry to a store holding
+// the entries of FAQ "c1": its standard question and the similar questions
+// "forgot password" and "lost password", all indexed with the answer "old".
+func newIncrementalFAQFixture(
+	embedder embedding.Embedder,
+) (*knowledgeService, *faqSourceEngine, context.Context, *types.KnowledgeBase) {
+	svc, _, ctx := newReembedOrderFixture(embedder)
+	engine := &faqSourceEngine{entries: map[string]string{
+		"c1":                                    "reset password\nold",
+		"c1-" + hashQuestion("forgot password"): "forgot password\nold",
+		"c1-" + hashQuestion("lost password"):   "lost password\nold",
+	}}
+	svc.retrieveEngine = reembedOrderRegistry{engine: engine}
+	svc.repo = &faqSourceKnowledgeRepo{}
+	kb := &types.KnowledgeBase{
+		ID: "kb", TenantID: 1, Type: types.KnowledgeBaseTypeFAQ,
+		FAQConfig: &types.FAQConfig{
+			IndexMode:         types.FAQIndexModeQuestionAnswer,
+			QuestionIndexMode: types.FAQQuestionIndexModeSeparate,
+		},
+	}
+	return svc, engine, ctx, kb
+}
+
+func incrementalFAQChunk() *types.Chunk {
+	return &types.Chunk{
+		ID: "c1", KnowledgeID: "faq-doc", KnowledgeBaseID: "kb",
+		ChunkType: types.ChunkTypeFAQ, IsEnabled: true,
+	}
+}
+
+// Editing an FAQ entry's answer re-embeds its questions. A failed embedding
+// call must leave their entries in place, so the entry stays searchable,
+// while a similar question the edit removed is still deleted.
+func TestIncrementalIndexFAQEntryKeepsEntriesWhenEmbeddingFails(t *testing.T) {
+	embedder := &reembedOrderEmbedder{err: &api.HTTPError{StatusCode: http.StatusBadRequest}}
+	svc, engine, ctx, kb := newIncrementalFAQFixture(embedder)
+
+	err := svc.incrementalIndexFAQEntry(ctx, kb, &types.Knowledge{ID: "faq-doc"}, incrementalFAQChunk(), embedder,
+		"reset password", []string{"forgot password", "lost password"}, []string{"old"},
+		&types.FAQChunkMetadata{
+			StandardQuestion: "reset password",
+			SimilarQuestions: []string{"forgot password"},
+			Answers:          []string{"new"},
+		})
+
+	require.Error(t, err)
+	require.Equal(t, map[string]string{
+		"c1":                                    "reset password\nold",
+		"c1-" + hashQuestion("forgot password"): "forgot password\nold",
+	}, engine.entries, "the re-embedded questions keep their entries; the removed one is gone")
+	require.Equal(t, []string{"delete"}, engine.calls, "only the removed similar question was deleted")
+	require.ErrorIs(t, err, retriever.ErrPermanentEmbedding)
+}
+
+func TestIncrementalIndexFAQEntryReplacesEntriesOnceEmbeddingSucceeds(t *testing.T) {
+	embedder := &reembedOrderEmbedder{}
+	svc, engine, ctx, kb := newIncrementalFAQFixture(embedder)
+
+	err := svc.incrementalIndexFAQEntry(ctx, kb, &types.Knowledge{ID: "faq-doc"}, incrementalFAQChunk(), embedder,
+		"reset password", []string{"forgot password", "lost password"}, []string{"old"},
+		&types.FAQChunkMetadata{
+			StandardQuestion: "reset password",
+			SimilarQuestions: []string{"forgot password"},
+			Answers:          []string{"new"},
+		})
+
+	require.NoError(t, err)
+	require.Equal(t, map[string]string{
+		"c1":                                    "reset password\nnew",
+		"c1-" + hashQuestion("forgot password"): "forgot password\nnew",
+	}, engine.entries)
+}
+
+// Adding a similar question indexes only that question: the entries that did
+// not change are neither deleted nor re-embedded.
+func TestIncrementalIndexFAQEntryLeavesUnchangedEntriesAlone(t *testing.T) {
+	embedder := &reembedOrderEmbedder{}
+	svc, engine, ctx, kb := newIncrementalFAQFixture(embedder)
+
+	err := svc.incrementalIndexFAQEntry(ctx, kb, &types.Knowledge{ID: "faq-doc"}, incrementalFAQChunk(), embedder,
+		"reset password", []string{"forgot password", "lost password"}, []string{"old"},
+		&types.FAQChunkMetadata{
+			StandardQuestion: "reset password",
+			SimilarQuestions: []string{"forgot password", "lost password", "change password"},
+			Answers:          []string{"old"},
+		})
+
+	require.NoError(t, err)
+	added := "c1-" + hashQuestion("change password")
+	require.Equal(t, []string{added}, engine.deleted, "only the new question's slot is cleared")
+	require.Equal(t, []string{added}, engine.indexed, "only the new question is embedded")
+	require.Equal(t, map[string]string{
+		"c1":                                    "reset password\nold",
+		"c1-" + hashQuestion("forgot password"): "forgot password\nold",
+		"c1-" + hashQuestion("lost password"):   "lost password\nold",
+		"c1-" + hashQuestion("change password"): "change password\nold",
+	}, engine.entries)
+}

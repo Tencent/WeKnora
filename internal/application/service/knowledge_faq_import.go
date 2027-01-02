@@ -2074,12 +2074,11 @@ func (s *knowledgeService) incrementalIndexFAQEntry(
 		logger.Debugf(ctx, "incrementalIndexFAQEntry: updated similar questions (answers changed): %v", updatedQuestions)
 	}
 
-	// 3. 删除不再存在的相似问索引，以及即将重建的旧索引。
-	// 不能依赖 BatchIndex 覆盖同一 SourceID：ES v8、Qdrant 等引擎每次写入
-	// 生成新文档 ID，不先删会留下内容过期的重复条目。
-	for _, info := range indexInfoToUpdate {
-		sourceIDsToDelete = append(sourceIDsToDelete, info.SourceID)
-	}
+	// 3. Delete the entries of similar questions the edit removed. They have
+	// no replacement, so they are deleted directly. The caller has already
+	// saved the new chunk metadata, and a later edit diffs against it, so
+	// these questions must go even if the embedding call below fails;
+	// otherwise they would stay in search results for good.
 	if len(sourceIDsToDelete) > 0 {
 		logger.Debugf(ctx, "incrementalIndexFAQEntry: deleting %d obsolete sourceIDs: %v", len(sourceIDsToDelete), sourceIDsToDelete)
 		if delErr := retrieveEngine.DeleteBySourceIDList(ctx, sourceIDsToDelete, embeddingModel.GetDimensions(), types.KnowledgeTypeFAQ); delErr != nil {
@@ -2087,12 +2086,23 @@ func (s *knowledgeService) incrementalIndexFAQEntry(
 		}
 	}
 
-	// 4. 批量索引需要更新的内容
+	// 4. Rebuild the entries whose content changed: embed first, then delete
+	// the old entries and write the new ones once every vector is in hand.
+	// A failed embedding returns before the delete, so the old entries stay
+	// and the FAQ remains searchable. The old entries must still be deleted
+	// before writing: engines such as ES v8 and Qdrant create a new document
+	// ID on every write instead of overwriting the same SourceID, so skipping
+	// the delete would leave stale duplicates.
 	newCount := len(normalizedNewMeta.SimilarQuestions)
 	if len(indexInfoToUpdate) > 0 {
 		logger.Debugf(ctx, "incrementalIndexFAQEntry: updating %d index entries (skipped %d unchanged)",
 			len(indexInfoToUpdate), 1+newCount-len(indexInfoToUpdate))
-		if err := retrieveEngine.BatchIndex(ctx, embeddingModel, indexInfoToUpdate); err != nil {
+		sourceIDsToReplace := make([]string, 0, len(indexInfoToUpdate))
+		for _, info := range indexInfoToUpdate {
+			sourceIDsToReplace = append(sourceIDsToReplace, info.SourceID)
+		}
+		if err := retrieveEngine.ReplaceBySourceIDList(ctx, embeddingModel, sourceIDsToReplace,
+			embeddingModel.GetDimensions(), types.KnowledgeTypeFAQ, indexInfoToUpdate); err != nil {
 			return err
 		}
 	} else {

@@ -45,6 +45,15 @@ func (e *replaceEngine) DeleteByChunkIDList(_ context.Context, ids []string, _ i
 	return nil
 }
 
+func (e *replaceEngine) DeleteBySourceIDList(_ context.Context, ids []string, _ int, _ string) error {
+	e.calls = append(e.calls, "delete-source")
+	if e.deleteErr != nil {
+		return e.deleteErr
+	}
+	e.deleted = append(e.deleted, ids...)
+	return nil
+}
+
 func (e *replaceEngine) BatchIndex(
 	ctx context.Context, model embedding.Embedder, items []*types.IndexInfo, retrieverTypes []types.RetrieverType,
 ) error {
@@ -267,4 +276,48 @@ func TestReplaceByChunkIDListDeleteFailureOnOneEngineStillWritesHealthyEngine(t 
 	require.Equal(t, []string{"delete", "index"}, healthy.calls, "healthy engine still completes its replacement")
 	require.Equal(t, 1, healthy.saved)
 	require.Equal(t, []string{"delete"}, broken.calls)
+}
+
+func TestReplaceBySourceIDListEmbedsBeforeDelete(t *testing.T) {
+	model := &replaceEmbedder{}
+	engine := &replaceEngine{support: []types.RetrieverType{types.VectorRetrieverType}}
+
+	err := compositeFor(engine).ReplaceBySourceIDList(
+		context.Background(), model, []string{"row-0", "row-1"}, 1, "faq",
+		replaceRows("alpha", "beta"))
+
+	require.NoError(t, err)
+	require.Equal(t, []string{"delete-source", "index"}, engine.calls,
+		"only the listed source IDs are deleted, never the whole chunk")
+	require.Equal(t, []string{"row-0", "row-1"}, engine.deleted)
+	require.Equal(t, 1, model.calls, "the rows are embedded once, before anything is deleted")
+	require.Equal(t, 2, engine.saved)
+	require.Equal(t, 2, engine.vectors, "every saved row arrives with its vector")
+}
+
+func TestReplaceBySourceIDListKeepsEntriesWhenEmbeddingFails(t *testing.T) {
+	model := &replaceEmbedder{err: &api.HTTPError{StatusCode: http.StatusBadRequest}}
+	engine := &replaceEngine{support: []types.RetrieverType{types.VectorRetrieverType}}
+
+	err := compositeFor(engine).ReplaceBySourceIDList(
+		context.Background(), model, []string{"row-0"}, 1, "faq", replaceRows("alpha"))
+
+	require.ErrorIs(t, err, ErrPermanentEmbedding)
+	require.Equal(t, 1, model.calls)
+	require.Empty(t, engine.calls, "nothing is deleted or saved")
+}
+
+func TestReplaceBySourceIDListDeleteFailureSkipsWrite(t *testing.T) {
+	model := &replaceEmbedder{}
+	engine := &replaceEngine{
+		support:   []types.RetrieverType{types.VectorRetrieverType},
+		deleteErr: errors.New("delete failed"),
+	}
+
+	err := compositeFor(engine).ReplaceBySourceIDList(
+		context.Background(), model, []string{"row-0"}, 1, "faq", replaceRows("alpha"))
+
+	require.Error(t, err)
+	require.Equal(t, []string{"delete-source"}, engine.calls,
+		"a failed delete does not write rows that would duplicate the old ones")
 }
