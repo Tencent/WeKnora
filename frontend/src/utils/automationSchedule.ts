@@ -236,10 +236,13 @@ export function describeTrigger(trigger: AutomationTrigger, t: Translate, locale
     case 'once':
       return t('automation.schedule.describe.once', { at: formatInZone(trigger.at, trigger.timezone, locale) })
     default: {
+      // "*/n" only means a constant gap when n divides the field's cycle:
+      // */45 fires at :00 and :45, so the gap alternates 45 and 15 minutes,
+      // and */5 on hours leaves 4 hours between 20:00 and midnight.
       const every = /^\*\/(\d+) \* \* \* \*$/.exec(form.expr.trim())
-      if (every) return t('automation.schedule.describe.everyMinutes', { n: Number(every[1]) })
+      if (every && 60 % Number(every[1]) === 0) return t('automation.schedule.describe.everyMinutes', { n: Number(every[1]) })
       const hours = /^0 \*\/(\d+) \* \* \*$/.exec(form.expr.trim())
-      if (hours) return t('automation.schedule.describe.everyHours', { n: Number(hours[1]) })
+      if (hours && 24 % Number(hours[1]) === 0) return t('automation.schedule.describe.everyHours', { n: Number(hours[1]) })
       return t('automation.schedule.describe.custom', { expr: form.expr })
     }
   }

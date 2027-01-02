@@ -73,6 +73,29 @@ test('describeTrigger names the schedule', () => {
   )
 })
 
+test('describeTrigger keeps the cron form when a step leaves an uneven gap', () => {
+  const t = (key: string, params?: Record<string, unknown>) => `${key}${params ? JSON.stringify(params) : ''}`
+  // */45 fires at :00 and :45, so the gaps alternate between 45 and 15 minutes.
+  assert.equal(
+    describeTrigger({ type: 'cron', expr: '*/45 * * * *' }, t, 'en-US'),
+    'automation.schedule.describe.custom{"expr":"*/45 * * * *"}',
+  )
+  // 0 */5 fires every five hours until 20:00, then four hours to midnight.
+  assert.equal(
+    describeTrigger({ type: 'cron', expr: '0 */5 * * *' }, t, 'en-US'),
+    'automation.schedule.describe.custom{"expr":"0 */5 * * *"}',
+  )
+  // Divisors of the cycle keep the short labels.
+  assert.equal(
+    describeTrigger({ type: 'cron', expr: '*/15 * * * *' }, t, 'en-US'),
+    'automation.schedule.describe.everyMinutes{"n":15}',
+  )
+  assert.equal(
+    describeTrigger({ type: 'cron', expr: '0 */4 * * *' }, t, 'en-US'),
+    'automation.schedule.describe.everyHours{"n":4}',
+  )
+})
+
 test('only disabled one-shot schedules with no future occurrence have ended', () => {
   const now = Date.parse('2026-10-20T08:00:00Z')
   const once = (at: string, enabled = false) => ({ enabled, trigger: { type: 'once' as const, at } })
