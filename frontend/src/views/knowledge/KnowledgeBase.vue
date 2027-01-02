@@ -42,6 +42,7 @@ import {
   type KnowledgeFolderTree,
 } from "@/api/knowledge-base/index";
 import { isBatchDownloadableKnowledge } from './knowledgeDownloadFileName';
+import { buildFileTypeOptions } from './fileTypeOptions';
 import { waitForKnowledgeDeletion } from '@/utils/knowledgeDeletion';
 import { knowledgeSpansPayloadHasTrace } from '@/utils/knowledgeTrace';
 import FAQEntryManager from './components/FAQEntryManager.vue';
@@ -714,30 +715,14 @@ const cancelDocSearchDebounce = () => {
 };
 const docSearchKeyword = ref('');
 const selectedFileType = ref('');
-const fileTypeOptions = computed(() => [
-  { label: t('knowledgeBase.allFileTypes'), value: '' },
-  { label: 'PDF', value: 'pdf' },
-  { label: 'DOCX', value: 'docx' },
-  { label: 'DOC', value: 'doc' },
-  { label: 'WPS', value: 'wps' },
-  { label: 'XLSX', value: 'xlsx' },
-  { label: 'XLS', value: 'xls' },
-  { label: 'ET', value: 'et' },
-  { label: 'PPTX', value: 'pptx' },
-  { label: 'PPT', value: 'ppt' },
-  { label: 'DPS', value: 'dps' },
-  { label: 'EPUB', value: 'epub' },
-  { label: 'MHTML', value: 'mhtml' },
-  { label: 'TXT', value: 'txt' },
-  { label: 'MD', value: 'md' },
-  { label: 'URL', value: 'url' },
-  { label: t('knowledgeBase.typeManual'), value: 'manual' },
-  { label: 'MP3', value: 'mp3' },
-  { label: 'WAV', value: 'wav' },
-  { label: 'M4A', value: 'm4a' },
-  { label: 'FLAC', value: 'flac' },
-  { label: 'OGG', value: 'ogg' },
-]);
+// Keep this dropdown in sync with what users can actually upload: the base
+// list mirrors the fallback whitelist (DEFAULT_VALID_TYPES), and parser
+// engines' supportedFileTypes — the real whitelist once engines load — is
+// merged in by the builder. See fileTypeOptions.ts and
+// KnowledgeBaseFileTypeOptions.test.ts.
+const fileTypeOptions = computed(() =>
+  buildFileTypeOptions(t, supportedFileTypes.value)
+);
 const selectedParseStatus = ref('');
 const parseStatusOptions = computed(() => [
   { label: t('knowledgeBase.allParseStatuses'), value: '' },

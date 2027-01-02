@@ -161,7 +161,12 @@ func applyKnowledgeListFilter(query *gorm.DB, filter types.KnowledgeListFilter) 
 		case "manual", "url":
 			return q.Where("type = ?", val)
 		default:
-			return q.Where("file_type = ?", val)
+			// Extensions are stored as uploaded (IMG_0001.JPG keeps "JPG"),
+			// so match case-insensitively — same style as the duplicate
+			// check in this file. URL imports are type='url' with
+			// file_type='html' and render as "URL" cards, so keep them out
+			// of extension-based results.
+			return q.Where("LOWER(file_type) = ? AND type <> 'url'", strings.ToLower(val))
 		}
 	}
 	query = applyTypeOrFileType(query, filter.FileType)
