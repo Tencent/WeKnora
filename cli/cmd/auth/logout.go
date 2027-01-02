@@ -67,7 +67,7 @@ accepted until it expires.`,
 				}
 				return cmdutil.NewError(cmdutil.CodeAuthUnauthenticated, "no profiles configured; nothing to log out")
 			}
-			if _, err := pickLogoutTargets(opts, cfg); err != nil {
+			if _, err := pickLogoutTargets(opts, cfg, f.ProfileOverride); err != nil {
 				return err
 			}
 			if opts.DryRun {
@@ -118,7 +118,7 @@ func runLogout(opts *LogoutOptions, fopts *cmdutil.FormatOptions, f *cmdutil.Fac
 		return cmdutil.NewError(cmdutil.CodeAuthUnauthenticated, "no profiles configured; nothing to log out")
 	}
 
-	targets, err := pickLogoutTargets(opts, cfg)
+	targets, err := pickLogoutTargets(opts, cfg, f.ProfileOverride)
 	if err != nil {
 		return err
 	}
@@ -128,6 +128,8 @@ func runLogout(opts *LogoutOptions, fopts *cmdutil.FormatOptions, f *cmdutil.Fac
 	retryCmd := []string{"weknora", "auth", "logout", "-y"}
 	if opts.All {
 		retryCmd = []string{"weknora", "auth", "logout", "--all", "-y"}
+	} else if f.ProfileOverride != "" {
+		retryCmd = []string{"weknora", "--profile", f.ProfileOverride, "auth", "logout", "-y"}
 	}
 	if err := cmdutil.ConfirmDestructive(f.Prompter(), opts.Yes, fopts.WantsJSON(), "delete", "auth credentials", scope, "auth.logout", retryCmd); err != nil {
 		return err
@@ -149,8 +151,8 @@ func runLogout(opts *LogoutOptions, fopts *cmdutil.FormatOptions, f *cmdutil.Fac
 		p.RefreshRef = ""
 		cfg.Profiles[name] = p
 	}
-	if err := config.Save(cfg); err != nil {
-		return cmdutil.Wrapf(cmdutil.CodeLocalFileIO, err, "save config")
+	if err := saveProfilesPreservingCurrentProfile(f, cfg, targets); err != nil {
+		return err
 	}
 
 	if fopts.WantsJSON() {
@@ -161,7 +163,7 @@ func runLogout(opts *LogoutOptions, fopts *cmdutil.FormatOptions, f *cmdutil.Fac
 }
 
 // pickLogoutTargets resolves the set of profiles to clear from flags + config.
-func pickLogoutTargets(opts *LogoutOptions, cfg *config.Config) ([]string, error) {
+func pickLogoutTargets(opts *LogoutOptions, cfg *config.Config, profileOverride string) ([]string, error) {
 	if opts.All {
 		names := make([]string, 0, len(cfg.Profiles))
 		for n := range cfg.Profiles {
@@ -177,6 +179,11 @@ func pickLogoutTargets(opts *LogoutOptions, cfg *config.Config) ([]string, error
 	if _, ok := cfg.Profiles[name]; !ok {
 		return nil, cmdutil.NewError(cmdutil.CodeLocalProfileNotFound,
 			fmt.Sprintf("profile %q not found in config", name))
+	}
+	if profileOverride != "" {
+		if err := cmdutil.ValidateProfileName(profileOverride); err != nil {
+			return nil, err
+		}
 	}
 	return []string{name}, nil
 }
