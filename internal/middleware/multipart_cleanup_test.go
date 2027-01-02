@@ -20,6 +20,8 @@ func TestMultipartFormCleanupRemovesDiskTemporaryFiles(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	tempDir := t.TempDir()
 	t.Setenv("TMPDIR", tempDir)
+	t.Setenv("TMP", tempDir)
+	t.Setenv("TEMP", tempDir)
 
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
