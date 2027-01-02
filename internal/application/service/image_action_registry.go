@@ -4,14 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
+	"net/http"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/vlm"
 	"github.com/Tencent/WeKnora/internal/types"
+	ollamaapi "github.com/ollama/ollama/api"
 )
 
 // imagePipeline is one image pipeline: a function over actions, not a data
@@ -517,14 +522,116 @@ func slotKey(pipelineID, key string) string { return types.SlotKey(pipelineID, k
 // passes "image_caption", the attribute-observing caption passes
 // "image_observation".
 func (r *runContext) predictCaption(ctx context.Context, prompt, purpose string) (string, error) {
-	return r.think(types.WithLLMCallMetadata(ctx, purpose, ""), prompt, r.captionThinkingKey)
+	return r.predictWithTransientRetry(ctx, prompt, purpose, r.captionThinkingKey, r.canRetryInline(ctx))
 }
 
 // predictOCR transcribes text from an image, with the tunable the current
 // pipeline offers for it. The image_ocr purpose labels the VLM call in the
 // usage log so it can be told apart from the observation step.
 func (r *runContext) predictOCR(ctx context.Context, prompt string) (string, error) {
-	return r.think(types.WithLLMCallMetadata(ctx, "image_ocr", ""), prompt, r.ocrThinkingKey)
+	return r.predictWithTransientRetry(ctx, prompt, "image_ocr", r.ocrThinkingKey, r.canRetryOCR(ctx))
+}
+
+func (r *runContext) predictWithTransientRetry(
+	ctx context.Context, prompt, purpose, thinkingKey string, allowRetry bool,
+) (string, error) {
+	ctx = types.WithLLMCallMetadata(ctx, purpose, "")
+	text, err := r.think(ctx, prompt, thinkingKey)
+	if err == nil || !allowRetry || ctx.Err() != nil || errors.Is(err, context.Canceled) {
+		return text, err
+	}
+	wait := imageVLMRetryDelay(err)
+	if wait == 0 {
+		return text, err
+	}
+	// Leave headroom so downstream steps and chunk persistence can still finish
+	// even if the retry stalls.
+	if deadline, ok := ctx.Deadline(); ok {
+		deadline = deadline.Add(-time.Second)
+		if time.Until(deadline) <= wait {
+			return text, err
+		}
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, deadline)
+		defer cancel()
+	}
+	timer := time.NewTimer(wait)
+	select {
+	case <-ctx.Done():
+		timer.Stop()
+		return "", ctx.Err()
+	case <-timer.C:
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	return r.think(ctx, prompt, thinkingKey)
+}
+
+// canRetryInline spends at most one inline retry on the initial delivery so
+// transient VLM blips recover without multiplying against queue-level retries.
+func (r *runContext) canRetryInline(ctx context.Context) bool {
+	if r.payload != nil {
+		if r.payload.PendingOpID != 0 && r.payload.ClaimEpoch > 1 {
+			return false
+		}
+		if r.payload.PriorFailures > 0 {
+			return false
+		}
+	}
+	retried, _ := taskRetryState(ctx)
+	return retried == 0
+}
+
+// canRetryOCR restricts inline OCR retries to runs where caption already
+// succeeded or was disabled; if caption also failed, the task produces no
+// chunks and falls back to normal queue retries without multiplying calls.
+func (r *runContext) canRetryOCR(ctx context.Context) bool {
+	if !r.canRetryInline(ctx) {
+		return false
+	}
+	if r.imageInfo != nil && r.imageInfo.Caption != "" {
+		return true
+	}
+	return r.out[keyCaptionResult] == resultSkippedDisabled ||
+		r.out[keyObservationCaptionResult] == resultSkippedDisabled
+}
+
+// imageVLMRetryDelay classifies transient VLM failures safe for one short
+// inline retry. Throttling, auth/4xx errors, truncation, and long Retry-After
+// waits return 0 so workers fail fast or defer to queue backoff.
+func imageVLMRetryDelay(err error) time.Duration {
+	const (
+		backoff    = 250 * time.Millisecond
+		maxWaitCap = 2 * time.Second
+	)
+	if errors.Is(err, api.ErrEmptyResponse) {
+		return backoff
+	}
+	var httpErr *api.HTTPError
+	var gwErr *api.GatewayError
+	var ollamaErr ollamaapi.StatusError
+	var wait time.Duration
+	var code int
+	switch {
+	case errors.As(err, &httpErr):
+		code, wait = httpErr.StatusCode, httpErr.RetryAfter()
+	case errors.As(err, &gwErr):
+		code = gwErr.HTTPStatus
+	case errors.As(err, &ollamaErr):
+		code = ollamaErr.StatusCode
+	default:
+		var netErr net.Error
+		if errors.Is(err, syscall.ECONNRESET) || errors.Is(err, io.ErrUnexpectedEOF) ||
+			(errors.As(err, &netErr) && netErr.Timeout()) {
+			return backoff
+		}
+		return 0
+	}
+	if wait > maxWaitCap || (code != http.StatusRequestTimeout && (code < 500 || code >= 600)) {
+		return 0
+	}
+	return max(wait, backoff)
 }
 
 // think asks the model with the thinking switch the pipeline wired to this

@@ -1,9 +1,11 @@
 package compaction
 
 import (
+	"errors"
 	"regexp"
 	"strings"
 
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -54,7 +56,7 @@ var nonOverflowPatterns = []*regexp.Regexp{
 // IsOverflowError reports whether a failed LLM call failed because the request
 // did not fit in the context window.
 func IsOverflowError(err error) bool {
-	if err == nil {
+	if err == nil || errors.Is(err, api.ErrEmptyResponse) {
 		return false
 	}
 	msg := err.Error()

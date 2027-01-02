@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/agent/compaction"
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -42,7 +43,8 @@ func wikiNeedsSourceSections(page *types.WikiPage, additions []SlugUpdate) bool 
 
 func wikiRewriteTooLarge(err error) bool {
 	return errors.Is(err, errWikiInputLimit) || errors.Is(err, errWikiModelWindow) ||
-		(errors.Is(err, errWikiModelStopped) && !wikiAuthorizationDenied(err) && !isLikelyRateLimitError(err) &&
+		(errors.Is(err, errWikiModelStopped) && !errors.Is(err, api.ErrEmptyResponse) &&
+			!wikiAuthorizationDenied(err) && !wikiRateLimitError(err) &&
 			compaction.IsOverflowError(err))
 }
 

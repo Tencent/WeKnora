@@ -286,6 +286,217 @@ type RejectedError struct {
 
 func (e *RejectedError) Error() string { return e.Reason }
 
+// ErrEmptyResponse reports a 2xx provider response that decoded cleanly but
+// carried no completion choices or candidates. Callers may treat it as a
+// transient upstream hiccup while logging the wrapped body snippet.
+var ErrEmptyResponse = errors.New("no response from API")
+
+// GatewayError reports a provider or proxy error payload returned inside an
+// HTTP 2xx JSON body (for example, {"code": 429, "msg": "..."}). HTTPStatus
+// carries the HTTP status equivalent (400-599) when Code encodes one so
+// downstream failover, retry, and auth classifiers can act without regexes.
+type GatewayError struct {
+	Prefix     string
+	Code       string
+	Message    string
+	HTTPStatus int
+}
+
+func (e *GatewayError) Error() string {
+	prefix := e.Prefix
+	if prefix == "" {
+		prefix = "API error"
+	}
+	code := strings.TrimSpace(e.Code)
+	msg := strings.TrimSpace(e.Message)
+	switch {
+	case code != "" && msg != "":
+		return fmt.Sprintf("%s (code %s): %s", prefix, code, msg)
+	case code != "":
+		return fmt.Sprintf("%s (code %s)", prefix, code)
+	case msg != "":
+		return prefix + ": " + msg
+	default:
+		return prefix
+	}
+}
+
+// StatusCode exposes HTTPStatus for callers that inspect typed HTTP status
+// providers (such as Wiki authorization checks).
+func (e *GatewayError) StatusCode() int {
+	if e == nil {
+		return 0
+	}
+	return e.HTTPStatus
+}
+
+// ParseGatewayHTTPStatus returns code as an HTTP error status (400-599) when
+// it encodes one directly, or 0 otherwise.
+func ParseGatewayHTTPStatus(code string) int {
+	n, err := strconv.Atoi(strings.TrimSpace(code))
+	if err != nil || n < 400 || n >= 600 {
+		return 0
+	}
+	return n
+}
+
+// NewGatewayError builds a GatewayError when at least one of code or msg is
+// non-empty, populating HTTPStatus when code encodes a 4xx/5xx HTTP status.
+func NewGatewayError(prefix, code, msg string) *GatewayError {
+	code = strings.TrimSpace(code)
+	msg = strings.TrimSpace(msg)
+	if code == "" && msg == "" {
+		return nil
+	}
+	return &GatewayError{
+		Prefix:     prefix,
+		Code:       code,
+		Message:    msg,
+		HTTPStatus: ParseGatewayHTTPStatus(code),
+	}
+}
+
+// FormatGatewayCode normalizes JSON string or numeric gateway status codes.
+func FormatGatewayCode(raw any) string {
+	if raw == nil {
+		return ""
+	}
+	switch v := raw.(type) {
+	case string:
+		return strings.TrimSpace(v)
+	case float64:
+		if v == float64(int64(v)) {
+			return fmt.Sprintf("%d", int64(v))
+		}
+		return fmt.Sprintf("%g", v)
+	default:
+		return strings.TrimSpace(fmt.Sprint(v))
+	}
+}
+
+// IsSuccessGatewayCode reports whether a non-standard gateway code indicates
+// success (or absence) rather than an error.
+func IsSuccessGatewayCode(code string) bool {
+	switch strings.ToLower(strings.TrimSpace(code)) {
+	case "", "0", "200", "ok", "success":
+		return true
+	default:
+		return false
+	}
+}
+
+// IsSuccessGatewayMessage reports whether a non-standard gateway message is
+// empty or a benign success sentinel.
+func IsSuccessGatewayMessage(msg string) bool {
+	switch strings.ToLower(strings.TrimSpace(msg)) {
+	case "", "ok", "success", "succeeded":
+		return true
+	default:
+		return false
+	}
+}
+
+// ExtractErrorText extracts human-readable error text from a string, FastAPI/
+// vLLM detail array, or nested error object without failing on structured JSON.
+func ExtractErrorText(raw any) string {
+	if raw == nil {
+		return ""
+	}
+	switch v := raw.(type) {
+	case string:
+		return strings.TrimSpace(v)
+	case []any:
+		parts := make([]string, 0, len(v))
+		for _, item := range v {
+			if m, ok := item.(map[string]any); ok {
+				if text := firstNonEmptyString(
+					ExtractErrorText(m["msg"]), ExtractErrorText(m["message"]),
+				); text != "" {
+					parts = append(parts, text)
+					continue
+				}
+			}
+			if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
+				parts = append(parts, strings.TrimSpace(s))
+			}
+		}
+		if len(parts) > 0 {
+			return strings.Join(parts, "; ")
+		}
+		encoded, err := json.Marshal(v)
+		if err != nil {
+			return ""
+		}
+		return FormatResponseSnippet(encoded)
+	case map[string]any:
+		if text := firstNonEmptyString(
+			ExtractErrorText(v["message"]),
+			ExtractErrorText(v["msg"]),
+			ExtractErrorText(v["detail"]),
+		); text != "" {
+			return text
+		}
+		encoded, err := json.Marshal(v)
+		if err != nil {
+			return ""
+		}
+		return FormatResponseSnippet(encoded)
+	default:
+		return ""
+	}
+}
+
+func firstNonEmptyString(values ...string) string {
+	for _, v := range values {
+		if s := strings.TrimSpace(v); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+// ParseGatewayErrorFromRaw inspects top-level non-standard 2xx gateway error
+// fields (code/msg/message/err_msg/detail) lazily when a response carries no
+// choices/candidates, so structured metadata on normal replies never breaks
+// decoding and top-level 401/429/5xx envelopes are not misread as empty bodies.
+func ParseGatewayErrorFromRaw(raw []byte, prefix string) *GatewayError {
+	var top map[string]any
+	if err := json.Unmarshal(raw, &top); err != nil || len(top) == 0 {
+		return nil
+	}
+	code := FormatGatewayCode(top["code"])
+	msg := firstNonEmptyString(
+		ExtractErrorText(top["message"]),
+		ExtractErrorText(top["msg"]),
+		ExtractErrorText(top["err_msg"]),
+		ExtractErrorText(top["detail"]),
+	)
+	if IsSuccessGatewayCode(code) && IsSuccessGatewayMessage(msg) {
+		return nil
+	}
+	if IsSuccessGatewayCode(code) {
+		code = ""
+	}
+	return NewGatewayError(prefix, code, msg)
+}
+
+const maxResponseSnippetRunes = 256
+
+// FormatResponseSnippet compacts a raw provider body onto a single line and
+// bounds it on a UTF-8 rune boundary so empty-response diagnostics stay
+// actionable without bloating logs or traces.
+func FormatResponseSnippet(raw []byte) string {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return ""
+	}
+	var compacted bytes.Buffer
+	if json.Compact(&compacted, trimmed) == nil {
+		return TruncateForDebug(compacted.String(), maxResponseSnippetRunes)
+	}
+	return TruncateForDebug(strings.Join(strings.Fields(string(trimmed)), " "), maxResponseSnippetRunes)
+}
+
 // RetryAfter is how long the vendor asked the caller to wait before trying
 // again, from the Retry-After header in either of its two forms (delay in
 // seconds or an HTTP date). It is zero when the header is absent, malformed

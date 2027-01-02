@@ -183,7 +183,13 @@ func (v *WeKnoraCloudVLM) PredictWithOptions(
 		return "", fmt.Errorf("weknoracloud VLM: unmarshal: %w", err)
 	}
 	if len(vlmResp.Choices) == 0 {
-		return "", fmt.Errorf("weknoracloud VLM: no choices in response")
+		if gwErr := api.ParseGatewayErrorFromRaw(respBytes, "weknoracloud VLM API error"); gwErr != nil {
+			return "", gwErr
+		}
+		if snippet := api.FormatResponseSnippet(respBytes); snippet != "" {
+			return "", fmt.Errorf("weknoracloud VLM: %w: %s", api.ErrEmptyResponse, snippet)
+		}
+		return "", fmt.Errorf("weknoracloud VLM: %w", api.ErrEmptyResponse)
 	}
 
 	if vlmResp.Choices[0].FinishReason == "length" {

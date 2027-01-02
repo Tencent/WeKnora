@@ -20,6 +20,7 @@ import (
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/searchutil"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
@@ -3307,6 +3308,27 @@ func isTransientLLMError(ctx context.Context, err error) bool {
 	if ctx.Err() != nil {
 		return false
 	}
+	if errors.Is(err, api.ErrEmptyResponse) {
+		return true
+	}
+	var gwErr *api.GatewayError
+	if errors.As(err, &gwErr) {
+		switch {
+		case gwErr.HTTPStatus == http.StatusRequestTimeout,
+			gwErr.HTTPStatus == http.StatusTooManyRequests,
+			gwErr.HTTPStatus >= http.StatusInternalServerError:
+			return true
+		case gwErr.HTTPStatus == http.StatusForbidden:
+			return wikiGatewayThrottled(err)
+		case gwErr.HTTPStatus >= http.StatusBadRequest:
+			return false
+		case wikiGatewayThrottled(err):
+			return true
+		case strings.Contains(strings.ToLower(gwErr.Message), "overloaded"),
+			strings.Contains(strings.ToLower(gwErr.Message), "temporarily unavailable"):
+			return true
+		}
+	}
 
 	msg := err.Error()
 	if strings.Contains(strings.ToLower(msg), "http 429") {
@@ -3333,9 +3355,32 @@ func isTransientLLMError(ctx context.Context, err error) bool {
 	// "API request failed with status 403: {"code":0x04030020,...}".
 	if status := wikiProviderStatus(err); status == http.StatusForbidden {
 		return wikiGatewayThrottled(err)
+	} else if status == http.StatusUnauthorized {
+		return false
+	}
+
+	// Gateways that wrap throttling or upstream faults in HTTP 200 JSON bodies
+	// surface as "API error ...". Retry those when they carry transient codes
+	// or rate-limit wording, while leaving 4xx client/config errors permanent.
+	if strings.Contains(lower, "api error") {
+		if wikiGatewayThrottled(err) ||
+			strings.Contains(lower, "overloaded") ||
+			strings.Contains(lower, "temporarily unavailable") {
+			return true
+		}
+		for _, s := range []string{
+			"(code 408)", "(code 429)",
+			"(code 500)", "(code 501)", "(code 502)", "(code 503)", "(code 504)",
+			"(code 520)", "(code 521)", "(code 522)", "(code 523)", "(code 524)",
+		} {
+			if strings.Contains(lower, s) {
+				return true
+			}
+		}
 	}
 
 	for _, s := range []string{
+		"no response from api", // 2xx envelope with empty choices/candidates
 		"timeout",
 		"timed out",
 		"connection reset",

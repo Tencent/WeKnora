@@ -3,7 +3,10 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
+
+	"github.com/Tencent/WeKnora/internal/models/api"
 )
 
 // TestIsTransientLLMError_HTTPStatuses covers the status codes we know
@@ -58,7 +61,16 @@ func TestIsTransientLLMError_TransportSubstrings(t *testing.T) {
 		{"send request: tls handshake timeout", true},
 		{"send request: unexpected EOF", true},
 		{"decode response: unexpected end of JSON input", true},
+		{"no response from API: {\"choices\":[]}", true},
 		{"parse model output: unexpected end of JSON input", false},
+		// HTTP 200 gateway error payloads.
+		{"API error (code 429): 调用频率（qpm）超限", true},
+		{"API error: 服务繁忙，请稍后重试", true},
+		{"API error (code 503): upstream unavailable", true},
+		{"API error (code 403): 调用频率（qpm）超限", true},
+		{"API error (code 401): invalid api key", false},
+		{"API error (code 403): permission denied", false},
+		{"API error: invalid model", false},
 		// Not transient: the error is actionable (missing model id,
 		// malformed tool call, etc.) — retry is just wasted budget.
 		{"model not configured for tool use", false},
@@ -137,5 +149,38 @@ func TestIsTransientLLMError_RateLimit403(t *testing.T) {
 				t.Errorf("isTransientLLMError(%q) = %v, want %v", tc.msg, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestIsTransientLLMError_EmptyResponseSentinel(t *testing.T) {
+	ctx := context.Background()
+	err := fmt.Errorf("%w: %s", api.ErrEmptyResponse, `{"id":"req-1","choices":[],"note":"status 401"}`)
+	if !isTransientLLMError(ctx, err) {
+		t.Fatal("ErrEmptyResponse must be classified transient")
+	}
+	if wikiProviderStatus(err) != 0 {
+		t.Fatalf("wikiProviderStatus(ErrEmptyResponse) = %d, want 0", wikiProviderStatus(err))
+	}
+	if wikiAuthorizationDenied(err) {
+		t.Fatal("ErrEmptyResponse body snippet must not trigger authorization denial")
+	}
+
+	overloaded := &api.GatewayError{Prefix: "API error", Message: "upstream overloaded"}
+	if !isTransientLLMError(ctx, overloaded) {
+		t.Fatal("gateway overloaded error must be classified transient")
+	}
+
+	embeddedAuth := &api.GatewayError{
+		Prefix:  "API error",
+		Message: "upstream returned HTTP 401 Unauthorized",
+	}
+	if wikiProviderStatus(embeddedAuth) != 401 {
+		t.Fatalf("wikiProviderStatus(embeddedAuth) = %d, want 401", wikiProviderStatus(embeddedAuth))
+	}
+	if !wikiAuthorizationDenied(embeddedAuth) {
+		t.Fatal("GatewayError with HTTPStatus=0 and embedded 401 must trigger authorization denial")
+	}
+	if isTransientLLMError(ctx, embeddedAuth) {
+		t.Fatal("GatewayError with embedded 401 must not be retried")
 	}
 }

@@ -146,3 +146,37 @@ func TestPredictRejectsTruncatedResponse(t *testing.T) {
 		t.Fatalf("Predict() content = %q, want empty", content)
 	}
 }
+
+func TestPredictTopLevelGatewayErrorAndEmptyChoices(t *testing.T) {
+	t.Run("top-level 401 gateway error is not ErrEmptyResponse", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"code":401,"msg":"invalid api key"}`)
+		}))
+		defer server.Close()
+
+		vlm := newTestWeKnoraCloudVLM(server.URL, server.Client())
+		_, err := vlm.Predict(context.Background(), nil, "describe")
+		if errors.Is(err, api.ErrEmptyResponse) {
+			t.Fatalf("Predict() wrapped ErrEmptyResponse for 401 gateway error: %v", err)
+		}
+		var gwErr *api.GatewayError
+		if !errors.As(err, &gwErr) || gwErr.HTTPStatus != http.StatusUnauthorized {
+			t.Fatalf("Predict() error = %v, want GatewayError 401", err)
+		}
+	})
+
+	t.Run("empty choices wraps ErrEmptyResponse with snippet", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"id":"wkc-empty","choices":[]}`)
+		}))
+		defer server.Close()
+
+		vlm := newTestWeKnoraCloudVLM(server.URL, server.Client())
+		_, err := vlm.Predict(context.Background(), nil, "describe")
+		if !errors.Is(err, api.ErrEmptyResponse) || !strings.Contains(err.Error(), `"id":"wkc-empty"`) {
+			t.Fatalf("Predict() error = %v, want ErrEmptyResponse with snippet", err)
+		}
+	})
+}
