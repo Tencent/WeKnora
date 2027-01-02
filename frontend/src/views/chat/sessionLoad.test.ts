@@ -89,6 +89,7 @@ function fixture(
     sessionActivity: { detach() {}, update() {} },
     activitySessionId: ref('A'),
     stopStream() {},
+    pinOutgoingStreamMode() {},
     prepareForNewOutgoingMessage() {},
     fileToBase64: async () => 'data:image/png;base64,AA==',
     uploadTemporaryAttachment: options.upload,

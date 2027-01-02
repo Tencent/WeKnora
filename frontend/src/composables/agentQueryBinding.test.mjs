@@ -16,7 +16,7 @@ function agentQuery(messagesList) {
     messagesList, replaySegments: new Map(), resetSteerTurnForReplay, currentAssistantMessageId,
     getTrailingIncompleteAssistant: () => [...messagesList].reverse().find(m => m.role === 'assistant' && !m.is_completed),
     findLastMessage: fn => [...messagesList].reverse().find(fn),
-    isAgentStreamSession: () => true, loading: { value: true },
+    isAgentStreamSession: () => true, turnIsAgentStream: () => true, loading: { value: true },
     emitMessageCreated() {}, scrollToBottom() {}, log() {},
     ensureAgentMessageShell() {}, bindServerTurnTimestamps() {}, onAgentQuery() {},
   })
