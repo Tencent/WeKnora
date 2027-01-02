@@ -2220,6 +2220,384 @@
           "off": null
         }
       }
+    ],
+    "hips": [
+      {
+        "id": "agent-venus-35ba3b-57b",
+        "thinking_levels": {
+          "minimal": null,
+          "medium": null,
+          "max": null
+        },
+        "compat": {
+          "supports_response_format": false
+        }
+      },
+      {
+        "id": "claude-opus-5-5",
+        "thinking_levels": {
+          "off": null,
+          "minimal": null
+        }
+      },
+      {
+        "id": "claude-sonnet-5-5",
+        "thinking_levels": {
+          "off": null,
+          "minimal": null
+        }
+      },
+      {
+        "id": "deepseek-v4-pro",
+        "thinking_levels": {
+          "minimal": null,
+          "medium": null,
+          "xhigh": null
+        }
+      },
+      {
+        "id": "deepseek-v4-pro-0813",
+        "thinking_levels": {
+          "minimal": null,
+          "medium": null,
+          "xhigh": null
+        }
+      },
+      {
+        "id": "deepseek-v4.1-flash",
+        "thinking_levels": {
+          "minimal": null,
+          "medium": null,
+          "xhigh": null
+        }
+      },
+      {
+        "id": "deepseek-v4.1-flash-1017",
+        "thinking_levels": {
+          "minimal": null,
+          "medium": null,
+          "xhigh": null
+        }
+      },
+      {
+        "id": "deepseek-v4.1-flash-1214",
+        "thinking_levels": {
+          "minimal": null,
+          "medium": null,
+          "xhigh": null
+        }
+      },
+      {
+        "id": "deepseek-v4.1-flash-1214-uncensored",
+        "thinking_levels": {
+          "minimal": null,
+          "medium": null,
+          "xhigh": null
+        }
+      },
+      {
+        "id": "deepseek-v4.1-flash-uncensored-fast",
+        "thinking_levels": {
+          "minimal": null,
+          "medium": null,
+          "xhigh": null
+        }
+      },
+      {
+        "id": "devstral-small-2-24b-instruct-2512",
+        "compat": {
+          "supports_response_format": false
+        }
+      },
+      {
+        "id": "gemini-carbon-latest",
+        "thinking_levels": {
+          "off": null,
+          "minimal": null,
+          "xhigh": null,
+          "max": null
+        }
+      },
+      {
+        "id": "gemini-helium",
+        "thinking_levels": {
+          "off": null,
+          "minimal": null,
+          "xhigh": null,
+          "max": null
+        }
+      },
+      {
+        "id": "gemini-nano-banana-3",
+        "thinking_levels": {
+          "off": null,
+          "low": null,
+          "xhigh": null,
+          "max": null
+        },
+        "compat": {
+          "supports_response_format": false
+        }
+      },
+      {
+        "id": "gemini-neon-latest",
+        "thinking_levels": {
+          "off": null,
+          "minimal": null,
+          "max": null
+        }
+      },
+      {
+        "id": "gemma-4-31b-it",
+        "thinking_levels": {
+          "minimal": null,
+          "low": null,
+          "medium": null,
+          "xhigh": null,
+          "max": null
+        },
+        "compat": {
+          "supports_response_format": false
+        }
+      },
+      {
+        "id": "gemma-4-e4b-it-8b",
+        "thinking_levels": {
+          "minimal": null,
+          "low": null,
+          "medium": null,
+          "xhigh": null,
+          "max": null
+        },
+        "compat": {
+          "supports_response_format": false
+        }
+      },
+      {
+        "id": "glm-5.3",
+        "thinking_levels": {
+          "off": null,
+          "minimal": null,
+          "medium": null,
+          "xhigh": null
+        }
+      },
+      {
+        "id": "glm-5.4",
+        "thinking_levels": {
+          "off": null,
+          "minimal": null,
+          "medium": null,
+          "xhigh": null
+        }
+      },
+      {
+        "id": "gpt-oss-120b",
+        "thinking_levels": {
+          "off": null,
+          "minimal": null,
+          "xhigh": null,
+          "max": null
+        },
+        "compat": {
+          "supports_response_format": false
+        }
+      },
+      {
+        "id": "gpt-oss-20b",
+        "thinking_levels": {
+          "off": null,
+          "minimal": null,
+          "xhigh": null,
+          "max": null
+        },
+        "compat": {
+          "supports_response_format": false
+        }
+      },
+      {
+        "id": "granite-4.2-8b",
+        "thinking_levels": {
+          "minimal": null,
+          "medium": null,
+          "high": null,
+          "xhigh": null,
+          "max": null
+        },
+        "compat": {
+          "supports_response_format": false
+        }
+      },
+      {
+        "id": "huihui-qwen3.8-27b-abliterated",
+        "thinking_levels": {
+          "minimal": null,
+          "high": null,
+          "max": null
+        },
+        "compat": {
+          "supports_response_format": false
+        }
+      },
+      {
+        "id": "hy4.1-flash",
+        "thinking_levels": {
+          "minimal": null,
+          "low": null,
+          "medium": null,
+          "xhigh": null,
+          "max": null
+        }
+      },
+      {
+        "id": "kimi-k3.1-pro",
+        "thinking_levels": {
+          "off": null,
+          "minimal": null,
+          "medium": null,
+          "xhigh": null
+        }
+      },
+      {
+        "id": "mimo-v2.6-pro",
+        "thinking_levels": {
+          "minimal": null,
+          "low": null,
+          "medium": null,
+          "xhigh": null,
+          "max": null
+        }
+      },
+      {
+        "id": "ministral-3-14b-instruct-2512",
+        "compat": {
+          "supports_response_format": false
+        }
+      },
+      {
+        "id": "ministral-3-8b-instruct-2512",
+        "compat": {
+          "supports_response_format": false
+        }
+      },
+      {
+        "id": "muse-glimmer-30b",
+        "thinking_levels": {
+          "off": null,
+          "minimal": null,
+          "xhigh": null,
+          "max": null
+        },
+        "compat": {
+          "supports_response_format": false
+        }
+      },
+      {
+        "id": "north-mini-code-1.0-30b",
+        "thinking_levels": {
+          "minimal": null,
+          "low": null,
+          "medium": null,
+          "xhigh": null,
+          "max": null
+        },
+        "compat": {
+          "supports_response_format": false
+        }
+      },
+      {
+        "id": "nvidia-nemotron-3-nano-30b-a3b",
+        "thinking_levels": {
+          "minimal": null,
+          "low": null,
+          "medium": null,
+          "xhigh": null,
+          "max": null
+        },
+        "compat": {
+          "supports_response_format": false
+        }
+      },
+      {
+        "id": "nvidia-nemotron-3.5-lightning-30b-a3b",
+        "thinking_levels": {
+          "minimal": null,
+          "low": null,
+          "medium": null,
+          "xhigh": null,
+          "max": null
+        },
+        "compat": {
+          "supports_response_format": false
+        }
+      },
+      {
+        "id": "qwen3-30b-a3b-instruct-2507",
+        "compat": {
+          "supports_response_format": false
+        }
+      },
+      {
+        "id": "qwen3.5-9b",
+        "thinking_levels": {
+          "minimal": null,
+          "low": null,
+          "medium": null,
+          "xhigh": null,
+          "max": null
+        },
+        "compat": {
+          "supports_response_format": false
+        }
+      },
+      {
+        "id": "qwen3.6-35b-a3b",
+        "thinking_levels": {
+          "minimal": null,
+          "low": null,
+          "medium": null,
+          "xhigh": null,
+          "max": null
+        },
+        "compat": {
+          "supports_response_format": false
+        }
+      },
+      {
+        "id": "qwen3.6-40b-uncensor",
+        "thinking_levels": {
+          "minimal": null,
+          "low": null,
+          "medium": null,
+          "xhigh": null,
+          "max": null
+        },
+        "compat": {
+          "supports_response_format": false
+        }
+      },
+      {
+        "id": "qwen3.8-27b",
+        "thinking_levels": {
+          "minimal": null,
+          "high": null,
+          "max": null
+        },
+        "compat": {
+          "supports_response_format": false
+        }
+      },
+      {
+        "id": "qwen4-35b-a3b",
+        "thinking_levels": {
+          "minimal": null,
+          "medium": null,
+          "max": null
+        },
+        "compat": {
+          "supports_response_format": false
+        }
+      }
     ]
   }
 }

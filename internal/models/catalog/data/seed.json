@@ -4946,6 +4946,717 @@
         "context_window": 8192,
         "source": "https://api.runcrate.ai/v1/models"
       }
+    ],
+    "hips": [
+      {
+        "id": "agent-venus-35ba3b-57b",
+        "name": "Agent Venus 35BA3B",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 1048576,
+        "max_output_tokens": 32768,
+        "cost": {
+          "input": 0.02352,
+          "output": 0.14112,
+          "cache_read": 0.002352
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "claude-opus-5-5",
+        "name": "Claude Opus 5.5",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 1000000,
+        "max_output_tokens": 128000,
+        "cost": {
+          "input": 5.6,
+          "output": 28.0,
+          "cache_read": 0.28,
+          "cache_write": 7.0
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "claude-sonnet-5-5",
+        "name": "Claude Sonnet 5.5",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 1000000,
+        "max_output_tokens": 128000,
+        "cost": {
+          "input": 2.8,
+          "output": 14.0,
+          "cache_read": 2.8
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "deepseek-v4-pro",
+        "name": "DeepSeek: DeepSeek V4 Pro",
+        "reasoning": true,
+        "input": [
+          "text"
+        ],
+        "context_window": 1048576,
+        "max_output_tokens": 393216,
+        "cost": {
+          "input": 1.82,
+          "output": 3.64,
+          "cache_read": 0.140002
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "deepseek-v4-pro-0813",
+        "name": "DeepSeek: DeepSeek V4 Pro 0813",
+        "reasoning": true,
+        "input": [
+          "text"
+        ],
+        "context_window": 1048576,
+        "max_output_tokens": 393216,
+        "cost": {
+          "input": 1.82,
+          "output": 3.64,
+          "cache_read": 0.140002
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "deepseek-v4.1-flash",
+        "name": "DeepSeek: DeepSeek V4.1 Flash",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 1048576,
+        "max_output_tokens": 393216,
+        "cost": {
+          "input": 0.148149,
+          "output": 0.56,
+          "cache_read": 0.004445
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "deepseek-v4.1-flash-1017",
+        "name": "DeepSeek: DeepSeek V4.1 Flash 1017",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 1048576,
+        "max_output_tokens": 393216,
+        "cost": {
+          "input": 0.1372,
+          "output": 0.423281,
+          "cache_read": 0.004116
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "deepseek-v4.1-flash-1214",
+        "name": "DeepSeek: DeepSeek V4.1 Flash 1214",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 1048576,
+        "max_output_tokens": 393216,
+        "cost": {
+          "input": 0.1372,
+          "output": 0.423281,
+          "cache_read": 0.004116
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "deepseek-v4.1-flash-1214-uncensored",
+        "name": "DeepSeek V4.1 Flash 1214 Uncensored",
+        "reasoning": true,
+        "input": [
+          "text"
+        ],
+        "context_window": 1048576,
+        "max_output_tokens": 393216,
+        "cost": {
+          "input": 0.315,
+          "output": 1.26,
+          "cache_read": 0.0315,
+          "cache_write": 0.315
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "deepseek-v4.1-flash-uncensored-fast",
+        "name": "deepseek v4.1 flash uncensored fast",
+        "reasoning": true,
+        "input": [
+          "text"
+        ],
+        "context_window": 1048576,
+        "max_output_tokens": 393216,
+        "cost": {
+          "input": 0.63,
+          "output": 2.52,
+          "cache_read": 0.063,
+          "cache_write": 0.63
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "devstral-small-2-24b-instruct-2512",
+        "name": "Devstral Small 2 24B Instruct 2512",
+        "reasoning": false,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 393216,
+        "max_output_tokens": 32768,
+        "cost": {
+          "input": 0.098,
+          "output": 0.294,
+          "cache_read": 0.0098
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "gemini-carbon-latest",
+        "name": "Google: Gemini Carbon Latest",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 1048576,
+        "max_output_tokens": 65536,
+        "cost": {
+          "input": 5.6,
+          "output": 28.0,
+          "cache_read": 0.28
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "gemini-helium",
+        "name": "Google: Gemini Helium",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 1048576,
+        "max_output_tokens": 65536,
+        "cost": {
+          "input": 2.1,
+          "output": 10.5,
+          "cache_read": 0.105
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "gemini-nano-banana-3",
+        "name": "Google: Nano Banana 3",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 131072,
+        "max_output_tokens": 65536,
+        "cost": {
+          "input": 2.1,
+          "output": 10.5,
+          "cache_read": 2.1
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "gemini-neon-latest",
+        "name": "Google: Gemini Neon Latest",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 1048576,
+        "max_output_tokens": 65536,
+        "cost": {
+          "input": 4.2,
+          "output": 21.0,
+          "cache_read": 0.21
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "gemma-4-31b-it",
+        "name": "gemma 4 31B it",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 262144,
+        "max_output_tokens": 32768,
+        "cost": {
+          "input": 0.1372,
+          "output": 0.392,
+          "cache_read": 0.01372
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "gemma-4-e4b-it-8b",
+        "name": "gemma 4 E4B it",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 131072,
+        "max_output_tokens": 32768,
+        "cost": {
+          "input": 0.03234,
+          "output": 0.09604,
+          "cache_read": 0.003234
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "glm-5.3",
+        "name": "Z.ai: GLM 5.3",
+        "reasoning": true,
+        "input": [
+          "text"
+        ],
+        "context_window": 1048576,
+        "max_output_tokens": 131072,
+        "cost": {
+          "input": 1.05,
+          "output": 3.36,
+          "cache_read": 0.132276
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "glm-5.4",
+        "name": "GLM 5.4",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 1000000,
+        "max_output_tokens": 131072,
+        "cost": {
+          "input": 1.666,
+          "output": 5.236,
+          "cache_read": 0.309402
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "gpt-oss-120b",
+        "name": "gpt oss 120b",
+        "reasoning": true,
+        "input": [
+          "text"
+        ],
+        "context_window": 131072,
+        "max_output_tokens": 32768,
+        "cost": {
+          "input": 0.0294,
+          "output": 0.147,
+          "cache_read": 0.00294
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "gpt-oss-20b",
+        "name": "gpt oss 20b",
+        "reasoning": true,
+        "input": [
+          "text"
+        ],
+        "context_window": 131072,
+        "max_output_tokens": 32768,
+        "cost": {
+          "input": 0.01764,
+          "output": 0.0882,
+          "cache_read": 0.001764
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "granite-4.2-8b",
+        "name": "granite 4.2 8b",
+        "reasoning": true,
+        "input": [
+          "text"
+        ],
+        "context_window": 131072,
+        "max_output_tokens": 32768,
+        "cost": {
+          "input": 0.0588,
+          "output": 0.147,
+          "cache_read": 0.00588
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "huihui-qwen3.8-27b-abliterated",
+        "name": "Huihui Qwen3.8 27B abliterated",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 262144,
+        "max_output_tokens": 32768,
+        "cost": {
+          "input": 0.09114,
+          "output": 0.64974,
+          "cache_read": 0.009114
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "hy4.1-flash",
+        "name": "Hy4.1 flash",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 1048576,
+        "max_output_tokens": 131072,
+        "cost": {
+          "input": 0.098,
+          "output": 0.3934,
+          "cache_read": 0.0042
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "kimi-k3.1-pro",
+        "name": "MoonshotAI: Kimi K3.1 Pro",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 1048576,
+        "max_output_tokens": 1048576,
+        "cost": {
+          "input": 2.116403,
+          "output": 10.582011,
+          "cache_read": 0.211641
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "mimo-v2.6-pro",
+        "name": "MiMo V2.6 Pro",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 1048576,
+        "max_output_tokens": 131072,
+        "cost": {
+          "input": 0.5418,
+          "output": 1.0962,
+          "cache_read": 0.004536
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "ministral-3-14b-instruct-2512",
+        "name": "Ministral 3 14B Instruct 2512",
+        "reasoning": false,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 262144,
+        "max_output_tokens": 32768,
+        "cost": {
+          "input": 0.196,
+          "output": 0.196,
+          "cache_read": 0.0196
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "ministral-3-8b-instruct-2512",
+        "name": "Ministral 3 8B Instruct 2512",
+        "reasoning": false,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 262144,
+        "max_output_tokens": 32768,
+        "cost": {
+          "input": 0.147,
+          "output": 0.147,
+          "cache_read": 0.0147
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "muse-glimmer-30b",
+        "name": "Muse Glimmer 30B",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 131072,
+        "max_output_tokens": 32768,
+        "cost": {
+          "input": 0.294,
+          "output": 1.176,
+          "cache_read": 0.0294
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "north-mini-code-1.0-30b",
+        "name": "North Mini Code 1.0",
+        "reasoning": true,
+        "input": [
+          "text"
+        ],
+        "context_window": 500000,
+        "max_output_tokens": 32768,
+        "cost": {
+          "input": 0.147,
+          "output": 0.588,
+          "cache_read": 0.0147
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "nvidia-nemotron-3-nano-30b-a3b",
+        "name": "NVIDIA Nemotron 3 Nano 30B A3B",
+        "reasoning": true,
+        "input": [
+          "text"
+        ],
+        "context_window": 262144,
+        "max_output_tokens": 32768,
+        "cost": {
+          "input": 0.0588,
+          "output": 0.2352,
+          "cache_read": 0.00588
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "nvidia-nemotron-3.5-lightning-30b-a3b",
+        "name": "NVIDIA Nemotron 3.5 Lightning 30B A3B",
+        "reasoning": true,
+        "input": [
+          "text"
+        ],
+        "context_window": 262144,
+        "max_output_tokens": 32768,
+        "cost": {
+          "input": 0.0196,
+          "output": 0.09408,
+          "cache_read": 0.00196
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "qwen3-30b-a3b-instruct-2507",
+        "name": "Qwen3 30B A3B Instruct 2507",
+        "reasoning": false,
+        "input": [
+          "text"
+        ],
+        "context_window": 262144,
+        "max_output_tokens": 32768,
+        "cost": {
+          "input": 0.0882,
+          "output": 0.294,
+          "cache_read": 0.00882
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "qwen3.5-9b",
+        "name": "Qwen3.5 9B",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 262144,
+        "max_output_tokens": 32768,
+        "cost": {
+          "input": 0.0784,
+          "output": 0.1274,
+          "cache_read": 0.00784
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "qwen3.6-35b-a3b",
+        "name": "Qwen3.6 35B A3B",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 262144,
+        "max_output_tokens": 32768,
+        "cost": {
+          "input": 0.049,
+          "output": 0.686,
+          "cache_read": 0.0049
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "qwen3.6-40b-uncensor",
+        "name": "Qwen3.6 40B Uncensored Thinking",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 262144,
+        "max_output_tokens": 32768,
+        "cost": {
+          "input": 0.196,
+          "output": 2.94,
+          "cache_read": 0.0196
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "qwen3.8-27b",
+        "name": "Qwen3.8 27B",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 262144,
+        "max_output_tokens": 32768,
+        "cost": {
+          "input": 0.03822,
+          "output": 1.225,
+          "cache_read": 0.003822
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "qwen4-35b-a3b",
+        "name": "Qwen4 35B A3B",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "context_window": 1048576,
+        "max_output_tokens": 32768,
+        "cost": {
+          "input": 0.02352,
+          "output": 0.14112,
+          "cache_read": 0.002352
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "qwen3-embedding-0.6b",
+        "name": "Qwen3 Embedding 0.6B",
+        "type": "Embedding",
+        "dimension": 1024,
+        "context_window": 32767,
+        "cost": {
+          "input": 0.02,
+          "output": 0
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "qwen3-embedding-8b",
+        "name": "Qwen3 Embedding 8B",
+        "type": "Embedding",
+        "dimension": 4096,
+        "context_window": 32768,
+        "cost": {
+          "input": 0.014,
+          "output": 0
+        },
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "nemotron-3.5-asr-streaming-0.6b",
+        "name": "Nemotron 3.5 ASR Streaming 0.6B",
+        "type": "ASR",
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "nvidia-nemotron-3.5-transcribe-30b-a4b",
+        "name": "Nemotron 3.5 Transcribe 30B A4B",
+        "type": "ASR",
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "qwen3-asr-0.6b",
+        "name": "Qwen3 ASR 0.6B",
+        "type": "ASR",
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "qwen3-asr-1.7b",
+        "name": "Qwen3 ASR 1.7B",
+        "type": "ASR",
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "voxtral-mini-3b-2507",
+        "name": "Voxtral Mini 3B",
+        "type": "ASR",
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "voxtral-small-24b-2507",
+        "name": "Voxtral Small 24B",
+        "type": "ASR",
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "whisper-large-v3",
+        "name": "OpenAI Whisper Large v3",
+        "type": "ASR",
+        "source": "https://hips.com/api/models"
+      },
+      {
+        "id": "whisper-large-v3-turbo",
+        "name": "OpenAI Whisper Large v3 Turbo",
+        "type": "ASR",
+        "source": "https://hips.com/api/models"
+      }
     ]
   }
 }
