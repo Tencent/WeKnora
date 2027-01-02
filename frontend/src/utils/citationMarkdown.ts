@@ -95,10 +95,13 @@ export function resolveCitationChunkId(
 
   const doc = (attrs.doc || '').trim()
   const kbId = (attrs.kbId || '').trim()
-  const titleMatches = doc ? list.filter((r) =>
+  const matchingTitles = doc ? list.filter((r) =>
     docTitlesMatch(doc, r.knowledge_title || '') ||
     docTitlesMatch(doc, r.knowledge_filename || ''),
   ) : []
+  // Disambiguate titles without changing the model's original context numbering.
+  const scopedTitles = kbId ? matchingTitles.filter((r) => r.knowledge_base_id === kbId) : []
+  const titleMatches = scopedTitles.length ? scopedTitles : matchingTitles
   const matchesDocumentHint = (ref: CitationKnowledgeRef) =>
     !titleMatches.length || titleMatches.includes(ref)
 

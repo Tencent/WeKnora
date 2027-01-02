@@ -15,6 +15,21 @@ for (const id of ['2', 'DOC-2', 'doc-2']) {
   })
 }
 
+test('a knowledge base hint disambiguates matching document titles without renumbering passages', () => {
+  const mixed = [{ ...refs[0], knowledge_base_id: 'other' }, refs[1]]
+  const hint = { doc: 'Handbook', kbId: 'kb' }
+  for (const id of ['1', 'DOC-1', 'DOC-99']) {
+    assert.equal(resolveCitationChunkId(id, hint, mixed), second)
+  }
+  const third = '00000003-0000-4000-8000-000000000003'
+  const passages = [...mixed, { ...refs[1], id: third }]
+  assert.equal(resolveCitationChunkId('DOC-2', hint, passages), second)
+  assert.equal(resolveCitationChunkId('DOC-3', hint, passages), third)
+  assert.equal(resolveCitationChunkId('1', { ...hint, kbId: 'unknown' }, mixed), first)
+  const html = preprocessCitationTags('<kb kb_id="kb" doc="Handbook" chunk_id="DOC-1"/>', mixed)
+  assert.ok(html.includes('data-chunk-id="' + second + '"'))
+})
+
 test('FAQ indices refer to FAQ order, not the first matching document title', () => {
   const mixed = [refs[0], ...refs.map(ref => ({ ...ref, chunk_type: 'faq' }))]
   assert.equal(resolveCitationChunkId('FAQ-2', { doc: 'Handbook' }, mixed), second)
