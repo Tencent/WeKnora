@@ -464,10 +464,10 @@ func (l *remoteSessionLifecycle) recoverOwned(
 			// Deleting rather than walking away is safe for the same reason
 			// cleanupOwnedDuplicates below is: this loop holds the lifecycle
 			// lock for key, and l.metadata(key) scopes every candidate to this
-			// session. It is also necessary, because nothing in-tree reclaims
-			// orphans (ReapOrphanSandboxes has no production caller) and
-			// Connect above has already resumed this sandbox and refreshed its
-			// TTL, so leaving it would strand a billable sandbox per restart.
+			// session. It is also necessary: the orphan reaper is opt-in and
+			// keeps every sandbox of a live session, and Connect above has
+			// already resumed this sandbox and refreshed its TTL, so leaving it
+			// would strand a billable sandbox per restart.
 			log.Printf(
 				"[sandbox] deleting remote sandbox %s of %s: "+
 					"adopted by metadata without the inbound traffic token "+
