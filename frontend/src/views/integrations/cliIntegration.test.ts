@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { resolve } from 'node:path'
 import { buildCLIConnectCommand } from './cliIntegration'
 
 test('CLI hosts preserve proxy prefixes and omit the SDK API suffix', () => {
@@ -24,7 +25,15 @@ test('copyable host arguments remain literal in a POSIX shell', () => {
   const host = "https://kb.example.com/team'/$HOME/`printf-injected`/$(printf-injected)"
   const command = buildCLIConnectCommand(`${host}/api/v1`, 'https://kb.example.com')
   const argument = command.split(' --host ')[1]!.split(' --use')[0]!
-  const result = spawnSync('/bin/sh', ['-c', `printf '%s' ${argument}`], { encoding: 'utf8' })
+  const args = ['-c', `printf '%s' ${argument}`]
+  const windows = process.platform === 'win32'
+  let result = spawnSync(windows ? 'sh.exe' : '/bin/sh', args, { encoding: 'utf8' })
+  if (windows && result.error && 'code' in result.error && result.error.code === 'ENOENT') {
+    // Git for Windows may expose only Git\cmd on PATH. Its exec path is <prefix>/mingw64/libexec/git-core.
+    const gitExecPath = execFileSync('git.exe', ['--exec-path'], { encoding: 'utf8' }).trim()
+    result = spawnSync(resolve(gitExecPath, '../../../usr/bin/sh.exe'), args, { encoding: 'utf8' })
+  }
+  assert.ifError(result.error)
   assert.equal(result.status, 0)
   assert.equal(result.stderr, '')
   assert.equal(result.stdout, "https://kb.example.com/team'/$HOME/%60printf-injected%60/$(printf-injected)")
