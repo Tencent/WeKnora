@@ -399,3 +399,81 @@ func TestWorkerAppliesAssistantCeilingOnlyUnderAssistantParent(t *testing.T) {
 		})
 	}
 }
+
+type collaborationParentSessions struct {
+	interfaces.SessionService
+	db     *gorm.DB
+	parent *types.Session
+	run    func(context.Context, *types.QARequest, *event.EventBus) error
+}
+
+func (f *collaborationParentSessions) GetSession(ctx context.Context, id string) (*types.Session, error) {
+	if f.parent != nil && id == f.parent.ID {
+		return f.parent, nil
+	}
+	var out types.Session
+	if err := f.db.WithContext(ctx).First(&out, "id = ?", id).Error; err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (f *collaborationParentSessions) AgentQA(ctx context.Context, req *types.QARequest, bus *event.EventBus) error {
+	return f.run(ctx, req, bus)
+}
+
+func TestDelegatedSessionInheritsParentOwnerAuthSource(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		parent *types.Session
+		want   string
+	}{
+		{
+			name:   "inherits verified web source from matching parent",
+			parent: &types.Session{ID: "parent", TenantID: 7, UserID: "u", OwnerAuthSource: types.AuthSourceWeb},
+			want:   types.AuthSourceWeb,
+		},
+		{
+			name:   "does not inherit across different parent owner",
+			parent: &types.Session{ID: "parent", TenantID: 7, UserID: "other-user", OwnerAuthSource: types.AuthSourceWeb},
+			want:   "",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, _, ctx := collaborationService(t)
+			require.NoError(t, s.db.AutoMigrate(&types.Session{}))
+			scope := collaboration.Scope{TenantID: 7, UserID: "u", SessionID: "parent", ID: "group"}
+			require.NoError(t, s.Runtime.Store.Ensure(ctx, scope))
+			config, err := s.resolveDelegated(ctx, "a", types.AssistantAccessAutoWrite, false)
+			require.NoError(t, err)
+			_, err = s.Runtime.Spawn(ctx, scope, "spawn", "worker", "a", config, "q")
+			require.NoError(t, err)
+			var work collaboration.Work
+			require.NoError(t, s.Runtime.Store.Change(ctx, scope, func(g *collaboration.Group) error {
+				m := g.Members[0]
+				r := m.Runs[0]
+				r.State, r.Owner, r.Lease = "running", "owner", time.Now().Add(time.Minute)
+				work = collaboration.Work{Scope: scope, Member: *m, Run: *r}
+				return nil
+			}))
+			var gotAuthSource string
+			s.Bind(&collaborationParentSessions{
+				db:     s.db,
+				parent: tc.parent,
+				run: func(ctx context.Context, _ *types.QARequest, bus *event.EventBus) error {
+					var stored types.Session
+					if err := s.db.WithContext(ctx).First(&stored, "id = ?", work.Member.SessionID).Error; err != nil {
+						return err
+					}
+					gotAuthSource = stored.OwnerAuthSource
+					return bus.Emit(context.Background(), event.Event{
+						Type: event.EventAgentComplete, Data: event.AgentCompleteData{FinalAnswer: "done"},
+					})
+				},
+			})
+			_, err = s.run(ctx, work)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, gotAuthSource)
+		})
+	}
+}

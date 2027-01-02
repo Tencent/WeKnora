@@ -421,7 +421,8 @@ func (s *AgentCollaboration) run(ctx context.Context, w collaboration.Work) (col
 	if s.sessions == nil {
 		return result, errors.New("session executor unavailable")
 	}
-	if _, err = s.sessions.GetSession(ctx, w.Scope.SessionID); err != nil {
+	parentSession, err := s.sessions.GetSession(ctx, w.Scope.SessionID)
+	if err != nil {
 		return result, fmt.Errorf("parent conversation unavailable: %w", err)
 	}
 	var saved delegatedConfig
@@ -460,14 +461,19 @@ func (s *AgentCollaboration) run(ctx context.Context, w collaboration.Work) (col
 	if err = s.Runtime.CheckOwner(ctx, w); err != nil {
 		return result, err
 	}
+	var ownerAuthSource string
+	if parentSession != nil && parentSession.TenantID == w.Scope.TenantID && parentSession.UserID == w.Scope.UserID {
+		ownerAuthSource = strings.TrimSpace(parentSession.OwnerAuthSource)
+	}
 	session := &types.Session{
-		ID:        w.Member.SessionID,
-		TenantID:  w.Scope.TenantID,
-		UserID:    w.Scope.UserID,
-		Kind:      types.SessionKindAgentDelegated,
-		Title:     w.Member.Name,
-		CreatedAt: time.Now(),
-		UpdatedAt: time.Now(),
+		ID:              w.Member.SessionID,
+		TenantID:        w.Scope.TenantID,
+		UserID:          w.Scope.UserID,
+		OwnerAuthSource: ownerAuthSource,
+		Kind:            types.SessionKindAgentDelegated,
+		Title:           w.Member.Name,
+		CreatedAt:       time.Now(),
+		UpdatedAt:       time.Now(),
 	}
 	if err = s.db.WithContext(ctx).Session(&gorm.Session{
 		SkipHooks: true,
