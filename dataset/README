@@ -80,6 +80,8 @@ python dataset/qa_dataset.py show \
 
 Create a representative sample from your full dataset.
 
+The sample includes all passages linked to the selected queries and one additional passage per five distinct linked passages, up to the number of remaining passage IDs. Extra passages do not change the relevance labels.
+
 ```bash
 python dataset/qa_dataset.py sample [OPTIONS]
 ```

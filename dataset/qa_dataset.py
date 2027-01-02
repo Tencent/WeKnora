@@ -94,7 +94,9 @@ def sample_data(
     sampled_pids = set(sampled_qrels["pid"])
 
     # 5. Add extra pids from corpus for redundancy (20% of sampled pids)
-    extra_pids = set(corpus["id"].sample(int(0.2 * len(sampled_pids))))
+    candidates = corpus.loc[~corpus["id"].isin(sampled_pids), "id"].drop_duplicates()
+    extra_count = min(len(sampled_pids) // 5, len(candidates))
+    extra_pids = set(candidates.sample(extra_count))
     all_pids = sampled_pids.union(extra_pids)
 
     # 6. Create final sampled datasets
