@@ -156,6 +156,26 @@ func TestOpenPageDrafts(t *testing.T) {
 	assert.Empty(t, d.calls, "a draft has nothing to read")
 }
 
+func TestOpenPageMCPAuthType(t *testing.T) {
+	tool, _ := openPageFixture(types.TenantRoleAdmin)
+	var schema struct {
+		Properties map[string]struct {
+			Required   []string
+			Properties map[string]struct{ Enum []string }
+		}
+	}
+	require.NoError(t, json.Unmarshal(tool.Parameters(), &schema))
+	draft := schema.Properties["mcp_service_draft"]
+	assert.NotContains(t, draft.Required, "auth_type")
+	assert.ElementsMatch(t, []string{"api_key", "oauth"}, draft.Properties["auth_type"].Enum)
+
+	result := runOpenPage(t, tool, `{"page":"mcp_services","mcp_service_draft":{
+		"name":"Public","transport_type":"sse","url":"https://mcp.example.com/sse"}}`)
+	require.True(t, result.Success, result.Error)
+	require.Contains(t, result.Data, "mcp_service_draft")
+	assert.NotContains(t, result.Data["mcp_service_draft"], "auth_type")
+}
+
 func TestOpenPageRefuses(t *testing.T) {
 	tool, _ := openPageFixture(types.TenantRoleAdmin)
 	for _, tc := range []struct {
