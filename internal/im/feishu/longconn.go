@@ -174,8 +174,12 @@ func convertEvent(region Region, botOpenID string, event *larkim.P2MessageReceiv
 
 	// Sender info
 	openID := ""
-	if event.Event.Sender != nil && event.Event.Sender.SenderId != nil && event.Event.Sender.SenderId.OpenId != nil {
-		openID = *event.Event.Sender.SenderId.OpenId
+	unionID := ""
+	if event.Event.Sender != nil && event.Event.Sender.SenderId != nil {
+		if event.Event.Sender.SenderId.OpenId != nil {
+			openID = *event.Event.Sender.SenderId.OpenId
+		}
+		unionID = ptrStr(event.Event.Sender.SenderId.UnionId)
 	}
 
 	// Chat type
@@ -194,18 +198,26 @@ func convertEvent(region Region, botOpenID string, event *larkim.P2MessageReceiv
 		messageID = *msg.MessageId
 	}
 
+	var incoming *im.IncomingMessage
 	switch msgType {
 	case "text":
-		return convertTextEvent(region, msg, openID, chatID, chatType, messageID, botOpenID)
+		incoming = convertTextEvent(region, msg, openID, chatID, chatType, messageID, botOpenID)
 	case "file":
-		return convertFileEvent(region, msg, openID, chatID, chatType, messageID)
+		incoming = convertFileEvent(region, msg, openID, chatID, chatType, messageID)
 	case "image":
-		return convertImageEvent(region, msg, openID, chatID, chatType, messageID)
+		incoming = convertImageEvent(region, msg, openID, chatID, chatType, messageID)
 	case "post":
-		return convertPostEvent(region, msg, openID, chatID, chatType, messageID, botOpenID)
+		incoming = convertPostEvent(region, msg, openID, chatID, chatType, messageID, botOpenID)
 	default:
 		return nil
 	}
+	if incoming != nil && unionID != "" {
+		if incoming.Extra == nil {
+			incoming.Extra = make(map[string]string, 1)
+		}
+		incoming.Extra[im.UnionIDExtraKey] = unionID
+	}
+	return incoming
 }
 
 // mentionsBot reports whether a Feishu group event explicitly @-mentions this

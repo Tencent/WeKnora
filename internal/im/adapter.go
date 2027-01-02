@@ -44,6 +44,12 @@ const (
 	MessageTypeImage MessageType = "image"
 )
 
+// UnionIDExtraKey is the IncomingMessage.Extra key for a stable user identifier
+// that spans multiple apps within one platform (Feishu/Lark union_id). It is
+// optional: adapters that only receive an app-scoped ID leave it unset, and
+// consumers fall back to IncomingMessage.UserID.
+const UnionIDExtraKey = "union_id"
+
 // IncomingMessage is the unified message parsed from an IM callback.
 type IncomingMessage struct {
 	// Platform identifies which IM platform the message comes from.
