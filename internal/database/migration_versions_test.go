@@ -17,7 +17,7 @@ import (
 func TestMigrationDirectoriesLoad(t *testing.T) {
 	root := sqliteRepoRoot(t)
 	for _, dir := range []string{"versioned", "sqlite"} {
-		src, err := source.Open("file://" + filepath.Join(root, "migrations", dir))
+		src, err := source.Open(fileSourceURL(filepath.Join(root, "migrations", dir)))
 		require.NoError(t, err, "migrations/%s must load", dir)
 		require.NoError(t, src.Close())
 	}
