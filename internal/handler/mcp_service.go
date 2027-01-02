@@ -93,6 +93,8 @@ func (h *MCPServiceHandler) mcpServiceResponses(
 
 // MCPServiceAuthRequest is auth_config when creating an MCP service.
 type MCPServiceAuthRequest struct {
+	Resource              string `json:"resource,omitempty"`
+	AuthServerMetadataURL string `json:"auth_server_metadata_url,omitempty"`
 	// auth_type 留空表示无认证；bearer 发送 token，api_key 按 api_key_header 发送密钥
 	AuthType string `json:"auth_type" enums:"api_key,bearer,oauth" extensions:"x-agent"`
 	// api_key 认证使用的请求头，默认 X-API-Key
@@ -153,6 +155,7 @@ type MCPServiceAuthUpdateRequest struct {
 	CustomHeaders         map[string]string `json:"custom_headers"`
 	Scopes                []string          `json:"scopes"`
 	AuthServerMetadataURL string            `json:"auth_server_metadata_url"`
+	Resource              string            `json:"resource,omitempty"`
 	ClientID              string            `json:"client_id"`
 	// Omission keeps the mapping unless the URL or transport changes. An empty list clears it.
 	DynamicHeaders []types.MCPDynamicHeader `json:"dynamic_headers"`
@@ -548,6 +551,10 @@ func (h *MCPServiceHandler) UpdateMCPService(c *gin.Context) {
 		}
 		if metaURL, ok := authConfig["auth_server_metadata_url"].(string); ok {
 			service.AuthConfig.AuthServerMetadataURL = metaURL
+		}
+		if resource, ok := authConfig["resource"].(string); ok {
+			service.AuthConfig.Resource = strings.TrimSpace(resource)
+			updateFields["resource"] = true
 		}
 		// client_id is non-secret; present-and-empty returns the service to
 		// dynamic client registration. Its secret goes through /credentials.

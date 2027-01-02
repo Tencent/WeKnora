@@ -67,6 +67,7 @@ type MCPAuthConfigResponse struct {
 	CustomHeaders         map[string]string `json:"custom_headers,omitempty"`
 	Scopes                []string          `json:"scopes,omitempty"`
 	AuthServerMetadataURL string            `json:"auth_server_metadata_url,omitempty"`
+	Resource              string            `json:"resource,omitempty"`
 	ClientID              string            `json:"client_id,omitempty"`
 	// DynamicHeaders lists header and source names (session secrets or built-in values), never values.
 	DynamicHeaders []types.MCPDynamicHeader `json:"dynamic_headers,omitempty"`
@@ -120,6 +121,7 @@ func NewMCPServiceResponse(ctx context.Context, svc *types.MCPService) *MCPServi
 			CustomHeaders:         svc.AuthConfig.CustomHeaders,
 			Scopes:                svc.AuthConfig.Scopes,
 			AuthServerMetadataURL: svc.AuthConfig.AuthServerMetadataURL,
+			Resource:              svc.AuthConfig.Resource,
 			ClientID:              svc.AuthConfig.ClientID,
 			DynamicHeaders:        svc.AuthConfig.DynamicHeaders,
 		}

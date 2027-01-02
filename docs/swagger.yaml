@@ -765,6 +765,8 @@ definitions:
         items:
           $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader'
         type: array
+      resource:
+        type: string
       scopes:
         items:
           type: string
@@ -12951,6 +12953,8 @@ definitions:
         description: api_key 认证使用的请求头，默认 X-API-Key
         type: string
         x-agent: true
+      auth_server_metadata_url:
+        type: string
       auth_type:
         description: auth_type 留空表示无认证；bearer 发送 token，api_key 按 api_key_header 发送密钥
         enum:
@@ -12971,6 +12975,8 @@ definitions:
         items:
           $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader'
         type: array
+      resource:
+        type: string
       scopes:
         items:
           type: string
@@ -13002,6 +13008,8 @@ definitions:
         items:
           $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.MCPDynamicHeader'
         type: array
+      resource:
+        type: string
       scopes:
         items:
           type: string

@@ -85,6 +85,26 @@ MCP 管理页支持按服务名称和卡片显示的用途说明搜索。搜索�
 相关接入材料由 [ctcbyzx](https://github.com/ctcbyzx/baizhi-cloud-browser) 维护；
 接入问题可到[反馈入口](https://github.com/ctcbyzx/baizhi-cloud-browser/issues)报告。
 
+### 可选的 OAuth 资源标识（RFC 8707）
+
+如果服务要求指定资源且自动发现没有返回标识，管理员可以在创建或更新 MCP 服务的 API 请求中配置 `auth_config.resource`。使用服务商公开的绝对 URI，不包含用户凭据、查询参数或片段。授权、换取令牌和刷新均优先使用自动发现的标识。未配置时保持原有行为，更新时省略该字段保留原值，传空字符串清除。变更后请重新授权。
+
+以企查查为例，以下为创建请求的配置片段。每位用户保存后通过「去授权」连接自己的账号，可用工具以账号权限为准。
+
+```json
+{
+  "name": "企查查",
+  "transport_type": "http-streamable",
+  "url": "https://agent.qcc.com/mcp/unified/stream",
+  "auth_config": {
+    "auth_type": "oauth",
+    "auth_server_metadata_url": "https://agent.qcc.com/.well-known/oauth-authorization-server",
+    "resource": "https://agent.qcc.com/mcp/unified/stream",
+    "scopes": ["mcp:tools"]
+  }
+}
+```
+
 ## 供外部客户端调用
 
 在「设置 → 发布集成 → MCP Server」新建端点：填写名称、选择可访问的知识库（留空为全部）、勾选要暴露的工具，并按需指定 `ask` 使用的默认 Agent（留空时使用内置快速问答）和每分钟调用上限（默认 60 次）。创建后会一次性展示令牌和地址 `/mcp/<endpoint_id>`，页面给出 Cursor 可用的 `mcpServers` JSON、VS Code 专用的 `servers` JSON、Claude Code 的一行命令，以及 STDIO 备用配置。将 VS Code 选项卡中的 JSON 写入工作区的 `.vscode/mcp.json`；若已有配置，请将对应条目合并到现有 `servers` 对象中，保留其他服务。该配置使用 `type: "http"`、端点 URL 和 `Authorization` 请求头，无需桥接进程。Claude Desktop 需在自定义连接器中填写可访问的 HTTPS 地址，并在可用时选择「无需登录」和 Request headers；该请求头功能为有限开放的测试版，并非所有组织都可用。
