@@ -250,6 +250,7 @@ export default {
     tokenRefreshFailed: 'Token重新整理失敗',
     pleaseRelogin: '請重新登入',
     fileSizeExceeded: '檔案大小不能超過 {size}M！',
+    payloadTooLarge: '上傳的檔案或請求內容過大，已超過 {size}MB 上限',
     unsupportedFileType: '不支援的檔案類型！',
     invalidFileType: '檔案類型錯誤！',
     invalidImageLink: '無效的圖片連結',

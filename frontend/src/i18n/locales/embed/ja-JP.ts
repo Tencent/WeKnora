@@ -888,6 +888,7 @@ export default {
       "validateTokenFailed": "トークンの検証に失敗しました"
     },
     "fileSizeExceeded": "ファイルサイズは{size}MB以下にしてください！",
+    "payloadTooLarge": "アップロードされたファイルまたはリクエスト内容が大きすぎます（上限 {size}MB）",
     "invalidCredentials": "ユーザ名またはパスワードが正しくありません",
     "model": {
       "createFailed": "モデルの作成に失敗しました",
@@ -934,7 +935,7 @@ export default {
       "label": "ファイルをアップロード",
       "tooltip": "ドキュメントなどの添付ファイルをアップロード",
       "tooMany": "添付ファイルは最大5件までです",
-      "tooLarge": "添付ファイルが20MBの上限を超えています"
+      "tooLarge": "添付ファイルが{size}MBの上限を超えています"
     }
   },
   "integrations": {

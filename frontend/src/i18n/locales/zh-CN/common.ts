@@ -250,6 +250,7 @@ export default {
     tokenRefreshFailed: 'Token刷新失败',
     pleaseRelogin: '请重新登录',
     fileSizeExceeded: '文件大小不能超过 {size}M！',
+    payloadTooLarge: '上传的文件或请求内容过大，已超过 {size}MB 上限',
     unsupportedFileType: '不支持的文件类型！',
     invalidFileType: '文件类型错误！',
     invalidImageLink: '无效的图片链接',

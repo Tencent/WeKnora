@@ -7,7 +7,17 @@ import { renderToString } from 'vue/server-renderer'
 
 let server: ViteDevServer
 let useStream: typeof import('./streame').useStream
-let transport: { requests: Array<{ url: string; options: { body: string } }> }
+let isStreamPayloadTooLargeError: typeof import('./streame').isStreamPayloadTooLargeError
+let transport: {
+  requests: Array<{
+    url: string
+    options: {
+      body: string
+      onopen: (res: Response) => Promise<void>
+      onerror: (err: unknown) => never
+    }
+  }>
+}
 const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
 before(async () => {
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
@@ -31,7 +41,7 @@ before(async () => {
     ] },
     server: { middlewareMode: true, hmr: false }, appType: 'custom',
   })
-  ;({ useStream } = await server.ssrLoadModule('/src/api/chat/streame.ts'))
+  ;({ useStream, isStreamPayloadTooLargeError } = await server.ssrLoadModule('/src/api/chat/streame.ts'))
   transport = await server.ssrLoadModule('\0mock:@microsoft/fetch-event-source') as typeof transport
 })
 after(async () => {
@@ -110,5 +120,61 @@ test('SSE body carries an agent-only page context', async () => {
     const body = JSON.parse(transport.requests.at(-1)!.options.body)
     assert.deepEqual(body.page_context, { agent_id: 'agent-a' })
     assert.equal(body.assistant_scope, undefined)
+  } finally { stream.stopStream() }
+})
+
+test('oversized POST body fails pre-send without invoking fetchEventSource', async () => {
+  const { CHAT_REQUEST_BODY_MAX_BYTES } = await server.ssrLoadModule('/src/utils/uploadLimit.ts')
+  let stream!: ReturnType<typeof useStream>
+  await renderToString(createSSRApp({ setup() { stream = useStream(); return () => null } }))
+  const beforeCount = transport.requests.length
+  try {
+    await stream.startStream({
+      session_id: 'session',
+      query: 'a'.repeat(CHAT_REQUEST_BODY_MAX_BYTES),
+      method: 'POST',
+      url: '/api/v1/embed/ch-1/agent-chat',
+      embed_token: 'embed-tok',
+    })
+    assert.equal(transport.requests.length, beforeCount)
+    assert.equal(stream.error.value, 'error.payloadTooLarge')
+    assert.equal(stream.isStreaming.value, false)
+  } finally { stream.stopStream() }
+})
+
+test('HTTP 413 maps to payloadTooLarge without streamFailed wrapper while HTTP 500 keeps wrapper', async () => {
+  let stream!: ReturnType<typeof useStream>
+  await renderToString(createSSRApp({ setup() { stream = useStream(); return () => null } }))
+  try {
+    await stream.startStream({
+      session_id: 'session',
+      query: 'hi',
+      method: 'POST',
+      url: '/api/v1/embed/ch-1/agent-chat',
+      embed_token: 'embed-tok',
+    })
+    const req = transport.requests.at(-1)!
+
+    let err413: unknown
+    try {
+      await req.options.onopen(new Response('', { status: 413 }))
+      assert.fail('expected onopen to throw for 413')
+    } catch (err) {
+      err413 = err
+    }
+    assert.equal(isStreamPayloadTooLargeError(err413), true)
+    assert.throws(
+      () => req.options.onerror(err413),
+      (err: unknown) => isStreamPayloadTooLargeError(err) && (err as Error).message === 'error.payloadTooLarge',
+    )
+
+    let err500: unknown
+    try {
+      await req.options.onopen(new Response('', { status: 500 }))
+      assert.fail('expected onopen to throw for 500')
+    } catch (err) {
+      err500 = err
+    }
+    assert.throws(() => req.options.onerror(err500), /error\.streamFailed: Error: HTTP 500/)
   } finally { stream.stopStream() }
 })

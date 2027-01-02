@@ -18,6 +18,7 @@ import {
 import { embedToast } from '@/utils/embedToast'
 import { buildQueryWithHostContext, stripHostContextFromQuery } from '@/utils/embedContext'
 import { fileToDataURI } from '@/utils/embedFile'
+import { validateEmbedChatAttachments } from '@/utils/uploadLimit'
 import { historyHasMoreAfterAttempt } from '@/utils/historyPagination'
 import { useI18n } from 'vue-i18n'
 import { useChatStreamHandler, isPromptCard, type ChatMessage } from '@/composables/useChatStreamHandler'
@@ -270,8 +271,6 @@ export function useEmbedChatSession(options: {
       onPrepared?: () => void
     } = {},
   ) => {
-    stopStream()
-    prepareForNewOutgoingMessage()
     const outboundQuery = buildQueryWithHostContext(
       value,
       opts.hostContextOverride ?? options.hostContext?.value,
@@ -279,6 +278,21 @@ export function useEmbedChatSession(options: {
     const visitorWebSearchEnabled = opts.webSearchEnabled ?? false
     const imageFiles = (options.allowFileUpload ? opts.imageFiles : undefined) || []
     const attachmentFiles = (options.allowFileUpload ? opts.attachmentFiles : undefined) || []
+    const validation = validateEmbedChatAttachments({
+      query: outboundQuery,
+      imageFiles,
+      attachmentFiles,
+    })
+    if (!validation.ok) {
+      embedToast(
+        validation.reason === 'single_file_too_large'
+          ? t('input.fileUpload.tooLarge', { size: validation.limitMB })
+          : t('error.payloadTooLarge', { size: validation.limitMB }),
+      )
+      return
+    }
+    stopStream()
+    prepareForNewOutgoingMessage()
     isReplying.value = true
     loading.value = true
 

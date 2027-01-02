@@ -20,17 +20,33 @@ const compiled = ts.transpileModule(compileScript(descriptor, {
 type Node = { tag: string; props: Record<string, any>; children: Node[]; parent?: Node; querySelector: () => null }
 const node = (tag: string): Node => ({ tag, props: {}, children: [], querySelector: () => null })
 
-async function fixture(showFileUploadToggle = true) {
+async function fixture(showFileUploadToggle = true, maxFileSizeMB?: number) {
   const sent: any[][] = [], alerts: string[] = [], revoked: string[] = []
   const exports: any = {}
+  const prevWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  const windowMock = maxFileSizeMB !== undefined
+    ? { __RUNTIME_CONFIG__: { MAX_FILE_SIZE_MB: maxFileSizeMB } }
+    : undefined
+  if (windowMock) {
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: windowMock })
+  } else {
+    Reflect.deleteProperty(globalThis, 'window')
+  }
   runInNewContext(compiled, {
     exports, HTMLTextAreaElement: class {},
+    window: windowMock,
     URL: { createObjectURL: URL.createObjectURL, revokeObjectURL(url: string) { revoked.push(url); URL.revokeObjectURL(url) } },
     require(name: string) {
       if (name === 'vue') return require('vue')
-      if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
+      if (name === 'vue-i18n') return {
+        useI18n: () => ({
+          t: (key: string, params?: Record<string, unknown>) =>
+            params ? `${key}:${JSON.stringify(params)}` : key,
+        }),
+      }
       if (name === '@/utils/embedToast') return { embedToast: (message: string) => alerts.push(message) }
       if (name === '@/utils/embedFile') return require('../utils/embedFile.ts')
+      if (name === '@/utils/uploadLimit') return require('../utils/uploadLimit.ts')
       if (name.endsWith('.svg')) return 'send.svg'
       throw new Error(`Unexpected import: ${name}`)
     },
@@ -72,7 +88,19 @@ async function fixture(showFileUploadToggle = true) {
     await nextTick()
     return prevented
   }
-  return { sent, alerts, revoked, images, click, paste, dispose: () => app.unmount() }
+  const selectAttachments = async (files: Array<Pick<File, 'name' | 'type' | 'size'>>) => {
+    const input = all().find(el => el.tag === 'input' && String(el.props.accept).includes('.pdf'))
+    assert.ok(input, 'Missing attachment file input')
+    const target = { files, value: 'selected' }
+    input.props.onChange({ target })
+    await nextTick()
+  }
+  const dispose = () => {
+    app.unmount()
+    if (prevWindow) Object.defineProperty(globalThis, 'window', prevWindow)
+    else Reflect.deleteProperty(globalThis, 'window')
+  }
+  return { sent, alerts, revoked, images, click, paste, selectAttachments, dispose }
 }
 const file = (type = 'image/png', size = 10) => new File([new Uint8Array(size)], 'screenshot', { type })
 
@@ -119,4 +147,34 @@ test('pasted images use the existing type, size and count limits', async () => {
     assert.equal(f.images().length, 5)
   } finally { f.dispose() }
   assert.equal(f.revoked.length, 6)
+})
+
+test('attachment picker enforces MAX_FILE_SIZE_MB and cumulative inline limits', async () => {
+  const mb = 1024 * 1024
+  const fakeFile = (name: string, size: number) => ({ name, type: 'application/pdf', size })
+
+  const defaultFixture = await fixture(true)
+  try {
+    await defaultFixture.selectAttachments([fakeFile('ok.pdf', 21 * mb), fakeFile('too-big.pdf', 51 * mb)])
+    assert.deepEqual(defaultFixture.alerts, ['input.fileUpload.tooLarge:{"size":50}'])
+  } finally { defaultFixture.dispose() }
+
+  const customFixture = await fixture(true, 20)
+  try {
+    await customFixture.selectAttachments([fakeFile('over-20.pdf', 21 * mb)])
+    assert.deepEqual(customFixture.alerts, ['input.fileUpload.tooLarge:{"size":20}'])
+  } finally { customFixture.dispose() }
+
+  const highFixture = await fixture(true, 500)
+  try {
+    await highFixture.selectAttachments([
+      fakeFile('over-100.pdf', 101 * mb),
+      fakeFile('part1.pdf', 60 * mb),
+      fakeFile('part2.pdf', 60 * mb),
+    ])
+    assert.deepEqual(highFixture.alerts, [
+      'input.fileUpload.tooLarge:{"size":100}',
+      'error.payloadTooLarge:{"size":100}',
+    ])
+  } finally { highFixture.dispose() }
 })

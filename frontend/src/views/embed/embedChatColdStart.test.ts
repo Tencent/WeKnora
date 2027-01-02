@@ -178,6 +178,7 @@ function createColdStartFixture(opts: {
     if (spec === '@/api/embed') return embedApiStub
     if (spec === '@/api/chat/streame') return streamStub
     if (spec === '@/utils/embedToast') return { embedToast: () => {} }
+    if (spec === '@/utils/uploadLimit') return require('../../utils/uploadLimit.ts')
     if (spec === '@/composables/useStickyBottomOnResize') return { useStickyBottomOnResize: () => {} }
     if (spec === '@/components/EmbedInputField.vue') return passthroughStub('EmbedInputField')
     if (spec === '@/views/embed/EmbedBotMessage.vue') return passthroughStub('EmbedBotMessage')
