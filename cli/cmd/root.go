@@ -20,8 +20,8 @@ import (
 	"github.com/Tencent/WeKnora/cli/cmd/doctor"
 	"github.com/Tencent/WeKnora/cli/cmd/kb"
 	linkcmd "github.com/Tencent/WeKnora/cli/cmd/link"
-	messagecmd "github.com/Tencent/WeKnora/cli/cmd/message"
 	mcpcmd "github.com/Tencent/WeKnora/cli/cmd/mcp"
+	messagecmd "github.com/Tencent/WeKnora/cli/cmd/message"
 	modelcmd "github.com/Tencent/WeKnora/cli/cmd/model"
 	profilecmd "github.com/Tencent/WeKnora/cli/cmd/profile"
 	"github.com/Tencent/WeKnora/cli/cmd/search"
@@ -157,7 +157,27 @@ a curated read-only MCP tool surface for AI agents.`,
 			// work. CLI inputs are untrusted (agent- or content-sourced), and a
 			// smuggled escape stored in a resource name would fire in a human's
 			// terminal on a later list/view. Returns input.invalid_argument (exit 5).
-			if err := cmdutil.CheckSafeArgs(args, c.Flags()); err != nil {
+			//
+			// A group command invoked with an unknown subcommand is the one
+			// exception to the empty-argument rule: its guard RunE reports the
+			// typo (with a "did you mean" hint), so an empty positional after
+			// the typo - usually a shell variable that failed to capture, e.g.
+			// `weknora doc viwe "$ID"` - must not mask it with "argument N is
+			// empty". Only the typo token itself is gated here.
+			gateArgs := args
+			if c.HasSubCommands() && len(args) > 0 && strings.TrimSpace(args[0]) != "" {
+				known := false
+				for _, sub := range c.Commands() {
+					if sub.Name() == args[0] || sub.HasAlias(args[0]) {
+						known = true
+						break
+					}
+				}
+				if !known {
+					gateArgs = args[:1]
+				}
+			}
+			if err := cmdutil.CheckSafeArgs(gateArgs, c.Flags()); err != nil {
 				return err
 			}
 			// Propagate the global --profile flag (or WEKNORA_PROFILE env) into
