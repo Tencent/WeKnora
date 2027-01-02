@@ -7,6 +7,8 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
+	lite "github.com/Tencent/WeKnora/internal/application/repository/retriever/sqlite"
+	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/hibiken/asynq"
@@ -348,6 +350,52 @@ func TestFAQTagOnlyBatchUsesValidatedPlanAndSynchronizesIndex(t *testing.T) {
 	require.Zero(t, f.chunks.writes)
 	require.NoError(t, f.svc.UpdateFAQEntryTagBatch(f.ctx, "kb", map[int64]*int64{1: nil}))
 	require.Equal(t, map[string]string{"one": ""}, f.index.tags)
+}
+
+func TestFAQTagRetryAfterIndexFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		want string
+		edit func(*faqWriteFixture) error
+	}{
+		{"single set", "next", func(f *faqWriteFixture) error {
+			tag := "next"
+			return f.svc.UpdateFAQEntryTag(f.ctx, "kb", "one", &tag)
+		}},
+		{"batch clear", "", func(f *faqWriteFixture) error {
+			return f.svc.UpdateFAQEntryTagBatch(f.ctx, "kb", map[int64]*int64{1: nil})
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFAQWriteFixture(t)
+			db, err := f.db.DB()
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, db.Close()) })
+			repo := lite.NewSQLiteRetrieveEngineRepository(f.db)
+			f.svc.retrieveEngine = &fakeFanoutRegistry{byStore: map[string]interfaces.RetrieveEngineService{
+				"write-store": retriever.NewKVHybridRetrieveEngine(repo, repo.EngineType()),
+			}}
+			require.NoError(t, f.db.Exec(`INSERT INTO lite_embeddings
+				(source_id,source_type,chunk_id,knowledge_id,knowledge_base_id,tag_id,content,dimension,is_enabled)
+				VALUES ('one',1,'one','faq','kb','tag','text',2,1)`).Error)
+			require.NoError(t, f.db.Exec(`CREATE TRIGGER fail_index BEFORE UPDATE OF tag_id ON lite_embeddings
+				BEGIN SELECT RAISE(ABORT, 'index unavailable'); END`).Error)
+
+			require.ErrorContains(t, tc.edit(f), "index unavailable")
+			chunk, err := f.chunks.GetChunkByID(f.ctx, 7, "one")
+			require.NoError(t, err)
+			require.Equal(t, tc.want, chunk.TagID)
+
+			// Retrying the same edit should only repair the index.
+			require.NoError(t, f.db.Exec(`CREATE TRIGGER reject_rewrite BEFORE UPDATE ON chunks
+				BEGIN SELECT RAISE(ABORT, 'unexpected chunk update'); END`).Error)
+			require.NoError(t, f.db.Exec("DROP TRIGGER fail_index").Error)
+			require.NoError(t, tc.edit(f))
+			var indexed string
+			require.NoError(t, db.QueryRow("SELECT tag_id FROM lite_embeddings WHERE chunk_id = 'one'").Scan(&indexed))
+			require.Equal(t, tc.want, indexed)
+		})
+	}
 }
 
 func TestFAQImportRejectsForeignTagsBeforeEnqueue(t *testing.T) {
