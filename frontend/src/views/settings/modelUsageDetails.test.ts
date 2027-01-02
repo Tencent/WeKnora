@@ -34,7 +34,10 @@ test('referenced knowledge bases and agents open their relevant configuration pa
     agentListSource,
     /editingAgent\.value\?\.id === agent\.id[\s\S]*focusAgentEditorSection\(requestedSection\)[\s\S]*editorVisible\.value = false\s*await nextTick\(\)\s*if \(generation !== editOpenGeneration\) return[\s\S]*editorVisible\.value = true/,
   )
-  assert.match(agentListSource, /const agent = resolveAgentForEdit\([\s\S]*if \(!agent\) return[\s\S]*router\.replace/)
+  assert.match(
+    agentListSource,
+    /const agent = resolveAgentForEdit\([\s\S]*if \(!agent\) \{[\s\S]*resolveSharedAgentForEdit\(editId, sourceTenantId\)[\s\S]*openSharedAgentDetail\(shared\)[\s\S]*router\.replace/,
+  )
   // 加载遮罩由 SettingsModalShell 的 :loading 渲染（旧写法是模板内 v-if），两种都接受
   assert.match(agentEditorSource, /(?:v-if|:loading)="editorInitializing"[\s\S]*:disabled="editorInitializing"/)
   assert.match(agentEditorSource, /generation !== editorInitializationGeneration \|\| !props\.visible/)
