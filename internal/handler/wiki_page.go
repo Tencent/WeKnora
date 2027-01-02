@@ -1122,7 +1122,10 @@ func (h *WikiPageHandler) SearchPages(c *gin.Context) {
 
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "10"))
 
-	pages, err := h.wikiService.SearchPages(c.Request.Context(), kbID, query, limit)
+	// The search box sends plain text, so match it literally on every dialect.
+	// PostgreSQL would otherwise interpret metacharacters as a POSIX regex and
+	// fail the whole request with a 500 on inputs like "func(", "arr[0" or "C++".
+	pages, err := h.wikiService.SearchPagesLiteral(c.Request.Context(), kbID, query, limit)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
