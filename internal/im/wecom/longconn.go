@@ -49,7 +49,10 @@ const (
 	// block a write while holding c.mu, which in turn blocks Stop() and — since
 	// the IM service tears channels down while holding its own channel-map lock
 	// — every other channel operation in the process.
-	writeTimeout = 10 * time.Second
+	writeTimeout    = 10 * time.Second
+	replyAckTimeout = 5 * time.Second
+	// Allow time to finish other pending ACKs and reauthenticate after backoff.
+	replyReconnectTimeout = 2 * replyAckTimeout
 )
 
 // wsFrame is the JSON frame exchanged over the WeCom bot WebSocket.
@@ -126,6 +129,14 @@ type streamReplyBody struct {
 // MessageHandler is called when an IM message is received via long connection.
 type MessageHandler func(ctx context.Context, msg *im.IncomingMessage) error
 
+// replyAck belongs to one response on one connection. done releases another
+// sender using the same callback req_id, which WeCom also uses for its ACKs.
+type replyAck struct {
+	conn   *ws.Conn
+	result chan error
+	done   chan struct{}
+}
+
 // LongConnClient manages a WeCom intelligent bot WebSocket long connection.
 type LongConnClient struct {
 	botID            string
@@ -134,16 +145,17 @@ type LongConnClient struct {
 	extraAllowedHost string // hostname from custom endpoint for SSRF allowlist
 	handler          MessageHandler
 
-	conn   *ws.Conn
-	mu     sync.Mutex
-	closed atomic.Bool
-	reqSeq atomic.Int64
+	conn           *ws.Conn
+	mu             sync.Mutex
+	closed         atomic.Bool
+	reqSeq         atomic.Int64
+	pendingReplies map[string]*replyAck // guarded by mu
+	authenticated  bool                 // guarded by mu
+	reconnecting   chan struct{}        // guarded by mu, closed when authenticated again or stopped
 
-	// streamBufs tracks accumulated content per stream ID.
-	// WeCom stream protocol is replace-based: each frame's content replaces
-	// the previously displayed text, so we must send the full accumulated text.
+	// EndStream needs the last preview when no explicit final content is supplied.
 	streamBufsMu sync.Mutex
-	streamBufs   map[string]*strings.Builder
+	streamBufs   map[string]string
 
 	// botDisplayName caches the bot's display name for @mention stripping.
 	// Set from credentials "bot_name", or learned from double-space messages.
@@ -251,7 +263,7 @@ func (c *LongConnClient) SendReply(ctx context.Context, incoming *im.IncomingMes
 		Body:    bodyBytes,
 	}
 
-	return c.writeJSON(frame)
+	return c.writeReply(ctx, frame)
 }
 
 // ──────────────────────────────────────────────────────────────────────
@@ -266,12 +278,11 @@ func (c *LongConnClient) StartStream(ctx context.Context, incoming *im.IncomingM
 	}
 	streamID := fmt.Sprintf("stream_%d", c.reqSeq.Add(1))
 
-	// Initialize the accumulation buffer for this stream
 	c.streamBufsMu.Lock()
 	if c.streamBufs == nil {
-		c.streamBufs = make(map[string]*strings.Builder)
+		c.streamBufs = make(map[string]string)
 	}
-	c.streamBufs[streamID] = &strings.Builder{}
+	c.streamBufs[streamID] = ""
 	c.streamBufsMu.Unlock()
 
 	return streamID, nil
@@ -284,21 +295,37 @@ func (c *LongConnClient) UpdateStreamContent(ctx context.Context, incoming *im.I
 	}
 
 	c.streamBufsMu.Lock()
-	buf, ok := c.streamBufs[streamID]
-	if !ok {
+	if _, ok := c.streamBufs[streamID]; !ok {
 		c.streamBufsMu.Unlock()
 		return fmt.Errorf("unknown stream ID: %s", streamID)
 	}
-	buf.Reset()
-	buf.WriteString(fullContent)
+	c.streamBufs[streamID] = fullContent
 	c.streamBufsMu.Unlock()
 
-	return c.sendStreamFrame(incoming, streamID, fullContent, false)
+	if err := c.sendStreamFrame(ctx, incoming, streamID, fullContent, false); err != nil {
+		// Command replies fall back immediately, without calling EndStream.
+		c.takeStream(streamID)
+		return err
+	}
+	return nil
 }
 
-// FinalizeStream replaces the display with answer-only content before the stream ends.
+func (c *LongConnClient) takeStream(id string) (string, bool) {
+	c.streamBufsMu.Lock()
+	defer c.streamBufsMu.Unlock()
+	content, ok := c.streamBufs[id]
+	delete(c.streamBufs, id)
+	return content, ok
+}
+
+// FinalizeStream sends the complete answer in one terminal frame. QA can
+// still finish a stream after a failed preview has released its buffer.
 func (c *LongConnClient) FinalizeStream(ctx context.Context, incoming *im.IncomingMessage, streamID string, finalContent string) error {
-	return c.UpdateStreamContent(ctx, incoming, streamID, finalContent)
+	if finalContent == "" {
+		return c.EndStream(ctx, incoming, streamID)
+	}
+	c.takeStream(streamID)
+	return c.sendStreamFrame(ctx, incoming, streamID, finalContent, true)
 }
 
 // SendStreamChunk is deprecated; kept as an alias for UpdateStreamContent.
@@ -306,38 +333,18 @@ func (c *LongConnClient) SendStreamChunk(ctx context.Context, incoming *im.Incom
 	return c.UpdateStreamContent(ctx, incoming, streamID, content)
 }
 
-// EndStream sends the final frame with the full accumulated content and cleans up.
-// It retries briefly if the connection is temporarily unavailable during a reconnect.
+// EndStream is a no-op after FinalizeStream, including on terminal rejection.
 func (c *LongConnClient) EndStream(ctx context.Context, incoming *im.IncomingMessage, streamID string) error {
-	c.streamBufsMu.Lock()
-	buf, ok := c.streamBufs[streamID]
-	var fullContent string
-	if ok {
-		fullContent = buf.String()
-		delete(c.streamBufs, streamID)
-	}
-	c.streamBufsMu.Unlock()
-
-	err := c.sendStreamFrame(incoming, streamID, fullContent, true)
-	if err == nil {
+	content, ok := c.takeStream(streamID)
+	if !ok {
 		return nil
 	}
-
-	// Retry up to 3 times with short delays to ride out a reconnection window.
-	for i := 0; i < 3; i++ {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(500 * time.Millisecond):
-		}
-		if retryErr := c.sendStreamFrame(incoming, streamID, fullContent, true); retryErr == nil {
-			return nil
-		}
-	}
-	return err
+	return c.sendStreamFrame(ctx, incoming, streamID, content, true)
 }
 
-func (c *LongConnClient) sendStreamFrame(incoming *im.IncomingMessage, streamID, content string, finish bool) error {
+func (c *LongConnClient) sendStreamFrame(
+	ctx context.Context, incoming *im.IncomingMessage, streamID, content string, finish bool,
+) error {
 	var reqID string
 	if incoming.Extra != nil {
 		reqID = incoming.Extra["req_id"]
@@ -362,7 +369,7 @@ func (c *LongConnClient) sendStreamFrame(incoming *im.IncomingMessage, streamID,
 		Body:    bodyBytes,
 	}
 
-	return c.writeJSON(frame)
+	return c.writeReply(ctx, frame)
 }
 
 func (c *LongConnClient) connectAndRun(ctx context.Context) error {
@@ -375,16 +382,10 @@ func (c *LongConnClient) connectAndRun(ctx context.Context) error {
 
 	c.mu.Lock()
 	c.conn = conn
+	c.authenticated = false
 	c.mu.Unlock()
 
-	defer func() {
-		c.closeConnIf(conn)
-		// NOTE: streamBufs is intentionally NOT cleared on reconnect.
-		// Active streams survive reconnections — the WeCom replace-based
-		// protocol means the next UpdateStreamContent will resend the full
-		// accumulated content on the new connection. EndStream always
-		// cleans up the buffer, so there is no memory leak.
-	}()
+	defer c.closeConnIf(conn)
 
 	// A Stop() that lands between the dial and the assignment above finds no
 	// connection to close, so re-check here to avoid running a receive loop
@@ -397,6 +398,15 @@ func (c *LongConnClient) connectAndRun(ctx context.Context) error {
 	if err := c.authenticate(ctx); err != nil {
 		return fmt.Errorf("authenticate: %w", err)
 	}
+
+	c.mu.Lock()
+	if c.conn != conn {
+		c.mu.Unlock()
+		return fmt.Errorf("connection closed during authentication")
+	}
+	c.authenticated = true
+	c.signalReplyWaiters()
+	c.mu.Unlock()
 
 	logger.Infof(ctx, "[IM] WeCom WebSocket connected successfully (bot_id=%s)", c.botID)
 
@@ -427,7 +437,7 @@ func (c *LongConnClient) connectAndRun(ctx context.Context) error {
 			// Detach from connection ctx so in-flight messages survive reconnects.
 			go c.handleCallback(context.WithoutCancel(ctx), conn, frame)
 		default:
-			// pong or other control frames — ignore
+			c.receiveReplyAck(conn, frame)
 		}
 	}
 }
@@ -728,6 +738,7 @@ func (c *LongConnClient) closeConn() {
 	c.mu.Lock()
 	conn := c.conn
 	c.conn = nil
+	c.failReplyAcks(conn)
 	c.mu.Unlock()
 	if conn != nil {
 		_ = conn.Close()
@@ -747,6 +758,7 @@ func (c *LongConnClient) closeConnIf(conn *ws.Conn) {
 	active := c.conn == conn
 	if active {
 		c.conn = nil
+		c.failReplyAcks(conn)
 	}
 	c.mu.Unlock()
 	if active {
@@ -814,6 +826,148 @@ func (c *LongConnClient) stripAtMention(content string) string {
 
 	// Strategy 3: delegate to stateless helper (heuristic scan + first-@word fallback).
 	return stripAtMentionBasic(content)
+}
+
+// writeReply serializes replies sharing a callback req_id and waits for the
+// platform ACK. A successful socket write alone does not confirm delivery.
+func (c *LongConnClient) writeReply(ctx context.Context, frame wsFrame) error {
+	reqID := frame.Headers["req_id"]
+	var pending *replyAck
+	var reconnectTimeout <-chan time.Time
+	retire := false
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		c.mu.Lock()
+		if ready := c.reconnecting; ready != nil {
+			c.mu.Unlock()
+			if reconnectTimeout == nil {
+				reconnectTimeout = time.After(replyReconnectTimeout)
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-reconnectTimeout:
+				return fmt.Errorf("timed out waiting for WeCom reauthentication")
+			case <-ready:
+				continue
+			}
+		}
+		if c.conn == nil || !c.authenticated {
+			c.mu.Unlock()
+			return fmt.Errorf("connection is not ready for replies")
+		}
+		if previous := c.pendingReplies[reqID]; previous != nil {
+			c.mu.Unlock()
+			select {
+			case <-previous.done:
+				continue
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		pending = &replyAck{conn: c.conn, result: make(chan error, 1), done: make(chan struct{})}
+		if c.pendingReplies == nil {
+			c.pendingReplies = make(map[string]*replyAck)
+		}
+		c.pendingReplies[reqID] = pending
+		_ = pending.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+		err := pending.conn.WriteJSON(frame)
+		c.mu.Unlock()
+		defer func() { c.finishReply(reqID, pending, retire) }()
+		if err != nil {
+			c.closeConnIf(pending.conn)
+			return err
+		}
+		break
+	}
+
+	timer := time.NewTimer(replyAckTimeout)
+	defer timer.Stop()
+	select {
+	case err := <-pending.result:
+		return err
+	case <-ctx.Done():
+		retire = true
+		return ctx.Err()
+	case <-timer.C:
+		retire = true
+		return fmt.Errorf("WeCom reply acknowledgment timed out")
+	}
+}
+
+// An unacknowledged write makes reuse of its req_id ambiguous. Stop new
+// writes, but let other in-flight requests receive their own ACKs first.
+func (c *LongConnClient) finishReply(reqID string, pending *replyAck, retire bool) {
+	c.mu.Lock()
+	close(pending.done)
+	if c.conn != pending.conn {
+		c.mu.Unlock()
+		return
+	}
+	delete(c.pendingReplies, reqID)
+	if retire {
+		c.beginReconnect()
+	}
+	drained := c.reconnecting != nil && len(c.pendingReplies) == 0
+	c.mu.Unlock()
+	if drained {
+		c.closeConnIf(pending.conn)
+	}
+}
+
+// Called with mu held. A failed dial or authentication must not release
+// senders waiting for a connection they can actually use.
+func (c *LongConnClient) beginReconnect() {
+	c.authenticated = false
+	if c.reconnecting == nil {
+		c.reconnecting = make(chan struct{})
+	}
+}
+
+func (c *LongConnClient) signalReplyWaiters() {
+	if c.reconnecting != nil {
+		close(c.reconnecting)
+		c.reconnecting = nil
+	}
+}
+
+func (c *LongConnClient) receiveReplyAck(conn *ws.Conn, frame wsFrame) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	pending := c.pendingReplies[frame.Headers["req_id"]]
+	if pending == nil || pending.conn != conn {
+		return
+	}
+	var err error
+	if frame.ErrCode != 0 {
+		err = fmt.Errorf("WeCom reply rejected: code=%d msg=%s", frame.ErrCode, frame.ErrMsg)
+	}
+	select {
+	case pending.result <- err:
+	default:
+	}
+}
+
+// failReplyAcks is called with mu held, before the connection is closed.
+func (c *LongConnClient) failReplyAcks(conn *ws.Conn) {
+	if c.closed.Load() {
+		c.signalReplyWaiters()
+	} else {
+		c.beginReconnect()
+	}
+	for _, pending := range c.pendingReplies {
+		if pending.conn == conn {
+			select {
+			case pending.result <- fmt.Errorf("connection closed before reply acknowledgment"):
+			default:
+			}
+		}
+	}
+	// All pending writes belong to the connection being detached. Their
+	// deferred cleanup must not touch replies on a new connection.
+	c.pendingReplies = nil
 }
 
 func (c *LongConnClient) writeJSON(v interface{}) error {
