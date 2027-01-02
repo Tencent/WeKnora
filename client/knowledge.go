@@ -23,7 +23,9 @@ import (
 	"time"
 )
 
-// Knowledge represents knowledge information
+// Knowledge represents knowledge information. For an in-flight parse, list
+// responses can include LastActivityAt and a StallState of "queued" or
+// "stalled"; an empty StallState means the server supplied no verdict.
 type Knowledge struct {
 	ID               string          `json:"id"`
 	TenantID         uint64          `json:"tenant_id"`
@@ -51,6 +53,8 @@ type Knowledge struct {
 	CreatedAt        time.Time       `json:"created_at"`
 	UpdatedAt        time.Time       `json:"updated_at"`
 	ProcessedAt      *time.Time      `json:"processed_at"`
+	LastActivityAt   *time.Time      `json:"last_activity_at,omitempty"`
+	StallState       string          `json:"stall_state,omitempty"`
 	ErrorMessage     string          `json:"error_message"`
 }
 
@@ -976,6 +980,10 @@ type KnowledgeProcessingTrace struct {
 	CurrentStage   string              `json:"current_stage"`
 	Trace          *KnowledgeSpanNode  `json:"trace"`
 	LastError      *KnowledgeSpanError `json:"last_error,omitempty"`
+	// LastActivityAt and StallState carry the same optional progress signals
+	// as the document list.
+	LastActivityAt *time.Time `json:"last_activity_at,omitempty"`
+	StallState     string     `json:"stall_state,omitempty"`
 }
 
 type knowledgeProcessingTraceResponse struct {
