@@ -138,6 +138,32 @@ func TestWhereBuilder(t *testing.T) {
 		assert.Contains(t, clause, "knowledge_id NOT IN (?)")
 		assert.Contains(t, clause, "chunk_id NOT IN (?)")
 	})
+
+	t.Run("buildBaseFilter excludes generated questions for disabled KBs", func(t *testing.T) {
+		w := buildBaseFilter(types.RetrieveParams{
+			KnowledgeBaseIDs:              []string{"kb-on", "kb-off-1", "kb-off-2"},
+			ExcludeGeneratedQuestionKBIDs: []string{"kb-off-1", "kb-off-2"},
+		})
+		clause, args := w.build()
+		assert.Contains(t, clause, "NOT (knowledge_base_id IN (?, ?) AND source_type = ?")
+		assert.Contains(t, clause, "CONCAT(chunk_id, '-')")
+		assert.NotContains(t, clause, "||")
+		assert.Equal(t, []any{
+			true,
+			"kb-on", "kb-off-1", "kb-off-2",
+			"kb-off-1", "kb-off-2", int(types.ChunkSourceType),
+		}, args)
+	})
+
+	t.Run("buildBaseFilter omits generated question clause when list is empty", func(t *testing.T) {
+		w := buildBaseFilter(types.RetrieveParams{
+			KnowledgeBaseIDs: []string{"kb-on"},
+		})
+		clause, args := w.build()
+		assert.NotContains(t, clause, "source_type")
+		assert.NotContains(t, clause, "CONCAT(")
+		assert.Equal(t, []any{true, "kb-on"}, args)
+	})
 }
 
 // ---------------------------------------------------------------------------
@@ -478,6 +504,73 @@ func TestKeywordsRetrieve_SQLShape(t *testing.T) {
 	require.Len(t, results[0].Results, 1)
 	assert.Equal(t, "id1", results[0].Results[0].ID)
 	assert.Equal(t, 1.0, results[0].Results[0].Score)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestVectorRetrieve_ExcludesGeneratedQuestions(t *testing.T) {
+	repo, mock, _, cleanup := newTestRepo(t)
+	defer cleanup()
+	primeCompatMode(repo, dorisCompatModeInnerProductDuplicate, nil)
+
+	mock.ExpectQuery(`SELECT COUNT\(1\) FROM information_schema.tables`).
+		WithArgs("weknora", "weknora_embeddings_3").
+		WillReturnRows(sqlmock.NewRows([]string{"c"}).AddRow(1))
+
+	mock.ExpectQuery(`SELECT id, content, .*WHERE is_enabled = \? AND knowledge_base_id IN \(\?, \?\) AND NOT \(knowledge_base_id IN \(\?\) AND source_type = \? .*CONCAT\(chunk_id, '-'\)\) HAVING score >= \? ORDER BY score DESC LIMIT 5`).
+		WithArgs(true, "kb-on", "kb-off", "kb-off", int(types.ChunkSourceType), 0.5).
+		WillReturnRows(
+			sqlmock.NewRows([]string{
+				"id", "content", "source_id", "source_type",
+				"chunk_id", "knowledge_id", "knowledge_base_id", "tag_id",
+				"is_enabled", "score",
+			}).AddRow("id1", "chunk body", "c1", int(types.ChunkSourceType), "c1", "k1", "kb-off", "", true, 0.9),
+		)
+
+	results, err := repo.VectorRetrieve(context.Background(), types.RetrieveParams{
+		Embedding:                     []float32{1, 0, 0},
+		KnowledgeBaseIDs:              []string{"kb-on", "kb-off"},
+		ExcludeGeneratedQuestionKBIDs: []string{"kb-off"},
+		TopK:                          5,
+		Threshold:                     0.5,
+		RetrieverType:                 types.VectorRetrieverType,
+	})
+	require.NoError(t, err)
+	require.Len(t, results, 1)
+	require.Len(t, results[0].Results, 1)
+	assert.Equal(t, "id1", results[0].Results[0].ID)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestKeywordsRetrieve_ExcludesGeneratedQuestions(t *testing.T) {
+	repo, mock, _, cleanup := newTestRepo(t)
+	defer cleanup()
+
+	mock.ExpectQuery(`SELECT TABLE_NAME FROM information_schema.tables`).
+		WithArgs("weknora", "weknora_embeddings\\_%").
+		WillReturnRows(sqlmock.NewRows([]string{"TABLE_NAME"}).
+			AddRow("weknora_embeddings_768"))
+
+	mock.ExpectQuery(`SELECT id, content, .*WHERE is_enabled = \? AND knowledge_base_id IN \(\?\) AND NOT \(knowledge_base_id IN \(\?\) AND source_type = \? .*CONCAT\(chunk_id, '-'\)\) AND content MATCH_ANY \? LIMIT 3`).
+		WithArgs(true, "kb-off", "kb-off", int(types.ChunkSourceType), "query").
+		WillReturnRows(
+			sqlmock.NewRows([]string{
+				"id", "content", "source_id", "source_type",
+				"chunk_id", "knowledge_id", "knowledge_base_id", "tag_id",
+				"is_enabled",
+			}).AddRow("id1", "chunk body", "c1", int(types.ChunkSourceType), "c1", "k1", "kb-off", "", true),
+		)
+
+	results, err := repo.KeywordsRetrieve(context.Background(), types.RetrieveParams{
+		Query:                         "query",
+		KnowledgeBaseIDs:              []string{"kb-off"},
+		ExcludeGeneratedQuestionKBIDs: []string{"kb-off"},
+		TopK:                          3,
+		RetrieverType:                 types.KeywordsRetrieverType,
+	})
+	require.NoError(t, err)
+	require.Len(t, results, 1)
+	require.Len(t, results[0].Results, 1)
+	assert.Equal(t, "id1", results[0].Results[0].ID)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 

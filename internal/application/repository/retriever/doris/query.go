@@ -103,6 +103,32 @@ func (w *whereBuilder) addNotIn(field string, values []string) {
 	})
 }
 
+// addExcludeGeneratedQuestionKBs 排除指定知识库中由问题生成写入的索引行，
+// 避免关闭问题生成开关后历史问题向量或文本仍占据 TopK 召回名额。
+// 使用 Doris/MySQL 标准函数 CONCAT/SUBSTR/LENGTH（而非 || 拼接符），
+// 并显式判断 IS NOT NULL 防止 SQL 三值逻辑误过滤空值行。
+func (w *whereBuilder) addExcludeGeneratedQuestionKBs(kbIDs []string) {
+	if len(kbIDs) == 0 {
+		return
+	}
+	placeholders := make([]string, len(kbIDs))
+	args := make([]any, 0, len(kbIDs)+1)
+	for i, id := range kbIDs {
+		placeholders[i] = "?"
+		args = append(args, id)
+	}
+	args = append(args, int(types.ChunkSourceType))
+	w.conds = append(w.conds, whereCond{
+		clause: "NOT (" + fieldKnowledgeBaseID + " IN (" + strings.Join(placeholders, ", ") + ") AND " +
+			fieldSourceType + " = ? AND " +
+			fieldChunkID + " IS NOT NULL AND " + fieldChunkID + " <> '' AND " +
+			fieldSourceID + " IS NOT NULL AND " +
+			"LENGTH(" + fieldSourceID + ") > LENGTH(" + fieldChunkID + ") + 1 AND " +
+			"SUBSTR(" + fieldSourceID + ", 1, LENGTH(" + fieldChunkID + ") + 1) = CONCAT(" + fieldChunkID + ", '-'))",
+		args: args,
+	})
+}
+
 // build 返回 WHERE 子句（不含 "WHERE " 前缀）和参数数组。
 // 没有任何条件时返回 ("1 = 1", nil)，方便调用方无脑拼接。
 func (w *whereBuilder) build() (string, []any) {
@@ -139,6 +165,9 @@ func buildBaseFilter(params types.RetrieveParams) *whereBuilder {
 	}
 	if len(params.ExcludeChunkIDs) > 0 {
 		w.addNotIn(fieldChunkID, params.ExcludeChunkIDs)
+	}
+	if len(params.ExcludeGeneratedQuestionKBIDs) > 0 {
+		w.addExcludeGeneratedQuestionKBs(params.ExcludeGeneratedQuestionKBIDs)
 	}
 	return w
 }
