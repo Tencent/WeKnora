@@ -483,9 +483,14 @@ func (r *sourceRegistry) modelKnowledgeChunksOutput(data map[string]interface{},
 		writeDocumentInfo(&b, info)
 		if query := stringValue(data, "query"); query != "" {
 			fmt.Fprintf(&b, "    <matches query=\"%s\" count=\"0\" />\n", escapeAttr(query))
-			b.WriteString("    <hint>No chunk contains every word of the query. Retry with fewer or different " +
-				"words (the document's own language and terms), or read a chunk from search_knowledge " +
-				"results with id=chunk://N and context.</hint>\n")
+			if offset := intValue(data, "offset"); offset > 0 {
+				fmt.Fprintf(&b, "    <hint>No matches from offset %d onward. "+
+					"Retry with offset=0 to search the whole document.</hint>\n", offset)
+			} else {
+				b.WriteString("    <hint>No chunk contains every word of the query. Retry with fewer or different " +
+					"words (the document's own language and terms), or read a chunk from search_knowledge " +
+					"results with id=chunk://N and context.</hint>\n")
+			}
 		}
 		b.WriteString("  </document>\n</retrieval>")
 		return b.String()
