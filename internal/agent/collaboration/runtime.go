@@ -97,12 +97,39 @@ func New(store *Store, run Runner) *Runtime {
 	}
 }
 
+const (
+	maxTaskBytes           = 16000
+	maxConfigSnapshotBytes = 64 << 10
+)
+
+// validateSpawn names the input that was rejected. The model sees this text and
+// can only correct what it is told about: the snapshot is built by the server,
+// so renaming or shortening the task never helps when that is what is too large.
+func validateSpawn(key, name, agentID, config, query string) error {
+	switch {
+	case key == "" || len(key) > 512:
+		return errors.New("invalid request id")
+	case len(agentID) > 64:
+		return errors.New("invalid agent_id (maximum 64 bytes)")
+	case !taskName.MatchString(name):
+		return fmt.Errorf("invalid task name: must match %s", taskName)
+	case strings.TrimSpace(query) == "":
+		return errors.New("task message is empty")
+	case len(query) > maxTaskBytes:
+		return fmt.Errorf("task message is %d bytes, maximum %d", len(query), maxTaskBytes)
+	case len(config) > maxConfigSnapshotBytes:
+		return fmt.Errorf(
+			"agent configuration snapshot is %d bytes, maximum %d; changing the task name or message will not help, "+
+				"the agent needs a smaller configuration or knowledge scope",
+			len(config), maxConfigSnapshotBytes)
+	}
+	return nil
+}
+
 // Spawn idempotently enqueues a new child task in the parent group.
 func (r *Runtime) Spawn(ctx context.Context, s Scope, key, name, agentID, config, query string) (string, error) {
-	if key == "" || len(key) > 512 || len(config) > 65536 || len(agentID) > 64 || !taskName.MatchString(name) ||
-		strings.TrimSpace(query) == "" ||
-		len(query) > 16000 {
-		return "", errors.New("invalid task name, request id or task (maximum 16000 bytes)")
+	if err := validateSpawn(key, name, agentID, config, query); err != nil {
+		return "", err
 	}
 	id, runID, session := uuid.NewString(), uuid.NewString(), uuid.NewString()
 	err := r.Store.Change(ctx, s, func(g *Group) error {
