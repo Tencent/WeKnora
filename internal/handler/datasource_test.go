@@ -86,7 +86,7 @@ func TestDataSource_GetSyncLogs_ValidLimitWithinBounds(t *testing.T) {
 			return &types.KnowledgeBase{ID: "kb1", TenantID: 1}, nil
 		},
 	}
-	h := NewDataSourceHandler(dsSvc, kbSvc)
+	h := NewDataSourceHandler(dsSvc, kbSvc, nil)
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/datasource/ds1/logs?limit=50&offset=25", nil)
@@ -119,7 +119,7 @@ func TestDataSource_GetSyncLogs_LimitExceedingMaximum(t *testing.T) {
 			return &types.KnowledgeBase{ID: "kb1", TenantID: 1}, nil
 		},
 	}
-	h := NewDataSourceHandler(dsSvc, kbSvc)
+	h := NewDataSourceHandler(dsSvc, kbSvc, nil)
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/datasource/ds1/logs?limit=999", nil)
@@ -159,7 +159,7 @@ func TestDataSource_GetSyncLogs_MissingLimitDefaultsCorrectly(t *testing.T) {
 			return &types.KnowledgeBase{ID: "kb1", TenantID: 1}, nil
 		},
 	}
-	h := NewDataSourceHandler(dsSvc, kbSvc)
+	h := NewDataSourceHandler(dsSvc, kbSvc, nil)
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/datasource/ds1/logs", nil)
@@ -192,7 +192,7 @@ func TestDataSource_GetSyncLogs_NonNumericLimitRejected(t *testing.T) {
 			return &types.KnowledgeBase{ID: "kb1", TenantID: 1}, nil
 		},
 	}
-	h := NewDataSourceHandler(dsSvc, kbSvc)
+	h := NewDataSourceHandler(dsSvc, kbSvc, nil)
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/datasource/ds1/logs?limit=abc", nil)
@@ -219,7 +219,7 @@ func TestDataSource_GetSyncLogs_ZeroLimitRejected(t *testing.T) {
 			return &types.KnowledgeBase{ID: "kb1", TenantID: 1}, nil
 		},
 	}
-	h := NewDataSourceHandler(dsSvc, kbSvc)
+	h := NewDataSourceHandler(dsSvc, kbSvc, nil)
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/datasource/ds1/logs?limit=0", nil)
@@ -246,7 +246,7 @@ func TestDataSource_GetSyncLogs_NegativeLimitRejected(t *testing.T) {
 			return &types.KnowledgeBase{ID: "kb1", TenantID: 1}, nil
 		},
 	}
-	h := NewDataSourceHandler(dsSvc, kbSvc)
+	h := NewDataSourceHandler(dsSvc, kbSvc, nil)
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/datasource/ds1/logs?limit=-5", nil)
@@ -284,7 +284,7 @@ func TestDataSourceResourcePages(t *testing.T) {
 	kb := &stubKBServiceForDS{getByID: func(_ context.Context, id string) (*types.KnowledgeBase, error) {
 		return &types.KnowledgeBase{ID: id, TenantID: 1}, nil
 	}}
-	h := NewDataSourceHandler(service, kb)
+	h := NewDataSourceHandler(service, kb, nil)
 	r := newDataSourceTestRouter(h)
 	r.GET("/datasource/:id/resources", h.ListAvailableResources)
 	calls := 0
