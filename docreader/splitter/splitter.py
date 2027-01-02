@@ -335,9 +335,10 @@ class TextSplitter(BaseModel, Generic[T]):
             """Accumulator function to filter overlapping matches."""
             # Only process if match starts after previous match ended
             if current[0] >= initial:
-                # Only keep protected content if it fits within chunk size
-                if current[1] - current[0] < self.chunk_size:
-                    res.append((current[0], text[current[0] : current[1]]))
+                # Match offsets are characters, but the chunk budget may use other units.
+                content = text[current[0] : current[1]]
+                if self.len_function(content) <= self.chunk_size:
+                    res.append((current[0], content))
                 else:
                     logger.warning(f"Protected text ignore: {current}")
             # Return the end position of the furthest match so far
