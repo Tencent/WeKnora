@@ -31,6 +31,7 @@ func Builtins() []*Definition {
 		newQianfanProvider(),
 		newQiniuProvider(),
 		newRequestyProvider(),
+		newWorldRouterProvider(),
 		newRuncrateProvider(),
 		newSiliconflowProvider(),
 		newVolcengineProvider(),
