@@ -32,6 +32,7 @@ func Builtins() []*Definition {
 		newQiniuProvider(),
 		newRequestyProvider(),
 		newRuncrateProvider(),
+		newHIPSProvider(),
 		newSiliconflowProvider(),
 		newVolcengineProvider(),
 		newWeKnoraCloudProvider(),
